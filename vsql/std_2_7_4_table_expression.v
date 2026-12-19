@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 7.4, <table expression>
 //
 // This file contains the table expressions: FROM, WHERE, GROUP BY and HAVING.
@@ -11,26 +13,38 @@ struct TableExpression {
 	having_clause ?BooleanValueExpression
 }
 
+// pstr uses a builder and a local for each part, because -autofree frees
+// neither the old value of "s +=" nor a call result in an interpolation.
 fn (e TableExpression) pstr(params map[string]Value) string {
-	mut s := 'FROM ${e.from_clause.pstr(params)}'
+	mut sb := strings.new_builder(64)
+	from := e.from_clause.pstr(params)
+	sb.write_string('FROM ')
+	sb.write_string(from)
 
 	if where := e.where_clause {
-		s += ' WHERE ${where.pstr(params)}'
+		condition := where.pstr(params)
+		sb.write_string(' WHERE ')
+		sb.write_string(condition)
 	}
 
 	if e.group_clause.len > 0 {
-		mut columns := []string{}
-		for column in e.group_clause {
-			columns << column.str()
+		sb.write_string(' GROUP BY ')
+		for i in 0 .. e.group_clause.len {
+			if i > 0 {
+				sb.write_string(', ')
+			}
+			column := e.group_clause[i].str()
+			sb.write_string(column)
 		}
-		s += ' GROUP BY ${columns.join(', ')}'
 	}
 
 	if having := e.having_clause {
-		s += ' HAVING ${having.pstr(params)}'
+		condition := having.pstr(params)
+		sb.write_string(' HAVING ')
+		sb.write_string(condition)
 	}
 
-	return s
+	return sb.str()
 }
 
 // table_expression is a <table expression>: a from_clause, and a where_clause,

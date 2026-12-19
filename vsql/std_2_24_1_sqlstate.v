@@ -128,7 +128,9 @@ pub fn invalid_cursor(err IError) ?string {
 	return if err is SQLState24000 { err.cursor_name } else { none }
 }
 
-// msg returns the human-readable message.
+// msg returns the human-readable message. With -autofree, it returns a copy,
+// because the caller owns (and frees) the result, and vsql often keeps the
+// error, for example a warning (see own_string).
 fn (err SQLState) msg() string {
 	return err.msg
 }
@@ -1095,6 +1097,9 @@ fn sqlstate_42703_reference(name string, table Identifier, column_name string) I
 // column_of returns the column of a table, for condition_table. If the table is
 // not a table in a schema (such as a derived table), the result does not have
 // the table.
+//
+// The names are copies, because the condition lives longer than the table of
+// the caller (https://github.com/vlang/v/issues/32453).
 fn column_of(table Identifier, column_name string) Identifier {
 	if table.schema_name == '' || table.custom_id != '' {
 		return Identifier{
@@ -1812,7 +1817,7 @@ fn sqlstate_58p01(name string) IError {
 // code).
 fn io_error(err IError) IError {
 	if err.code() >= sqlstate_to_int('01000') {
-		return err
+		return move_error(err)
 	}
 
 	return sqlstate_58030(err.msg())
@@ -1842,4 +1847,182 @@ fn sqlstate_xx001(msg string) IError {
 		code: sqlstate_to_int('XX001')
 		msg:  msg
 	}
+}
+
+// free_error frees an error that only vsql has: its message and the error.
+// All errors of vsql start with SQLState, which starts with the message (the
+// errors of error() and error_with_code() also do this). It frees only those
+// errors, which are always on the heap, and not (for example) none. It does
+// nothing with the arena (-d vsql_arena), which frees the error instead.
+//
+// It is public, because V never frees an error
+// (https://github.com/vlang/v/issues/33843). Thus, a program that is built
+// with -autofree can free the error of a statement with it.
+@[unsafe]
+pub fn free_error(err IError) {
+	$if autofree {
+		$if !vsql_arena ? {
+			object := unsafe { (&C.IError(&err))._object }
+			if isnil(object) {
+				return
+			}
+			if !is_vsql_error(err) {
+				return
+			}
+			free_error_fields(err)
+			unsafe {
+				mut state := &SQLState(object)
+				state.msg.free()
+				free(object)
+			}
+		}
+	}
+}
+
+// free_error_fields frees the names and other strings that an error has
+// after its message (see free_error). Each error has its own copy of them.
+fn free_error_fields(err IError) {
+	match err {
+		SQLState01001 {
+			unsafe { err.cursor_name.free() }
+		}
+		SQLState24000 {
+			unsafe { err.cursor_name.free() }
+		}
+		SQLState2200H {
+			unsafe { err.generator_name.free() }
+		}
+		SQLState23001 {
+			drop_identifier(&err.constraint)
+			drop_identifier(&err.table)
+		}
+		SQLState23502 {
+			drop_identifier(&err.constraint)
+			drop_identifier(&err.table)
+		}
+		SQLState23503 {
+			drop_identifier(&err.constraint)
+			drop_identifier(&err.table)
+		}
+		SQLState23505 {
+			drop_identifier(&err.constraint)
+			drop_identifier(&err.table)
+		}
+		SQLState23514 {
+			drop_identifier(&err.constraint)
+			drop_identifier(&err.table)
+		}
+		SQLState2BP01 {
+			unsafe { err.object_name.free() }
+		}
+		SQLState3D000 {
+			unsafe { err.catalog_name.free() }
+		}
+		SQLState3F000 {
+			unsafe { err.schema_name.free() }
+		}
+		SQLState42601 {
+			drop_identifier(&err.table)
+		}
+		SQLState42P03 {
+			unsafe { err.cursor_name.free() }
+		}
+		SQLState42702 {
+			unsafe { err.column_name.free() }
+		}
+		SQLState42703 {
+			drop_identifier(&err.table)
+			unsafe { err.column_name.free() }
+		}
+		SQLState42704 {
+			unsafe { err.entity_type.free() }
+			unsafe { err.entity_name.free() }
+		}
+		SQLState42710 {
+			unsafe { err.entity_type.free() }
+			unsafe { err.entity_name.free() }
+		}
+		SQLState42803 {
+			unsafe { err.column_name.free() }
+		}
+		SQLState42804 {
+			unsafe { err.expected.free() }
+			unsafe { err.actual.free() }
+		}
+		SQLState428C9 {
+			unsafe { err.column_name.free() }
+		}
+		SQLState42P01 {
+			drop_identifier(&err.table)
+			unsafe { err.entity_type.free() }
+			unsafe { err.entity_name.free() }
+		}
+		SQLState42P06 {
+			unsafe { err.schema_name.free() }
+		}
+		SQLState42P07 {
+			drop_identifier(&err.table)
+			unsafe { err.entity_type.free() }
+			unsafe { err.entity_name.free() }
+		}
+		SQLState42P10 {
+			unsafe { err.column_name.free() }
+		}
+		SQLState42P02 {
+			unsafe { err.parameter_name.free() }
+		}
+		SQLState40002 {
+			drop_identifier(&err.constraint)
+			drop_identifier(&err.table)
+		}
+		SQLState42P04 {
+			unsafe { err.catalog_name.free() }
+		}
+		SQLState44000 {
+			drop_identifier(&err.table)
+		}
+		else {}
+	}
+}
+
+// is_vsql_error is true for the errors that free_error can free: the errors of
+// vsql (SQLState) and of error() and error_with_code() (MessageError).
+fn is_vsql_error(err IError) bool {
+	name := err.type_name()
+	return name.starts_with('SQLState') || name == 'MessageError'
+}
+
+// is_error_message is true if msg is the message of err itself, not a copy.
+fn is_error_message(err IError, msg string) bool {
+	object := unsafe { (&C.IError(&err))._object }
+	if isnil(object) || !is_vsql_error(err) {
+		return false
+	}
+	return unsafe { (&SQLState(object)).msg.str == msg.str }
+}
+
+// move_error returns a copy of err and frees err. A function that returns its
+// IError parameter must use it, because -autofree returns a copy of the
+// parameter, and the caller does not free the parameter.
+fn move_error(err IError) IError {
+	e := copy_error(err)
+	unsafe { free_error(err) }
+	return e
+}
+
+// copy_error is a copy of err that vsql can keep after it frees err, for
+// example a warning. With -autofree, when vsql puts err in an array, V makes a
+// deep copy (field by field, vlang/v#33065). pop() moves the copy out of the
+// array (one[0] copies it again, vlang/v#33010), and vsql frees only the array.
+// (own_copy takes the address of err. That puts err in a box on the heap, and V
+// never frees the box.)
+fn copy_error(err IError) IError {
+	$if autofree {
+		mut one := [err]
+		defer {
+			unsafe { C.array__free(&one) }
+		}
+		return one.pop()
+	}
+	return err
 }

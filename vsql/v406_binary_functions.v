@@ -38,7 +38,11 @@ fn register_binary_funcs(mut conn Connection) ! {
 	}, blob, false, true, [vsql_hex_to_binary], [], false})!
 
 	conn.register_func(Func{'BINARY_TO_BASE64', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
-		text := base64.encode(args[0].string_value().bytes())
+		// Locals, because -autofree does not free a call result that is a
+		// receiver or an argument.
+		value := args[0].string_value()
+		octets := value.bytes()
+		text := base64.encode(octets)
 		if text.len > max_character_length {
 			return sqlstate_22001(Type{.is_varchar, max_character_length, 0, false, false})
 		}
@@ -59,7 +63,15 @@ fn register_binary_funcs(mut conn Connection) ! {
 // hex_digits is two upper case hexadecimal digits for each octet, in the same
 // way that vsql shows a binary string.
 fn hex_digits(octets string) string {
-	return octets.bytes().hex().to_upper()
+	// Locals, because -autofree does not free a call result that is a receiver,
+	// an argument or an operand.
+	bytes := octets.bytes()
+	digits := bytes.hex()
+	// -autofree does not free a string that is the receiver in a return
+	// (https://github.com/vlang/v/issues/34397).
+	upper := digits.to_upper()
+	unsafe { free_unfreed_string(digits) }
+	return upper
 }
 
 // unhex_digits is the octets of pairs of hexadecimal digits (in upper or lower

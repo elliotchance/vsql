@@ -47,13 +47,19 @@ fn (e CheckConstraintDefinition) str() string {
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1, 2 and 5
 fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, stored bool) !BoundExpr {
+	// The compiler borrows a copy of the table. The function frees it,
+	// because -autofree does not free a &Table in a map.
+	table_copy := &Table{
+		...table.clone()
+	}
+	defer {
+		free_compiler_table(table_copy)
+	}
 	mut c := Compiler{
 		conn:                   conn
 		params:                 map[string]Value{}
 		tables:                 {
-			table.name.id(): &Table{
-				...table
-			}
+			table.name.id(): table_copy
 		}
 		context:                table.name
 		next_value_not_allowed: 'a CHECK constraint'
@@ -67,13 +73,19 @@ fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, store
 
 // columns are the names of the columns of the table that the constraint uses.
 fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]string {
+	// The compiler borrows a copy of the table. The function frees it,
+	// because -autofree does not free a &Table in a map.
+	table_copy := &Table{
+		...table.clone()
+	}
+	defer {
+		free_compiler_table(table_copy)
+	}
 	mut c := Compiler{
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
-				...table
-			}
+			table.name.id(): table_copy
 		}
 		context:           table.name
 		restricted:        'a CHECK constraint'
@@ -118,9 +130,20 @@ fn new_check_constraints(mut conn Connection, table Table) !CheckConstraints {
 // position first. These are the new constraints. The file already has the
 // constraints before first.
 fn check_new_check_constraints(mut conn Connection, table Table, first int) ! {
-	for constraint in table.check_constraints[first..] {
-		constraint.compile(mut conn, table, false)!
+	// An index loop and a local, because -autofree does not free the copy of
+	// a for-in loop over a slice, or a call result that is not used.
+	for i in first .. table.check_constraints.len {
+		compiled := table.check_constraints[i].compile(mut conn, table, false)!
+		_ = compiled
 	}
+}
+
+// drop_check_constraints frees the values of c, but not the value at c, for a
+// manualfree function. owned is a copy that the function owns, so -autofree
+// frees it at the end.
+fn drop_check_constraints(c &CheckConstraints) {
+	owned := unsafe { *c }
+	_ = owned
 }
 
 // verify returns an error if a new row does not satisfy a CHECK constraint, or
@@ -147,7 +170,7 @@ fn (c CheckConstraints) verify(mut conn Connection, row Row) ! {
 	for column in c.table.columns {
 		column_name := column.name.sub_entity_name
 		characteristics := c.table.deferrable_not_nulls[column_name] or { continue }
-		if row.data.value(column_name).is_null
+		if row.data.is_null(column_name)
 			&& !catalog.storage.defer_check(c.table, c.table.not_null_names[column_name], characteristics) {
 			return sqlstate_23502(c.table, column_name)
 		}
@@ -167,7 +190,10 @@ fn (c CheckConstraints) verify(mut conn Connection, row Row) ! {
 			continue
 		}
 
-		result := constraint.eval(mut conn, full_row, map[string]Value{})!
+		// A local, because -autofree does not always free a map literal that
+		// is an argument (as_table_elements leaked it).
+		no_params := map[string]Value{}
+		result := constraint.eval(mut conn, full_row, no_params)!
 		if !result.is_null && result.bool_value() == .is_false {
 			return sqlstate_23514('${definition} on ${c.table.name}', c.table.constraint_identifier(definition.name.entity_name), c.table.name)
 		}

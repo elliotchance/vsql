@@ -48,8 +48,10 @@ module vsql
 // privilege on. There are no privileges (#732), so it has every routine.
 fn (mut catalog CatalogConnection) register_routines_view() ! {
 	c := &catalog
-	catalog.add_information_schema_table('CREATE TABLE ROUTINES (\n${routines_columns()}\n)',
-		fn [c] (mut t VirtualTable) ! {
+	// A local, because -autofree does not free an interpolated argument of a
+	// call with "!".
+	create_table := 'CREATE TABLE ROUTINES (\n${routines_columns()}\n)'
+	catalog.add_information_schema_table(create_table, fn [c] (mut t VirtualTable) ! {
 			for routine in t.conn.vsql_routines() {
 				t.next_values(routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
 					routine.func, routine.external))
@@ -154,7 +156,7 @@ fn routines_columns() string {
 // a function. Its routine schema is empty for a function that is not in a
 // schema, such as UPPER. external is the CREATE FUNCTION of a function that
 // create_function registered.
-fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction) []Value {
+fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f &Func, routine_external ?ExternalFunction) []Value {
 	// The CREATE FUNCTION of a function that create_function registered gives
 	// PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON NULL INPUT or
 	// not, and the EXTERNAL NAME.
@@ -264,8 +266,11 @@ fn routine_data_type(catalog_name string, t Type) []Value {
 // columns are NULL.
 fn variadic_data_type(catalog_name string) []Value {
 	mut values := [new_varchar_value('ARRAY')]
-	for v in routine_data_type(catalog_name, Type{SQLType.is_varchar, 0, 0, false, false})[1..] {
-		values << new_null_value(v.typ.typ)
+	// A local and an index loop, because -autofree does not free a call
+	// result that a for-in loop reads.
+	types := routine_data_type(catalog_name, Type{SQLType.is_varchar, 0, 0, false, false})
+	for i in 1 .. types.len {
+		values << new_null_value(types[i].typ.typ)
 	}
 
 	return values
@@ -296,7 +301,10 @@ fn variadic_data_type(catalog_name string) []Value {
 // DTD_IDENTIFIER of the result is 0 (see ROUTINES).
 fn (mut catalog CatalogConnection) register_parameters_view() ! {
 	c := &catalog
-	catalog.add_information_schema_table('CREATE TABLE PARAMETERS (\n${parameters_columns()}\n)',
+	// A local, because -autofree does not free an interpolated string that is
+	// an argument of a ! call.
+	create_table := 'CREATE TABLE PARAMETERS (\n${parameters_columns()}\n)'
+	catalog.add_information_schema_table(create_table,
 		fn [c] (mut t VirtualTable) ! {
 			for routine in t.conn.vsql_routines() {
 				for row in parameters_view_rows(c.catalog_name, routine.specific_name, routine.func) {
@@ -355,7 +363,7 @@ fn parameters_columns() string {
 
 // parameters_view_rows returns the rows of the PARAMETERS view (or
 // VSQL.FUNCTION_PARAMETERS) for the parameters of a function.
-fn parameters_view_rows(catalog_name string, specific_name string, f Func) [][]Value {
+fn parameters_view_rows(catalog_name string, specific_name string, f &Func) [][]Value {
 	null_varchar := new_null_value(.is_varchar)
 	mut rows := [][]Value{}
 	parameters := f.arg_types.len + if f.is_variadic { 1 } else { 0 }

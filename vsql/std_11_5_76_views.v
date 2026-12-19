@@ -41,7 +41,9 @@ fn (mut catalog CatalogConnection) register_views_view() ! {
 		fn [c] (mut t VirtualTable) ! {
 			for table in c.information_schema_tables(mut t.conn) {
 				if table.is_virtual {
-					t.next_values([
+					// A local, because -autofree does not free an array literal that is
+					// an argument (https://github.com/vlang/v/issues/33491).
+					row_values := [
 						new_varchar_value(c.catalog_name), // TABLE_CATALOG
 						new_varchar_value(table.name.schema_name), // TABLE_SCHEMA
 						new_varchar_value(table.name.entity_name), // TABLE_NAME
@@ -49,7 +51,8 @@ fn (mut catalog CatalogConnection) register_views_view() ! {
 						view_check_option(c, table), // CHECK_OPTION
 						yes_or_no(table.updatable), // IS_UPDATABLE
 						yes_or_no(table.updatable), // INSERTABLE_INTO
-					])
+					]
+					t.next_values(row_values)
 				}
 			}
 			t.done()
@@ -108,14 +111,17 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 		COLUMN_NAME ${id} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for view in c.sorted_views() {
-				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
-				for column in usage.columns {
-					t.next_values(view_usage_row(c.catalog_name, view, [
-						column.schema_name,
-						column.entity_name,
-						column.sub_entity_name,
-					]))
+			// Locals and indexes, because -autofree does not free a call
+			// result in a for-in loop, the copy of each element, or an
+			// array literal that is an argument.
+			views := c.sorted_views()
+			for i in 0 .. views.len {
+				usage := t.conn.view_usage_of(c.catalog_name, views[i]) or { continue }
+				for j in 0 .. usage.columns.len {
+					column := unsafe { &usage.columns[j] }
+					used := [column.schema_name, column.entity_name, column.sub_entity_name]
+					row := view_usage_row(c.catalog_name, views[i], used)
+					t.next_values(row)
 				}
 			}
 			t.done()
@@ -130,13 +136,14 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 		SPECIFIC_NAME ${id} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for view in c.sorted_views() {
-				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
-				for routine in usage.routines {
-					t.next_values(view_usage_row(c.catalog_name, view, [
-						vsql_schema_name,
-						routine,
-					]))
+			// See VIEW_COLUMN_USAGE.
+			views := c.sorted_views()
+			for i in 0 .. views.len {
+				usage := t.conn.view_usage_of(c.catalog_name, views[i]) or { continue }
+				for j in 0 .. usage.routines.len {
+					used := [vsql_schema_name, usage.routines[j]]
+					row := view_usage_row(c.catalog_name, views[i], used)
+					t.next_values(row)
 				}
 			}
 			t.done()
@@ -151,13 +158,15 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 		TABLE_NAME ${id} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for view in c.sorted_views() {
-				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
-				for table in usage.tables {
-					t.next_values(view_usage_row(c.catalog_name, view, [
-						table.schema_name,
-						table.entity_name,
-					]))
+			// See VIEW_COLUMN_USAGE.
+			views := c.sorted_views()
+			for i in 0 .. views.len {
+				usage := t.conn.view_usage_of(c.catalog_name, views[i]) or { continue }
+				for j in 0 .. usage.tables.len {
+					table := unsafe { &usage.tables[j] }
+					used := [table.schema_name, table.entity_name]
+					row := view_usage_row(c.catalog_name, views[i], used)
+					t.next_values(row)
 				}
 			}
 			t.done()
@@ -169,7 +178,11 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 fn view_usage_row(catalog_name string, view View, used []string) []Value {
 	mut row := [new_varchar_value(catalog_name), new_varchar_value(view.name.schema_name),
 		new_varchar_value(view.name.entity_name), new_varchar_value(catalog_name)]
-	row << used.map(new_varchar_value(it))
+	// One at a time, because -autofree does not free an array on the right
+	// of <<.
+	for i in 0 .. used.len {
+		row << new_varchar_value(used[i])
+	}
 
 	return row
 }
@@ -236,7 +249,10 @@ fn (mut u ViewUsage) add_correlation(table Table, base_table Identifier, columns
 fn (mut u ViewUsage) add_column(table_name Identifier, column_name string) {
 	mut table := table_name
 	mut name := column_name
-	if correlation := u.correlations[table_name.id()] {
+	// A local, because -autofree does not free a call result that is a map
+	// key.
+	table_id := table_name.id()
+	if correlation := u.correlations[table_id] {
 		// The correlation has the same columns as its table.
 		table = correlation.table
 		name = correlation.columns[correlation.names.index(column_name)] or { return }
@@ -250,10 +266,23 @@ fn (mut u ViewUsage) add_column(table_name Identifier, column_name string) {
 		entity_name:     table.entity_name
 		sub_entity_name: name
 	}
-	if !u.columns.any(it.storage_id() == column.storage_id()) {
+	if !u.has_column(column) {
 		u.columns << column
 		u.columns.sort_with_compare(compare_view_usage)
 	}
+}
+
+// has_column is true if columns has column. The ids are locals, because
+// -autofree does not free a call result in an expression.
+fn (u ViewUsage) has_column(column Identifier) bool {
+	column_id := column.storage_id()
+	for i in 0 .. u.columns.len {
+		id := u.columns[i].storage_id()
+		if id == column_id {
+			return true
+		}
+	}
+	return false
 }
 
 fn (mut u ViewUsage) add_routine(specific_name string) {
@@ -263,11 +292,14 @@ fn (mut u ViewUsage) add_routine(specific_name string) {
 	}
 }
 
+// compare_view_usage has no array literals, because -autofree does not free
+// them in a for loop.
 fn compare_view_usage(a &Identifier, b &Identifier) int {
-	for pair in [[a.schema_name, b.schema_name], [a.entity_name, b.entity_name]] {
-		if pair[0] != pair[1] {
-			return pair[0].compare(pair[1])
-		}
+	if a.schema_name != b.schema_name {
+		return a.schema_name.compare(b.schema_name)
+	}
+	if a.entity_name != b.entity_name {
+		return a.entity_name.compare(b.entity_name)
 	}
 
 	return a.sub_entity_name.compare(b.sub_entity_name)
@@ -285,7 +317,7 @@ fn (mut c Compiler) record_column_usage(e Identifier) {
 	mut tables := c.tables.clone()
 	if !e.is_column_of(c.conn, tables, c.context) {
 		for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
-			scope := c.conn.subquery_scopes[i]
+			scope := &c.conn.subquery_scopes[i]
 			if e.is_column_of(c.conn, scope.tables, scope.context) {
 				tables = scope.tables.clone()
 				break
@@ -308,14 +340,54 @@ fn (mut conn Connection) view_usage_of(catalog_name string, view View) ?ViewUsag
 		...view.name
 		catalog_name: catalog_name
 	}
-	query := view.query_expression() or { return none }
+	query, boxes := view.query_expression() or { return none }
+	defer {
+		free_ast_boxes(boxes)
+	}
 	previous := conn.view_usage
 	mut usage := &ViewUsage{}
 	conn.view_usage = usage
 	defer {
 		conn.view_usage = previous
 	}
-	view_query_plan(mut conn, name, query) or { return none }
+	// A local, because -autofree does not free an unused call result (it
+	// frees the local plan).
+	plan := view_query_plan(mut conn, name, query) or {
+		free_view_usage(usage)
+		return none
+	}
+	_ = plan
 
-	return *usage
+	return take_view_usage(usage)
+}
+
+// free_view_usage frees u and its values. owned is a copy that the function
+// owns, so -autofree frees it at the end. The copy is in a struct, because
+// ViewUsage is @[heap], and nothing frees the heap copy of a local.
+fn free_view_usage(u &ViewUsage) {
+	$if autofree {
+		$if !vsql_arena ? {
+			owned := ViewUsageBox{unsafe { *u }}
+			_ = owned
+			unsafe { free(u) }
+		}
+	}
+}
+
+// ViewUsageBox holds a ViewUsage, so that free_view_usage can free it.
+struct ViewUsageBox {
+	usage ViewUsage
+}
+
+// take_view_usage returns a copy of the values of u, and frees u (but not
+// its values). It has no local, because ViewUsage is @[heap].
+fn take_view_usage(u &ViewUsage) ViewUsage {
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { free(u) }
+			}
+		}
+	}
+	return unsafe { *u }
 }

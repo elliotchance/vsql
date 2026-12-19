@@ -2,6 +2,7 @@
 
 module vsql
 
+import strings
 import time
 
 // ISO/IEC 9075-1:2023, 4.6.3.5, Datetime types
@@ -475,8 +476,12 @@ fn (t Time) str_time() string {
 //
 // See str_time_zone for details about sql_formatting.
 fn (t Time) str_full_time(prec int, allow_time_zone bool, sql_formatting bool) string {
-	return t.str_time() + t.str_fractional_seconds(prec) +
-		t.str_time_zone(allow_time_zone, sql_formatting)
+	// Locals, because -autofree does not free a call result that is a part
+	// of an expression.
+	clock := t.str_time()
+	fraction := t.str_fractional_seconds(prec)
+	zone := t.str_time_zone(allow_time_zone, sql_formatting)
+	return '${clock}${fraction}${zone}'
 }
 
 // str_full_timestamp works the same way as str_full_time but also includes the
@@ -484,11 +489,12 @@ fn (t Time) str_full_time(prec int, allow_time_zone bool, sql_formatting bool) s
 //
 // See str_time_zone for details about sql_formatting.
 fn (t Time) str_full_timestamp(prec int, allow_time_zone bool, sql_formatting bool) string {
-	return t.str_date() + if sql_formatting {
-		' '
-	} else {
-		'T'
-	} + t.str_full_time(prec, allow_time_zone, sql_formatting)
+	// Locals, because -autofree does not free a call result that is a part
+	// of an expression.
+	date := t.str_date()
+	separator := if sql_formatting { ' ' } else { 'T' }
+	full_time := t.str_full_time(prec, allow_time_zone, sql_formatting)
+	return '${date}${separator}${full_time}'
 }
 
 // str_fractional_seconds returns the fraction of the seconds. It is empty for a
@@ -506,9 +512,13 @@ fn (t Time) str_fractional_seconds(prec int) string {
 	// microseconds is ".000006"), then rounded down to the precision.
 	//
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 16.b
-	s := left_pad(int(t.t.nanosecond / 1000).str(), '0', 6)
+	// Locals, because -autofree does not free a slice of a temporary. (It
+	// does not free the result of int.str() either.)
+	micros := int(t.t.nanosecond / 1000)
+	s := '${micros:06}'
+	fraction := s.substr(0, prec)
 
-	return '.' + s[..prec]
+	return '.' + fraction
 }
 
 // str_time_zone returns the time zone, such as '+0500'. It returns an empty
@@ -528,39 +538,13 @@ fn (t Time) str_time_zone(allow_time_zone bool, sql_formatting bool) string {
 		return ''
 	}
 
-	mut s := ''
-	negative := t.time_zone < 0
-	mut time_zone := t.time_zone
-	if negative {
-		time_zone *= -1
-	}
+	// One interpolation, and not "s +=", because -autofree does not free the
+	// old string of += (https://github.com/vlang/v/issues/33541).
+	sign := if t.time_zone < 0 { '-' } else { '+' }
+	time_zone := if t.time_zone < 0 { -int(t.time_zone) } else { int(t.time_zone) }
+	separator := if sql_formatting { ':' } else { '' }
 
-	if t.time_zone >= 0 {
-		s += '+'
-	} else {
-		s += '-'
-	}
-
-	hours := time_zone / 60
-	minutes := time_zone % 60
-
-	if hours < 10 {
-		s += '0${hours}'
-	} else {
-		s += '${hours}'
-	}
-
-	if sql_formatting {
-		s += ':'
-	}
-
-	if minutes < 10 {
-		s += '0${minutes}'
-	} else {
-		s += '${minutes}'
-	}
-
-	return s
+	return '${sign}${time_zone / 60:02}${separator}${time_zone % 60:02}'
 }
 
 // time_zone_value is the current time zone of the session, such as "+05:00".
@@ -572,19 +556,21 @@ fn time_zone_value(conn &Connection) string {
 
 // time_zone_str formats a time zone (in minutes), such as "+05:00".
 fn time_zone_str(time_zone i16) string {
-	mut offset := time_zone
-	mut s := ''
-
+	// A builder, because -autofree does not free the old value of "s += x",
+	// or a call result in a "+".
+	mut offset := i64(time_zone)
+	mut sb := strings.new_builder(6)
 	if offset < 0 {
-		s += '-'
+		sb.write_u8(`-`)
 		offset *= -1
 	} else {
-		s += '+'
+		sb.write_u8(`+`)
 	}
+	write_zpad(mut sb, offset / 60, 2)
+	sb.write_u8(`:`)
+	write_zpad(mut sb, offset % 60, 2)
 
-	s += left_pad(int(offset / 60).str(), '0', 2) + ':' + left_pad(int(offset % 60).str(), '0', 2)
-
-	return s
+	return sb.str()
 }
 
 // set_statement_timestamp reads the clock for a statement that starts. The
@@ -629,12 +615,20 @@ fn local_now(conn &Connection) time.Time {
 // "2022-07-04 14:05:03.120056+05:00".
 fn timestamp_with_time_zone_str(utc time.Time, time_zone i16, prec int) string {
 	local := utc.add_seconds(int(time_zone) * 60)
+	// Locals, and append_string to free the old value, because -autofree
+	// does not free the old value of "+=", or a call result that is an
+	// argument or a receiver.
 	mut s := local.strftime('%Y-%m-%d %H:%M:%S')
 	if prec > 0 {
-		s += '.' + left_pad(int(local.nanosecond / 1000).str(), '0', 6).substr(0, prec)
+		micros := int(local.nanosecond / 1000)
+		padded := '${micros:06}'
+		fraction := padded.substr(0, prec)
+		s = append_string(s, '.', fraction)
 	}
+	zone := time_zone_str(time_zone)
+	s = append_string(s, zone, '')
 
-	return s + time_zone_str(time_zone)
+	return s
 }
 
 fn default_now() (time.Time, i16) {

@@ -29,9 +29,24 @@ struct UpdateStatementSearched {
 //   that gets this error must try the full transaction again.
 // - If the current transaction created the version, the UPDATE replaces only
 //   that version, and does not expire it.
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+// execute_plan does the rest of the work, and frees its values.
+@[manualfree]
 fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
+	stmt.check_set_columns()!
 
+	conn.open_write_connection()!
+	defer {
+		conn.release_write_connection()
+	}
+
+	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
+	return stmt.execute_plan(mut conn, params, mut plan, t, elapsed_parse)
+}
+
+fn (stmt UpdateStatementSearched) check_set_columns() ! {
 	// The SET can change a column only one time.
 	//
 	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 8
@@ -42,14 +57,9 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		}
 		set_columns[clause.column_name] = true
 	}
+}
 
-	conn.open_write_connection()!
-	defer {
-		conn.release_write_connection()
-	}
-
-	mut plan := create_plan(stmt, params, mut conn)!
-	conn.set_last_explain(plan)
+fn (stmt UpdateStatementSearched) execute_plan(mut conn Connection, params map[string]Value, mut plan Plan, t Timer, elapsed_parse time.Duration) !Result {
 	rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 
 	// An UPDATE of a view replaces the rows in its base table. Each column in
@@ -64,9 +74,13 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		conn.resolve_table_identifier(stmt.table_name, false)!
 	}
 	mut catalog := conn.catalog_for(table_name)
-	table := catalog.storage.table(table_name.storage_id())
-	base_rows := if is_view { conn.base_rows(target, rows)! } else { rows }
-	mut column_names := []string{}
+	table := catalog.storage.table_named(table_name)
+	// Only a view has other base rows. Not "else { rows }", because then
+	// -autofree frees rows in neither branch.
+	view_rows := if is_view { conn.base_rows(target, rows)! } else { []Row{} }
+	// The capacity, so that the list never grows (-autofree does not free the
+	// buffer that it outgrows).
+	mut column_names := []string{cap: stmt.set.len}
 	for clause in stmt.set {
 		column_names << if is_view {
 			target.base_column(clause.column_name)!
@@ -91,10 +105,21 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	row_columns := if has_correlation { plan.columns() } else { table.columns }
 	row_table_id := if has_correlation { range_name.id() } else { table_name.id() }
 	mut tables := map[string]&Table{}
+	// The compilers borrow the table, and the function frees it, because
+	// -autofree does not free a &Table in a map.
+	mut row_table := &Table(unsafe { nil })
 	if has_correlation {
-		tables[row_table_id] = &Table{
-			name:    range_name
-			columns: row_columns
+		// Copies, because -autofree does not free a local that only one
+		// branch moves (https://github.com/vlang/v/issues/33765).
+		row_table = &Table{
+			name:    range_name.clone()
+			columns: row_columns.clone()
+		}
+		tables[row_table_id] = row_table
+	}
+	defer {
+		if !isnil(row_table) {
+			free_compiler_table(row_table)
 		}
 	}
 	mut c := Compiler{
@@ -108,7 +133,10 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	//
 	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 5
 	for i, clause in stmt.set {
-		if table.column(column_names[i])!.is_generated_always() {
+		// The column is a local, because -autofree does not free the result
+		// of "call()!" when it calls a method of it.
+		column := table.column(column_names[i])!
+		if column.is_generated_always() {
 			is_default := if clause.source is ContextuallyTypedValueSpecification {
 				clause.source is DefaultSpecification
 			} else {
@@ -140,12 +168,18 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 5.b, 10, 11.b and 12
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 10, 11 and 13
 	// ISO/IEC 9075-2:2023, 15.5, Evaluating a <set clause list>, General Rules, 3.b.ii
-	mut changes := [][]Row{}
+	mut changes := []RowChange{}
 	// vsql compiles the value of each <set clause> for the first row. Then it
-	// keeps the result (by its position) for the rows after it.
-	mut compiled_set := map[int]BoundExpr{}
+	// keeps the result for the rows after it. compiled_at is the position of
+	// the result of each <set clause> in compiled_set, or -1. Arrays, not a
+	// map, because a value of a map is a copy: the copy would fold its
+	// constant (see BoundExpr.fold) again for each row, and -autofree would
+	// not free it. The capacity is enough, so compiled_set never grows.
+	mut compiled_set := []BoundExpr{cap: stmt.set.len}
+	mut compiled_at := []int{len: stmt.set.len, init: -1}
 	for r, row in rows {
-		base := base_rows[r]
+		// A pointer, because -autofree does not free a copy of the row.
+		base := if is_view { unsafe { &view_rows[r] } } else { unsafe { &rows[r] } }
 		conn.begin_row()
 		mut did_modify := false
 
@@ -169,25 +203,15 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 				continue
 			}
 
-			if !has_correlation {
-				c.context = Identifier{
-					catalog_name: table_column.name.catalog_name
-					schema_name:  table_column.name.schema_name
-					entity_name:  table.name.entity_name
-				}
-			}
 			// DEFAULT for an identity column is the next value of its sequence.
 			//
 			// ISO/IEC 9075-2:2023, 15.14, Effect of replacing rows in base tables, General Rules, 7.a
-			c.null_type = table_column.typ
-			c.default_value = table_column.default_value
-			c.identity = identity_of(table, table_column)
-
-			if i !in compiled_set {
-				compiled_set[i] = clause.source.compile(mut c)!
+			if compiled_at[i] < 0 {
+				c.set_column_target(table, table_column, !has_correlation)
+				compiled_set << clause.source.compile(mut c)!
+				compiled_at[i] = compiled_set.len - 1
 			}
-			raw_value := compiled_set[i] or { return error('not compiled') }.eval(mut conn, row,
-				params)!
+			raw_value := compiled_set[compiled_at[i]].eval(mut conn, row, params)!
 
 			if table_column.not_null && raw_value.is_null {
 				return sqlstate_23502(table, column_name)
@@ -218,8 +242,10 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			}
 			if changed {
 				did_modify = true
-				row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
-					table_column.typ)!)
+				// A local, because -autofree does not free an interpolated
+				// string that is an argument of a ! call.
+				msg := 'for column ${column_name}'
+				row2.data.set(column_id, cast(mut conn, msg, raw_value, table_column.typ)!)
 			}
 		}
 
@@ -232,7 +258,10 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			mut after := row2.for_storage()
 			generated_columns.apply(mut conn, mut after)!
 			check_constraints.verify(mut conn, after)!
-			changes << [before, after]
+			changes << RowChange{
+				old: before
+				new: after
+			}
 		}
 	}
 
@@ -242,9 +271,13 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 17.a
 	// ISO/IEC 9075-2:2023, 15.14, Effect of replacing rows in base tables, General Rules, 10.b
 	for change in changes {
-		mut before := change[0]
-		mut after := change[1]
-		if before.object_key(table)! != after.object_key(table)! {
+		mut before := change.old
+		mut after := change.new
+		// Locals, because -autofree does not free a call result that is a part
+		// of an expression.
+		before_key := before.object_key(table)!
+		after_key := after.object_key(table)!
+		if before_key != after_key {
 			catalog.storage.delete_row(table_name.storage_id(), mut before)!
 			moved << after
 		} else {
@@ -255,16 +288,13 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	for mut row in moved {
 		catalog.storage.write_row(mut row, table)!
 	}
-	row_changes := changes.map(RowChange{
-		old: it[0]
-		new: it[1]
-	})
-	apply_referential_actions(mut conn, mut catalog.storage, table, row_changes)!
+	apply_referential_actions(mut conn, mut catalog.storage, table, changes)!
 
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 14.b.ii
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 17.b.ii
 	if is_view {
-		conn.check_view_option(target, changes.map(it[1]))!
+		new_rows := new_rows_of(changes)
+		conn.check_view_option(target, new_rows)!
 	}
 
 	// When the UPDATE identifies no rows, vsql did not evaluate the set
@@ -299,23 +329,19 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			if table_column.generated != none {
 				continue
 			}
-			if !has_correlation {
-				c.context = Identifier{
-					catalog_name: table_column.name.catalog_name
-					schema_name:  table_column.name.schema_name
-					entity_name:  table.name.entity_name
-				}
-			}
-			c.null_type = table_column.typ
-			c.default_value = table_column.default_value
-			c.identity = identity_of(table, table_column)
-			raw_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
+			c.set_column_target(table, table_column, !has_correlation)
+			compiled_expr := clause.source.compile(mut c)!
+			raw_value := compiled_expr.eval(mut conn, empty_row, params)!
 			check_store_assignment(raw_value, table_column.typ)!
 			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
 		}
 	}
 
-	conn.note_row_changes(table, base_rows, row_changes, stmt.current_of)!
+	if is_view {
+		conn.note_row_changes(table, view_rows, changes, stmt.current_of)!
+	} else {
+		conn.note_row_changes(table, rows, changes, stmt.current_of)!
+	}
 
 	// The count is all of the rows that the UPDATE identified, also when their
 	// values did not change.
@@ -324,6 +350,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	return new_result_msg('UPDATE ${rows.len}', elapsed_parse, t.elapsed())
 }
 
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (stmt UpdateStatementSearched) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	conn.open_write_connection()!
 	defer {
@@ -354,4 +382,30 @@ fn (mut p Parser) update_statement_searched() !Stmt {
 	}
 
 	return Stmt(UpdateStatementSearched{table_name, correlation_name, set, p.search_condition()!, none})
+}
+
+// set_column_target sets the Compiler for the value of a column of table: the
+// type of an untyped NULL, and the meaning of DEFAULT. With set_context, the
+// table is also the context. Only a compile uses them, and not the evaluation.
+//
+// -autofree does not free what an assignment to a field replaces, so this
+// frees the old context. Only set_column_target sets it on this Compiler, so it
+// owns it. It does not free the old identity, because the DEFAULT of an
+// identity column that it compiled uses that table (see DefaultIdentity).
+fn (mut c Compiler) set_column_target(table Table, column Column, set_context bool) {
+	if set_context {
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_identifier(&c.context)
+			}
+		}
+		c.context = Identifier{
+			catalog_name: column.name.catalog_name
+			schema_name:  column.name.schema_name
+			entity_name:  table.name.entity_name
+		}
+	}
+	c.null_type = column.typ
+	c.default_value = column.default_value
+	c.identity = identity_of(table, column)
 }

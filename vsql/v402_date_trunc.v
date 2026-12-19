@@ -35,22 +35,22 @@ fn register_date_trunc_funcs(mut conn Connection) ! {
 // date_trunc_type is the type of DATE_TRUNC, which is the type of the source.
 // The field must be a constant that is one of the fields of the source.
 fn date_trunc_type(mut c Compiler, field BoundExpr, source Type) !Type {
-	// A NULL is a constant, but it is not a field.
-	value := if field.constant {
-		field.eval(mut c.conn, Row{}, c.params)!
-	} else {
-		Value{
-			is_null: true
-		}
+	// A NULL is a constant, but it is not a field. The value and its text are
+	// locals, because -autofree does not free the value of an if expression,
+	// or a call result that is the receiver of a call.
+	if !field.constant {
+		return sqlstate_42601("the field of DATE_TRUNC must be a constant that isn't NULL")
 	}
+	value := field.eval(mut c.conn, Row{}, c.params)!
 	if value.is_null {
 		return sqlstate_42601("the field of DATE_TRUNC must be a constant that isn't NULL")
 	}
 
-	name := value.string_value().to_upper()
+	text := value.string_value()
+	name := text.to_upper()
 	index := date_trunc_fields.index(name)
 	if index < 0 {
-		return sqlstate_42601('DATE_TRUNC has no field ${value.string_value()}')
+		return sqlstate_42601('DATE_TRUNC has no field ${text}')
 	}
 
 	if source.typ == .is_date && index < date_trunc_hour + 1 {
@@ -65,7 +65,11 @@ fn date_trunc_type(mut c Compiler, field BoundExpr, source Type) !Type {
 }
 
 fn func_date_trunc(_ FunctionContext, args []Value) !Value {
-	index := date_trunc_fields.index(args[0].string_value().to_upper())
+	// Locals, because -autofree does not free a call result that is the
+	// receiver of a call or an argument.
+	text := args[0].string_value()
+	field := text.to_upper()
+	index := date_trunc_fields.index(field)
 	t := args[1].time_value()
 	mut year, mut month, mut day := t.t.year, t.t.month, t.t.day
 	mut hour, mut minute, mut second, mut nanosecond := t.t.hour, t.t.minute, t.t.second, t.t.nanosecond

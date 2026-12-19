@@ -88,7 +88,8 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		if c.kind in characteristics {
 			return sqlstate_42601('CREATE FUNCTION can only have one ${c.kind}')
 		}
-		characteristics[c.kind] = c.value
+		// The map has its own strings, because -autofree frees the map.
+		characteristics[c.kind] = own_string(c.value)
 	}
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.b
@@ -114,7 +115,8 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 	// must have an <SQL routine spec>, not EXTERNAL. vsql supports only C.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.h, 9.i and 23.a
-	language := characteristics[.language] or { 'SQL' }
+	// -autofree frees language, so it is a copy of the string in the map.
+	language := own_string(characteristics[.language] or { 'SQL' })
 	if language == 'SQL' {
 		return sqlstate_42601('an EXTERNAL function must have a LANGUAGE other than SQL, such as LANGUAGE C')
 	}
@@ -126,9 +128,9 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 	// SQL.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.g
-	access := characteristics[.sql_data_access] or {
+	access := own_string(characteristics[.sql_data_access] or {
 		return sqlstate_42601('CREATE FUNCTION must have an <SQL-data access indication>, such as NO SQL')
-	}
+	})
 	if access != 'NO SQL' {
 		return sqlstate_0a000('${access} is not supported for an EXTERNAL function, only NO SQL')
 	}
@@ -220,55 +222,74 @@ pub:
 pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction {
 	conn.plan_cache.epoch++
 	tokens := tokenize(statement)!
-	stmt, _ := parse_statement(tokens, statement, statement)!
+	parsed := parse_statement(tokens, statement, statement)!
+	stmt := parsed.stmt
 	if stmt !is SchemaFunction {
 		return sqlstate_42601('must provide a CREATE FUNCTION statement')
 	}
 	f := stmt as SchemaFunction
 
-	external := ExternalFunction{
-		name:                 f.name.entity_name
-		parameter_names:      f.parameters.map(it.name)
-		parameter_types:      f.parameters.map(it.typ)
-		return_type:          f.return_type
-		called_on_null_input: f.called_on_null_input
-		external_name:        f.body.name
-	}
+	external := new_external_function(f)
 
-	// vsql always calls the function, like all other functions that it
-	// registers (each of them is a routine of the VSQL schema). For RETURNS
-	// NULL ON NULL INPUT, this wrapper returns NULL, and does not call func.
-	mut body := func
-	if !f.called_on_null_input {
-		null_result := new_null_value(f.return_type.typ)
-		body = fn [func, null_result] (ctx FunctionContext, args []Value) !Value {
-			if args.any(it.is_null) {
-				return null_result
-			}
-			return func(ctx, args)
-		}
-	}
-
-	conn.register_func(Func{
-		name:                 external.name
-		arg_types:            external.parameter_types
-		func:                 body
+	// For RETURNS NULL ON NULL INPUT, vsql returns NULL, and does not call
+	// func (see Func.called_on_null_input). Not a wrapper of func, because V
+	// never frees a closure that is not in a frame (see Connection.keep).
+	// A local, because -autofree does not free a struct literal that is an
+	// argument.
+	has_names := external.parameter_names.any(it != '')
+	definition := Func{
+		name:                 external.name.clone()
+		arg_types:            external.parameter_types.clone()
+		func:                 func
 		return_type:          external.return_type
-		called_on_null_input: true
-		arg_names:            if external.parameter_names.any(it != '') {
-			external.parameter_names
-		} else {
-			[]string{}
-		}
-	})!
-	conn.external_functions << external
+		called_on_null_input: f.called_on_null_input
+		arg_names:            if has_names { external.parameter_names.clone() } else { []string{} }
+	}
+	conn.register_func(definition)!
+	// A call result, and not external, because << copies a local and
+	// -autofree then does not free the local.
+	conn.external_functions << new_external_function(f)
 
 	return external
 }
 
+// new_external_function is the definition of the function of f.
+fn new_external_function(f SchemaFunction) ExternalFunction {
+	// Loops, and not map(), because -autofree copies the array of a map()
+	// into the field, and does not free it
+	// (https://github.com/vlang/v/issues/34325).
+	mut parameter_names := []string{cap: f.parameters.len}
+	mut parameter_types := []Type{cap: f.parameters.len}
+	for i in 0 .. f.parameters.len {
+		parameter_names << f.parameters[i].name.clone()
+		parameter_types << f.parameters[i].typ
+	}
+	return ExternalFunction{
+		name:                 f.name.entity_name.clone()
+		parameter_names:      parameter_names
+		parameter_types:      parameter_types
+		return_type:          f.return_type
+		called_on_null_input: f.called_on_null_input
+		external_name:        f.body.name.clone()
+	}
+}
+
+// drop_external_functions frees the functions and the array (see
+// drop_values). free() of the array frees only the array.
+fn drop_external_functions(f &[]ExternalFunction) {
+	owned := ExternalFunctionsBox{unsafe { *f }}
+	_ = owned
+}
+
+// ExternalFunctionsBox holds functions, so that drop_external_functions can
+// free them.
+struct ExternalFunctionsBox {
+	functions []ExternalFunction
+}
+
 // external_function returns the definition of a function, if create_function
 // registered it.
-fn (conn &Connection) external_function(f Func) ?ExternalFunction {
+fn (conn &Connection) external_function(f &Func) ?ExternalFunction {
 	for e in conn.external_functions {
 		if e.name == f.name && same_function_arg_types(e.parameter_types, f.arg_types) {
 			return e
@@ -283,7 +304,9 @@ fn (conn &Connection) external_function(f Func) ?ExternalFunction {
 fn (mut p Parser) schema_function() !Stmt {
 	p.expect(token_create)!
 	p.expect(token_function)!
-	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
+	// A local, because -autofree does not free the argument of new_*_identifier.
+	qualified := p.local_or_schema_qualified_name()!
+	name := new_function_identifier(qualified.identifier)!
 	p.expect(token_operator_left_paren)!
 	mut parameters := []SqlParameterDeclaration{}
 	if !p.accept(token_operator_right_paren) {
@@ -314,7 +337,11 @@ fn (mut p Parser) schema_function() !Stmt {
 // it. The type comes after the name, and it cannot be an identifier.
 fn (mut p Parser) sql_parameter_declaration() !SqlParameterDeclaration {
 	if p.at_identifier() && p.peek_at(1) !in [token_operator_comma, token_operator_right_paren] {
-		name := new_function_identifier(p.identifier()!.identifier)!.entity_name
+		// Locals, because -autofree does not free a call result that is only
+		// read.
+		chain := p.identifier()!
+		identifier := new_function_identifier(chain.identifier)!
+		name := identifier.entity_name
 		return SqlParameterDeclaration{
 			name: name
 			typ:  p.data_type()!
@@ -437,9 +464,12 @@ fn (mut p Parser) external_body_reference() !ExternalBodyReference {
 	mut name := ''
 	if p.accept(token_name) {
 		name = if p.peek() == token_literal_string {
-			p.character_string_literal()!.string_value()
+			p.character_string_text()!
 		} else {
-			new_function_identifier(p.identifier()!.identifier)!.entity_name
+			// A local, because -autofree does not free a propagated call
+			// result that is an argument (https://github.com/vlang/v/issues/34875).
+			identifier_name := p.identifier_name()!
+			new_function_identifier(identifier_name)!.entity_name
 		}
 	}
 	mut parameter_style := ''

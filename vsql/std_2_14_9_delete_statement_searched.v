@@ -18,6 +18,8 @@ struct DeleteStatementSearched {
 	current_of ?&Cursor
 }
 
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	conn.open_write_connection()!
 	defer {
@@ -30,6 +32,9 @@ fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string
 	return plan.explain(elapsed_parse)
 }
 
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+// execute_plan does the rest of the work, and frees its values.
+@[manualfree]
 fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
@@ -38,19 +43,23 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 		conn.release_write_connection()
 	}
 
+	mut plan := create_plan(stmt, params, mut conn)!
+	conn.set_last_explain(plan)
+	return stmt.execute_plan(mut conn, params, mut plan, t, elapsed_parse)
+}
+
+fn (stmt DeleteStatementSearched) execute_plan(mut conn Connection, params map[string]Value, mut plan Plan, t Timer, elapsed_parse time.Duration) !Result {
 	// A DELETE from a view deletes the rows from its base table.
 	//
 	// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 8.b
 	// ISO/IEC 9075-2:2023, 15.10, Effect of deleting some rows from a viewed table
 	target, is_view := conn.view_target(stmt.table_name, params)!
-	mut table_name := if is_view {
+	table_name := if is_view {
 		target.table
 	} else {
 		conn.resolve_table_identifier(stmt.table_name, false)!
 	}
 	mut catalog := conn.catalog_for(table_name)
-	mut plan := create_plan(stmt, params, mut conn)!
-	conn.set_last_explain(plan)
 	mut rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 	if is_view {
 		rows = conn.base_rows(target, rows)!
@@ -63,19 +72,23 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 	// ISO/IEC 9075-2:2023, 15.8, Effect of deleting rows from base tables, General Rules, 8
 	// ISO/IEC 9075-2:2023, 15.6, Effect of a positioned delete, General Rules, 11.a
 	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 16.b
-	mut deleted := []Row{}
+	// The changes are made in the loop, because -autofree does not free the
+	// result of "map()" in a variable.
+	mut changes := []RowChange{cap: rows.len}
 	for row in rows {
 		// for_storage() is necessary here, because it removes the table names
 		// from the column names. The storage uses only the column names.
 		mut before := row.for_storage()
 		catalog.storage.delete_row(table_name.storage_id(), mut before)!
-		deleted << before
+		changes << RowChange{
+			old:       before
+			is_delete: true
+		}
 	}
 
 	// vsql checks a FOREIGN KEY after it deletes all of the rows. Thus, a
 	// DELETE can delete rows that reference each other.
-	table := catalog.storage.table(table_name.storage_id())
-	changes := deleted.map(RowChange{ old: it, is_delete: true })
+	table := catalog.storage.table_named(table_name)
 	apply_referential_actions(mut conn, mut catalog.storage, table, changes)!
 	conn.note_row_changes(table, rows, changes, stmt.current_of)!
 

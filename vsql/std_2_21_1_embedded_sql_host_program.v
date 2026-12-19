@@ -125,13 +125,13 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 
 		// ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 23.b
 		if in_declare {
-			program += c_declare_section(cs[start..i].string(), mut variables) or {
+			program += c_declare_section(runes_string(cs[start..i]), mut variables) or {
 				return embedded_error(line, err)
 			}
 		} else {
-			program += cs[start..i].string()
+			program += runes_string(cs[start..i])
 		}
-		text := cs[after..end].string()
+		text := runes_string(cs[after..end])
 		new_lines := '\n'.repeat(cs[i..end].count(it == `\n`))
 		start = end + 1
 		i = end + 1
@@ -247,7 +247,7 @@ pub fn precompile_c(source string, file_name string) !PrecompiledProgram {
 	if procedure_lines.len == uncalled.len {
 		return sqlstate_42601('an embedded SQL program must have an SQL statement')
 	}
-	program += cs[start..].string()
+	program += runes_string(cs[start..])
 
 	// An error in a procedure of the module is reported at its line.
 	m := parse_sql_client_module(implied) or {
@@ -308,14 +308,14 @@ fn embedded_procedure(mut procedure_lines []int, line int, text string, names []
 // ISO/IEC 9075-2:2023, 21.1, <embedded SQL host program>, Syntax Rules, 2.b and 5
 fn exec_sql_end(cs []rune, i int) int {
 	if (i > 0 && is_identifier_char(cs[i - 1], true)) || i + 4 > cs.len
-		|| cs[i..i + 4].string().to_upper() != 'EXEC' {
+		|| runes_string(cs[i..i + 4]).to_upper() != 'EXEC' {
 		return -1
 	}
 	mut j := i + 4
 	for j < cs.len && cs[j] == ` ` {
 		j++
 	}
-	if j == i + 4 || j + 3 > cs.len || cs[j..j + 3].string().to_upper() != 'SQL'
+	if j == i + 4 || j + 3 > cs.len || runes_string(cs[j..j + 3]).to_upper() != 'SQL'
 		|| (j + 3 < cs.len && is_identifier_char(cs[j + 3], true)) {
 		return -1
 	}
@@ -344,7 +344,7 @@ fn embedded_variable_names(text string) ![]string {
 			for i < cs.len && is_identifier_char(cs[i], i > start) {
 				i++
 			}
-			name := cs[start..i].string()
+			name := runes_string(cs[start..i])
 			if name != '' && name !in names {
 				names << name
 			}

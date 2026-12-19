@@ -61,16 +61,44 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4.b, 13.d.ii and 14.c
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
+//
+// Like enter_view, vsql saves the names of the connection and puts them back
+// byte for byte. A copy that vsql puts back is in the arena of the statement,
+// and the name that it replaces (see set_current_names) leaks.
 fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifier) ! {
-	current_catalog := conn.current_catalog
-	current_schema := conn.current_schema
-	conn.current_catalog = schema.catalog_name
-	conn.current_schema = schema.schema_name
+	mut saved_catalog := ''
+	mut saved_schema := ''
+	unsafe {
+		vmemcpy(&saved_catalog, &conn.current_catalog, int(sizeof(string)))
+		vmemcpy(&saved_schema, &conn.current_schema, int(sizeof(string)))
+	}
+	// Not assignments, because an assignment frees the old names, which were
+	// saved.
+	unsafe {
+		replace_name(&conn.current_catalog, schema.catalog_name)
+		replace_name(&conn.current_schema, schema.schema_name)
+	}
 	defer {
-		conn.current_catalog = current_catalog
-		conn.current_schema = current_schema
+		unsafe {
+			// The names that create_elements set are copies, which V does not
+			// free when vsql puts the saved names back.
+			$if autofree {
+				$if !vsql_arena ? {
+					conn.current_catalog.free()
+					conn.current_schema.free()
+				}
+			}
+			vmemcpy(&conn.current_catalog, &saved_catalog, int(sizeof(string)))
+			vmemcpy(&conn.current_schema, &saved_schema, int(sizeof(string)))
+		}
 	}
 
+	return stmt.create_elements_in_schema(mut conn)
+}
+
+// create_elements_in_schema creates the elements of the schema. This schema is
+// the current schema (see create_elements).
+fn (stmt SchemaDefinition) create_elements_in_schema(mut conn Connection) ! {
 	// The names of the foreign keys that vsql did not add yet are reserved,
 	// so that a different table cannot use them.
 	mut reserved_names := []string{}
@@ -85,10 +113,12 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 			TableDefinition {
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 6
 				check_schema_element_name(conn, element.table_name)!
-				created, table := element.create_table(mut conn, true, reserved_names)!
-				if created && table.foreign_keys.len > 0 {
-					reserved_names << table.foreign_keys.map(it.name)
-					tables << table
+				result := element.create_table(mut conn, true, reserved_names)!
+				if result.created && result.table.foreign_keys.len > 0 {
+					for i in 0 .. result.table.foreign_keys.len {
+						reserved_names << result.table.foreign_keys[i].name.clone()
+					}
+					tables << result.table.clone()
 				}
 			}
 			ViewDefinition {
@@ -102,7 +132,7 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 	for table in tables {
 		mut catalog := conn.catalog_for(table.name)
 		mut new_table := Table{
-			...catalog.storage.table(table.name.storage_id())
+			...catalog.storage.table_named(table.name)
 			foreign_keys: table.foreign_keys
 		}
 		resolve_foreign_keys(mut conn, mut new_table)!

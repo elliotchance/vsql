@@ -29,11 +29,15 @@ fn (d AddTableConstraintDefinition) execute(mut conn Connection, mut catalog Cat
 		table_name:     table.name
 		table_elements: elements
 	}
-	mut new_table := Table{
-		...definition.table(table.name, table.tid)!
-		id: table.id
-	}
-	new_table.name_constraints(catalog.storage.schema_constraint_names(table.name), catalog.storage.schema_index_names(table.name))!
+	// The id is set after, because -autofree does not free the rest of a
+	// call result that is a spread.
+	mut new_table := definition.table(table.name, table.tid)!
+	new_table.id = table.id
+	// Locals, because -autofree does not free a call result that is an
+	// argument of a call with "!".
+	constraint_names := catalog.storage.schema_constraint_names(table.name)
+	index_names := catalog.storage.schema_index_names(table.name)
+	new_table.name_constraints(constraint_names, index_names)!
 	resolve_foreign_keys(mut conn, mut new_table)!
 	check_new_check_constraints(mut conn, new_table, table.check_constraints.len)!
 
@@ -56,6 +60,10 @@ fn (d AddTableConstraintDefinition) execute(mut conn Connection, mut catalog Cat
 //   type. If the column is a key column, the rows move. vsql also creates each
 //   index of the column again, because the type also changes the key of an
 //   entry.
+//
+// It is manualfree, because -autofree frees the tables (and their rows) while
+// vsql uses them. This occurs in many ways, and there is no small example of
+// them yet.
 fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, table Table, new_table Table) ! {
 	check_constraints := new_check_constraints(mut conn, new_table)!
 	mut changed_types := map[string]Type{}
@@ -64,9 +72,31 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 			changed_types[column.name.sub_entity_name] = column.typ
 		}
 	}
-	is_rewritten := new_table.columns.map(it.not_null) != table.columns.map(it.not_null)
-		|| new_table.columns.len != table.columns.len || changed_types.len > 0
-	indexes := catalog.storage.table_indexes(table.id).filter(it.columns.any(it.name in changed_types))
+	// Locals, because -autofree does not free a call result that is an
+	// operand.
+	new_not_null := new_table.columns.map(it.not_null)
+	old_not_null := table.columns.map(it.not_null)
+	is_rewritten := new_not_null != old_not_null || new_table.columns.len != table.columns.len
+		|| changed_types.len > 0
+	// -autofree does not free them either.
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				new_not_null.free()
+				old_not_null.free()
+			}
+		}
+	}
+	// A loop, because -autofree does not free a call result that is the
+	// receiver of a call, or the result of filter() in a variable
+	// (https://github.com/vlang/v/issues/33831).
+	table_indexes := catalog.storage.table_indexes(table.id)
+	mut indexes := []Index{}
+	for i in 0 .. table_indexes.len {
+		if table_indexes[i].columns.any(it.name in changed_types) {
+			indexes << table_indexes[i]
+		}
+	}
 	for index in indexes {
 		catalog.storage.delete_index(index)!
 	}
@@ -74,14 +104,19 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 	// build_constraint_indexes). update_table builds it from the rows that are
 	// in the table at that time. Thus, the rows move (vsql writes them after
 	// update_table), and vsql does not write them again before update_table.
-	is_moved := new_table.key_columns() != table.key_columns()
+	new_key_columns := new_table.key_columns()
+	old_key_columns := table.key_columns()
+	is_moved := new_key_columns != old_key_columns
 		|| (is_rewritten && new_table.primary_key != table.primary_key)
-		|| new_table.key_columns().any(it in changed_types)
+		|| new_key_columns.any(it in changed_types)
 
 	mut rows := []Row{}
 	mut moved := []Row{}
-	for row in catalog.storage.read_rows(table.name)! {
-		mut r := row.for_storage()
+	// A local, because -autofree does not free a call result that a for-in
+	// loop reads. Indexes, because it does not free the copy of each row.
+	old_rows := catalog.storage.read_rows(table.name)!
+	for i in 0 .. old_rows.len {
+		mut r := old_rows[i].for_storage()
 
 		// vsql deletes a row that moves by its key with the old types.
 		if is_moved {
@@ -91,7 +126,7 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 			r.data.set(name, cast(mut conn, 'for column ${name}', r.data.value(name), typ)!)
 		}
 		for column in new_table.columns {
-			if column.not_null && r.data.value(column.name.sub_entity_name).is_null {
+			if column.not_null && r.data.is_null(column.name.sub_entity_name) {
 				return sqlstate_23502(new_table, column.name.sub_entity_name)
 			}
 		}
@@ -111,7 +146,9 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 	// a missing index of a constraint again from the rows.
 	if is_rewritten {
 		for mut row in rows {
-			catalog.storage.update_row(row, mut row, new_table)!
+			// update_row can change the id of the new row, so the old row is a copy.
+			old_row := row.clone()
+			catalog.storage.update_row(old_row, mut row, new_table)!
 		}
 	}
 	catalog.storage.update_table(new_table)!

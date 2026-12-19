@@ -33,7 +33,9 @@ fn (mut catalog CatalogConnection) register_character_sets_view() ! {
 		DEFAULT_COLLATE_NAME ${id} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			t.next_values([
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [
 				new_varchar_value(c.catalog_name), // CHARACTER_SET_CATALOG
 				new_varchar_value(information_schema_name), // CHARACTER_SET_SCHEMA
 				new_varchar_value('UTF8'), // CHARACTER_SET_NAME
@@ -42,7 +44,8 @@ fn (mut catalog CatalogConnection) register_character_sets_view() ! {
 				new_varchar_value(c.catalog_name), // DEFAULT_COLLATE_CATALOG
 				new_varchar_value(information_schema_name), // DEFAULT_COLLATE_SCHEMA
 				new_varchar_value('UCS_BASIC'), // DEFAULT_COLLATE_NAME
-			])
+			]
+			t.next_values(row_values)
 			t.done()
 		})!
 }

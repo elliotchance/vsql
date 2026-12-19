@@ -1,5 +1,6 @@
 module vsql
 
+import strings
 import math
 import time
 
@@ -45,6 +46,7 @@ struct WithListElement {
 	// recursive_query is only set for an element of a WITH RECURSIVE, see
 	// RecursiveQuery.
 	recursive_query &RecursiveQuery = unsafe { nil }
+mut:
 	// with_key identifies an element that is not of a WITH RECURSIVE (see
 	// key).
 	with_key &WithKey = unsafe { nil }
@@ -83,6 +85,26 @@ mut:
 	rows []Row
 }
 
+// free_rows frees the rows of the result, which it owns. Plan.execute returns
+// a copy of them.
+fn (mut r WithResult) free_rows() {
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { r.rows.free() }
+		}
+	}
+	r.rows = []Row{}
+}
+
+// clone_rows is a copy of each row, which the caller owns.
+fn clone_rows(rows []Row) []Row {
+	mut copies := []Row{cap: rows.len}
+	for i in 0 .. rows.len {
+		copies << rows[i].clone()
+	}
+	return copies
+}
+
 // A RecursiveQuery is a <with list element> of a WITH RECURSIVE. All of the
 // names of the <with list> are in scope in all of its queries (see
 // start_recursive_with). Thus, a query can read itself, or a query that comes
@@ -108,6 +130,48 @@ mut:
 	recursive bool
 }
 
+// own_recursive_query makes the nodes of the statement (see Parser.box) the
+// owner of query, and returns it. The queries of a <with list> point to each
+// other (see finish_recursive_with), so V never frees them.
+fn (mut p Parser) own_recursive_query(query &RecursiveQuery) &RecursiveQuery {
+	$if autofree {
+		$if !vsql_arena ? {
+			if !isnil(p.ast_boxes) {
+				p.ast_boxes.boxes << AstBox(RecursiveQueryBox{query})
+			}
+		}
+	}
+	return query
+}
+
+// RecursiveQueryBox is the AstBox of a RecursiveQuery (see
+// own_recursive_query). Its free frees the query and what only the query has.
+// The queries in reads and stratum have their own boxes.
+struct RecursiveQueryBox {
+	query &RecursiveQuery
+}
+
+fn (b RecursiveQueryBox) is_ast_box() bool {
+	return true
+}
+
+@[manualfree]
+fn (mut b RecursiveQueryBox) free() {
+	$if autofree {
+		$if !vsql_arena ? {
+			mut query := unsafe { b.query }
+			drop_identifier(&query.name)
+			drop_query_expression(&query.query)
+			unsafe {
+				query.columns.free()
+				free_array_buffer(&query.reads)
+				free_array_buffer(&query.stratum)
+				free(query)
+			}
+		}
+	}
+}
+
 // A RecursiveQueryReference is a <query name> that refers to a RecursiveQuery.
 // from is the RecursiveQuery that contains the reference in its query, if
 // there is one. When the query that it refers to is in the same stratum as
@@ -124,30 +188,50 @@ fn (r RecursiveQueryReference) working() bool {
 	return r.from != unsafe { nil } && r.from.stratum.any(it == r.query)
 }
 
+// WithListElementBox holds an element that vsql replaces, so that -autofree
+// frees it (see drop_with_list_element).
+struct WithListElementBox {
+	element WithListElement
+}
+
+// drop_with_list_element frees the values of an element before an assignment
+// replaces it.
+fn drop_with_list_element(element &WithListElement) {
+	$if autofree {
+		$if !vsql_arena ? {
+			old := WithListElementBox{unsafe { *element }}
+			_ = old
+		}
+	}
+}
+
 // add_with_list_element adds element to list, the <with list> that the parser
 // reads now. Its name is in scope from now, for the remaining part of the
 // <with list> and the <query expression body> (until with_query_expression).
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.c and 3.i.i
 fn (mut p Parser) add_with_list_element(list []WithListElement, element WithListElement) ![]WithListElement {
-	for other in list {
-		if other.name.sub_entity_name == element.name.sub_entity_name {
+	// An index, because -autofree copies each value of a for loop.
+	for i in 0 .. list.len {
+		if list[i].name.sub_entity_name == element.name.sub_entity_name {
 			return sqlstate_42601('WITH query ${element.name.sub_entity_name} is specified more than once')
 		}
 	}
 
 	mut new_element := element
+	// This sets the field, because V does not clone a struct update of the
+	// borrowed element. The list would then share the strings of the caller.
+	// The key is a box of the parser, so that it is freed with the nodes
+	// that use it.
 	if new_element.recursive_query == unsafe { nil } {
-		new_element = WithListElement{
-			...element
-			with_key: &WithKey{}
-		}
+		new_element.with_key = p.box(WithKey{})
 	}
 
 	if list.len == 0 {
 		p.with_scopes << []WithListElement{}
 	}
-	p.with_scopes[p.with_scopes.len - 1] << new_element
+	// The scope has its own copy, because vsql frees the scope when it ends.
+	p.with_scopes[p.with_scopes.len - 1] << own_copy(&new_element)
 
 	mut new_list := list.clone()
 	new_list << new_element
@@ -186,15 +270,18 @@ fn (mut p Parser) start_recursive_with(names_after bool) ! {
 	}
 	mut scope := []WithListElement{}
 	if names_after {
-		for name in p.recursive_query_names()! {
+		// A local, because -autofree does not free a call result that is the
+		// array of a for-in loop.
+		names := p.recursive_query_names()!
+		for name in names {
 			if scope.any(it.name.sub_entity_name == name.sub_entity_name) {
 				continue
 			}
 			scope << WithListElement{
 				name:            name
-				recursive_query: &RecursiveQuery{
+				recursive_query: p.own_recursive_query(&RecursiveQuery{
 					name: name
-				}
+				})
 			}
 		}
 	}
@@ -284,9 +371,9 @@ fn (mut p Parser) add_recursive_query_name(name Identifier) !&RecursiveQuery {
 	}
 
 	// A CREATE RECURSIVE VIEW is not in scope yet.
-	query := &RecursiveQuery{
+	query := p.own_recursive_query(&RecursiveQuery{
 		name: name
-	}
+	})
 	p.with_scopes[p.with_scopes.len - 1] << WithListElement{
 		name:            name
 		recursive_query: query
@@ -296,6 +383,23 @@ fn (mut p Parser) add_recursive_query_name(name Identifier) !&RecursiveQuery {
 	return query
 }
 
+// finish_recursive_with_element is finish_recursive_with for a list of one
+// element. -autofree does not free a list literal that is an argument. The
+// function is @[manualfree], so the push does not copy element. Thus, only the
+// buffer of the list is freed (C.array__free), because the caller owns
+// element.
+@[manualfree]
+fn finish_recursive_with_element(element WithListElement) {
+	mut list := []WithListElement{cap: 1}
+	list << element
+	finish_recursive_with(list)
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { C.array__free(&list) }
+		}
+	}
+}
+
 // finish_recursive_with is the end of the <with list> of a WITH RECURSIVE. The
 // parser now knows the queries that each query reads (the query name
 // dependency graph). Thus, it finds the strata (the strongly connected
@@ -303,31 +407,55 @@ fn (mut p Parser) add_recursive_query_name(name Identifier) !&RecursiveQuery {
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ii,
 // 3.j.ii.1, 3.j.ii.2, 3.j.iii, 3.j.iv, 3.j.v and 3.j.vi
+//
+// It is manualfree, because -autofree did not free the result of list.map()
+// or the first copy of each row of a [][]bool. reaches is one array, where
+// reaches[i * n + j] is true when query i depends on query j, immediately or
+// through other queries.
+@[manualfree]
 fn finish_recursive_with(list []WithListElement) {
-	mut queries := list.map(it.recursive_query)
+	n := list.len
+	mut queries := []&RecursiveQuery{cap: n}
+	for i in 0 .. n {
+		queries << list[i].recursive_query
+	}
 
-	// reaches[i][j] is true when query i depends on query j, immediately or
-	// through other queries.
-	mut reaches := [][]bool{len: queries.len, init: []bool{len: queries.len}}
-	for i, query in queries {
+	mut reaches := []bool{len: n * n}
+	for i in 0 .. n {
+		query := queries[i]
 		mut stack := query.reads.clone()
 		for stack.len > 0 {
 			next := stack.pop()
 			j := queries.index(next)
-			if j < 0 || reaches[i][j] {
+			if j < 0 || reaches[i * n + j] {
 				continue
 			}
-			reaches[i][j] = true
+			reaches[i * n + j] = true
 			stack << next.reads
+		}
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { stack.free() }
+			}
 		}
 	}
 
-	for i, mut query in queries {
-		query.recursive = reaches[i][i]
+	for i in 0 .. n {
+		mut query := queries[i]
+		query.recursive = reaches[i * n + i]
 		query.stratum = [query]
-		for j, other in queries {
-			if j != i && reaches[i][j] && reaches[j][i] {
-				query.stratum << other
+		for j in 0 .. n {
+			if j != i && reaches[i * n + j] && reaches[j * n + i] {
+				query.stratum << queries[j]
+			}
+		}
+	}
+
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				free_array_buffer(&queries)
+				reaches.free()
 			}
 		}
 	}
@@ -355,52 +483,13 @@ fn recursive_with_needs_columns(query RecursiveQuery) IError {
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 1, 1.b and 1.c
 fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Correlation) TablePrimary {
 	if name.catalog_name == '' && name.schema_name == '' {
+		// vsql finds the element by its position, and makes the primary outside
+		// of the loops, because -autofree frees a value that a "for element in"
+		// loop returns.
 		for i := p.with_scopes.len - 1; i >= 0; i-- {
-			for element in p.with_scopes[i] {
-				if element.name.sub_entity_name != name.entity_name {
-					continue
-				}
-
-				// The queries of the <with list> read a query of a WITH
-				// RECURSIVE by its name. When the query is recursive, the
-				// query after the <with list> also reads it by its name.
-				if element.recursive_query != unsafe { nil } {
-					mut query := element.recursive_query
-					mut from := p.parsing_recursive_query
-					if from != unsafe { nil } && !from.reads.any(it == query) {
-						from.reads << query
-					}
-					if from != unsafe { nil } || query.recursive {
-						return TablePrimary{
-							body:        RecursiveQueryReference{query, from}
-							with_query:  voidptr(query)
-							correlation: Correlation{
-								name:    if correlation.name.sub_entity_name != '' {
-									correlation.name
-								} else {
-									element.name
-								}
-								columns: correlation.columns
-							}
-						}
-					}
-				}
-
-				return TablePrimary{
-					body:        element.query
-					with_query:  element.key()
-					correlation: Correlation{
-						name:    if correlation.name.sub_entity_name != '' {
-							correlation.name
-						} else {
-							element.name
-						}
-						columns: if correlation.columns.len > 0 {
-							correlation.columns
-						} else {
-							element.columns
-						}
-					}
+			for j in 0 .. p.with_scopes[i].len {
+				if p.with_scopes[i][j].name.sub_entity_name == name.entity_name {
+					return p.query_name_primary(p.with_scopes[i][j], correlation)
 				}
 			}
 		}
@@ -412,19 +501,71 @@ fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Corre
 	}
 }
 
+// query_name_primary returns the <table primary> of a <query name> that names
+// element (see table_or_query_name_primary). With -autofree, V copies the
+// data that it takes from element (vlang/v#33057), because vsql frees element
+// when its scope ends.
+fn (mut p Parser) query_name_primary(element WithListElement, correlation Correlation) TablePrimary {
+	// The queries of the <with list> read a query of a WITH RECURSIVE by its
+	// name. When the query is recursive, the query after the <with list> also
+	// reads it by its name.
+	if element.recursive_query != unsafe { nil } {
+		mut query := element.recursive_query
+		mut from := p.parsing_recursive_query
+		if from != unsafe { nil } && !from.reads.any(it == query) {
+			from.reads << query
+		}
+		if from != unsafe { nil } || query.recursive {
+			return TablePrimary{
+				body:        RecursiveQueryReference{query, from}
+				with_query:  voidptr(query)
+				correlation: Correlation{
+					name:    if correlation.name.sub_entity_name != '' {
+						correlation.name
+					} else {
+						element.name
+					}
+					columns: correlation.columns
+				}
+			}
+		}
+	}
+
+	return TablePrimary{
+		body:        element.query
+		with_query:  element.key()
+		correlation: Correlation{
+			name:    if correlation.name.sub_entity_name != '' {
+				correlation.name
+			} else {
+				element.name
+			}
+			columns: if correlation.columns.len > 0 {
+				correlation.columns
+			} else {
+				element.columns
+			}
+		}
+	}
+}
+
 // check checks the query of a <with list element>, also when no query reads
 // it.
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3 and 3.d
 fn (element WithListElement) check(params map[string]Value, mut conn Connection) ! {
-	next_value_not_allowed := conn.next_value_not_allowed
+	// A flag, not a copy of the old value, because -autofree does not free the
+	// old value of a field that is assigned through a reference.
+	set_next_value := conn.next_value_not_allowed == ''
 	in_derived_table := conn.in_derived_table
-	if next_value_not_allowed == '' {
+	if set_next_value {
 		conn.next_value_not_allowed = 'a WITH query'
 	}
 	conn.in_derived_table = true
 	defer {
-		conn.next_value_not_allowed = next_value_not_allowed
+		if set_next_value {
+			conn.next_value_not_allowed = ''
+		}
 		conn.in_derived_table = in_derived_table
 	}
 
@@ -433,7 +574,7 @@ fn (element WithListElement) check(params map[string]Value, mut conn Connection)
 	} else {
 		create_query_expression_plan(element.query, params, mut conn, Correlation{})!
 	}
-	columns := plan.columns()
+	columns := plan_columns(plan.operations)
 	name := element.name.sub_entity_name
 
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.d.ii
@@ -457,26 +598,38 @@ fn (element WithListElement) check(params map[string]Value, mut conn Connection)
 	}
 }
 
+// pstr is a builder with a local for each part, because -autofree does not free
+// a call result in an interpolation, or the old value of "+=".
 fn (e QueryExpression) pstr(params map[string]Value) string {
-	mut s := e.body.pstr(params)
+	mut sb := strings.new_builder(64)
+	body := e.body.pstr(params)
+	sb.write_string(body)
 
 	if e.order.len > 0 {
-		mut specs := []string{}
-		for spec in e.order {
-			specs << spec.pstr(params)
+		sb.write_string(' ORDER BY ')
+		for i, spec in e.order {
+			if i > 0 {
+				sb.write_string(', ')
+			}
+			text := spec.pstr(params)
+			sb.write_string(text)
 		}
-		s += ' ORDER BY ${specs.join(', ')}'
 	}
 
 	if offset := e.offset {
-		s += ' OFFSET ${offset.pstr(params)} ROWS'
+		offset_text := offset.pstr(params)
+		sb.write_string(' OFFSET ')
+		sb.write_string(offset_text)
+		sb.write_string(' ROWS')
 	}
 
 	if fetch := e.fetch {
-		s += ' ${fetch.pstr(params)}'
+		fetch_text := fetch.pstr(params)
+		sb.write_string(' ')
+		sb.write_string(fetch_text)
 	}
 
-	return s
+	return builder_string(mut sb)
 }
 
 // FetchFirstClause is a <fetch first clause>, or a LIMIT. count is the <fetch
@@ -535,16 +688,18 @@ fn (e SetOperation) pstr(params map[string]Value) string {
 	return '${left} ${op} ${right}'
 }
 
-fn new_set_operation(left SimpleTable, op string, all bool, right SimpleTable) SimpleTable {
+// new_set_operation is a set operation of two sides. The sides are AST boxes
+// (see Parser.box), so that the statement frees them.
+fn (mut p Parser) new_set_operation(left SimpleTable, op string, all bool, right SimpleTable) SimpleTable {
 	return SimpleTable(SetOperation{
-		left:  &QueryExpression{
+		left:  p.box(QueryExpression{
 			body: left
-		}
+		})
 		op:    op
 		all:   all
-		right: &QueryExpression{
+		right: p.box(QueryExpression{
 			body: right
-		}
+		})
 	})
 }
 
@@ -561,19 +716,20 @@ fn (e ParenthesizedQueryExpression) pstr(params map[string]Value) string {
 
 // new_parenthesized_query_expression returns the body of a parenthesized
 // <query expression>, unless it needs to be evaluated before an outer ORDER BY,
-// OFFSET or FETCH FIRST.
-fn new_parenthesized_query_expression(expr QueryExpression) SimpleTable {
+// OFFSET or FETCH FIRST. The query is a copy in a node of the statement (see
+// Parser.box), so the statement frees it. The caller frees expr.
+fn (mut p Parser) new_parenthesized_query_expression(expr QueryExpression) SimpleTable {
 	if expr.order.len == 0 && expr.offset == none && expr.fetch == none {
 		return expr.body
 	}
 
-	return SimpleTable(ParenthesizedQueryExpression{&QueryExpression{
-		...expr
-	}})
+	return SimpleTable(ParenthesizedQueryExpression{p.box(expr)})
 }
 
 // writes must be true if the query changes the database (see
 // PreparedStmt.writes).
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (stmt QueryExpression) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration, writes bool) !Result {
 	t := start_timer()
 
@@ -597,14 +753,28 @@ fn (stmt QueryExpression) execute(mut conn Connection, params map[string]Value, 
 	defer {
 		conn.plan_cache.running = outer_running
 	}
-	mut plan := conn.cached_plan(stmt, params)!
-	conn.set_last_explain(plan)
+	mut plan, borrowed := conn.cached_plan(stmt, params)!
+	if borrowed {
+		conn.set_borrowed_last_explain(plan)
+	} else {
+		conn.set_last_explain(plan)
+	}
 
-	rows := plan.execute([]Row{})!
+	mut rows := plan.execute([]Row{})!
+	mut columns := plan.columns()
 
-	return new_result(plan.columns(), rows, elapsed_parse, t.elapsed())
+	// new_result copies the columns and the rows. This function is manualfree,
+	// so it frees them.
+	result := new_result(columns, rows, elapsed_parse, t.elapsed())
+	unsafe {
+		columns.free()
+		rows.free()
+	}
+	return result
 }
 
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (stmt QueryExpression) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	conn.open_read_connection()!
 	defer {
@@ -651,31 +821,56 @@ fn new_order_operation(order []SortSpecification, params map[string]Value, conn 
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.a.i and 9.c
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
+// set_result_columns is manualfree, because vsql puts each expression into
+// c.result_columns without a copy, and -autofree frees it with exprs. There is
+// no small example of this problem yet.
 fn (mut c Compiler) set_result_columns(body SimpleTable, columns Columns) ! {
-	mut exprs := columns.map(column_derived_column(Column{
-		name: Identifier{
-			sub_entity_name: it.name.sub_entity_name
+	// The operation is a local, because -autofree does not free the result of
+	// a call with "!" when it reads a field of it.
+	operation := if body is QuerySpecification {
+		new_expr_operation(mut c.conn, c.params, body.exprs, c.tables)!
+	} else {
+		ExprOperation{
+			conn:  c.conn
+			exprs: result_column_exprs(mut c.conn, columns)
 		}
-	}))
-	if body is QuerySpecification {
-		exprs = new_expr_operation(mut c.conn, c.params, body.exprs, c.tables)!.exprs
 	}
 
+	// -autofree does not free the old value of a field that is assigned
+	// through a reference, so this frees it.
+	unsafe { free_sort_keys(mut c.result_columns) }
 	c.result_columns = map[string][]ValueExpression{}
-	for i, column in columns {
-		if !column.unnamed {
-			c.result_columns[column.name.sub_entity_name] << exprs[i].expr
+	for i in 0 .. columns.len {
+		if !columns[i].unnamed {
+			c.result_columns[columns[i].name.sub_entity_name] << operation.exprs[i].expr
 		}
 	}
 }
 
+// result_column_exprs are the expressions of set_result_columns for a query
+// that is not a query specification. Each is a reference to its column.
+fn result_column_exprs(mut conn Connection, columns Columns) []DerivedColumn {
+	mut exprs := []DerivedColumn{cap: columns.len}
+	for i in 0 .. columns.len {
+		// A local, because -autofree does not free a struct literal that is an
+		// argument.
+		column := Column{
+			name: Identifier{
+				sub_entity_name: columns[i].name.sub_entity_name
+			}
+		}
+		exprs << column_derived_column(mut conn, column)
+	}
+	return exprs
+}
+
 fn (o &OrderOperation) str() string {
-	mut specs := []string{}
+	mut specs := []string{cap: o.order.len}
 	for spec in o.order {
 		specs << spec.pstr(o.params)
 	}
 
-	return 'ORDER BY ${specs.join(', ')}'
+	return prefixed_join('ORDER BY ', specs, ', ')
 }
 
 fn (o &OrderOperation) columns() Columns {
@@ -826,27 +1021,40 @@ fn (o &LimitOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
-fn new_limit_operation(fetch ?FetchFirstClause, offset ?ValueSpecification, params map[string]Value, mut conn Connection, columns Columns) &LimitOperation {
+fn new_limit_operation(fetch ?FetchFirstClause, offset ?ValueSpecification, params map[string]Value, mut conn Connection, columns Columns, order []SortSpecification, tables map[string]&Table, result_columns map[string][]ValueExpression) &LimitOperation {
 	return &LimitOperation{
-		fetch:   fetch
-		offset:  offset
-		params:  params
-		columns: columns
-		conn:    conn
+		fetch:          fetch
+		offset:         offset
+		params:         params
+		columns:        columns
+		conn:           conn
+		order:          order
+		tables:         tables
+		result_columns: result_columns
 	}
 }
 
+// A builder and locals, because -autofree frees neither the old value of
+// "s +=" nor a call result in an interpolation.
 fn (o &LimitOperation) str() string {
-	mut s := ''
+	mut sb := strings.new_builder(32)
 
 	if offset := o.offset {
-		s = 'OFFSET ${offset.pstr(o.params)} ROWS'
+		text := offset.pstr(o.params)
+		sb.write_string('OFFSET ')
+		sb.write_string(text)
+		sb.write_string(' ROWS')
 	}
 
 	if fetch := o.fetch {
-		s += ' ${fetch.pstr(o.params)}'
+		text := fetch.pstr(o.params)
+		if sb.len > 0 {
+			sb.write_string(' ')
+		}
+		sb.write_string(text)
 	}
 
+	s := sb.str()
 	return s.trim_space()
 }
 
@@ -863,7 +1071,8 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	}
 	mut offset := i64(0)
 	if off := o.offset {
-		offset = row_count('OFFSET', off.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
+		compiled_expr := off.compile(mut c)!
+		offset = row_count('OFFSET', compiled_expr.eval(mut o.conn, Row{}, o.params)!)!
 
 		// General Rule 6b: The offset must not be negative.
 		if offset < 0 {
@@ -879,7 +1088,8 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	// (General Rules, 7.b.ii).
 	mut fetch := i64(rows.len)
 	if f := o.fetch {
-		value := f.count.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+		compiled_expr := f.count.compile(mut c)!
+		value := compiled_expr.eval(mut o.conn, Row{}, o.params)!
 		fetch = if f.percent {
 			fetch_percentage(value, rows.len)!
 		} else {
@@ -903,7 +1113,14 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 		}
 	}
 
-	return rows[offset..end]
+	// The rows are copied one at a time, and rows is not sliced. With
+	// -autofree, a slice marks the buffer of rows as shared, so the caller
+	// would not free the rows in it.
+	mut result := []Row{cap: end - int(offset)}
+	for i in int(offset) .. end {
+		result << rows[i]
+	}
+	return result
 }
 
 // max_rows is the number of rows (OFFSET + FETCH) that execute uses from the
@@ -923,9 +1140,11 @@ fn (mut o LimitOperation) max_rows() !int {
 	}
 	mut offset := i64(0)
 	if off := o.offset {
-		offset = row_count('OFFSET', off.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
+		compiled_expr := off.compile(mut c)!
+		offset = row_count('OFFSET', compiled_expr.eval(mut o.conn, Row{}, o.params)!)!
 	}
-	fetch := row_count('FETCH FIRST', f.count.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
+	compiled_count := f.count.compile(mut c)!
+	fetch := row_count('FETCH FIRST', compiled_count.eval(mut o.conn, Row{}, o.params)!)!
 	if offset < 0 || fetch < 1 || fetch >= i64(max_int) - offset {
 		return max_int
 	}
@@ -1037,9 +1256,11 @@ struct SetOperationOperation {
 	all     bool
 	columns Columns
 mut:
-	conn  &Connection
-	left  Plan
-	right Plan
+	conn &Connection
+	// left and right are the plans of the two sides. The operation borrows
+	// them from the subplans of its plan.
+	left  &Plan
+	right &Plan
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
@@ -1048,9 +1269,17 @@ fn (o &SetOperationOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
-fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn Connection) !&SetOperationOperation {
-	left_columns := left.columns()
-	right_columns := right.columns()
+fn new_set_operation_operation(op SetOperation, left &Plan, right &Plan, mut conn Connection) !&SetOperationOperation {
+	// V does not free a result that it thinks is part of the plan, so this
+	// frees them.
+	mut left_columns := left.columns()
+	mut right_columns := right.columns()
+	defer {
+		unsafe {
+			left_columns.free()
+			right_columns.free()
+		}
+	}
 	if left_columns.len != right_columns.len {
 		return sqlstate_42601('each ${op.op} query must have the same number of columns')
 	}
@@ -1082,7 +1311,7 @@ fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn 
 		}
 	}
 
-	return &SetOperationOperation{op.op, op.all, columns, conn, left, right, StepStats{}}
+	return &SetOperationOperation{op.op, op.all, columns, conn, unsafe { left }, unsafe { right }, StepStats{}}
 }
 
 fn (o &SetOperationOperation) str() string {
@@ -1110,8 +1339,22 @@ fn (o &SetOperationOperation) columns() Columns {
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 3.b
 fn (mut o SetOperationOperation) execute(_ []Row) ![]Row {
-	left := o.values(o.left.execute_nested(mut o.stats)!, o.left.columns())!
-	right := o.values(o.right.execute_nested(mut o.stats)!, o.right.columns())!
+	// The rows are locals, because -autofree does not free a call result that
+	// is an argument.
+	left_input := o.left.execute_nested(mut o.stats)!
+	// -autofree does not free a local that is only an argument, so the defers
+	// free the columns.
+	left_columns := o.left.columns()
+	defer {
+		free_columns(&left_columns)
+	}
+	left := o.values(left_input, left_columns)!
+	right_input := o.right.execute_nested(mut o.stats)!
+	right_columns := o.right.columns()
+	defer {
+		free_columns(&right_columns)
+	}
+	right := o.values(right_input, right_columns)!
 
 	mut kept := RowSet{}
 	if o.op == 'UNION' {
@@ -1142,7 +1385,10 @@ fn (mut o SetOperationOperation) execute(_ []Row) ![]Row {
 			}
 
 			mut is_matched := false
-			for j in right_rows.candidates(values) {
+			// A local, because -autofree does not free a call result that is a
+			// loop container.
+			positions := right_rows.candidates(values)
+			for j in positions {
 				if !matched[j] && is_duplicate_row(o.conn, values, right[j])! {
 					matched[j] = o.all
 					is_matched = true
@@ -1172,11 +1418,14 @@ fn (mut o SetOperationOperation) execute(_ []Row) ![]Row {
 // result.
 fn (mut o SetOperationOperation) values(rows []Row, columns Columns) ![][]Value {
 	mut all_values := [][]Value{}
-	for row in rows {
+	// Indexes and locals, because -autofree does not free the copy of each
+	// row and column of a for loop, or a call result that is an argument.
+	context := 'in ${o.op}'
+	for r in 0 .. rows.len {
 		mut values := []Value{}
-		for i, column in columns {
-			values << convert_to_combined_type(mut o.conn, 'in ${o.op}', row.get_column(column)!,
-				o.columns[i].typ)!
+		for i in 0 .. columns.len {
+			value := rows[r].get_column(columns[i])!
+			values << convert_to_combined_type(mut o.conn, context, value, o.columns[i].typ)!
 		}
 		all_values << values
 	}
@@ -1215,11 +1464,15 @@ fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn
 	// (vsql applies the select list of a query specification again.)
 	mut stmt := query.query
 	if stmt.body is QuerySpecification {
+		// The plan owns the inner query (see Connection.plan_ref). It is a
+		// local first, because -autofree does not free a literal that is an
+		// argument.
+		inner := QueryExpression{
+			body: stmt.body
+		}
 		stmt = QueryExpression{
 			...stmt
-			body: ParenthesizedQueryExpression{&QueryExpression{
-				body: stmt.body
-			}}
+			body: ParenthesizedQueryExpression{conn.plan_ref(inner)}
 		}
 	}
 
@@ -1236,8 +1489,11 @@ fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.5.A and
 // 3.j.ix.5.B
+//
+// It is @[manualfree], because the plan has the columns of state, which is
+// its copy of the state of the query.
+@[manualfree]
 fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
-	name := query.name.sub_entity_name
 	mut state := conn.recursive_queries[voidptr(query)] or {
 		RecursiveQueryState{
 			depth: -1
@@ -1245,15 +1501,21 @@ fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
 	}
 	if state.anchor {
 		state.anchor_read = true
-		conn.recursive_queries[voidptr(query)] = state
+		conn.set_recursive_query(voidptr(query), &state)
 	}
 	if state.depth < 0 || conn.subquery_scopes.len > state.depth {
-		return sqlstate_42601('WITH RECURSIVE query ${name} cannot be read in a subquery of its own query, other than in FROM')
+		return sqlstate_42601('WITH RECURSIVE query ${query.name.sub_entity_name} cannot be read in a subquery of its own query, other than in FROM')
 	}
 	conn.recursive_reads++
 
+	operation := new_working_table_operation(voidptr(query), state.columns, conn)
+	// The function is manualfree, so it frees its copy of the state.
+	unsafe {
+		state.columns.free()
+		state.rows.free()
+	}
 	return Plan{
-		operations: [&WorkingTableOperation{voidptr(query), state.columns, conn, StepStats{}}]
+		operations: [PlanOperation(operation)]
 	}
 }
 
@@ -1269,11 +1531,22 @@ fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
 // 3.j.vii.1, 3.j.vii.1.A, 3.j.vii.1.B, 3.j.vii.2 and 3.j.viii
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 19.b.ii.2,
 // 19.b.ii.2.B, 19.b.ii.2.C.I, 19.b.ii.2.C.II.1 and 19.b.ii.2.C.II.2
+//
+// It is @[manualfree], because the plan owns the plans of the members (see
+// RecursiveMember), and -autofree must not free them.
+@[manualfree]
 fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, mut conn Connection) !Plan {
+	// A copy of the array of pointers. The function is manualfree, so it frees
+	// the copy.
 	stratum := query.stratum
 	defer {
 		for member in stratum {
 			conn.recursive_queries.delete(voidptr(member))
+		}
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { stratum.free() }
+			}
 		}
 	}
 
@@ -1282,30 +1555,45 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 	// columns until it plans the anchor, so the plan of the other side can
 	// fail.
 	mut members := []RecursiveMember{}
-	mut recursive_sides := []QueryExpression{}
+	// The sides are pointers into the queries. A copy was sometimes a clone and
+	// sometimes not, so this function could not free the copies.
+	mut recursive_sides := []&QueryExpression{}
+	defer {
+		unsafe { recursive_sides.free() }
+	}
 	for member in stratum {
-		body := member.query.body
-		mut recursive_side := member.query
-		mut anchor := Plan{}
-		mut has_anchor := false
+		// A pointer, because V clones a copy of the body here, and this function
+		// is manualfree.
+		body := unsafe { &member.query.body }
+		mut recursive_side := unsafe { &member.query }
+		mut anchor := &Plan(unsafe { nil })
 		mut all := match body {
 			SetOperation { body.all }
 			QuerySpecification { !body.distinct }
 			else { true }
 		}
 		if body is SetOperation && body.op == 'UNION' {
-			anchor, has_anchor = plan_recursive_anchor(stratum, *body.left, params, mut
-				conn)!
-			if has_anchor {
-				recursive_side = *body.right
+			anchor = unsafe {
+				plan_recursive_anchor(stratum, *body.left, params, mut conn) or {
+					free_recursive_members(mut members)
+					return err
+				}
+			}
+			if !isnil(anchor) {
+				recursive_side = body.right
 			} else {
-				anchor, has_anchor = plan_recursive_anchor(stratum, *body.right, params, mut
-					conn)!
-				if has_anchor {
-					recursive_side = *body.left
+				anchor = unsafe {
+					plan_recursive_anchor(stratum, *body.right, params, mut conn) or {
+						free_recursive_members(mut members)
+						return err
+					}
+				}
+				if !isnil(anchor) {
+					recursive_side = body.left
 				}
 			}
 		}
+		has_anchor := !isnil(anchor)
 		members << RecursiveMember{
 			key:        voidptr(member)
 			all:        all
@@ -1315,11 +1603,58 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		recursive_sides << recursive_side
 	}
 
+	// The members own their plans and columns until the plan of the stratum
+	// owns them. The function is manualfree, so it frees them when there is
+	// an error.
+	plan := finish_recursive_union_plan(stratum, mut members, recursive_sides, params, mut
+		conn) or {
+		free_recursive_members(mut members)
+		return err
+	}
+	// The operation has a copy of members, because V copies a mut argument
+	// into a struct. The copy has its own columns, but the same plans.
+	$if autofree {
+		$if !vsql_arena ? {
+			for i in 0 .. members.len {
+				unsafe { members[i].columns.free() }
+			}
+			unsafe { free_array_buffer(&members) }
+		}
+	}
+	return plan
+}
+
+// free_recursive_members frees the plans and the columns of members when vsql
+// cannot make the plan of their stratum (see create_recursive_union_plan).
+@[manualfree]
+fn free_recursive_members(mut members []RecursiveMember) {
+	$if autofree {
+		$if !vsql_arena ? {
+			for i in 0 .. members.len {
+				free_plan(members[i].anchor)
+				free_plan(members[i].recursive)
+				unsafe { members[i].columns.free() }
+			}
+			unsafe { free_array_buffer(&members) }
+		}
+	}
+}
+
+// finish_recursive_union_plan is the part of create_recursive_union_plan after
+// it planned the anchors. It is manualfree for the same reason.
+@[manualfree]
+fn finish_recursive_union_plan(stratum []&RecursiveQuery, mut members []RecursiveMember, recursive_sides []&QueryExpression, params map[string]Value, mut conn Connection) !Plan {
 	// Each cycle has an anchor when the queries that are not anchors do not
 	// make a cycle alone. vsql plans them in the order that they read each
 	// other, after the anchors.
 	mut order := []int{}
 	mut visiting := []bool{len: stratum.len}
+	defer {
+		unsafe {
+			order.free()
+			visiting.free()
+		}
+	}
 	for i in 0 .. stratum.len {
 		if !members[i].has_anchor {
 			if !recursive_order(stratum, members, i, mut visiting, mut order) {
@@ -1331,65 +1666,98 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 	// The columns of the working tables are recursive (see Column.recursive).
 	for i, mut member in members {
 		if member.has_anchor {
-			member.columns = working_columns(stratum[i], member.anchor.columns())!
+			member.columns = working_columns(stratum[i], member.anchor)!
 		}
 	}
 	for i in order {
-		members[i].recursive = plan_recursive_member(members, recursive_sides[i], params, mut
+		plan_recursive_order_member(stratum, mut members, i, recursive_sides[i], params, mut
 			conn)!
-		members[i].columns = working_columns(stratum[i], members[i].recursive.columns())!
 	}
 	changed := plan_recursive_sides(stratum, mut members, recursive_sides, params, mut
 		conn)!
 	if changed {
 		for i in order {
-			members[i].recursive = plan_recursive_member(members, recursive_sides[i], params, mut
-				conn)!
-			members[i].columns = working_columns(stratum[i], members[i].recursive.columns())!
+			plan_recursive_order_member(stratum, mut members, i, recursive_sides[i],
+				params, mut conn)!
 		}
 		plan_recursive_sides(stratum, mut members, recursive_sides, params, mut conn)!
 	}
 
 	// The result is not recursive outside of its own query.
-	for mut member in members {
-		member.columns = member.columns.map(Column{
-			...it
-			recursive: false
-		})
+	// -autofree does not free the old value of a field that is assigned
+	// through a reference, so this frees it. The capacity, so that the array
+	// never grows (-autofree does not free the buffer that it outgrows).
+	for i in 0 .. members.len {
+		mut columns := []Column{cap: members[i].columns.len}
+		for j in 0 .. members[i].columns.len {
+			columns << Column{
+				...members[i].columns[j]
+				recursive: false
+			}
+		}
+		// The function is manualfree, so the new columns take the values of
+		// the old columns (they are not copies). Thus, only the buffer of the
+		// old array is freed (C.array__free).
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { C.array__free(&members[i].columns) }
+			}
+		}
+		members[i].columns = columns
 	}
 
-	mut plan := Plan{}
+	// The plan owns the plans of the members, and the operation borrows them.
+	// It is on the heap, because V moved a local plan to the heap, and did
+	// not free that copy after it returned the plan (see unbox_plan).
+	mut plan := &Plan{}
 	mut n := 1
-	for member in members {
+	// A pointer to each element, because V copies the element of a
+	// for-in loop, and does not free the copy in a manualfree function.
+	for i_member in 0 .. members.len {
+		member := unsafe { &members[i_member] }
 		if member.has_anchor {
-			plan.subplans['\$${n}'] = &Plan{
-				...member.anchor
-			}
+			plan.subplans['\$${n}'] = member.anchor
 			n++
 		}
-		plan.subplans['\$${n}'] = &Plan{
-			...member.recursive
-		}
+		plan.subplans['\$${n}'] = member.recursive
 		n++
 	}
 	plan.operations << &RecursiveUnionOperation{members, 0, conn, StepStats{}}
 
-	return plan
+	return unsafe { unbox_plan(plan) }
+}
+
+// plan_recursive_order_member plans member i, which is not an anchor
+// expression, and sets its columns. -autofree does not free the old value of a
+// field that is assigned through a reference, so this frees it.
+@[manualfree]
+fn plan_recursive_order_member(stratum []&RecursiveQuery, mut members []RecursiveMember, i int, side &QueryExpression, params map[string]Value, mut conn Connection) ! {
+	recursive := plan_recursive_member(members, *side, params, mut conn)!
+	members[i].recursive = replace_plan(members[i].recursive, recursive)
+	columns := working_columns(stratum[i], members[i].recursive)!
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { members[i].columns.free() }
+		}
+	}
+	members[i].columns = columns
 }
 
 // RecursiveMember is a query of a recursive stratum (by its key). When it is an
 // anchor expression (has_anchor), anchor is the side of its UNION that does not
 // read the stratum. Then recursive is the other side. If not, recursive is all
 // of its query. all is false when vsql does not add the rows that are already
-// in its result again. columns are the columns of its result.
+// in its result again. columns are the columns of its result. The plan of the
+// stratum owns anchor and recursive (see create_recursive_union_plan), and the
+// members borrow them.
 struct RecursiveMember {
 	key        voidptr
 	all        bool
 	has_anchor bool
 mut:
 	columns   Columns
-	anchor    Plan
-	recursive Plan
+	anchor    &Plan = unsafe { nil }
+	recursive &Plan = unsafe { nil }
 }
 
 // recursive_order adds query i of stratum (which is not an anchor expression)
@@ -1421,25 +1789,34 @@ fn recursive_anchor_error(stratum []&RecursiveQuery) IError {
 		name := stratum[0].name.sub_entity_name
 		return sqlstate_42601('WITH RECURSIVE query ${name} must be a UNION of a query that does not read ${name} and one that does')
 	}
-	names := stratum.map(it.name.sub_entity_name).join(', ')
+	names := join_strings(stratum.map(it.name.sub_entity_name), ', ')
 
 	return sqlstate_42601('WITH RECURSIVE queries ${names} read each other, so one of them must be a UNION of a query that does not read them and one that does')
 }
 
 // working_columns are the columns of the working table of query, which has
-// the types of columns.
-fn working_columns(query &RecursiveQuery, columns Columns) !Columns {
+// the types of the columns of plan. It reads the columns of plan itself,
+// because its callers are manualfree, and -autofree would not free them there.
+fn working_columns(query &RecursiveQuery, plan &Plan) !Columns {
+	// V does not free a result that it thinks is part of plan, so this frees
+	// it.
+	mut columns := plan.columns()
+	defer {
+		unsafe { columns.free() }
+	}
 	if columns.len != query.columns.len {
 		return sqlstate_42601('WITH query ${query.name.sub_entity_name} has ${query.columns.len} columns, but its query has ${columns.len}')
 	}
 
-	mut working := []Column{}
-	for i, column in columns {
+	// The capacity, so that the array never grows (-autofree does not free
+	// the buffer that it outgrows).
+	mut working := []Column{cap: columns.len}
+	for i in 0 .. columns.len {
 		working << Column{
 			name:      Identifier{
 				sub_entity_name: query.columns[i].sub_entity_name
 			}
-			typ:       column.typ
+			typ:       columns[i].typ
 			recursive: true
 		}
 	}
@@ -1452,31 +1829,51 @@ fn working_columns(query &RecursiveQuery, columns Columns) !Columns {
 // derived gets the combined type of the two sides. It returns true if this
 // changed the type of a column of a working table, because then vsql must plan
 // it again.
-fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember, recursive_sides []QueryExpression, params map[string]Value, mut conn Connection) !bool {
+//
+// It is @[manualfree], because the member gets the plan of its side, and
+// -autofree must not free it.
+@[manualfree]
+fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember, recursive_sides []&QueryExpression, params map[string]Value, mut conn Connection) !bool {
 	mut changed := false
 	for i in 0 .. members.len {
 		if !members[i].has_anchor {
 			continue
 		}
 		before := conn.recursive_reads
-		recursive := plan_recursive_member(members, recursive_sides[i], params, mut
+		mut recursive := plan_recursive_member(members, *recursive_sides[i], params, mut
 			conn)!
 		if conn.recursive_reads == before {
+			recursive.free()
 			return recursive_anchor_error(stratum)
 		}
-		recursive_columns := recursive.columns()
+		mut recursive_columns := recursive.columns()
+		// The function is manualfree, so it frees the copies of the columns.
+		defer {
+			unsafe { recursive_columns.free() }
+		}
 		mut columns := members[i].columns.clone()
 		if recursive_columns.len != columns.len {
+			recursive.free()
+			unsafe { columns.free() }
 			return sqlstate_42601('each UNION query must have the same number of columns')
 		}
 
 		// The type of a column that is not recursively derived does not depend
 		// on the types of the working tables, so vsql knows it now.
-		anchor_columns := members[i].anchor.columns()
-		for j, column in columns {
+		mut anchor_columns := members[i].anchor.columns()
+		defer {
+			unsafe { anchor_columns.free() }
+		}
+		// A pointer to each element, because V copies the element of a
+		// for-in loop, and does not free the copy in a manualfree function.
+		for j in 0 .. columns.len {
+			column := unsafe { &columns[j] }
 			typ := combine_types(column.typ, recursive_columns[j].typ) or {
-				return sqlstate_42804('in column ${j + 1} of UNION', column.typ.str(),
+				recursive.free()
+				err42804 := sqlstate_42804('in column ${j + 1} of UNION', column.typ.str(),
 					recursive_columns[j].typ.str())
+				unsafe { columns.free() }
+				return err42804
 			}
 			if !recursive_columns[j].recursive {
 				not_null := anchor_columns[j].not_null || recursive_columns[j].not_null
@@ -1488,10 +1885,17 @@ fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember
 				}
 			}
 			if !members[i].all {
-				check_grouping_operand(mut conn, columns[j].typ, 'column ${j + 1} of UNION')!
+				check_grouping_operand(mut conn, columns[j].typ, 'column ${j + 1} of UNION') or {
+					recursive.free()
+					unsafe { columns.free() }
+					return err
+				}
 			}
 		}
-		members[i].recursive = recursive
+		members[i].recursive = replace_plan(members[i].recursive, recursive)
+		// -autofree does not free the old value of a field that is assigned
+		// through a reference, so this frees it.
+		unsafe { members[i].columns.free() }
 		members[i].columns = columns
 	}
 
@@ -1501,13 +1905,18 @@ fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember
 // plan_recursive_member plans side, the query of a member (or the side of its
 // UNION) that reads the working tables. The working tables have the columns of
 // members (when vsql knows them).
+//
+// It is @[manualfree], because each state has the columns of a member, and
+// -autofree frees a state at the end of the loop. set_recursive_query keeps a
+// copy of the state.
+@[manualfree]
 fn plan_recursive_member(members []RecursiveMember, side QueryExpression, params map[string]Value, mut conn Connection) !Plan {
-	for member in members {
+	// A pointer to each element, because V copies the element of a
+	// for-in loop, and does not free the copy in a manualfree function.
+	for i_member in 0 .. members.len {
+		member := unsafe { &members[i_member] }
 		if member.columns.len > 0 {
-			conn.recursive_queries[member.key] = RecursiveQueryState{
-				depth:   conn.subquery_scopes.len
-				columns: member.columns
-			}
+			conn.set_recursive_iteration(member.key, member.columns, []Row{})
 		} else {
 			conn.recursive_queries.delete(member.key)
 		}
@@ -1516,24 +1925,47 @@ fn plan_recursive_member(members []RecursiveMember, side QueryExpression, params
 	return create_query_expression_plan(side, params, mut conn, Correlation{})
 }
 
+// set_recursive_query sets the state of a RecursiveQuery (by its key) to a copy
+// of state. The map frees the copy when vsql replaces or deletes it. vsql makes
+// the copy in the arena of the statement, but grows the map while the arena is
+// paused (see arena_pause). Thus, the map stays on the heap after vsql
+// releases the arena. vsql always deletes the entries before then.
+fn (mut c Connection) set_recursive_query(key voidptr, state &RecursiveQueryState) {
+	copy := own_copy(state)
+	h := arena_pause()
+	c.recursive_queries[key] = copy
+	arena_resume(h)
+}
+
 // plan_recursive_anchor plans side of a UNION of a query of stratum as its
-// anchor. It returns false if side reads the stratum, because then it is not
-// the anchor.
-fn plan_recursive_anchor(stratum []&RecursiveQuery, side QueryExpression, params map[string]Value, mut conn Connection) !(Plan, bool) {
+// anchor. It returns nil if side reads the stratum, because then it is not the
+// anchor. It is @[manualfree], because the plan that it returns is on the heap
+// (see heap_plan).
+//
+// It is @[unsafe], because it can return nil.
+@[manualfree; unsafe]
+fn plan_recursive_anchor(stratum []&RecursiveQuery, side QueryExpression, params map[string]Value, mut conn Connection) !&Plan {
 	for member in stratum {
-		conn.recursive_queries[voidptr(member)] = RecursiveQueryState{
+		state := RecursiveQueryState{
 			anchor: true
 			depth:  conn.subquery_scopes.len
 		}
+		conn.set_recursive_query(voidptr(member), &state)
 	}
-	plan := create_query_expression_plan(side, params, mut conn, Correlation{}) or {
+	mut plan := create_query_expression_plan(side, params, mut conn, Correlation{}) or {
 		if stratum_anchor_read(stratum, conn) {
-			return Plan{}, false
+			// The error is not used, because side is not the anchor.
+			unsafe { free_error(err) }
+			return unsafe { nil }
 		}
 		return err
 	}
+	if stratum_anchor_read(stratum, conn) {
+		plan.free()
+		return unsafe { nil }
+	}
 
-	return plan, !stratum_anchor_read(stratum, conn)
+	return heap_plan(plan)
 }
 
 // stratum_anchor_read is true if a query of stratum was read while the side of
@@ -1559,6 +1991,13 @@ mut:
 	stats StepStats
 }
 
+// new_working_table_operation reads the working table of the query with key.
+// The operation has its own copy of the columns, so that Plan.free can free
+// them.
+fn new_working_table_operation(key voidptr, columns Columns, conn &Connection) &WorkingTableOperation {
+	return &WorkingTableOperation{key, columns, conn, StepStats{}}
+}
+
 fn (o &WorkingTableOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
@@ -1571,9 +2010,16 @@ fn (o &WorkingTableOperation) columns() Columns {
 	return o.columns
 }
 
+// execute is @[manualfree], because it returns the rows of state, which is its
+// copy of the state of the query.
+@[manualfree]
 fn (mut o WorkingTableOperation) execute(_ []Row) ![]Row {
-	state := o.conn.recursive_queries[o.key] or { return []Row{} }
-
+	// A pointer to the state, because a copy of the state also copies its
+	// columns, and -autofree does not free them.
+	if o.key !in o.conn.recursive_queries {
+		return []Row{}
+	}
+	state := unsafe { &o.conn.recursive_queries[o.key] }
 	return state.rows
 }
 
@@ -1610,63 +2056,116 @@ fn (o &RecursiveUnionOperation) step_stats() &StepStats {
 }
 
 fn (o &RecursiveUnionOperation) str() string {
-	member := o.members[o.target]
+	member := &o.members[o.target]
 	quantifier := if member.all { 'ALL' } else { 'DISTINCT' }
 
 	return 'RECURSIVE UNION ${quantifier} (${member.columns})'
 }
 
 fn (o &RecursiveUnionOperation) columns() Columns {
-	return o.members[o.target].columns
+	// A clone, so that -autofree knows that the caller owns the result.
+	return o.members[o.target].columns.clone()
 }
 
+// execute is @[manualfree], because each state shares the columns of a member
+// of the operation, and -autofree frees them when it returns. The columns of
+// each side are local variables for the same reason. -autofree frees the value
+// of a call that goes directly to a different function as an argument. This
+// value is the columns of the plan.
+@[manualfree]
 fn (mut o RecursiveUnionOperation) execute(_ []Row) ![]Row {
+	// Each loop over the members is "mut member", because V copies a member
+	// that is not mut, and this function is manualfree.
 	mut previous := map[voidptr]RecursiveQueryState{}
-	for member in o.members {
+	for mut member in o.members {
 		if state := o.conn.recursive_queries[member.key] {
 			previous[member.key] = state
 		}
 	}
 	defer {
-		for member in o.members {
+		for mut member in o.members {
 			if state := previous[member.key] {
-				o.conn.recursive_queries[member.key] = state
+				o.conn.set_recursive_query(member.key, &state)
 			} else {
 				o.conn.recursive_queries.delete(member.key)
+			}
+		}
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { free_map(&previous) }
 			}
 		}
 	}
 
 	mut kept := []RowSet{len: o.members.len}
 	mut iterations := [][]Row{len: o.members.len}
+	// A defer, so that they are also freed when a member fails.
+	defer {
+		unsafe {
+			kept.free()
+			iterations.free()
+		}
+	}
+	// The rows of each member are in locals, because -autofree does not free
+	// the result of a call with "!" that is an argument. The function is
+	// manualfree, so it frees them.
 	for i, mut member in o.members {
 		if member.has_anchor {
-			iterations[i] = o.add_rows(i, mut kept[i], member.anchor.execute_nested(mut o.stats)!,
-				member.anchor.columns())!
+			mut anchor_columns := member.anchor.columns()
+			mut anchor_rows := member.anchor.execute_nested(mut o.stats)!
+			iterations[i] = o.add_rows(i, mut kept[i], anchor_rows, anchor_columns)!
+			unsafe { anchor_columns.free() }
+			// The rows, and not only the array, because array.free does not
+			// free the elements.
+			$if autofree {
+				$if !vsql_arena ? {
+					drop_rows(&anchor_rows)
+				}
+			}
 		}
 	}
 	for iterations.any(it.len > 0) {
-		for i, member in o.members {
-			o.conn.recursive_queries[member.key] = RecursiveQueryState{
-				depth:   o.conn.subquery_scopes.len
-				columns: member.columns
-				rows:    iterations[i]
-			}
+		for i, mut member in o.members {
+			o.conn.set_recursive_iteration(member.key, member.columns, iterations[i])
 		}
 		for i, mut member in o.members {
-			iterations[i] = o.add_rows(i, mut kept[i], member.recursive.execute_nested(mut o.stats)!,
-				member.recursive.columns())!
+			mut recursive_columns := member.recursive.columns()
+			mut recursive_rows := member.recursive.execute_nested(mut o.stats)!
+			added := o.add_rows(i, mut kept[i], recursive_rows, recursive_columns)!
+			unsafe {
+				recursive_columns.free()
+				iterations[i].free()
+			}
+			$if autofree {
+				$if !vsql_arena ? {
+					drop_rows(&recursive_rows)
+				}
+			}
+			iterations[i] = added
 		}
 	}
 
 	return o.rows(o.target, kept[o.target].rows)
 }
 
+// set_recursive_iteration sets the state of a RecursiveQuery (by its key) to
+// the rows of the previous iteration. It is not manualfree (unlike
+// RecursiveUnionOperation.execute), so that -autofree frees its state, which
+// has its own copy of columns and rows.
+fn (mut c Connection) set_recursive_iteration(key voidptr, columns Columns, rows []Row) {
+	state := RecursiveQueryState{
+		depth:   c.subquery_scopes.len
+		columns: columns
+		rows:    rows
+	}
+	c.set_recursive_query(key, &state)
+}
+
 // add_rows adds each of rows (which have columns) to kept, the result of member
 // i. For UNION DISTINCT, it does not add a row that is already in kept. It
 // returns the rows that it added.
 fn (mut o RecursiveUnionOperation) add_rows(i int, mut kept RowSet, rows []Row, columns Columns) ![]Row {
-	member := o.members[i]
+	member := &o.members[i]
 	mut added := [][]Value{}
 	for row in rows {
 		mut values := []Value{}
@@ -1683,14 +2182,23 @@ fn (mut o RecursiveUnionOperation) add_rows(i int, mut kept RowSet, rows []Row, 
 	return o.rows(i, added)
 }
 
+//
+// The rows share their keys (see RowData). A map of the values of each row
+// was never freed, and neither was each key that it got from id().
 fn (o &RecursiveUnionOperation) rows(i int, all_values [][]Value) []Row {
-	mut rows := []Row{}
+	columns := o.members[i].columns
+	mut names := []string{cap: columns.len}
+	for column in columns {
+		names << column.name.id()
+	}
+	keys := row_keys(names)
+	// The capacity, so that the array never grows (-autofree does not free
+	// the buffer that it outgrows).
+	mut rows := []Row{cap: all_values.len}
 	for values in all_values {
-		mut data := map[string]Value{}
-		for j, column in o.members[i].columns {
-			data[column.name.id()] = values[j]
+		rows << Row{
+			data: RowData{keys, values.clone()}
 		}
-		rows << new_row(data)
 	}
 
 	return rows
@@ -1729,7 +2237,7 @@ fn (mut p Parser) any_query_expression() !(QueryExpression, bool) {
 	if parenthesized {
 		p.flag_query_expression(query, .query_primary)
 		return p.with_query_expression(list, QueryExpression{
-			body: new_parenthesized_query_expression(query)
+			body: p.new_parenthesized_query_expression(query)
 		}), false
 	}
 
@@ -1746,7 +2254,7 @@ fn (mut p Parser) parenthesized_query_expression() !QueryExpression {
 	if parenthesized {
 		p.flag_query_expression(query, .query_primary)
 		return QueryExpression{
-			body: new_parenthesized_query_expression(query)
+			body: p.new_parenthesized_query_expression(query)
 		}
 	}
 
@@ -1765,7 +2273,7 @@ fn (mut p Parser) query_expression_without_with() !(QueryExpression, bool) {
 			return query, true
 		}
 		p.flag_query_expression(query, .query_primary)
-		first = new_parenthesized_query_expression(query)
+		first = p.new_parenthesized_query_expression(query)
 	}
 	body := p.query_expression_body(first)!
 
@@ -1835,7 +2343,8 @@ fn (mut p Parser) with_list_element() !WithListElement {
 // recursive_with_list_element is a <with list element> of a WITH RECURSIVE,
 // which must have a <with column list>.
 fn (mut p Parser) recursive_with_list_element() !WithListElement {
-	mut query := p.add_recursive_query_name(p.query_name()!)!
+	query_name := p.query_name()!
+	mut query := p.add_recursive_query_name(query_name)!
 	if !p.accept(token_operator_left_paren) {
 		p.expect(token_as)!
 		p.table_subquery()!
@@ -1845,12 +2354,17 @@ fn (mut p Parser) recursive_with_list_element() !WithListElement {
 	p.expect(token_operator_right_paren)!
 	p.expect(token_as)!
 
-	return p.finish_recursive_with_list_element(mut query, columns, p.table_subquery()!)!
+	// A local, because -autofree does not free the result of a call with "!"
+	// that is an argument.
+	subquery := p.table_subquery()!
+	return p.finish_recursive_with_list_element(mut query, columns, subquery)!
 }
 
 // query_name is a <query name>.
 fn (mut p Parser) query_name() !Identifier {
-	return new_column_identifier(p.identifier()!.identifier)!
+	// A local, because -autofree does not free the argument of new_*_identifier.
+	identifier_name := p.identifier_name()!
+	return new_column_identifier(identifier_name)!
 }
 
 // query_expression_body is a <query expression body>: query_terms with UNION or
@@ -1874,7 +2388,10 @@ fn (mut p Parser) query_expression_body(first ?SimpleTable) !SimpleTable {
 			}
 			all = !distinct
 		}
-		left = new_set_operation(left, op, all, p.query_term(none)!)
+		// A local, because -autofree does not free the result of a call with
+		// "!" that is an argument.
+		right := p.query_term(none)!
+		left = p.new_set_operation(left, op, all, right)
 	}
 
 	return left
@@ -1900,7 +2417,10 @@ fn (mut p Parser) query_term(first ?SimpleTable) !SimpleTable {
 			}
 			all = !distinct
 		}
-		left = new_set_operation(left, 'INTERSECT', all, p.query_primary()!)
+		// A local, because -autofree does not free the result of a call with
+		// "!" that is an argument.
+		right := p.query_primary()!
+		left = p.new_set_operation(left, 'INTERSECT', all, right)
 	}
 
 	return left
@@ -1925,7 +2445,7 @@ fn (mut p Parser) query_primary() !SimpleTable {
 	if p.peek() == token_operator_left_paren {
 		query := p.parenthesized_query_expression()!
 		p.flag_query_expression(query, .query_primary)
-		return new_parenthesized_query_expression(query)
+		return p.new_parenthesized_query_expression(query)
 	}
 
 	return p.simple_table()!
@@ -1962,9 +2482,11 @@ fn (mut p Parser) explicit_table() !QuerySpecification {
 	p.expect(token_table)!
 	table_expression := TableExpression{TableReference(p.table_or_query_name_primary(p.table_name()!, Correlation{})), none, []Identifier{}, none}
 
+	// A box, because "&table_expression" copies it to the heap, and
+	// -autofree does not free the copy.
 	return QuerySpecification{
 		exprs:            SelectList(AsteriskExpr(true))
-		table_expression: &table_expression
+		table_expression: p.box(table_expression)
 	}
 }
 
@@ -2080,10 +2602,13 @@ fn (mut p Parser) fetch_first_clause() !FetchFirstClause {
 	p.expect(token_ties)!
 	p.flag('F867')
 
-	return FetchFirstClause{
+	// A local, because -autofree frees clause after a spread only when the
+	// spread is not returned.
+	retyped := FetchFirstClause{
 		...clause
 		with_ties: true
 	}
+	return retyped
 }
 
 // limit_clause is a LIMIT, which is not in the standard (V203-01). It is the
@@ -2114,10 +2639,13 @@ fn (mut p Parser) finish_recursive_with_list_element(mut query RecursiveQuery, c
 		recursive_query: query
 	}
 
-	mut scope := p.with_scopes[p.with_scopes.len - 1]
-	for i, other in scope {
-		if other.recursive_query == query {
-			p.with_scopes[p.with_scopes.len - 1][i] = element
+	// Indexes, because -autofree does not free the copy of each element.
+	last := p.with_scopes.len - 1
+	for i in 0 .. p.with_scopes[last].len {
+		if p.with_scopes[last][i].recursive_query == query {
+			// -autofree does not free the old value of an assignment.
+			drop_with_list_element(&p.with_scopes[last][i])
+			p.with_scopes[last][i] = own_copy(&element)
 		}
 	}
 

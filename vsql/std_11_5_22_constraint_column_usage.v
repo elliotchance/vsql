@@ -47,7 +47,7 @@ fn (mut catalog CatalogConnection) register_constraint_column_usage_view() ! {
 					usages << ConstraintUsage{table, constraint.columns, constraint.name}
 				}
 				for key in table.foreign_keys {
-					referenced := c.storage.table(key.referenced_table.storage_id())
+					referenced := c.storage.table_named(key.referenced_table)
 					_, unique_columns := unique_constraint_for(referenced, key.referenced_columns)
 					usages << ConstraintUsage{referenced, unique_columns, key.name}
 				}
@@ -70,7 +70,9 @@ fn (mut catalog CatalogConnection) register_constraint_column_usage_view() ! {
 
 				for usage in usages {
 					for column in usage.columns {
-						t.next_values([
+						// A local, because -autofree does not free an array literal that is
+						// an argument (https://github.com/vlang/v/issues/33491).
+						row_values := [
 							new_varchar_value(c.catalog_name), // TABLE_CATALOG
 							new_varchar_value(usage.table.name.schema_name), // TABLE_SCHEMA
 							new_varchar_value(usage.table.name.entity_name), // TABLE_NAME
@@ -78,7 +80,8 @@ fn (mut catalog CatalogConnection) register_constraint_column_usage_view() ! {
 							new_varchar_value(c.catalog_name), // CONSTRAINT_CATALOG
 							new_varchar_value(table.name.schema_name), // CONSTRAINT_SCHEMA
 							new_varchar_value(usage.name), // CONSTRAINT_NAME
-						])
+						]
+						t.next_values(row_values)
 					}
 				}
 			}

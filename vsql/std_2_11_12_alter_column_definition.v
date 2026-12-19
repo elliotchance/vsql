@@ -40,7 +40,9 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 	if d.action !is DropColumnGenerationExpressionClause
 		&& is_identity != (d.action is AlterIdentityColumnSpecification
 			|| d.action is DropIdentityPropertyClause) {
-		return sqlstate_42601(if is_identity {
+		// A local, because -autofree does not free an "if" expression that is
+		// an argument.
+		msg := if is_identity {
 			'cannot change the ${match d.action {
 				AlterColumnDataTypeClause { 'data type' }
 				DropColumnNotNullClause, SetColumnNotNullClause { 'NOT NULL' }
@@ -48,7 +50,8 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 			}} of identity column ${column.name.sub_entity_name}'
 		} else {
 			'column ${column.name.sub_entity_name} is not an identity column'
-		})
+		}
+		return sqlstate_42601(msg)
 	}
 
 	// ISO/IEC 9075-2:2023, 11.12, <alter column definition>, Syntax Rules, 9
@@ -56,7 +59,10 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 		return sqlstate_42601('cannot set the default of generated column ${column.name.sub_entity_name}')
 	}
 
-	mut sequence := ?Sequence(none)
+	// Not an option, because -autofree does not free the value of an option
+	// local.
+	mut sequence := Sequence{}
+	mut has_sequence := false
 	new_column := match d.action {
 		AlterColumnDataTypeClause {
 			d.action.execute(mut conn, table, column)!
@@ -64,6 +70,7 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 		AlterIdentityColumnSpecification {
 			new_column, new_sequence := d.action.execute(mut conn, table, column)!
 			sequence = new_sequence
+			has_sequence = true
 			new_column
 		}
 		DropColumnDefaultClause {
@@ -79,27 +86,40 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 			d.action.execute(column)
 		}
 		SetColumnDefaultClause {
-			d.action.execute(mut conn, column)!
+			mut boxes := catalog.storage.table_definition_boxes()
+			d.action.execute(mut conn, mut boxes, column)!
 		}
 		SetColumnNotNullClause {
 			d.action.execute(column)
 		}
 	}
 
-	mut new_table := Table{
-		...table
-		columns: table.columns.map(if it.name.sub_entity_name == column.name.sub_entity_name {
-			new_column
+	mut columns := []Column{cap: table.columns.len}
+	for i in 0 .. table.columns.len {
+		if table.columns[i].name.sub_entity_name == column.name.sub_entity_name {
+			columns << new_column
 		} else {
-			it
-		})
+			columns << table.columns[i]
+		}
 	}
+	// A struct update ("Table{...table.clone(), columns: columns}") does not
+	// free the fields of the clone that it replaces, and neither does an
+	// assignment. Thus they are freed first. The free of a typed array also
+	// frees each element.
+	mut new_table := table.clone()
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { new_table.columns.free() }
+		}
+	}
+	new_table.columns = columns
 	if new_column.not_null != column.not_null {
 		// The constraint of a new NOT NULL gets a name, and a dropped one loses
 		// its name.
 		//
 		// ISO/IEC 9075-2:2023, 11.15, <set column not null clause>, General Rules, 1.b, 1.c and 1.d
 		// ISO/IEC 9075-2:2023, 11.16, <drop column not null clause>, General Rules, 1.b and 1.c
+		drop_map(mut new_table.not_null_names)
 		new_table.not_null_names = table.not_null_names.clone()
 		new_table.not_null_names.delete(column.name.sub_entity_name)
 		new_table.name_constraints(catalog.storage.schema_constraint_names(table.name),
@@ -110,8 +130,8 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 	} else {
 		catalog.storage.update_table(new_table)!
 	}
-	if s := sequence {
-		catalog.storage.update_identity(table.id, s)!
+	if has_sequence {
+		catalog.storage.update_identity(table.id, sequence)!
 	}
 
 	// ISO/IEC 9075-2:2023, 11.21, <drop identity property clause>, General Rules, 3

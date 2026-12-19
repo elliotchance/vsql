@@ -60,14 +60,39 @@ fn (mut conn Connection) updatable_view(view View, catalog_name string, params m
 		conn.leave_view(scope)
 	}
 
-	updatable, ok := conn.updatable_query(view.query_expression()!, view.columns, params)!
+	query, boxes := view.query_expression()!
+	defer {
+		free_ast_boxes(boxes)
+	}
+	updatable, ok := conn.updatable_query(query, view.columns, params)!
 	if !ok {
 		return sqlstate_42601('view ${name} is not updatable')
 	}
-	mut checked_views := if view.check_option != '' { [name] } else { []Identifier{} }
+	// The capacity, so that the list never grows (-autofree does not free the
+	// buffer that it outgrows).
+	mut checked_views := []Identifier{cap: updatable.checked_views.len + 1}
+	if view.check_option != '' {
+		checked_views << name
+	}
 	checked_views << updatable.checked_views
 
 	return UpdatableView{view, updatable.table, updatable.columns, checked_views}
+}
+
+// check_updatable_view returns an error if view is not updatable (see
+// updatable_view). -autofree does not free an unused call result, or a map
+// literal that is an argument, so they are locals.
+fn (mut conn Connection) check_updatable_view(view View, catalog_name string) ! {
+	mut params := map[string]Value{}
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { free_map(&params) }
+			}
+		}
+	}
+	updatable := conn.updatable_view(view, catalog_name, params)!
+	_ = updatable
 }
 
 // updatable_query returns the leaf underlying table of query, and the column of
@@ -118,6 +143,15 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 	match table_primary.body {
 		Identifier {
 			if inner, inner_catalog := conn.find_view(table_primary.body) {
+				// -autofree does not free the second value of an if guard
+				// (updatable_view copies it).
+				defer {
+					$if autofree {
+						$if !vsql_arena ? {
+							unsafe { inner_catalog.free() }
+						}
+					}
+				}
 				updatable := conn.updatable_view(inner, inner_catalog, params) or {
 					return UpdatableView{}, false
 				}
@@ -128,15 +162,25 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 			} else {
 				// The query was planned, so the table exists.
 				table = conn.resolve_table_identifier(table_primary.body, false)!
-				for column in conn.catalog_for(table).storage.table(table.storage_id()).columns {
-					from_columns << column.name.sub_entity_name
-					base_columns[column.name.sub_entity_name] = column.name.sub_entity_name
+				// Locals and indexes, because -autofree does not free a call
+				// result that is a receiver, and copies each value of a for
+				// loop.
+				table_id := table.storage_id()
+				base_table := conn.catalog_for(table).storage.table(table_id)
+				for i in 0 .. base_table.columns.len {
+					name := base_table.columns[i].name.sub_entity_name
+					from_columns << name
+					base_columns[name] = name
 				}
 			}
 		}
 		QueryExpression {
 			derived := table_primary.body
-			from_columns = create_query_expression_plan(derived, params, mut conn, Correlation{})!.columns().map(it.name.sub_entity_name)
+			// Locals, because -autofree does not free the results of a chain
+			// of calls.
+			derived_plan := create_query_expression_plan(derived, params, mut conn, Correlation{})!
+			derived_columns := plan_columns(derived_plan.operations)
+			from_columns = derived_columns.map(it.name.sub_entity_name)
 			updatable, ok := conn.updatable_query(derived, from_columns, params)!
 			if !ok {
 				return UpdatableView{}, false
@@ -160,9 +204,13 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 	}
 
 	// A subquery in the WHERE cannot read the base table.
-	if spec.table_expression.where_clause != none
-		&& table.id() in conn.tables_of_subqueries(spec, params)! {
-		return UpdatableView{}, false
+	// Locals, because -autofree does not free the call results of an "in".
+	if spec.table_expression.where_clause != none {
+		subquery_tables := conn.tables_of_subqueries(spec, params)!
+		table_id := table.id()
+		if table_id in subquery_tables {
+			return UpdatableView{}, false
+		}
 	}
 
 	// Each column of the query is a column of the table, in the order of the
@@ -190,6 +238,14 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 // when name is a table.
 fn (mut conn Connection) view_target(name Identifier, params map[string]Value) !(UpdatableView, bool) {
 	view, catalog_name := conn.find_view(name) or { return UpdatableView{}, false }
+	// -autofree does not free the second value (updatable_view copies it).
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { catalog_name.free() }
+			}
+		}
+	}
 
 	return conn.updatable_view(view, catalog_name, params)!, true
 }
@@ -197,11 +253,10 @@ fn (mut conn Connection) view_target(name Identifier, params map[string]Value) !
 // resolve_target_identifier is the full name of the table or view that an
 // INSERT, UPDATE or DELETE changes.
 fn (mut conn Connection) resolve_target_identifier(name Identifier) !Identifier {
-	if _, catalog_name := conn.find_view(name) {
-		return Identifier{
-			...conn.resolve_schema_identifier(name)!
-			catalog_name: catalog_name
-		}
+	// The full name of a view is the same as the name of its schema (see
+	// find_view).
+	if conn.is_view(name) {
+		return conn.resolve_schema_identifier(name)!
 	}
 
 	return conn.resolve_table_identifier(name, false)
@@ -221,14 +276,30 @@ fn (mut conn Connection) base_rows(target UpdatableView, rows []Row) ![]Row {
 		return []Row{}
 	}
 
-	mut by_id := map[string]Row{}
-	for row in conn.catalog_for(target.table).storage.read_rows(target.table)! {
-		by_id[row.id.hex()] = row
+	// Indexes and locals, because -autofree does not free the copy of each row
+	// of a for-in loop, or a call result in an expression. It never frees a
+	// local map (https://github.com/vlang/v/issues/33839), so by_id has the
+	// positions of the rows.
+	all_rows := conn.catalog_for(target.table).storage.read_rows(target.table)!
+	mut by_id := map[string]int{}
+	defer {
+		drop_map(mut by_id)
+	}
+	for i in 0 .. all_rows.len {
+		key := all_rows[i].id.hex()
+		by_id[key] = i
+		// -autofree does not free a local that is only a key (the map has a
+		// copy).
+		unsafe { key.free() }
 	}
 
 	mut base_rows := []Row{cap: rows.len}
-	for row in rows {
-		base_rows << by_id[row.id.hex()] or { return error('row of view ${target.view.name} not found') }
+	for i in 0 .. rows.len {
+		key := rows[i].id.hex()
+		j := by_id[key] or { return error('row of view ${target.view.name} not found') }
+		// -autofree does not free a local that is only a key.
+		unsafe { key.free() }
+		base_rows << all_rows[j]
 	}
 
 	return base_rows

@@ -53,7 +53,13 @@ mut:
 	// aggregated_columns are the column references in the argument of the
 	// aggregate function that it compiles now. They show which query the
 	// function is an aggregate of (see aggregation_scope).
+	//
+	// The list starts at aggregated_start. An aggregate function in an
+	// argument starts a new list after it (see begin_aggregated_columns).
+	// This is one array, because -autofree does not free an array that an
+	// assignment to a field replaces.
 	aggregated_columns []AggregatedColumn
+	aggregated_start   int
 	// outer_references is the number of the outer references that it compiled
 	// (see Identifier.compile_outer), and outer_columns are their names.
 	outer_references int
@@ -93,6 +99,10 @@ mut:
 	//
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 4
 	restricted string
+	// unrestricted turns off restricted for a part that compile_retrospective
+	// permits. It is a separate field, because -autofree does not free the old
+	// value of a string field that is assigned.
+	unrestricted bool
 	// retrospective is set while it compiles the search condition of a CHECK.
 	// It stops at a part that cannot be a retrospectively deterministic
 	// <boolean value expression> (see compile_retrospective).
@@ -133,26 +143,69 @@ struct AggregatedColumn {
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6 and 8
 fn (c Compiler) aggregation_scope() !int {
-	if c.aggregated_columns.len == 0 {
+	start := c.aggregated_start
+	if c.aggregated_columns.len == start {
 		return c.aggregation_query or { -1 }
 	}
 
+	// Indexes, because -autofree copies each value of a for loop.
+	mut all_outer := true
+	for i in start .. c.aggregated_columns.len {
+		if c.aggregated_columns[i].scope < 0 {
+			all_outer = false
+		}
+	}
 	mut scope := -1
-	if c.aggregated_columns.all(it.scope >= 0) {
-		for column in c.aggregated_columns {
-			if column.scope > scope {
-				scope = column.scope
+	if all_outer {
+		for i in start .. c.aggregated_columns.len {
+			if c.aggregated_columns[i].scope > scope {
+				scope = c.aggregated_columns[i].scope
 			}
 		}
 	}
 
-	for column in c.aggregated_columns {
-		if column.ungrouped && column.scope != scope {
-			return sqlstate_42803(column.name)
+	for i in start .. c.aggregated_columns.len {
+		if c.aggregated_columns[i].ungrouped && c.aggregated_columns[i].scope != scope {
+			return sqlstate_42803(c.aggregated_columns[i].name)
 		}
 	}
 
 	return scope
+}
+
+// begin_aggregated_columns starts a new list of aggregated_columns, for the
+// argument of an aggregate function. It returns the start of the list before
+// it, for end_aggregated_columns.
+fn (mut c Compiler) begin_aggregated_columns() int {
+	start := c.aggregated_start
+	c.aggregated_start = c.aggregated_columns.len
+	return start
+}
+
+// end_aggregated_columns removes the list that begin_aggregated_columns
+// started, and goes back to the list before it (from start).
+fn (mut c Compiler) end_aggregated_columns(start int) {
+	c.truncate_aggregated_columns(c.aggregated_start)
+	c.aggregated_start = start
+}
+
+// truncate_aggregated_columns keeps only the first n aggregated_columns.
+// With -autofree, trim frees the names of the others.
+fn (mut c Compiler) truncate_aggregated_columns(n int) {
+	c.aggregated_columns.trim(n)
+}
+
+// aggregated_copy is a copy of the aggregated_columns from start.
+fn (c &Compiler) aggregated_copy(start int) []AggregatedColumn {
+	mut columns := []AggregatedColumn{cap: c.aggregated_columns.len - start}
+	for i in start .. c.aggregated_columns.len {
+		columns << AggregatedColumn{
+			scope:     c.aggregated_columns[i].scope
+			name:      c.aggregated_columns[i].name.clone()
+			ungrouped: c.aggregated_columns[i].ungrouped
+		}
+	}
+	return columns
 }
 
 // set_grouping_columns sets grouping_columns before vsql compiles an ORDER BY.
@@ -175,8 +228,13 @@ fn (mut c Compiler) set_grouping_columns(body SimpleTable) ! {
 		|| query.table_expression.having_clause != none
 	if query.exprs is []SelectSublist {
 		for item in query.exprs {
-			if item is DerivedColumn && item.expr.compile(mut select_list)!.contains_agg {
-				is_grouped = true
+			if item is DerivedColumn {
+				// A local, because -autofree does not free a call result that
+				// is a receiver.
+				compiled := item.expr.compile(mut select_list)!
+				if compiled.contains_agg {
+					is_grouped = true
+				}
 			}
 		}
 	}
@@ -205,7 +263,7 @@ fn (mut c Compiler) set_grouping_columns(body SimpleTable) ! {
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 7
 fn (c Compiler) check_deterministic(what string) ! {
-	if c.restricted != '' {
+	if c.is_restricted() {
 		return sqlstate_42601('${what} cannot be used in ${c.restricted}')
 	}
 	c.conn.check_deterministic(what)!
@@ -275,13 +333,18 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Bound
 		}
 	}
 
-	restricted := c.restricted
-	c.restricted = ''
+	unrestricted := c.unrestricted
+	c.unrestricted = true
 	defer {
-		c.restricted = restricted
+		c.unrestricted = unrestricted
 	}
 
 	return e.compile(mut c)!
+}
+
+// is_restricted reports whether restricted applies (see unrestricted).
+fn (c &Compiler) is_restricted() bool {
+	return c.restricted != '' && !c.unrestricted
 }
 
 // check_comparison returns an error if vsql cannot compare values of the
@@ -368,8 +431,8 @@ type EvalFn = fn (mut conn Connection, e &BoundExpr, data Row, params map[string
 // FoldedValue) is changed in the expression, with "unsafe { &(e.data as T) }".
 //
 // Each BoundExpr has space for the largest type of data. Thus, a type of data
-// keeps a large value (such as a SubqueryPlan or a JsonPath) as a reference,
-// so that a BoundExpr stays small. A function has many BoundExprs on its stack.
+// keeps a large value as a reference (such as a SubqueryPlan) or in an array of
+// one element (see JsonApiData), so that a BoundExpr stays small. A function has many BoundExprs on its stack.
 // With large BoundExprs, a stack frame was approximately 64 KB, and tcc on
 // ARM64 compiled such a function incorrectly.
 type BoundData = ArithmeticData
@@ -424,6 +487,28 @@ type BoundData = ArithmeticData
 	| UniqueData
 	| Value
 	| bool
+
+// CheckedExpr is the type of an expression that vsql compiles only to check
+// it, and if it contains an aggregate function (see Compiler.check).
+struct CheckedExpr {
+	typ          Type
+	contains_agg bool
+}
+
+// check compiles expr to find errors, its type and if it has an aggregate
+// function. The planner is manualfree, so it uses check: -autofree then frees
+// the compiled expression here.
+fn (mut c Compiler) check(expr ValueExpression) !CheckedExpr {
+	compiled := expr.compile(mut c)!
+	return CheckedExpr{compiled.typ, compiled.contains_agg}
+}
+
+// check_boolean is check for a condition, which must be a boolean.
+fn (mut c Compiler) check_boolean(expr BooleanValueExpression) !CheckedExpr {
+	mut compiled := expr.compile(mut c)!
+	c.set_boolean_type(mut compiled)
+	return CheckedExpr{compiled.typ, compiled.contains_agg}
+}
 
 // NoData is the BoundData of an expression that needs only its operands.
 struct NoData {}
@@ -491,14 +576,32 @@ fn compile_all(exprs []ValueExpression, mut c Compiler) ![]BoundExpr {
 // empty after). It pops the rows, so that it does not copy them.
 fn flatten(mut rows [][]BoundExpr) []BoundExpr {
 	mut reversed := [][]BoundExpr{cap: rows.len}
+	mut total := 0
+	for i in 0 .. rows.len {
+		total += rows[i].len
+	}
 	for rows.len > 0 {
 		reversed << rows.pop()
 	}
-	mut fields := []BoundExpr{}
+	// The array has its final size, because -autofree does not free the
+	// memory that an array outgrows (https://github.com/vlang/v/issues/32977).
+	mut fields := []BoundExpr{cap: total}
 	for reversed.len > 0 {
-		fields << reversed.pop()
+		mut row := reversed.pop()
+		append_moved(mut fields, mut row)
 	}
 	return fields
+}
+
+// append_moved appends the expressions of b to a, in order, and b is then
+// empty. Each one is popped, so that it moves without a copy. -autofree frees
+// b (now empty) in the caller. "a << b" also moves them, but then -autofree
+// does not free the memory of b.
+fn append_moved(mut a []BoundExpr, mut b []BoundExpr) {
+	b.reverse_in_place()
+	for b.len > 0 {
+		a << b.pop()
+	}
 }
 
 // bound_expr returns an expression (see BoundExpr) of the operation op, with
@@ -548,12 +651,17 @@ fn (e BoundExpr) key() ?string {
 		return none
 	}
 
+	// Indexes and locals, because -autofree copies each value of a for loop,
+	// and does not free a call result in an interpolation.
 	mut args := []string{cap: e.args.len}
-	for arg in e.args {
-		args << arg.key()?
+	for i in 0 .. e.args.len {
+		arg := e.args[i].key()?
+		args << arg
 	}
+	typ := e.typ.str()
+	joined := args.join(', ')
 
-	return '${e.op} ${e.typ}(${args.join(', ')})'
+	return '${e.op} ${typ}(${joined})'
 }
 
 fn (c BoundExpr) with_agg(contains_agg bool) BoundExpr {
@@ -573,7 +681,7 @@ mut:
 	generation u64
 }
 
-// fold returns c with a run that calculates a constant expression only the
+// fold changes c to a run that calculates a constant expression only the
 // first time, and then returns the same value. vsql calculates it for the
 // first row, not when it compiles it. Thus, an error (such as "1 / 0") occurs
 // only if there is a row, the same as for an expression that is not constant.
@@ -582,21 +690,28 @@ mut:
 // An expression that can add a warning (such as a CAST that truncates a
 // string) must not be constant. If it is, vsql adds the warning only one
 // time.
-fn (c BoundExpr) fold() BoundExpr {
+//
+// It changes c in place, and the callers fold a local. -autofree copies a value
+// receiver and the caller does not free it, and a caller also copies a result
+// that can be the receiver, and does not free the result.
+fn (mut c BoundExpr) fold() {
 	if !c.constant {
-		return c
+		return
 	}
 
-	return BoundExpr{
+	folded := BoundExpr{
 		eval_fn:           eval_folded
 		op:                fold_op
-		args:              [c]
+		args:              [*c]
 		data:              FoldedValue{}
 		typ:               c.typ
 		contains_agg:      c.contains_agg
 		constant:          true
 		null_parameter:    c.null_parameter
 		untyped_parameter: c.untyped_parameter
+	}
+	unsafe {
+		*c = folded
 	}
 }
 
@@ -611,6 +726,14 @@ fn eval_folded(mut conn Connection, e &BoundExpr, data Row, params map[string]Va
 	}
 
 	value := e.args[0].eval(mut conn, data, params)!
+	// The value of an earlier generation has no other owner.
+	$if autofree {
+		$if !vsql_arena ? {
+			if old := folded.value {
+				unsafe { old.free() }
+			}
+		}
+	}
 	folded.value = value
 	folded.generation = conn.plan_cache.generation
 	return value

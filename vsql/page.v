@@ -48,8 +48,22 @@ mut:
 	xid u64
 }
 
+// new_page_object clones key and value. With an implicit copy, -autofree makes
+// the caller copy the result again, because the result looks like it borrows
+// the arguments.
+// owned_copy is a copy of o that has its own key and value.
+fn (o PageObject) owned_copy() PageObject {
+	return PageObject{
+		key:         o.key.clone()
+		value:       o.value.clone()
+		is_blob_ref: o.is_blob_ref
+		tid:         o.tid
+		xid:         o.xid
+	}
+}
+
 fn new_page_object(key []u8, tid u64, xid u64, value []u8) PageObject {
-	return PageObject{key, value, false, tid, xid}
+	return PageObject{key.clone(), value.clone(), false, tid, xid}
 }
 
 fn blob_object_key(key []u8, part int) []u8 {
@@ -170,8 +184,32 @@ mut:
 	data []u8 // len = page size - page_header_size
 }
 
+// free_new_page frees a page that new_page allocated, after a pager stored it.
+// A pager stores a copy, and V does not free the memory of a pointer.
+@[manualfree]
+fn free_new_page(page &Page) {
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				page.data.free()
+				free(page)
+			}
+		}
+	}
+}
+
 fn new_page(kind u8, page_size int) &Page {
 	return &Page{
+		kind: kind
+		used: page_header_size // includes kind and self
+		data: []u8{len: page_size - page_header_size}
+	}
+}
+
+// new_page_value is new_page for a page that is not a reference. With
+// -autofree, a reference from new_page that is copied to a Page leaks.
+fn new_page_value(kind u8, page_size int) Page {
+	return Page{
 		kind: kind
 		used: page_header_size // includes kind and self
 		data: []u8{len: page_size - page_header_size}
@@ -500,6 +538,19 @@ fn (p Page) object_in_place(offset int) PageObject {
 		tid:         binary.big_endian_u64_at(p.data, offset + page_object_tid_at)
 		xid:         binary.big_endian_u64_at(p.data, offset + page_object_xid_at)
 	}
+}
+
+// pointers are the page numbers that the objects of a non-leaf page point to
+// (see page_pointer). A loop, because -autofree does not free the result of a
+// map() that is a local.
+fn (p Page) pointers() []int {
+	objects := p.objects()
+	mut pointers := []int{cap: objects.len}
+	for object in objects {
+		pointers << page_pointer(object)
+	}
+
+	return pointers
 }
 
 fn (p Page) objects() []PageObject {

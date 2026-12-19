@@ -127,9 +127,12 @@ fn (mut l IsolationLock) acquire_cancelable(state IsolationLockState, timeout ti
 
 	deadline := time.now().add(timeout)
 	if isnil(l.queue) {
+		// The queue is kept for as long as the connection (see arena_pause).
+		h := arena_pause()
 		l.queue = &IsolationLock{
 			path: isolation_queue_path(l.path)
 		}
+		arena_resume(h)
 	}
 	l.queue.wait(.exclusive, deadline, message, cancel_state)!
 	defer {
@@ -146,6 +149,14 @@ fn (mut l IsolationLock) close() {
 	l.close_file()
 	if !isnil(l.queue) {
 		l.queue.close()
+		// The queue was made when it was first needed (see acquire_cancelable).
+		$if autofree {
+			unsafe {
+				l.queue.path.free()
+				free(l.queue)
+			}
+			l.queue = unsafe { nil }
+		}
 	}
 }
 
@@ -189,14 +200,23 @@ fn (mut conn Connection) lock_transaction(read_only bool) ! {
 	}
 }
 
+// lock_timeout_message is the message of the error when a lock waits for the
+// timeout.
+fn lock_timeout_message(timeout time.Duration) string {
+	if timeout <= 0 {
+		return 'another connection has a transaction that must finish first'
+	}
+	duration := timeout.str()
+	return 'timed out after ${duration} waiting for another connection to finish its transaction'
+}
+
 fn (mut catalog CatalogConnection) lock_transaction(read_only bool) ! {
 	timeout := catalog.options.lock_timeout
+	// The message is a local, because -autofree does not free a string that an
+	// if expression makes for an argument.
+	message := lock_timeout_message(timeout)
 	catalog.storage.isolation.acquire_cancelable(if read_only { .shared } else { .exclusive }, timeout,
-		if timeout > 0 {
-			'timed out after ${timeout} waiting for another connection to finish its transaction'
-		} else {
-			'another connection has a transaction that must finish first'
-		}, catalog.cancel_state)!
+		message, catalog.cancel_state)!
 }
 
 // check_direct_query makes sure that an SQL-transaction that did not start in
@@ -222,7 +242,16 @@ fn (mut conn Connection) check_direct_query() ! {
 		}
 
 		before := conn.direct_query_headers[name] or {
-			conn.direct_query_headers[name] = catalog.storage.header
+			// The header outlives the statement (see arena_pause).
+			// It is copied without "...", because -autofree then also copies
+			// reserved.
+			h := arena_pause()
+			mut header := Header{}
+			unsafe { vmemcpy(&header, &catalog.storage.header, int(sizeof(Header))) }
+			reserved := catalog.storage.header.reserved.clone()
+			unsafe { vmemcpy(&header.reserved, &reserved, int(sizeof([]u8))) }
+			conn.direct_query_headers[name] = header
+			arena_resume(h)
 			continue
 		}
 		if catalog.storage.header.has_ended_since(before) {
@@ -290,6 +319,9 @@ fn (mut conn Connection) unlock_transactions() {
 // commit_locked is false. Thus, when vsql already has the lock, it does not
 // read a page to find if the page needs the lock.
 fn (mut f Storage) lock_commit() ! {
+	// It is not paused (see arena_pause), as in lock_transaction: what the lock
+	// keeps is in place (the state and the open file), and its error is the
+	// statement's.
 	f.commit_locked = true
 
 	if f.isolation.file.is_opened || os.exists(f.isolation.path) {

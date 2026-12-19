@@ -17,22 +17,30 @@ fn (e InPredicate) pstr(params map[string]Value) string {
 	if subquery := e.subquery {
 		values = subquery.pstr(params)
 	} else {
-		mut list := []string{}
+		// The capacity, because -autofree does not free the buffer that a list
+		// outgrows.
+		mut list := []string{cap: e.values.len}
 		for value in e.values {
 			list << value.pstr(params)
 		}
-		values = '(${list.join(', ')})'
+		// A local, because -autofree does not free a call result in an
+		// interpolation.
+		joined := list.join(', ')
+		values = '(${joined})'
 	}
 
-	return '${e.expr.pstr(params)} ' + if e.not {
-		'NOT '
-	} else {
-		''
-	} + 'IN ${values}'
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	expr := e.expr.pstr(params)
+	not := if e.not { 'NOT ' } else { '' }
+	return '${expr} ${not}IN ${values}'
 }
 
 fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
-	mut rows := [e.expr.compile_fields(mut c)!]
+	// The capacity is known, because -autofree does not free the memory that
+	// an array outgrows.
+	mut rows := [][]BoundExpr{cap: e.values.len + 1}
+	rows << e.expr.compile_fields(mut c)!
 	for value in e.values {
 		rows << value.compile_fields(mut c)!
 	}
@@ -41,8 +49,7 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	c.set_row_types(mut rows)
 	mut contains_agg := rows[0].any(it.contains_agg)
 	for i in 1 .. rows.len {
-		c.check_row_comparison(rows[0].map(it.typ), rows[i].map(it.typ), null_parameters(rows[0],
-			rows[i]), true)!
+		c.check_expr_comparison(rows[0], rows[i], true)!
 		contains_agg = contains_agg || rows[i].any(it.contains_agg)
 	}
 
@@ -50,7 +57,7 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	if subquery := e.subquery {
 		subquery_plan := plan_compared_subquery(mut c, subquery, mut rows[0], true)!
 		contains_agg = contains_agg || subquery_plan.contains_agg
-		plan = &SubqueryPlan{ ...subquery_plan }
+		plan = box_subquery_plan(subquery_plan)
 	}
 
 	// The args are the fields of the expression, then the fields of each
@@ -127,7 +134,7 @@ fn (mut p Parser) in_predicate_part_2(left RowValueConstructorPredicand) !InPred
 			return InPredicate{
 				expr:     left
 				not:      not
-				subquery: new_subquery(subquery.body as QueryExpression)
+				subquery: p.new_subquery(subquery.body as QueryExpression)
 			}
 		} else {
 			if err !is ParseUnhandled {
@@ -139,9 +146,11 @@ fn (mut p Parser) in_predicate_part_2(left RowValueConstructorPredicand) !InPred
 
 	p.expect(token_operator_left_paren)!
 	mut values := []RowValueConstructorPredicand{}
-	values << p.row_value_predicand(p.operand()!)!
+	first_operand := p.operand()!
+	values << p.row_value_predicand(first_operand)!
 	for p.accept(token_operator_comma) {
-		values << p.row_value_predicand(p.operand()!)!
+		next_operand := p.operand()!
+		values << p.row_value_predicand(next_operand)!
 	}
 	p.expect(token_operator_right_paren)!
 	if !all_value_specifications(values) {

@@ -28,21 +28,32 @@ fn (e NumericValueExpression) compile(mut c Compiler) !BoundExpr {
 
 	if n := e.n {
 		mut compiled_n := n.compile(mut c)!
-		datetime_result, is_datetime := c.compile_datetime_arithmetic(compiled_n, e.op,
-			compiled_term)!
-		if is_datetime {
-			return datetime_result
+		if c.is_datetime_arithmetic(compiled_n, compiled_term) {
+			return c.compile_datetime_arithmetic(compiled_n, e.op, compiled_term)!
 		}
 
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xi
-		compiled_n, compiled_term = c.with_pair_types(compiled_n, compiled_term, same_type)
+		//
+		// The operands are typed in place (see set_pair_types).
+		c.set_pair_types(mut compiled_n, mut compiled_term, same_type)
+		// A local, because -autofree does not free a string that is an
+		// argument (bound_expr copies it).
+		op := 'ARITHMETIC ${e.op}'
 
-		return BoundExpr{
-			...bound_expr('ARITHMETIC ${e.op}', arithmetic_type(compiled_n.typ, compiled_term.typ,
-				e.op)!, [compiled_n, compiled_term], ResolvedArithmeticData{e.op, &ResolvedBinary{}},
-				eval_resolved_arithmetic)
+		// A local, because -autofree does not free an array literal that is
+		// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+		literal_args := [compiled_n, compiled_term]
+		// A local with a clone, because -autofree does not free the copy of e.op
+		// in a sum type literal that is an argument, and frees a local that
+		// borrows it (https://github.com/vlang/v/issues/35009).
+		data := BoundData(ResolvedArithmeticData{e.op.clone(), ResolvedBinary{}})
+		mut unfolded := BoundExpr{
+			...bound_expr(op, arithmetic_type(compiled_n.typ, compiled_term.typ,
+				e.op)!, literal_args, data, eval_resolved_arithmetic)
 			constant: compiled_n.constant && compiled_term.constant
-		}.fold()
+		}
+		unfolded.fold()
+		return unfolded
 	}
 
 	return compiled_term
@@ -63,10 +74,11 @@ fn eval_arithmetic(mut conn Connection, e &BoundExpr, data Row, params map[strin
 
 // ResolvedArithmeticData is the operator (+ or -) of a binary operation, and
 // the operator function that vsql found for the types of its last two values
-// (see ResolvedBinary).
+// (see ResolvedBinary). resolved is not a reference, because -autofree does
+// not free a reference.
 struct ResolvedArithmeticData {
 	op       string
-	resolved &ResolvedBinary
+	resolved ResolvedBinary
 }
 
 fn eval_resolved_arithmetic(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -74,7 +86,8 @@ fn eval_resolved_arithmetic(mut conn Connection, e &BoundExpr, data Row, params 
 	mut left := e.args[0].eval(mut conn, data, params)!
 	mut right := e.args[1].eval(mut conn, data, params)!
 
-	mut resolved := d.resolved
+	// eval keeps the function that it found in the expression.
+	mut resolved := unsafe { &ResolvedBinary(&d.resolved) }
 	return resolved.eval(mut conn, left, d.op, right)!
 }
 
@@ -97,21 +110,32 @@ fn (e Term) compile(mut c Compiler) !BoundExpr {
 
 	if term := e.term {
 		mut compiled_term := term.compile(mut c)!
-		datetime_result, is_datetime := c.compile_datetime_arithmetic(compiled_term, e.op,
-			compiled_factor)!
-		if is_datetime {
-			return datetime_result
+		if c.is_datetime_arithmetic(compiled_term, compiled_factor) {
+			return c.compile_datetime_arithmetic(compiled_term, e.op, compiled_factor)!
 		}
 
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.x
-		compiled_term, compiled_factor = c.with_pair_types(compiled_term, compiled_factor,
-			same_type)
+		//
+		// The operands are typed in place (see set_pair_types).
+		c.set_pair_types(mut compiled_term, mut compiled_factor, same_type)
+		// A local, because -autofree does not free a string that is an
+		// argument (bound_expr copies it).
+		op := 'ARITHMETIC ${e.op}'
 
-		return BoundExpr{
-			...bound_expr('ARITHMETIC ${e.op}', arithmetic_type(compiled_term.typ, compiled_factor.typ,
-				e.op)!, [compiled_term, compiled_factor], ArithmeticData{e.op}, eval_arithmetic)
+		// A local, because -autofree does not free an array literal that is
+		// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+		literal_args := [compiled_term, compiled_factor]
+		// A local with a clone, because -autofree does not free the copy of e.op
+		// in a sum type literal that is an argument, and frees a local that
+		// borrows it (https://github.com/vlang/v/issues/35009).
+		data := BoundData(ArithmeticData{e.op.clone()})
+		mut unfolded := BoundExpr{
+			...bound_expr(op, arithmetic_type(compiled_term.typ, compiled_factor.typ,
+				e.op)!, literal_args, data, eval_arithmetic)
 			constant: compiled_term.constant && compiled_factor.constant
-		}.fold()
+		}
+		unfolded.fold()
+		return unfolded
 	}
 
 	return compiled_factor
@@ -131,10 +155,18 @@ fn (e SignedValueExpressionPrimary) pstr(params map[string]Value) string {
 fn (e SignedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
 	compiled := e.e.compile(mut c)!
 
-	return BoundExpr{
-		...bound_expr('SIGN ${e.sign}', compiled.typ, [compiled], SignData{e.sign}, eval_sign)
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'SIGN ${e.sign}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	mut unfolded := BoundExpr{
+		...bound_expr(bound_op, compiled.typ, literal_args, SignData{e.sign}, eval_sign)
 		constant: compiled.constant
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 struct SignData {
@@ -285,7 +317,6 @@ fn arithmetic_supertype(t1 Type, t2 Type) !Type {
 // types of the last two numbers of an expression. The values of an expression
 // usually have the same types each time, so vsql does not find the function
 // again for each row.
-@[heap]
 struct ResolvedBinary {
 mut:
 	ok         bool
@@ -396,15 +427,15 @@ fn decfloat_precision(types []Type) int {
 fn (mut p Parser) term(first NumericPrimary) !Term {
 	mut left := ?&Term(none)
 	mut op := ''
-	mut factor := new_ref(first)
+	mut factor := first
 	for p.peek() in [token_operator_asterisk, token_operator_solidus] {
-		left = new_ref(Term{left, op, *factor})
+		left = p.box(Term{left, op, factor})
 		op = if p.peek() == token_operator_asterisk { '*' } else { '/' }
 		p.pos++
-		factor = new_ref(p.factor()!)
+		factor = p.factor()!
 	}
 
-	return Term{left, op, *factor}
+	return Term{left, op, factor}
 }
 
 // factor is a <factor>: a numeric_primary, with a sign before it or not.
@@ -412,7 +443,8 @@ fn (mut p Parser) factor() !NumericPrimary {
 	if p.peek() in [token_operator_plus, token_operator_minus] {
 		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		return parse_factor_2(sign, new_ref[NumericPrimary](p.numeric_primary()!))!
+		primary := p.numeric_primary()!
+		return parse_factor_2(sign, p.box[NumericPrimary](primary))!
 	}
 
 	return p.numeric_primary()!
@@ -420,7 +452,8 @@ fn (mut p Parser) factor() !NumericPrimary {
 
 // numeric_value_expression is a <numeric value expression>.
 fn (mut p Parser) numeric_value_expression() !NumericValueExpression {
-	return p.numeric_value_expression_from(p.factor()!)!
+	factor := p.factor()!
+	return p.numeric_value_expression_from(factor)!
 }
 
 // numeric_value_expression_from is a <numeric value expression> that starts
@@ -429,15 +462,16 @@ fn (mut p Parser) numeric_value_expression() !NumericValueExpression {
 fn (mut p Parser) numeric_value_expression_from(first NumericPrimary) !NumericValueExpression {
 	mut left := ?&NumericValueExpression(none)
 	mut op := ''
-	mut term := new_ref(p.term(first)!)
+	mut term := p.term(first)!
 	for p.peek() in [token_operator_plus, token_operator_minus] {
-		left = new_ref(NumericValueExpression{left, op, *term})
+		left = p.box(NumericValueExpression{left, op, term})
 		op = if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		term = new_ref(p.term(p.factor()!)!)
+		next_factor := p.factor()!
+		term = p.term(next_factor)!
 	}
 
-	return NumericValueExpression{left, op, *term}
+	return NumericValueExpression{left, op, term}
 }
 
 // numeric_primary is a <numeric primary>: a value_expression_primary, a

@@ -34,7 +34,8 @@ const system_schema_names = [information_schema_name, vsql_schema_name]
 // different routine, with its own specific name.
 struct VsqlRoutine {
 	specific_name string
-	func          Func
+	// func is a borrow of a function of the connection (see Func.free_heap).
+	func &Func
 	// external is its CREATE FUNCTION.
 	external ExternalFunction
 }
@@ -83,7 +84,7 @@ fn (conn &Connection) vsql_routines() []VsqlRoutine {
 
 // vsql_routine_specific_name is the specific name of a function that
 // create_function registered (see vsql_routines).
-fn (conn &Connection) vsql_routine_specific_name(f Func) string {
+fn (conn &Connection) vsql_routine_specific_name(f &Func) string {
 	mut overload := 0
 	for g in conn.funcs {
 		if g.name == f.name && conn.external_function(g) != none {
@@ -177,10 +178,18 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		ERROR_MESSAGE ${information_schema_character_data}
 	)', vsql_last_explain, fn (mut t VirtualTable) ! {
 		if last := t.conn.shown_explain {
-			for row in last.plan.explain_rows(last) {
-				t.next_values(explain_columns.map(row.get(it.name.sub_entity_name) or {
-					new_null_value(it.typ.typ)
-				}))
+			// Locals and indexes, because -autofree does not free the list of
+			// a for-in loop, or the result of map() that is an argument.
+			rows := last.plan.explain_rows(last.error_code, last.error_message)
+			for i in 0 .. rows.len {
+				mut values := []Value{cap: explain_columns.len}
+				for j in 0 .. explain_columns.len {
+					value := rows[i].data.get(explain_columns[j].name.sub_entity_name) or {
+						new_null_value(explain_columns[j].typ.typ)
+					}
+					values << value
+				}
+				t.next_values(values)
 			}
 		}
 		t.done()
@@ -190,7 +199,9 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 }
 
 fn register_vsql_view(mut catalog CatalogConnection, create_table string, feature string, data VirtualTableProviderFn) ! {
-	stmt := parse_definition(create_table.bytes())!
+	// A local, because -autofree does not free the argument of a call with "!".
+	source := create_table.bytes()
+	stmt := parse_definition(source)!
 	if stmt is TableDefinition {
 		table_name := Identifier{
 			catalog_name: catalog.catalog_name
@@ -205,6 +216,13 @@ fn register_vsql_view(mut catalog CatalogConnection, create_table string, featur
 			}
 			data:              data
 			features:          [feature]
+		}
+		// The new definition has the other fields of stmt. -autofree does not
+		// free the name that it replaces.
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_identifier(&stmt.table_name)
+			}
 		}
 	}
 }

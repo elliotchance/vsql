@@ -280,7 +280,11 @@ fn compat_constraint_name(name string, default_name string) string {
 // foreign_key_sql is the FOREIGN KEY, with its name. InnoDB has no SET DEFAULT,
 // so for MySQL the output leaves out that rule (which then is NO ACTION).
 fn (c DumpCompat) foreign_key_sql(key ForeignKey) string {
-	mut s := 'CONSTRAINT ${compat_name(key.name)} FOREIGN KEY (${key.columns.map(compat_name(it)).join(', ')}) REFERENCES ${c.table_sql(key.referenced_table)} (${key.referenced_columns.map(compat_name(it)).join(', ')})'
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	joined := join_strings(key.columns.map(compat_name(it)), ', ')
+	joined2 := join_strings(key.referenced_columns.map(compat_name(it)), ', ')
+	mut s := 'CONSTRAINT ${compat_name(key.name)} FOREIGN KEY (${joined}) REFERENCES ${c.table_sql(key.referenced_table)} (${joined2})'
 	if key.update_rule != '' && !(c == .mysql && key.update_rule == 'SET DEFAULT') {
 		s += ' ON UPDATE ${key.update_rule}'
 	}
@@ -326,7 +330,7 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 				if col.typ.typ in [.is_decimal, .is_numeric] {
 					column_type = 'BIGINT'
 				}
-				clauses += ' ${*identity}'
+				clauses += ' ${identity}'
 			} else if c == .mysql {
 				clauses += ' AUTO_INCREMENT'
 			} else {
@@ -345,11 +349,17 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 	// In SQLite the PRIMARY KEY is on the identity column.
 	identity_column := table.identity_column() or { Column{} }
 	if table.primary_key.len > 0 && !(c == .sqlite3 && c.is_kept_identity(table, identity_column)) {
-		elements << '${compat_constraint_name(table.primary_key_name, constraint_name(table, 'PRIMARY_KEY', 0))}PRIMARY KEY (${table.primary_key.map(compat_name(it)).join(', ')})'
+		// A local, because -autofree does not free a call result in an
+		// interpolation.
+		joined := join_strings(table.primary_key.map(compat_name(it)), ', ')
+		elements << '${compat_constraint_name(table.primary_key_name, constraint_name(table, 'PRIMARY_KEY', 0))}PRIMARY KEY (${joined})'
 	}
 
 	for i, constraint in table.unique_constraints {
-		elements << '${compat_constraint_name(constraint.name, constraint_name(table, 'UNIQUE', i))}UNIQUE (${constraint.columns.map(compat_name(it)).join(', ')})${c.characteristics_sql(constraint.characteristics)}'
+		// A local, because -autofree does not free a call result in an
+		// interpolation.
+		joined := join_strings(constraint.columns.map(compat_name(it)), ', ')
+		elements << '${compat_constraint_name(constraint.name, constraint_name(table, 'UNIQUE', i))}UNIQUE (${joined})${c.characteristics_sql(constraint.characteristics)}'
 	}
 
 	// AUTO_INCREMENT has to be the first column of a key.
@@ -471,10 +481,8 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 
 	for object in objects {
 		schema := object.schema
-		names := object.names()
 		if c != .sqlite3 && !options.data_only && !options.no_schema && schema.name != 'PUBLIC'
-			&& (names.any(selection.selected(schema.name, it))
-				|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
+			&& object.selected(selection) {
 			write_line(mut w, 'CREATE SCHEMA ${compat_name(schema.name)};\n')!
 		}
 
@@ -521,7 +529,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 					[]ForeignKey{}
 				}
 				definition := c.create_table_sql(Table{
-					...table
+					...table.clone()
 					name: options.output_name(table.name)
 				}, keys.map(options.output_foreign_key(it))).join('\n')
 				write_line(mut w, options.output_compat_definition(definition, table.name))!
@@ -534,12 +542,12 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 						column_names << col.name.sub_entity_name
 					}
 				}
-				columns := column_names.map(compat_name(it)).join(', ')
+				columns := join_strings(column_names.map(compat_name(it)), ', ')
 
 				identity_column := table.identity_column()
 				mut overriding := ''
 				if column := identity_column {
-					if c == .postgresql && (column.identity or { &IdentityColumn{} }).always {
+					if c == .postgresql && (column.identity or { IdentityColumn{} }).always {
 						overriding = ' OVERRIDING SYSTEM VALUE'
 					}
 				}
@@ -558,7 +566,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 					if c.is_kept_identity(table, column)
 						&& (!sequence.unused || next_value != sequence.start_value) {
 						write_line(mut w, c.identity_restart_sql(Table{
-							...table
+							...table.clone()
 							name: options.output_name(table.name)
 						}, column, next_value).join('\n'))!
 					}
@@ -568,7 +576,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 			if !options.data_only {
 				for index in object.table_indexes(table) {
 					write_line(mut w, c.create_index_sql(Table{
-						...table
+						...table.clone()
 						name: options.output_name(table.name)
 					}, index))!
 				}
@@ -639,5 +647,5 @@ fn (o DumpOptions) output_compat_definition(definition string, name Identifier) 
 		i++
 	}
 
-	return sb.str()
+	return builder_string(mut sb)
 }

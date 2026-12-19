@@ -47,9 +47,17 @@ struct UniqueConstraint {
 
 // str returns the constraint as the file has it in the CREATE TABLE (see
 // Table.bytes).
+//
+// -autofree does not free the result of delimit_identifiers, because it is in
+// a later file (https://github.com/vlang/v/issues/33647). Thus, the function
+// frees it.
 fn (c UniqueConstraint) str() string {
 	null_treatment := if c.nulls_not_distinct { ' NULLS NOT DISTINCT' } else { '' }
-	return 'UNIQUE${null_treatment} (${c.columns.map(delimit_identifier(it)).join(', ')})${c.characteristics}'
+	// Locals, because -autofree does not free a call result in an
+	// interpolation.
+	columns := delimit_identifier_list(c.columns)
+	characteristics := c.characteristics.str()
+	return 'UNIQUE${null_treatment} (${columns})${characteristics}'
 }
 
 // check_primary_key returns an error if a row with the same PRIMARY KEY as r
@@ -60,7 +68,7 @@ fn (c UniqueConstraint) str() string {
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 6.e.i
 // ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, General Rules, 3
 fn (mut f Storage) check_primary_key(mut r Row, t Table) ! {
-	if t.key_columns().len == 0 {
+	if !t.has_key_columns() {
 		return
 	}
 
@@ -75,8 +83,11 @@ fn (mut f Storage) check_primary_key(mut r Row, t Table) ! {
 		// Otherwise, the row exists unless it was deleted (by this or a
 		// committed transaction).
 		if object.xid == 0 {
-			return sqlstate_23505('PRIMARY KEY on ${t.name}', t.constraint_identifier(t.primary_key_name),
-				t.name)
+			// Locals, because -autofree does not free a call result or an
+			// interpolation that is an argument.
+			message := 'PRIMARY KEY on ${t.name}'
+			constraint := t.constraint_identifier(t.primary_key_name)
+			return sqlstate_23505(message, constraint, t.name)
 		}
 	}
 	if err := iter.err {
@@ -125,10 +136,20 @@ fn (mut f Storage) check_unique_list(t Table, constraints []UniqueConstraint, ro
 
 		index := f.constraint_index(t, constraint)!
 		kind := if constraint.is_primary_key { 'PRIMARY KEY' } else { 'UNIQUE' }
-		for row in rows {
-			if f.has_duplicate_entry(index, t, row, !constraint.nulls_not_distinct)! {
-				return sqlstate_23505('${kind} (${constraint.columns.map(requote_identifier(it)).join(', ')}) on ${t.name}',
-					t.constraint_identifier(constraint.name), t.name)
+		// Indexes, because -autofree does not free the copy of each row.
+		for i in 0 .. rows.len {
+			if f.has_duplicate_entry(index, t, rows[i], !constraint.nulls_not_distinct)! {
+				// Locals, because -autofree does not free a call result in an
+				// interpolation.
+				mut quoted := constraint.columns.map(requote_identifier(it))
+				columns := quoted.join(', ')
+				$if autofree {
+					$if !vsql_arena ? {
+						unsafe { quoted.free() }
+					}
+				}
+				return sqlstate_23505('${kind} (${columns}) on ${t.name}', t.constraint_identifier(constraint.name),
+					t.name)
 			}
 		}
 	}
@@ -138,16 +159,41 @@ fn (mut f Storage) check_unique_list(t Table, constraints []UniqueConstraint, ro
 // (which are in the same order as the columns). The result is empty if one of
 // the values is NULL.
 fn key_value(row Row, columns []string, types []SQLType, time_zone i16) []u8 {
+	// Indexes and locals, because -autofree copies each value of a for loop,
+	// and does not free a call result that is an argument.
 	mut key := new_empty_bytes()
-	for i, column in columns {
-		value := row.data.value(column)
+	for i in 0 .. columns.len {
+		value := row.data.value(columns[i])
 		if value.is_null {
 			return []u8{}
 		}
-		write_key_value(mut key, key_type_value(value, types[i], time_zone), types[i])
+		key_value := key_type_value(value, types[i], time_zone)
+		write_key_value(mut key, key_value, types[i])
 	}
 
 	return key.bytes()
+}
+
+// column_key_value is key_value for one column. It does not need an array of
+// the column and its type, because -autofree does not free an array literal
+// that is an argument.
+fn column_key_value(row Row, column string, typ SQLType, time_zone i16) []u8 {
+	value := row.data.value(column)
+	if value.is_null {
+		return []u8{}
+	}
+	mut key := new_empty_bytes()
+	key_value := key_type_value(value, typ, time_zone)
+	write_key_value(mut key, key_value, typ)
+
+	return key.bytes()
+}
+
+// key_text is key_value as a string, such as for a key of a map. It is a
+// function, because -autofree does not free a call result that is a receiver.
+fn key_text(row Row, columns []string, types []SQLType, time_zone i16) string {
+	key := key_value(row, columns, types, time_zone)
+	return key.bytestr()
 }
 
 // key_type_value changes an exact numeric value, or a datetime without a time

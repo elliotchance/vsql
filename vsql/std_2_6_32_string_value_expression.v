@@ -60,19 +60,25 @@ fn (e Concatenation) pstr(params map[string]Value) string {
 
 fn (e Concatenation) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.ix
-	compiled_left, compiled_right := c.with_pair_types(e.left.compile(mut c)!, e.right.compile(mut c)!,
-		character_type)
-	if compiled_left.typ.typ.is_binary_string() && compiled_right.typ.typ.is_binary_string() {
-		return compile_binary_concatenation(mut c, compiled_left, compiled_right)
+	// Locals, because -autofree does not free the result of a call with "!"
+	// that is an argument.
+	mut untyped_left := e.left.compile(mut c)!
+	mut untyped_right := e.right.compile(mut c)!
+	c.set_pair_types(mut untyped_left, mut untyped_right, character_type)
+	if untyped_left.typ.typ.is_binary_string() && untyped_right.typ.typ.is_binary_string() {
+		return compile_binary_concatenation(mut c, untyped_left, untyped_right)
 	}
-	typ := concatenation_type(compiled_left.typ, compiled_right.typ)!
+	typ := concatenation_type(untyped_left.typ, untyped_right.typ)!
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Conformance Rules, 4
 	if c.conn.flagging && typ.typ == .is_clob {
 		c.conn.flag('T040')
 	}
 
-	return bound_expr('CONCATENATION', typ, [compiled_left, compiled_right], typ, eval_concatenation)
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [untyped_left, untyped_right]
+	return bound_expr('CONCATENATION', typ, literal_args, typ, eval_concatenation)
 }
 
 fn eval_concatenation(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -86,8 +92,13 @@ fn eval_concatenation(mut conn Connection, e &BoundExpr, data Row, params map[st
 			return new_null_value(.is_varchar).with_type(typ)
 		}
 
-		return new_varchar_value(limit_concatenation(concatenate_strings(left.string_value(),
-			right.string_value()), typ)!).with_type(typ)
+		// Locals, because -autofree does not free a call result that is an
+		// argument or a part of an expression.
+		left_text := left.string_value()
+		right_text := right.string_value()
+		joined := concatenate_strings(left_text, right_text)
+		limited := limit_concatenation(joined, typ)!
+		return new_typed_string_value(typ, limited)
 	}
 
 	return sqlstate_42883('operator does not exist: ${left.typ.typ} || ${right.typ.typ}')
@@ -179,7 +190,7 @@ fn limit_concatenation(s string, typ Type) !string {
 		return sqlstate_22001(Type{typ.typ, limit, 0, false, false})
 	}
 
-	return runes[..limit].string()
+	return runes_string(runes[..limit])
 }
 
 // compile_binary_concatenation is a <binary concatenation>, which is a
@@ -194,7 +205,10 @@ fn compile_binary_concatenation(mut c Compiler, compiled_left BoundExpr, compile
 		c.conn.flag(if typ.typ == .is_blob { 'T048' } else { 'T021' })
 	}
 
-	return bound_expr('BINARY CONCATENATION', typ, [compiled_left, compiled_right], typ,
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled_left, compiled_right]
+	return bound_expr('BINARY CONCATENATION', typ, literal_args, typ,
 		eval_binary_concatenation)
 }
 
@@ -209,8 +223,13 @@ fn eval_binary_concatenation(mut conn Connection, e &BoundExpr, data Row, params
 	}
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.b
-	return new_binary_string_value(typ.typ, limit_binary_concatenation(left.string_value() +
-		right.string_value(), typ)!).with_type(typ)
+	// Locals, because -autofree does not free a call result that is an
+	// argument or a part of an expression.
+	left_text := left.string_value()
+	right_text := right.string_value()
+	joined := left_text + right_text
+	limited := limit_binary_concatenation(joined, typ)!
+	return new_typed_string_value(typ, limited)
 }
 
 // binary_concatenation_type returns the declared type of a
@@ -291,20 +310,25 @@ fn (mut p Parser) character_primary() !CharacterPrimary {
 		return CharacterPrimary(p.string_value_function()!)
 	}
 
-	return CharacterPrimary(p.value_expression_primary()!)
+	// A local, because -autofree does not free a call result that a cast
+	// copies.
+	primary := p.value_expression_primary()!
+	return CharacterPrimary(primary)
 }
 
 // concatenation is a <concatenation> that starts with the primary first. The
 // concatenations are left associative, so each one has the character value
 // expression before it.
 fn (mut p Parser) concatenation(first CharacterPrimary) !Concatenation {
-	mut left := new_ref[CharacterValueExpression](CharacterValueExpression(first))
+	mut left := p.box[CharacterValueExpression](CharacterValueExpression(first))
 	p.expect(token_operator_double_pipe)!
-	mut right := new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+	// box_result, because -autofree does not free a call result that is an
+	// argument.
+	mut right := p.box_result[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
 	for p.accept(token_operator_double_pipe) {
-		left = new_ref[CharacterValueExpression](CharacterValueExpression(new_concatenation(left,
+		left = p.box_result[CharacterValueExpression](CharacterValueExpression(new_concatenation(left,
 			right)))
-		right = new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+		right = p.box_result[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
 	}
 
 	return new_concatenation(left, right)

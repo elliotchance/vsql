@@ -17,11 +17,14 @@ struct DeleteStatementPositioned {
 
 fn (stmt DeleteStatementPositioned) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	mut cursor := conn.current_row(stmt.cursor_name, stmt.table_name)!
-	result := DeleteStatementSearched{
+	// A local, because -autofree does not free a struct literal that
+	// is a receiver.
+	result_literal := DeleteStatementSearched{
 		table_name:       stmt.table_name
 		correlation_name: stmt.correlation_name
 		current_of:       cursor
-	}.execute(mut conn, params, elapsed_parse)!
+	}
+	result := result_literal.execute(mut conn, params, elapsed_parse)!
 
 	// Then the cursor is before the next row, or after the last row.
 	//

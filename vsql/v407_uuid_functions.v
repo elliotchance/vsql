@@ -82,7 +82,17 @@ fn uuid_v7(ctx FunctionContext, random []u8) []u8 {
 // RFC 9562, 4 UUID Format
 fn uuid_str(octets []u8) string {
 	digits := octets.hex()
-	return '${digits[..8]}-${digits[8..12]}-${digits[12..16]}-${digits[16..20]}-${digits[20..]}'
+	// Locals, because -autofree does not free a slice in an interpolation.
+	a := digits[..8]
+	b := digits[8..12]
+	c := digits[12..16]
+	d := digits[16..20]
+	e := digits[20..]
+	text := '${a}-${b}-${c}-${d}-${e}'
+	// -autofree does not free a string that is the receiver in a return
+	// (https://github.com/vlang/v/issues/34397).
+	unsafe { free_unfreed_string(digits) }
+	return text
 }
 
 // uuid_parse is the octets of the text of a UUID, with the digits in upper or

@@ -81,6 +81,9 @@ fn (stmt SequenceGeneratorDefinition) create(mut conn Connection) !bool {
 		}
 
 		return sqlstate_42p07('sequence', sequence_name.str()) // duplicate sequence
+	} else {
+		// V never frees an error (https://github.com/vlang/v/issues/33843).
+		unsafe { free_error(err) }
 	}
 
 	check_sequence_options(stmt.options)!
@@ -173,6 +176,13 @@ fn check_sequence_data_type(t Type) ! {
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 13
 // ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>, Syntax Rules, 6
 fn (stmt SequenceGeneratorDefinition) sequence(sequence_name Identifier) Sequence {
+	return sequence_of(stmt.options, sequence_name)
+}
+
+// sequence_of is the sequence that the options define (see
+// SequenceGeneratorDefinition.sequence). It takes the options, because
+// -autofree does not free a struct literal that is the receiver of a call.
+fn sequence_of(options []SequenceGeneratorOption, sequence_name Identifier) Sequence {
 	mut typ := new_type('BIGINT', 0, 0)
 	mut increment_by := i64(1)
 	mut has_start_value := false
@@ -182,7 +192,7 @@ fn (stmt SequenceGeneratorDefinition) sequence(sequence_name Identifier) Sequenc
 	mut has_max_value := false
 	mut max_value := i64(0)
 	mut cycle := false
-	for option in stmt.options {
+	for option in options {
 		match option {
 			SequenceGeneratorStartWithOption {
 				start_value = option.start_value.as_int()

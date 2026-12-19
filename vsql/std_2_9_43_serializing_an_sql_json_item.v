@@ -55,7 +55,7 @@ fn jsonb_node_text(data []u8, at int) string {
 	mut sb := strings.new_builder(32)
 	jsonb_write_node(mut sb, data, at)
 
-	return sb.str()
+	return builder_string(mut sb)
 }
 
 // jsonb_write_node writes the JSON text of the node at position at of data,
@@ -113,7 +113,10 @@ fn jsonb_write_node(mut sb strings.Builder, data []u8, at int) int {
 			// There is no datetime in JSON text, so serialize_json_sequence does
 			// not serialize a datetime. A JSON value that has a datetime is
 			// shown with the datetime as a string, such as "2024-01-31".
-			write_json_string(mut sb, jsonb_scalar_value(data[at..]).str())
+			// A local, because -autofree does not free a call result that is an
+			// argument.
+			s := jsonb_scalar_str(data[at..])
+			write_json_string(mut sb, s)
 			return at + jsonb_node_size(data, at)
 		}
 		else {
@@ -193,7 +196,11 @@ fn write_json_string(mut sb strings.Builder, s string) {
 			}
 			else {
 				if c < 0x20 {
-					sb.write_string('\\u00${c.hex()}')
+					// Digit by digit, because -autofree does not free the result
+					// of hex() (see write_hex4).
+					sb.write_string('\\u00')
+					sb.write_u8('0123456789abcdef'[c >> 4])
+					sb.write_u8('0123456789abcdef'[c & 0xf])
 				} else {
 					sb.write_u8(c)
 				}

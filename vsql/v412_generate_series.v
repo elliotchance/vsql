@@ -20,12 +20,16 @@ struct TableFunction {
 }
 
 fn (e TableFunction) pstr(params map[string]Value) string {
-	return '${e.name}(${e.args.map(it.pstr(params)).join(', ')})'
+	return '${e.name}(${value_expressions_pstr(e.args, params)})'
 }
 
 // table_function_plan plans a function in FROM, such as GENERATE_SERIES(1, 3)
 // AS t (n). Without a correlation name, the range variable has the name of the
 // function.
+//
+// It is @[manualfree], because the plan owns the subplan (see
+// add_correlation_plan), and -autofree must not free it.
+@[manualfree]
 fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
 	if f.name.entity_name == 'EXPLAIN' {
 		if f.args.len != 1 {
@@ -36,8 +40,17 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 		} else {
 			new_column_identifier('EXPLAIN')!
 		}
-		operation := &ExplainOperation{f.args[0], params, conn, StepStats{}}
-		return add_correlation_plan(mut plan, table_name, Plan{
+		// The function is manualfree, and the plan has its own copy of the
+		// name.
+		defer {
+			$if autofree {
+				$if !vsql_arena ? {
+					drop_identifier(&table_name)
+				}
+			}
+		}
+		operation := new_explain_operation(f.args[0], params, conn)
+		return add_correlation_plan(mut plan, table_name, &Plan{
 			operations: [PlanOperation(operation)]
 		}, correlation, params, mut conn)!
 	}
@@ -54,11 +67,13 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 	}
 
 	if conn.flagging {
-		conn.flagged_features << if f.name.entity_name == 'READ_DIR' {
+		// A copy, because resolved_features frees it (see free_string_list).
+		feature := if f.name.entity_name == 'READ_DIR' {
 			vsql_read_dir
 		} else {
 			vsql_generate_series
 		}
+		conn.flagged_features << feature.clone()
 	}
 
 	table_name := if correlation.name.sub_entity_name != '' {
@@ -66,8 +81,16 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 	} else {
 		new_column_identifier(f.name.entity_name)!
 	}
+	// The function is manualfree, and the plan has its own copy of the name.
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_identifier(&table_name)
+			}
+		}
+	}
 
-	return add_correlation_plan(mut plan, table_name, Plan{
+	return add_correlation_plan(mut plan, table_name, &Plan{
 		operations: [operation]
 	}, correlation, params, mut conn)!
 }
@@ -107,7 +130,9 @@ fn table_function_compiler(conn &Connection, params map[string]Value, name strin
 // The column has the type of the datetime plus the interval.
 fn new_generate_series_operation(args []ValueExpression, params map[string]Value, mut conn Connection) !&GenerateSeriesOperation {
 	mut c := table_function_compiler(conn, params, 'GENERATE_SERIES')
-	mut types := []Type{}
+	// The capacity, because -autofree does not free the buffer that an array
+	// outgrows.
+	mut types := []Type{cap: args.len}
 	for arg in args {
 		compiled := arg.compile(mut c)!
 		if compiled.contains_agg {
@@ -116,37 +141,59 @@ fn new_generate_series_operation(args []ValueExpression, params map[string]Value
 		types << compiled.typ
 	}
 
-	not_exist :=
-		sqlstate_42883('function does not exist: GENERATE_SERIES(${types.map(it.str()).join(', ')})')
+	// The error is made only when it is returned, because -autofree does not
+	// free an error that is not returned.
+	series := generate_series_types(types) or {
+		listed := types_str(types, ', ')
+		return sqlstate_42883('function does not exist: GENERATE_SERIES(${listed})')
+	}
+	typ := series.typ
+
+	return &GenerateSeriesOperation{args, params, Type{typ.typ, typ.size, typ.scale, false, false}, series.step_typ, conn, StepStats{}}
+}
+
+// GenerateSeriesTypes is the type of the values and of the step of
+// GENERATE_SERIES.
+struct GenerateSeriesTypes {
+	typ      Type
+	step_typ Type
+}
+
+// generate_series_types is the types for the types of the arguments of
+// GENERATE_SERIES, or none if the function does not exist for them.
+fn generate_series_types(types []Type) ?GenerateSeriesTypes {
 	if types.len < 2 || types.len > 3 {
-		return not_exist
+		return none
 	}
 
-	mut typ := combine_types(types[0], types[1]) or { return not_exist }
+	mut typ := combine_types(types[0], types[1]) or { return none }
 	mut step_typ := typ
 	if typ.typ.is_number() {
 		if types.len == 3 {
-			typ = combine_types(typ, types[2]) or { return not_exist }
+			typ = combine_types(typ, types[2]) or { return none }
 			step_typ = typ
 		}
 		if typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_numeric, .is_decimal] {
-			return not_exist
+			return none
 		}
 	} else if typ.typ in [.is_date, .is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
 		if types.len != 3 || !types[2].typ.is_interval() {
-			return not_exist
+			return none
 		}
-		typ = datetime_plus_interval_type(typ, types[2]) or { return not_exist }
+		typ = datetime_plus_interval_type(typ, types[2]) or { return none }
 		step_typ = types[2]
 	} else {
-		return not_exist
+		return none
 	}
 
-	return &GenerateSeriesOperation{args, params, Type{typ.typ, typ.size, typ.scale, false, false}, step_typ, conn, StepStats{}}
+	return GenerateSeriesTypes{typ, step_typ}
 }
 
 fn (o &GenerateSeriesOperation) str() string {
-	return 'GENERATE SERIES (${o.columns()}) = ${o.args.map(it.pstr(o.params)).join(', ')}'
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	joined := join_strings(o.args.map(it.pstr(o.params)), ', ')
+	return 'GENERATE SERIES (${o.columns()}) = ${joined}'
 }
 
 fn (o &GenerateSeriesOperation) columns() Columns {
@@ -168,7 +215,8 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	mut c := table_function_compiler(o.conn, o.params, 'GENERATE_SERIES')
 	mut values := []Value{}
 	for arg in o.args {
-		v := arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+		compiled_expr := arg.compile(mut c)!
+		v := compiled_expr.eval(mut o.conn, Row{}, o.params)!
 		if v.is_null {
 			return []Row{}
 		}

@@ -97,10 +97,13 @@ fn json_text_value(mut conn Connection, text string, to Type, encoding JsonEncod
 // "{}". Its error (such as when "[]" is too long for to) is raised.
 //
 // ISO/IEC 9075-2:2023, 9.49, Serializing an SQL/JSON sequence to an SQL string type, General Rules, 4.c.i, 5.a and 6
+//
+// It owns error: it returns it or frees it (see JsonQueryBehavior.result).
 fn (b JsonQueryBehavior) text_result(mut conn Connection, to Type, encoding JsonEncoding, error IError) !Value {
 	if b == .is_error {
-		return error
+		return move_error(error)
 	}
+	unsafe { free_error(error) }
 	if b == .is_null {
 		return Value{
 			typ:     to

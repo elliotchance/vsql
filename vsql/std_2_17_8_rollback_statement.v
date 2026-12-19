@@ -60,6 +60,10 @@ fn (stmt RollbackStatement) execute(mut conn Connection, _ map[string]Value, ela
 }
 
 fn (mut catalog CatalogConnection) rollback_transaction() ! {
+	// Like commit_transaction, the functions that this calls pause the arena
+	// (see arena_pause) around the changes that outlive the statement. Thus,
+	// vsql frees the header, pages and objects that it reads when the
+	// statement ends.
 	// There is nothing to undo for an SQL-transaction that did not change
 	// data, so vsql does not lock the file.
 	if catalog.storage.transaction_state == .reading {
@@ -86,7 +90,10 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 	page_numbers := if dropped { []int{} } else { catalog.storage.transaction_page_numbers()! }
 	for page_number in page_numbers {
 		mut page := catalog.storage.btree.pager.fetch_page(page_number)!
-		for obj in page.objects() {
+		// A local, because -autofree does not free a call result that is a
+		// loop container.
+		page_objects := page.objects()
+		for obj in page_objects {
 			if (obj.tid == catalog.storage.transaction_id
 				|| obj.xid == catalog.storage.transaction_id) && obj.key[0] in [`T`, `S`, `N`,
 				`W`] {

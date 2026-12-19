@@ -39,7 +39,8 @@ fn compile_error(mut c Compiler, e RoutineInvocation) !BoundExpr {
 		return sqlstate_42601('ERROR is not an aggregate function')
 	}
 
-	message := c.with_type(e.args[0].compile(mut c)!, Type{.is_varchar, max_character_length, 0, false, false})
+	mut message := e.args[0].compile(mut c)!
+	c.set_type(mut message, Type{.is_varchar, max_character_length, 0, false, false})
 	if !message.typ.typ.is_string() {
 		return sqlstate_42883('function does not exist: ERROR(${message.typ})')
 	}

@@ -86,7 +86,11 @@ fn numeric_literal(x string) !Value {
 	}
 
 	n := big.integer_from_string(x)!
-	if n >= big.integer_from_i64(min_i64) && n <= big.integer_from_i64(max_i64) {
+	// Locals, because -autofree does not free a call result that is an
+	// operand.
+	min := big.integer_from_i64(min_i64)
+	max := big.integer_from_i64(max_i64)
+	if n >= min && n <= max {
 		return new_bigint_value(x.i64())
 	}
 
@@ -110,7 +114,13 @@ fn (mut p Parser) unsigned_numeric_literal() !Value {
 	digits := p.unsigned_integer()!
 	exponent := if negative { new_numeric_value('-' + digits) } else { new_numeric_value(digits) }
 
-	return approximate_numeric_literal_value(mantissa.str() + 'e' + exponent.str())!
+	// Each part is a local, because -autofree does not free the operands of a
+	// concatenation that is the argument of a call that can fail.
+	mantissa_str := mantissa.str()
+	exponent_str := exponent.str()
+	literal := mantissa_str + 'e' + exponent_str
+
+	return approximate_numeric_literal_value(literal)!
 }
 
 // exact_numeric_literal is an <exact numeric literal>: "1", "1.", "1.5" or ".5".
@@ -127,7 +137,11 @@ fn (mut p Parser) exact_numeric_literal() !Value {
 		return numeric_literal(integer + '.')!
 	}
 
-	return numeric_literal(integer + '.' + p.unsigned_integer()!)!
+	// The fraction is a local, because -autofree does not free the left operand
+	// of the concatenation when the right operand is a call that can fail.
+	fraction := p.unsigned_integer()!
+
+	return numeric_literal(integer + '.' + fraction)!
 }
 
 // unsigned_integer is the digits of an <unsigned integer>.
@@ -151,6 +165,15 @@ fn (mut p Parser) literal() !Value {
 	return p.unsigned_literal()!
 }
 
+// character_string_text is the text of a <character string literal>. The
+// literal is a local, because -autofree does not free the result of "call()!"
+// when it calls a method of it.
+fn (mut p Parser) character_string_text() !string {
+	literal := p.character_string_literal()!
+	text := literal.string_value()
+	return text
+}
+
 // character_string_literal is a <character string literal>.
 fn (mut p Parser) character_string_literal() !Value {
 	if p.peek() != token_literal_string {
@@ -158,7 +181,7 @@ fn (mut p Parser) character_string_literal() !Value {
 	}
 	p.pos++
 
-	return new_character_value(p.tokens[p.pos - 1].str.clone())
+	return new_character_value(p.tokens[p.pos - 1].str)
 }
 
 // datetime_literal is a <datetime literal>. The time of a <time literal> or a
@@ -166,7 +189,7 @@ fn (mut p Parser) character_string_literal() !Value {
 fn (mut p Parser) datetime_literal() !Value {
 	token := p.peek()
 	p.pos++
-	value := p.character_string_literal()!.string_value()
+	value := p.character_string_text()!
 	match token {
 		token_date {
 			return new_date_value(value)!
@@ -190,7 +213,7 @@ fn (mut p Parser) interval_literal() !Value {
 		sign = if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
 	}
-	value := p.character_string_literal()!.string_value()
+	value := p.character_string_text()!
 	qualifier := p.interval_qualifier()!
 	p.flag('F052')
 

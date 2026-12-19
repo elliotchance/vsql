@@ -48,10 +48,13 @@ fn (mut p Parser) set_clause_list() ![]SetClause {
 // set_clause is a <set clause>: a column (an <object column>) and its
 // <update source>.
 fn (mut p Parser) set_clause() !SetClause {
-	column_name := p.column_name()!.sub_entity_name
+	// Locals, because -autofree does not free a call result that has a field
+	// read, or that is in a struct.
+	column := p.column_name()!
 	p.expect(token_operator_equals)!
+	source := p.update_source()!
 
-	return SetClause{column_name, p.update_source()!}
+	return SetClause{column.sub_entity_name, source}
 }
 
 // update_source is an <update source>: a value_expression, NULL or DEFAULT.

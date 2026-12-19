@@ -110,17 +110,26 @@ fn func_to_timestamp(_ FunctionContext, args []Value) !Value {
 		n = args[0].numeric_value()
 	}
 
+	// Locals and add_integer, because -autofree does not free the operands
+	// of an operator or the old value of an assignment.
 	mut micros := big.integer_from_int(0)
 	if !n.is_zero() {
-		scaled := n.numerator * big.integer_from_int(1000000)
+		million := big.integer_from_int(1000000)
+		scaled := n.numerator * million
 		micros = scaled / n.denominator
-		if (scaled - micros * n.denominator).signum < 0 {
-			micros -= big.integer_from_int(1)
+		product := micros * n.denominator
+		remainder := scaled - product
+		if remainder.signum < 0 {
+			// A local, because -autofree does not free a call result that is
+			// an argument.
+			minus_one := big.integer_from_int(-1)
+			add_integer(mut micros, minus_one)
 		}
 	}
 
-	if micros < big.integer_from_i64(to_timestamp_min_micros)
-		|| micros > big.integer_from_i64(to_timestamp_max_micros) {
+	min_micros := big.integer_from_i64(to_timestamp_min_micros)
+	max_micros := big.integer_from_i64(to_timestamp_max_micros)
+	if micros < min_micros || micros > max_micros {
 		return sqlstate_22008()
 	}
 
@@ -164,8 +173,12 @@ fn func_age(ctx FunctionContext, args []Value) !Value {
 	a, b := times[0], times[1]
 	months := if a.unix_nano() < b.unix_nano() { -age_months(b, a) } else { age_months(a, b) }
 
-	return new_interval_value(age_type, interval_from_big(big.integer_from_i64(months),
-		age_type.interval_qualifier())!)
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	total := big.integer_from_i64(months)
+	qualifier := age_type.interval_qualifier()
+	interval := interval_from_big(total, qualifier)!
+	return new_interval_value(age_type, interval)
 }
 
 // age_months is the number of whole months from b to a, where a is not before
@@ -286,11 +299,17 @@ fn make_datetime_microseconds(second Value) !i64 {
 		return 0
 	}
 
-	if n.is_negative() || n.integer() >= big.integer_from_int(62) {
+	// Locals, because -autofree does not free the operands of an operator.
+	whole := n.integer()
+	limit := big.integer_from_int(62)
+	if n.is_negative() || whole >= limit {
 		return sqlstate_22007()
 	}
+	million := big.integer_from_int(1000000)
+	scaled := n.numerator * million
+	micros := scaled / n.denominator
 
-	return big_integer_to_i64(n.numerator * big.integer_from_int(1000000) / n.denominator)
+	return big_integer_to_i64(micros)
 }
 
 // datetime_arg_names are the names of the parameters of the functions in this

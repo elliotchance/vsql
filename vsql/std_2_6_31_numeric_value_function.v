@@ -1,6 +1,7 @@
 module vsql
 
 import math
+import strings
 
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>
 //
@@ -11,12 +12,15 @@ fn func_position(_ FunctionContext, args []Value) !Value {
 	// An empty string is found at the start of any string, even an empty one.
 	//
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 2.a
-	if args[0].string_value() == '' {
+	// Locals, because -autofree does not free a call result in a comparison,
+	// or the receiver of a call with "or".
+	needle := args[0].string_value()
+	if needle == '' {
 		return new_integer_value(1)
 	}
 
 	s := args[1].string_value()
-	index := s.index(args[0].string_value()) or { return new_integer_value(0) }
+	index := s.index(needle) or { return new_integer_value(0) }
 
 	// The position is counted in characters, not bytes.
 	return new_integer_value(s[..index].len_utf8() + 1)
@@ -24,21 +28,23 @@ fn func_position(_ FunctionContext, args []Value) !Value {
 
 // new_position_expression is a <character position expression>, with the
 // <char length units> of USING, or ''.
+// The arguments are copies, because the caller frees a and b.
 fn new_position_expression(a CharacterValueExpression, b CharacterValueExpression, using string) RoutineInvocation {
 	return RoutineInvocation{
 		function_name: 'POSITION'
-		args:          [ValueExpression(CommonValueExpression(a)),
-			ValueExpression(CommonValueExpression(b))]
+		args:          [ValueExpression(CommonValueExpression(own_value(a))),
+			ValueExpression(CommonValueExpression(own_value(b)))]
 		using:         using
 	}
 }
 
 // new_char_length_expression is a <char length expression>, with the <char
 // length units> of USING, or ''.
+// The argument is a copy, because the caller frees e.
 fn new_char_length_expression(e CharacterValueExpression, using string) RoutineInvocation {
 	return RoutineInvocation{
 		function_name: 'CHAR_LENGTH'
-		args:          [ValueExpression(CommonValueExpression(e))]
+		args:          [ValueExpression(CommonValueExpression(own_value(e)))]
 		using:         using
 	}
 }
@@ -55,7 +61,10 @@ fn func_octet_position(_ FunctionContext, args []Value) !Value {
 		return new_integer_value(1)
 	}
 
-	index := args[1].string_value().index(needle) or { return new_integer_value(0) }
+	// A local, because -autofree does not free the receiver of a call with
+	// "or".
+	haystack := args[1].string_value()
+	index := haystack.index(needle) or { return new_integer_value(0) }
 
 	return new_integer_value(index + 1)
 }
@@ -73,7 +82,10 @@ fn func_binary_position(_ FunctionContext, args []Value) !Value {
 	}
 
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 3.b and 3.c
-	index := args[1].string_value().index(needle) or { return new_integer_value(0) }
+	// A local, because -autofree does not free the receiver of a call with
+	// "or".
+	haystack := args[1].string_value()
+	index := haystack.index(needle) or { return new_integer_value(0) }
 
 	return new_integer_value(index + 1)
 }
@@ -141,25 +153,33 @@ struct CaseMapping {
 // replace_case_mappings replaces each character that has a mapping, which may
 // make the string longer.
 fn replace_case_mappings(s string, mappings []CaseMapping) string {
-	mut result := []rune{cap: s.len}
-	for c in s.runes() {
-		i := find_case_mapping(c, mappings)
-		if i < 0 {
-			result << c
-			continue
-		}
-
-		m := mappings[i]
-		result << m.to1
-		if m.to2 != 0 {
-			result << m.to2
-		}
-		if m.to3 != 0 {
-			result << m.to3
-		}
+	mut sb := strings.new_builder(s.len)
+	mut i := 0
+	for i < s.len {
+		c, n := decode_rune_at(s, i)
+		i += n
+		write_case_mapping(mut sb, c, mappings)
 	}
 
-	return result.string()
+	return builder_string(mut sb)
+}
+
+// write_case_mapping writes the mapping of c, or c if it does not have one.
+fn write_case_mapping(mut sb strings.Builder, c rune, mappings []CaseMapping) {
+	i := find_case_mapping(c, mappings)
+	if i < 0 {
+		sb.write_rune(c)
+		return
+	}
+
+	m := unsafe { &mappings[i] }
+	sb.write_rune(m.to1)
+	if m.to2 != 0 {
+		sb.write_rune(m.to2)
+	}
+	if m.to3 != 0 {
+		sb.write_rune(m.to3)
+	}
 }
 
 // find_case_mapping returns the index of the mapping for c, or -1 if c does not
@@ -755,11 +775,19 @@ fn (e ExtractExpression) compile(mut c Compiler) !BoundExpr {
 		new_type('INTEGER', 0, 0)
 	}
 
-	return BoundExpr{
-		...bound_expr('EXTRACT ${e.field}', return_type, [compiled], ExtractData{e.field, return_type},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'EXTRACT ${e.field}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	mut unfolded := BoundExpr{
+		...bound_expr(bound_op, return_type, literal_args, ExtractData{e.field, return_type},
 			eval_extract)
 		constant: compiled.constant
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 struct ExtractData {
@@ -850,10 +878,16 @@ fn eval_extract(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 			new_integer_value((t.t.year + 999) / 1000)
 		}
 		'MILLISECONDS' {
+			// Locals, and append_string to free the old value, because
+			// -autofree does not free a slice of a temporary, or the old value
+			// of "+=".
 			micros := t.str_fractional_seconds(6)
-			mut ms := '${t.t.second * 1000 + micros[1..4].int()}'
+			millis := micros.substr(1, 4)
+			whole := t.t.second * 1000 + millis.int()
+			mut ms := '${whole}'
 			if d.return_type.scale > 0 {
-				ms += '.' + micros[4..4 + d.return_type.scale]
+				fraction := micros.substr(4, 4 + d.return_type.scale)
+				ms = append_string(ms, '.', fraction)
 			}
 			with_numeric_type(new_numeric_value(ms), d.return_type)
 		}
@@ -896,11 +930,19 @@ fn (e ExtractExpression) compile_interval(compiled BoundExpr) !BoundExpr {
 		new_type('INTEGER', 0, 0)
 	}
 
-	return BoundExpr{
-		...bound_expr('EXTRACT INTERVAL ${e.field}', return_type, [compiled], ExtractIntervalData{q, field, return_type},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'EXTRACT INTERVAL ${e.field}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	mut unfolded := BoundExpr{
+		...bound_expr(bound_op, return_type, literal_args, ExtractIntervalData{q, field, return_type},
 			eval_extract_interval)
 		constant: compiled.constant
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 struct ExtractIntervalData {
@@ -950,7 +992,11 @@ fn extract_interval(x i64, q IntervalQualifier, field IntervalField, return_type
 	abs := if rest < 0 { -rest } else { rest }
 	mut seconds := '${sign}${abs / second_period}'
 	if return_type.scale > 0 {
-		seconds += '.' + '${abs % second_period:06}'[..return_type.scale]
+		// Locals, and append_string to free the old value, because -autofree
+		// does not free a slice of a temporary, or the old value of "+=".
+		digits := '${abs % second_period:06}'
+		fraction := digits.substr(0, return_type.scale)
+		seconds = append_string(seconds, '.', fraction)
 	}
 
 	return with_numeric_type(new_numeric_value(seconds), return_type)
@@ -1065,7 +1111,10 @@ fn register_numeric_value_funcs(mut conn Connection) ! {
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 21
 	for operand in [numeric, double_precision] {
 		for count in [smallint, integer, bigint, numeric] {
-			conn.register_func(Func{'WIDTH_BUCKET', [operand, operand, operand, count], false, func_width_bucket, count, false, true, [], [], false})!
+			// A local, because -autofree does not free a struct literal that is
+			// an argument of a ! call.
+			func := Func{'WIDTH_BUCKET', [operand, operand, operand, count], false, func_width_bucket, count, false, true, [], [], false}
+			conn.register_func(func)!
 		}
 	}
 }
@@ -1107,18 +1156,7 @@ fn (mut p Parser) numeric_value_function() !NumericPrimary {
 			args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
 		}
 		token_extract {
-			field := p.extract_field()!
-			p.expect(token_from)!
-			source := p.value_expression()!
-			p.expect(token_operator_right_paren)!
-			p.flag('F052')
-			if field in ['TIMEZONE_HOUR', 'TIMEZONE_MINUTE', 'TIMEZONE'] {
-				p.flag('F411')
-			}
-			if feature := vsql_extract_fields[field] {
-				p.flag(feature)
-			}
-			return NumericPrimary(ExtractExpression{field, &source})
+			return NumericPrimary(p.extract_expression()!)
 		}
 		token_mod, token_log, token_power {
 			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
@@ -1191,10 +1229,45 @@ fn (mut p Parser) extract_field() !string {
 		token_literal_identifier {
 			name := p.tokens[p.pos].identifier(p.text)
 			p.pos++
-			return if name.starts_with('"') { name } else { name.to_upper() }
+			if name.starts_with('"') {
+				return name
+			}
+			upper := name.to_upper()
+			// A known field is the constant name, marked as a literal, because
+			// the statement does not free the field of an EXTRACT.
+			for i in 0 .. extract_field_names.len {
+				if extract_field_names[i] == upper {
+					return unsafe { extract_field_names[i].str.vstring_literal_with_len(extract_field_names[i].len) }
+				}
+			}
+			return upper
 		}
 		else {
 			return unhandled()
 		}
 	}
+}
+
+// extract_field_names are the names of the fields that only vsql has (see
+// extract_field). The function returns an element itself, which lives as long
+// as the program.
+const extract_field_names = vsql_extract_fields.keys()
+
+// extract_expression is the rest of an EXTRACT, after "EXTRACT(". It is a
+// function, because -autofree does not free the locals of a match branch when
+// the branch returns an error (vlang/v#34168). The source is in a box of the
+// parser, so that vsql frees it with the statement.
+fn (mut p Parser) extract_expression() !ExtractExpression {
+	field := p.extract_field()!
+	p.expect(token_from)!
+	source := p.value_expression()!
+	p.expect(token_operator_right_paren)!
+	p.flag('F052')
+	if field == 'TIMEZONE_HOUR' || field == 'TIMEZONE_MINUTE' || field == 'TIMEZONE' {
+		p.flag('F411')
+	}
+	if feature := vsql_extract_fields[field] {
+		p.flag(feature)
+	}
+	return ExtractExpression{field, p.box(source)}
 }

@@ -49,12 +49,24 @@ mut:
 }
 
 fn session_lock(path string) !SessionLock {
-	mut l := SessionLock{
-		path: path
+	// A file on the heap that the defer frees, because -autofree copies a
+	// local whose address is taken to the heap, and never frees the copy
+	// (https://github.com/vlang/v/issues/33845). os.File has no fields that
+	// it must free.
+	mut file := &os.File{}
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { free(file) }
+			}
+		}
 	}
-	lock_path_file(mut l.file, path, C.LOCK_SH)!
+	lock_path_file(mut file, path, C.LOCK_SH)!
 
-	return l
+	return SessionLock{
+		path: path
+		file: *file
+	}
 }
 
 // try_lock_exclusive gets an exclusive lock on the session file, if no other
@@ -158,12 +170,26 @@ fn (mut l IsolationLock) close_file() {
 // uses that lock. Thus the lock counts only if the file is still the file at
 // path. If not, lock_path_file closes the deleted file, and locks the new file
 // at path.
+// open_lock_file opens (or makes) the file at path to append. Before
+// os.open_file, it opens the file with C.open, which returns an error that
+// -autofree frees. -autofree does not free the error that os.open_file returns
+// (https://github.com/vlang/v/issues/33843).
+fn open_lock_file(path string) !os.File {
+	fd := C.open(&char(path.str), C.O_WRONLY | C.O_CREAT | C.O_APPEND | C.O_CLOEXEC,
+		0o666)
+	if fd == -1 {
+		reason := os.posix_get_error_msg(C.errno)
+		return sqlstate_58030('unable to open ${path}: ${reason}')
+	}
+	C.close(fd)
+
+	return os.open_file(path, 'a')
+}
+
 fn lock_path_file(mut file os.File, path string, operation int) !bool {
 	for {
 		if !file.is_opened {
-			file = os.open_file(path, 'a') or {
-				return sqlstate_58030('unable to open ${path}: ${err}')
-			}
+			file = open_lock_file(path)!
 		}
 
 		if C.flock(file.fd, operation) != 0 {
@@ -192,9 +218,14 @@ fn lock_path_file(mut file os.File, path string, operation int) !bool {
 fn (mut conn CatalogConnection) remove_lock_files() {
 	isolation := isolation_path(conn.path)
 	deferral := deferral_path(conn.path)
-	for path in [isolation, isolation_queue_path(isolation), deferral, isolation_queue_path(deferral)] {
-		remove_lock_file(path)
-	}
+	// Locals and no array literal, because -autofree does not free a call
+	// result in an array literal.
+	isolation_queue := isolation_queue_path(isolation)
+	deferral_queue := isolation_queue_path(deferral)
+	remove_lock_file(isolation)
+	remove_lock_file(isolation_queue)
+	remove_lock_file(deferral)
+	remove_lock_file(deferral_queue)
 	conn.storage.session.remove()
 }
 

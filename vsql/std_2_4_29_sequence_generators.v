@@ -63,7 +63,13 @@ pub mut:
 //
 //   CREATE SEQUENCE "PUBLIC"."foo" START WITH 12 MINVALUE 10;
 pub fn (s Sequence) str() string {
-	mut parts := ['CREATE SEQUENCE ${s.name.storage_sql()}']
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	name := s.name.storage_sql()
+	// The capacity, because -autofree does not free the buffer that an array
+	// outgrows.
+	mut parts := []string{cap: 7}
+	parts << 'CREATE SEQUENCE ${name}'
 
 	if !s.is_bigint() {
 		parts << 'AS ${s.typ}'
@@ -87,7 +93,10 @@ pub fn (s Sequence) str() string {
 		parts << 'CYCLE'
 	}
 
-	return parts.join(' ') + ';'
+	// A local, because -autofree does not free a call result that is an
+	// operand.
+	joined := parts.join(' ')
+	return joined + ';'
 }
 
 fn (s Sequence) copy() Sequence {
@@ -283,11 +292,16 @@ fn add_i64(a i64, b i64) (i64, bool) {
 // in the file is the same as before vsql supported AS. The current value is in
 // a different object (see value_bytes).
 fn (s Sequence) definition_bytes() []u8 {
-	mut parts := ['CREATE SEQUENCE ${s.name.storage_sql()}']
+	// The array has space for all of the parts, because -autofree does not
+	// free the old memory of an array that grows
+	// (https://github.com/vlang/v/issues/32977).
+	mut parts := []string{cap: 7}
+	parts << 'CREATE SEQUENCE ${s.name.storage_sql()}'
 	if !s.is_bigint() {
 		parts << 'AS ${s.typ}'
 	}
-	parts << ['START WITH ${s.start_value}', 'INCREMENT BY ${s.increment_by}']
+	parts << 'START WITH ${s.start_value}'
+	parts << 'INCREMENT BY ${s.increment_by}'
 
 	if s.has_min_value {
 		parts << 'MINVALUE ${s.min_value}'
@@ -301,7 +315,10 @@ fn (s Sequence) definition_bytes() []u8 {
 		parts << 'CYCLE'
 	}
 
-	return parts.join('\n  ').bytes()
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	definition := parts.join('\n  ')
+	return definition.bytes()
 }
 
 fn (s Sequence) value_bytes() []u8 {
@@ -333,7 +350,10 @@ fn new_sequence_from_bytes(definition_data []u8, value_data []u8, tid u64) !Sequ
 		})
 		sequence.tid = tid
 
-		return sequence.with_value(value_data).with_old_implicit_limits()
+		// A local, because -autofree does not free a call result that is a
+		// receiver.
+		current := sequence.with_value(value_data)
+		return current.with_old_implicit_limits()
 	}
 
 	return sqlstate_xx001('not a sequence definition: ${definition_data.bytestr()}')

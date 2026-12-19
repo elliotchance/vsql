@@ -53,6 +53,14 @@ fn (o DumpOptions) output_name(name Identifier) Identifier {
 	}
 }
 
+// output_sql is the SQL of the name of an object as the output has it.
+fn (o DumpOptions) output_sql(name Identifier) string {
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	output := o.output_name(name)
+	return output.storage_sql()
+}
+
 // output_foreign_key is a FOREIGN KEY as the output has it.
 fn (o DumpOptions) output_foreign_key(key ForeignKey) ForeignKey {
 	return ForeignKey{
@@ -88,7 +96,10 @@ struct DumpPattern {
 }
 
 fn new_dump_pattern(pattern string) !DumpPattern {
-	parts := pattern.to_upper().split('.')
+	// Locals, because -autofree does not free a call result that is the
+	// receiver of a call.
+	upper := pattern.to_upper()
+	parts := upper.split('.')
 	if parts.len != 2 || parts[0] == '' || parts[1] == '' {
 		return error('${pattern}: must be in the form schema.name')
 	}
@@ -106,11 +117,18 @@ fn new_dump_patterns(patterns []string) ![]DumpPattern {
 }
 
 fn (p DumpPattern) schema_matches(schema string) bool {
-	return schema.to_upper().match_glob(p.schema)
+	// A local, because -autofree does not free a call result that is the
+	// receiver of a call.
+	upper := schema.to_upper()
+	return upper.match_glob(p.schema)
 }
 
 fn (p DumpPattern) matches(schema string, name string) bool {
-	return p.schema_matches(schema) && name.to_upper().match_glob(p.name)
+	if !p.schema_matches(schema) {
+		return false
+	}
+	upper := name.to_upper()
+	return upper.match_glob(p.name)
 }
 
 // DumpFilter is the patterns of DumpOptions.
@@ -154,29 +172,62 @@ struct DumpTable {
 	foreign_keys []ForeignKey
 }
 
+// dump_all_pattern includes every object (see DumpOptions.include).
+const dump_all_pattern = ['*.*']
+
 // dump_order puts tables (which are by name) in an order where each table comes
 // after the tables that its FOREIGN KEYs reference. Thus, the output inserts a
 // row after the rows that it references. Other tables keep their order. When
 // each of the remaining tables references another one of them (a cycle), the
 // first of them is next.
+//
+// It uses indexes, and not a list of the remaining tables, because -autofree
+// does not free the lists that map() makes in a loop.
 fn dump_order(tables []Table) []Table {
-	mut remaining := tables.clone()
-	mut ordered := []Table{}
-	for remaining.len > 0 {
-		ids := remaining.map(it.name.storage_id())
-		mut next := 0
-		for i, table in remaining {
-			referenced := table.foreign_keys.map(it.referenced_table.storage_id())
-			if !referenced.any(it != ids[i] && it in ids) {
+	mut ids := []string{cap: tables.len}
+	for i in 0 .. tables.len {
+		ids << tables[i].name.storage_id()
+	}
+	mut done := []bool{len: tables.len}
+	mut ordered := []Table{cap: tables.len}
+	for _ in 0 .. tables.len {
+		mut next := -1
+		mut first := -1
+		for i in 0 .. tables.len {
+			if done[i] {
+				continue
+			}
+			if first < 0 {
+				first = i
+			}
+			if !references_remaining(tables[i], i, ids, done) {
 				next = i
 				break
 			}
 		}
-		ordered << remaining[next]
-		remaining.delete(next)
+		if next < 0 {
+			next = first
+		}
+		done[next] = true
+		ordered << tables[next]
 	}
 
 	return ordered
+}
+
+// references_remaining is true if a FOREIGN KEY of table (at index i) references
+// another table that is not done yet (see dump_order).
+fn references_remaining(table Table, i int, ids []string, done []bool) bool {
+	for k in 0 .. table.foreign_keys.len {
+		referenced := table.foreign_keys[k].referenced_table.storage_id()
+		for j in 0 .. ids.len {
+			if j != i && !done[j] && ids[j] == referenced {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // is_inline_foreign_key is whether a FOREIGN KEY of table can be part of its
@@ -208,14 +259,29 @@ fn (s DumpSchema) matches(pattern DumpPattern) bool {
 		|| (names.len == 0 && pattern.schema_matches(s.schema.name))
 }
 
+// selected is whether the selection selects anything in the schema. It is a
+// function, because -autofree does not free a local of a for-in loop.
+fn (s DumpSchema) selected(selection DumpFilter) bool {
+	names := s.names()
+
+	return names.any(selection.selected(s.schema.name, it))
+		|| (names.len == 0 && selection.empty_schema_selected(s.schema.name))
+}
+
 // names is the name of each object.
 fn (s DumpSchema) names() []string {
 	mut names := s.sequences.map(it.name.entity_name)
-	for table in s.tables {
-		names << table.name.entity_name
-		names << table.foreign_keys.map(it.name)
+	// Indexes, because -autofree does not free the copy of each table, or a
+	// map() result that is pushed.
+	for i in 0 .. s.tables.len {
+		names << s.tables[i].name.entity_name
+		for j in 0 .. s.tables[i].foreign_keys.len {
+			names << s.tables[i].foreign_keys[j].name
+		}
 	}
-	names << s.views.map(it.name.entity_name)
+	for i in 0 .. s.views.len {
+		names << s.views[i].name.entity_name
+	}
 
 	return names
 }
@@ -225,6 +291,23 @@ fn (s DumpSchema) names() []string {
 // run each statement from split_statements. A pattern of include that does not
 // match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
+	// It runs in the statement arena (with -d vsql_arena), like a statement,
+	// except for what it writes to w (see write_line).
+	if conn.arena_begin() {
+		conn.dump_objects(mut w, options) or {
+			conn.arena_pop()
+			e := conn.error_copy(err)
+			conn.arena_release()
+			return e
+		}
+		conn.arena_pop()
+		conn.arena_release()
+		return
+	}
+	conn.dump_objects(mut w, options)!
+}
+
+fn (mut conn Connection) dump_objects(mut w io.Writer, options DumpOptions) ! {
 	if options.data_only && options.schema_only {
 		return error('data_only and schema_only cannot be used together')
 	}
@@ -233,21 +316,37 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 	mut catalog := conn.catalog()
 	// Virtual schemas and tables are not in the output.
-	mut schemas := catalog.schemas()!.filter(!it.is_virtual)
+	// Locals and loops, because -autofree does not free a call result that is
+	// the receiver of a call, or the result of filter() in a variable
+	// (https://github.com/vlang/v/issues/33831).
+	all_schemas := catalog.schemas()!
+	mut schemas := []Schema{}
+	for i in 0 .. all_schemas.len {
+		if !all_schemas[i].is_virtual {
+			schemas << all_schemas[i]
+		}
+	}
 
 	for pattern in options.include {
-		schema_name := pattern.to_upper().all_before('.')
+		// A local, because -autofree does not free the result of to_upper
+		// when all_before reads it.
+		upper := pattern.to_upper()
+		schema_name := upper.all_before('.')
 		if schema_name in system_schema_names {
 			return error('${pattern}: ${schema_name} cannot be included')
 		}
 	}
+	// Locals, because -autofree does not free an array literal that is an
+	// argument.
+	include := new_dump_patterns(if options.include.len == 0 {
+		dump_all_pattern
+	} else {
+		options.include
+	})!
+	exclude := new_dump_patterns(options.exclude)!
 	selection := DumpFilter{
-		include: new_dump_patterns(if options.include.len == 0 {
-			['*.*']
-		} else {
-			options.include
-		})!
-		exclude: new_dump_patterns(options.exclude)!
+		include: include
+		exclude: exclude
 	}
 
 	// To make the output the same each time, the objects are in the order of
@@ -266,7 +365,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
 
-		mut tables := catalog.schema_tables(schema.name)!.filter(!it.is_virtual)
+		all_tables := catalog.schema_tables(schema.name)!
+		// The capacity, so that the list never grows (-autofree does not free
+		// the buffer that it outgrows).
+		mut tables := []Table{cap: all_tables.len}
+		for i in 0 .. all_tables.len {
+			if !all_tables[i].is_virtual {
+				tables << all_tables[i]
+			}
+		}
 		tables.sort_with_compare(fn (a &Table, b &Table) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
@@ -280,7 +387,13 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				}
 			}
 		}
-		mut views := catalog.storage.views.values().filter(it.name.schema_name == schema.name)
+		all_views := catalog.storage.views.values()
+		mut views := []View{}
+		for i in 0 .. all_views.len {
+			if all_views[i].name.schema_name == schema.name {
+				views << all_views[i]
+			}
+		}
 		views.sort_with_compare(fn (a &View, b &View) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
@@ -313,9 +426,17 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	mut dump_tables := [][]DumpTable{}
 	mut inline_keys := map[string]bool{}
 	for object in objects {
-		mut tables := []DumpTable{}
-		for table in dump_order(object.tables.filter(selection.selected(object.schema.name,
-			it.name.entity_name))) {
+		// The capacity, so that the lists never grow (-autofree does not free
+		// the buffer that a list outgrows).
+		mut tables := []DumpTable{cap: object.tables.len}
+		mut selected := []Table{cap: object.tables.len}
+		for i in 0 .. object.tables.len {
+			if selection.selected(object.schema.name, object.tables[i].name.entity_name) {
+				selected << object.tables[i]
+			}
+		}
+		ordered := dump_order(selected)
+		for table in ordered {
 			written[table.name.storage_id()] = true
 			mut keys := []ForeignKey{}
 			for key in table.foreign_keys {
@@ -334,20 +455,31 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 
 	for i, object in objects {
 		schema := object.schema
-		names := object.names()
 		// The output does not have "CREATE SCHEMA PUBLIC;", because every
 		// catalog has PUBLIC, and the statement would fail. For other
 		// databases, create_public_schema adds it.
 		if !options.data_only && !options.no_schema
 			&& (schema.name != 'PUBLIC' || options.create_public_schema)
-			&& (names.any(selection.selected(schema.name, it))
-				|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
+			&& object.selected(selection) {
 			write_line(mut w, '${schema}\n')!
 		}
 
-		for sequence in object.sequences.filter(selection.selected(schema.name, it.name.entity_name)) {
+		mut sequences := []Sequence{}
+		for j in 0 .. object.sequences.len {
+			if selection.selected(schema.name, object.sequences[j].name.entity_name) {
+				sequences << object.sequences[j]
+			}
+		}
+		for sequence in sequences {
 			if !options.data_only {
-				write_line(mut w, '${Sequence{ ...sequence, name: options.output_name(sequence.name) }}\n')!
+				// Locals, because -autofree does not free a struct literal or a
+				// call result in an interpolation.
+				output := Sequence{
+					...sequence
+					name: options.output_name(sequence.name)
+				}
+				text := output.str()
+				write_line(mut w, '${text}\n')!
 			}
 			if options.schema_only {
 				continue
@@ -357,7 +489,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			// position (if it moved) with another statement. A used sequence
 			// returns its last value again, so that it is still used (which is
 			// important for ALTER SEQUENCE, see Sequence.unused).
-			name := options.output_name(sequence.name).storage_sql()
+			name := options.output_sql(sequence.name)
 			if sequence.unused {
 				next_value := sequence.next_value() or { sequence.start_value }
 				if next_value != sequence.start_value {
@@ -371,11 +503,14 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 
 		// A foreign key is selected separately from its table.
 		for table in object.tables {
-			name := options.output_name(table.name).storage_sql()
+			name := options.output_sql(table.name)
 			for key in table.foreign_keys {
 				if !options.data_only && selection.selected(schema.name, key.name)
 					&& table.name.storage_id() + '.' + key.name !in inline_keys {
-					foreign_keys << 'ALTER TABLE ${name} ADD CONSTRAINT ${delimit_identifier(key.name)} ${options.output_foreign_key(key)};'
+					// A local, because -autofree does not free a call result
+					// in an interpolation.
+					output_key := options.output_foreign_key(key)
+					foreign_keys << 'ALTER TABLE ${name} ADD CONSTRAINT ${delimit_identifier(key.name)} ${output_key};'
 				}
 			}
 		}
@@ -395,13 +530,26 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 					// The value of SET SCHEMA is an identifier, so the output
 					// delimits it to keep its case.
 					delimited := '"' + table.name.schema_name.replace('"', '""') + '"'
-					write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
+					literal := new_varchar_value(delimited).literal()
+					write_line(mut w, 'SET SCHEMA ${literal};')!
 				}
-				write_line(mut w, options.output_definition(without_catalog_qualifiers(Table{
-					...table
-					name:         options.output_name(table.name)
-					foreign_keys: dump_table.foreign_keys.map(options.output_foreign_key(it))
-				}.str())!, table.name)! + '\n')!
+				// Locals, because -autofree does not free a call result that
+				// is an argument or a receiver. The copy frees the name and the
+				// FOREIGN KEYs that it replaces, because -autofree does not
+				// free a field that an assignment replaces.
+				mut output_table := table.clone()
+				$if autofree {
+					$if !vsql_arena ? {
+						drop_identifier(&output_table.name)
+						unsafe { output_table.foreign_keys.free() }
+					}
+				}
+				output_table.name = options.output_name(table.name)
+				output_table.foreign_keys = dump_table.foreign_keys.map(options.output_foreign_key(it))
+				table_text := output_table.str()
+				definition := without_catalog_qualifiers(table_text)!
+				output := options.output_definition(definition, table.name)!
+				write_line(mut w, output + '\n')!
 				if is_schema_needed {
 					write_line(mut w, "SET SCHEMA '${default_schema_name}';\n")!
 				}
@@ -413,7 +561,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				continue
 			}
 
-			name := options.output_name(table.name).storage_sql()
+			name := options.output_sql(table.name)
 			// The INSERT cannot have a generated column. The new database
 			// calculates it again from the other columns.
 			mut column_names := []string{}
@@ -422,19 +570,30 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 					column_names << col.name.sub_entity_name
 				}
 			}
-			columns := column_names.map(delimit_identifier(it)).join(', ')
+			// A local, because -autofree does not free the result of map when
+			// join reads it.
+			mut delimited := column_names.map(delimit_identifier(it))
+			columns := delimited.join(', ')
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { delimited.free() }
+				}
+			}
 
 			// An INSERT can put a value into a GENERATED ALWAYS identity column
 			// only with OVERRIDING SYSTEM VALUE.
 			identity_column := table.identity_column()
 			mut overriding := ''
 			if column := identity_column {
-				if (column.identity or { &IdentityColumn{} }).always {
+				if (column.identity or { IdentityColumn{} }).always {
 					overriding = ' OVERRIDING SYSTEM VALUE'
 				}
 			}
 
-			for row in conn.query('SELECT * FROM ${table.name.storage_sql()}')! {
+			table_sql := table.name.storage_sql()
+			query := 'SELECT * FROM ${table_sql}'
+			result := conn.query(query)!
+			for row in result {
 				// When all of the columns are generated, there are no values to
 				// insert.
 				if column_names.len == 0 {
@@ -442,12 +601,18 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 					continue
 				}
 
-				mut data := []string{}
+				// The capacity, so that the array never grows (-autofree does
+				// not free the buffer that it outgrows).
+				mut data := []string{cap: column_names.len}
 				for col in column_names {
-					data << (row.get(col)!).literal()
+					value := row.get(col)!
+					data << value.literal()
 				}
 
-				write_line(mut w, 'INSERT INTO ${name} (${columns})${overriding} VALUES (${data.join(', ')});')!
+				// A local, because -autofree does not free a call result in an
+				// interpolation.
+				values := data.join(', ')
+				write_line(mut w, 'INSERT INTO ${name} (${columns})${overriding} VALUES (${values});')!
 			}
 
 			// The indexes come after the rows, so that the new database builds
@@ -462,7 +627,12 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			// restarts it at its last value, which is the nearest value.
 			if column := identity_column {
 				sequence := catalog.identity_sequence(table)!
-				next_value := (sequence.next() or { sequence }).current_value
+				// An if-unwrap, because -autofree does not free a local that an
+				// or-block returns.
+				mut next_value := sequence.current_value
+				if next_sequence := sequence.next() {
+					next_value = next_sequence.current_value
+				}
 				if !sequence.unused || next_value != sequence.start_value {
 					write_line(mut w, 'ALTER TABLE ${name} ALTER COLUMN ${delimit_identifier(column.name.sub_entity_name)} RESTART WITH ${next_value};')!
 				}
@@ -482,11 +652,21 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	if views.len > 0 && foreign_keys.len > 0 {
 		write_line(mut w, '')!
 	}
-	for view in views {
-		write_line(mut w, View{
-			...view
-			name: options.output_name(view.name)
-		}.bytes().bytestr() + ';')!
+	// Locals, because -autofree does not free a struct literal or a call
+	// result that is a receiver. Each field, because a struct update of an
+	// element does not copy it.
+	for i in 0 .. views.len {
+		output_view := View{
+			name:         options.output_name(views[i].name)
+			columns:      views[i].columns.clone()
+			query:        views[i].query.clone()
+			check_option: views[i].check_option.clone()
+			tid:          views[i].tid
+		}
+		data := output_view.bytes()
+		text := data.bytestr()
+		line := text + ';'
+		write_line(mut w, line)!
 	}
 
 	if options.transaction {
@@ -558,18 +738,29 @@ fn view_dump_order(views []View) []View {
 // write_indexes writes the CREATE INDEX of each index, and returns true if
 // there were any.
 fn write_indexes(mut w io.Writer, indexes []Index, options DumpOptions) !bool {
-	for index in indexes {
-		write_line(mut w, Index{
-			...index
-			table_name: options.output_name(index.table_name)
-		}.str())!
+	// Indexes, because -autofree does not free the copy of each index.
+	for i in 0 .. indexes.len {
+		// Locals, because -autofree does not free a struct literal that is a
+		// receiver, or a call result that is an argument of a call with "!".
+		output := Index{
+			...indexes[i]
+			table_name: options.output_name(indexes[i].table_name)
+		}
+		text := output.str()
+		write_line(mut w, text)!
 	}
 
 	return indexes.len > 0
 }
 
 fn write_line(mut w io.Writer, line string) ! {
-	w.write('${line}\n'.bytes())!
+	bytes := '${line}\n'.bytes()
+	// What w keeps is outside of the statement arena (see Connection.dump).
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	w.write(bytes)!
 }
 
 // split_statements splits a SQL script into its statements, which semicolons
@@ -592,10 +783,11 @@ pub fn split_statements(script string) []string {
 pub fn split_terminated_statements(script string) ([]string, string) {
 	ranges, rest := statement_ranges(script)
 
+	// V requires each value of a multi-return to be a copy, not part of a parameter.
 	return ranges.map(script[it.start..it.end].trim_space()), if rest.first < 0 {
 		''
 	} else {
-		script[rest.start..]
+		script[rest.start..].clone()
 	}
 }
 

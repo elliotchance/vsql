@@ -50,17 +50,23 @@ fn (mut conn Connection) check_view_option(target UpdatableView, rows []Row) ! {
 		}
 	}
 
-	table := conn.catalog_for(target.table).storage.table(target.table.storage_id())
+	table := conn.catalog_for(target.table).storage.table_named(target.table)
 	for row in rows {
 		// The id of a row of a table with a PRIMARY KEY is its key, which the
 		// statement can change.
 		mut new_row := row
 		new_row.object_key(table)!
-		for i, ids in seen {
-			if new_row.id.hex() !in ids {
+		// Indexes and a local, because -autofree does not free the copy of
+		// each map of a for-in loop, or a call result in an expression.
+		key := new_row.id.hex()
+		for i in 0 .. seen.len {
+			if key !in seen[i] {
+				unsafe { key.free() }
 				return sqlstate_44000(target.checked_views[i])
 			}
 		}
+		// -autofree does not free a local that is only a key.
+		unsafe { key.free() }
 	}
 }
 
@@ -73,10 +79,23 @@ fn (mut conn Connection) view_row_ids(name Identifier, view View) !map[string]bo
 		conn.without_view_where = without_view_where
 	}
 
-	mut plan := view_query_plan(mut conn, name, view.query_expression()!)!
+	query, boxes := view.query_expression()!
+	defer {
+		free_ast_boxes(boxes)
+	}
+	mut plan := view_query_plan(mut conn, name, query)!
 	mut ids := map[string]bool{}
-	for row in plan.execute([]Row{})! {
-		ids[row.id.hex()] = true
+	// A local, because -autofree copies each row of a call result in a for
+	// loop and does not free the copies.
+	plan_rows := plan.execute([]Row{})!
+	// Indexes and a local, because -autofree does not free the copy of each
+	// row of a for-in loop, or a call result in an expression.
+	for i in 0 .. plan_rows.len {
+		key := plan_rows[i].id.hex()
+		ids[key] = true
+		// -autofree does not free a local that is only a key (the map has a
+		// copy).
+		unsafe { key.free() }
 	}
 
 	return ids

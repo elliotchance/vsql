@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 10.14, <JSON API common syntax>
 //
 // This file contains the arguments that JSON_VALUE, JSON_QUERY and JSON_EXISTS
@@ -35,17 +37,34 @@ fn (path JsonPath) pstr() string {
 	return "'${path.text.replace("'", "''")}'"
 }
 
+// A builder and locals, because -autofree frees neither the old value of
+// "s +=" nor a call result in an interpolation.
 fn (e JsonApiCommonSyntax) pstr(params map[string]Value) string {
-	mut s := '${e.context.pstr(params)}${e.format}, ${e.path.pstr()}'
+	mut sb := strings.new_builder(64)
+	context := e.context.pstr(params)
+	format := e.format.str()
+	path := e.path.pstr()
+	sb.write_string(context)
+	sb.write_string(format)
+	sb.write_string(', ')
+	sb.write_string(path)
 	if e.path_name != '' {
-		s += ' AS ${requote_identifier(e.path_name)}'
+		name := requote_identifier(e.path_name)
+		sb.write_string(' AS ')
+		sb.write_string(name)
 	}
-	if e.passing.len > 0 {
-		s += ' PASSING ' +
-			e.passing.map('${it.value.pstr(params)}${it.format} AS ${requote_identifier(it.name)}').join(', ')
+	for i in 0 .. e.passing.len {
+		sb.write_string(if i == 0 { ' PASSING ' } else { ', ' })
+		value := e.passing[i].value.pstr(params)
+		arg_format := e.passing[i].format.str()
+		name := requote_identifier(e.passing[i].name)
+		sb.write_string(value)
+		sb.write_string(arg_format)
+		sb.write_string(' AS ')
+		sb.write_string(name)
 	}
 
-	return s
+	return sb.str()
 }
 
 // json_api_common_syntax is a <JSON API common syntax>. The function that
@@ -61,11 +80,11 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 	context := p.value_expression()!
 	format := p.json_input_clause()!
 	p.expect(token_operator_comma)!
-	text := p.character_string_literal()!.string_value()
+	text := p.character_string_text()!
 	p.flag('T821')
 	mut path_name := ''
 	if in_table && p.accept(token_as) {
-		path_name = p.column_name()!.sub_entity_name
+		path_name = p.column_name_part()!
 	}
 
 	mut passing := []JsonArgument{}
@@ -75,23 +94,32 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 			value := p.value_expression()!
 			arg_format := p.json_input_clause()!
 			p.expect(token_as)!
-			name := new_column_identifier(p.identifier()!.identifier)!.sub_entity_name
+			// Locals, because -autofree does not free a call result that is
+			// a receiver.
+			id := p.identifier()!
+			column := new_column_identifier(id.identifier)!
+			name := column.sub_entity_name
 			if passing.any(it.name == name) {
 				return sqlstate_42601('${requote_identifier(name)} is in PASSING more than once')
 			}
-			passing << JsonArgument{new_ref[ValueExpression](value), arg_format, name}
+			passing << JsonArgument{p.box[ValueExpression](value), arg_format, name}
 			if !p.accept(token_operator_comma) {
 				break
 			}
 		}
 	}
 
-	path := parse_json_path(text, passing.map(it.name))!
+	// A loop, because -autofree does not free the result of a map().
+	mut names := []string{cap: passing.len}
+	for arg in passing {
+		names << arg.name
+	}
+	path := parse_json_path(text, names)!
 	for feature in path.features {
 		p.flag(feature)
 	}
 
-	return JsonApiCommonSyntax{new_ref[ValueExpression](context), format, path, passing, path_name}
+	return JsonApiCommonSyntax{p.box[ValueExpression](context), format, path, passing, path_name}
 }
 
 // CompiledJsonApiCommonSyntax is the compiled context item and <JSON
@@ -138,7 +166,8 @@ struct JsonApiInput {
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 4.a, 7 and 8
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 8
 fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApiCommonSyntax {
-	context := c.with_type(e.context.compile(mut c)!, json_type)
+	mut context := e.context.compile(mut c)!
+	c.set_type(mut context, json_type)
 	c.check_json_input(context, e.format, 'in ${name}')!
 
 	mut args := []BoundExpr{}
@@ -172,7 +201,12 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 
 // eval is the values of the context item and the variables for the row (see
 // eval_json_api_input).
-fn (e CompiledJsonApiCommonSyntax) eval(mut conn Connection, data Row, params map[string]Value) !JsonApiInput {
+//
+// The receiver is a reference. -autofree copies a value receiver and does not
+// free the copy. eval_folded keeps the value of a constant context item in the
+// expression, so in a copy it leaked. The other methods keep value receivers,
+// because their results need copies of the arrays.
+fn (e &CompiledJsonApiCommonSyntax) eval(mut conn Connection, data Row, params map[string]Value) !JsonApiInput {
 	return eval_json_api_input(mut conn, e.context, e.args, e.vars(), data, params)!
 }
 
@@ -193,10 +227,29 @@ fn (e CompiledJsonApiCommonSyntax) vars() JsonApiVars {
 	return JsonApiVars{e.context_encoding, e.formats, e.encodings, e.names}
 }
 
+// JsonApiData is the path and the variables of a JSON function, which it keeps
+// in its BoundData. The BoundData has it in an array of one element, and not as
+// a reference. Thus, the expression owns it: a copy of the expression copies
+// it, and -autofree frees it with the expression. A reference is never freed,
+// because the copies share it. The BoundData stays small (see BoundData).
+struct JsonApiData {
+	path JsonPath
+	vars JsonApiVars
+}
+
+// api_data is the JsonApiData of a JSON function, with path.
+fn (e CompiledJsonApiCommonSyntax) api_data(path JsonPath) []JsonApiData {
+	return [JsonApiData{path, e.vars()}]
+}
+
 // bound_args is the context item and then the value of each variable. They are
 // the first operands of a JSON function.
 fn (e CompiledJsonApiCommonSyntax) bound_args() []BoundExpr {
-	mut args := [e.context]
+	// The list also has room for the DEFAULT of ON EMPTY and ON ERROR, which
+	// JSON_VALUE and JSON_QUERY add (see compile_json_behavior_arg), because
+	// -autofree does not free the buffer that a list outgrows.
+	mut args := []BoundExpr{cap: e.args.len + 3}
+	args << e.context
 	args << e.args
 	return args
 }
@@ -218,7 +271,10 @@ fn eval_json_api_input(mut conn Connection, context_expr &BoundExpr, args []Boun
 			if root := json_input_root(context, vars.context_encoding) {
 				context = new_json_value(json_encoding(root))
 			} else {
+				// The option has a copy of the error (-autofree copies an error
+				// that is assigned to a ?IError), so this one is freed.
 				context_error = err
+				unsafe { free_error(err) }
 			}
 		}
 		for i in 0 .. vars.names.len {

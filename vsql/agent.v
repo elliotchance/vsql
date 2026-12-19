@@ -66,6 +66,7 @@ pub fn new_agent(default_server string, options AgentOptions) Agent {
 // direct executes a <direct SQL statement> (see Connection.direct) on the
 // current SQL-connection, or a connection statement.
 pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
+	a.free_warnings()
 	a.warnings = []IError{}
 
 	// The agent runs a connection statement itself, not on an
@@ -109,7 +110,7 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 		if stmt := parse_transaction_end(sql_stmt) {
 			if a.active_branches(conn).len > 0 {
 				result := a.end_transaction(stmt, sql_stmt, options)!
-				a.warnings = conn.warnings.clone()
+				a.copy_warnings(conn)
 				return result
 			}
 		}
@@ -117,7 +118,7 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 
 	was_active := conn.is_active()
 	result := conn.direct(sql_stmt, options) or {
-		a.warnings = conn.warnings.clone()
+		a.copy_warnings(conn)
 		// An error that rolled back the branch (such as a serialization
 		// failure) rolls back the whole SQL-transaction.
 		if was_active && !conn.is_active() {
@@ -125,9 +126,30 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 		}
 		return err
 	}
-	a.warnings = conn.warnings.clone()
+	a.copy_warnings(conn)
 
 	return result
+}
+
+// copy_warnings replaces the warnings of the agent with copies of the warnings
+// of conn. The copies are the agent's own, because the next statement on conn
+// frees the warnings of conn (see Connection.free_warnings).
+fn (mut a Agent) copy_warnings(conn &Connection) {
+	a.free_warnings()
+	a.warnings = conn.warnings.clone()
+}
+
+// free_warnings frees the warnings of the agent (with -autofree and without
+// the arena), because -autofree does not free a field that vsql replaces.
+fn (mut a Agent) free_warnings() {
+	$if autofree {
+		$if !vsql_arena ? {
+			for i in 0 .. a.warnings.len {
+				unsafe { free_error(a.warnings[i]) }
+			}
+			unsafe { C.array__free(&a.warnings) }
+		}
+	}
 }
 
 // active_transaction is the characteristics of the SQL-transaction when it

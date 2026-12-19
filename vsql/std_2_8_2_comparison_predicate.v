@@ -1,7 +1,5 @@
 module vsql
 
-import strings
-
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>
 //
 // This file contains the comparison operators, such as = and <.
@@ -153,6 +151,28 @@ fn (mut c Compiler) check_row_comparison(left []Type, right []Type, null_paramet
 // null_parameters returns, for each position, if the field of left or right is
 // a dynamic parameter with the value NULL. right can be empty (or shorter) when
 // vsql did not compile its fields, such as the columns of a subquery.
+// check_expr_comparison is check_row_comparison for two rows of expressions.
+// It is a function, because -autofree does not free a call result that is an
+// argument.
+fn (mut c Compiler) check_expr_comparison(left []BoundExpr, right []BoundExpr, equality bool) ! {
+	left_types := expr_types(left)
+	right_types := expr_types(right)
+	nulls := null_parameters(left, right)
+	c.check_row_comparison(left_types, right_types, nulls, equality)!
+}
+
+// expr_types is the type of each expression. It is a loop, because
+// -autofree does not free the result of map
+// (https://github.com/vlang/v/issues/33831).
+fn expr_types(exprs []BoundExpr) []Type {
+	mut types := []Type{cap: exprs.len}
+	for i in 0 .. exprs.len {
+		types << exprs[i].typ
+	}
+
+	return types
+}
+
 fn null_parameters(left []BoundExpr, right []BoundExpr) []bool {
 	mut nulls := []bool{len: left.len}
 	for i, field in left {
@@ -193,29 +213,38 @@ fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool
 	// The case operand of a simple CASE (see CaseOperand) and a subquery (see
 	// Subquery.compile_fields) can be a row.
 	if e.left is ExplicitRowValueConstructor || e.right is ExplicitRowValueConstructor
-		|| e.left.is_case_operand() || subquery_of(e.left) != none
-		|| subquery_of(e.right) != none {
+		|| e.left.is_case_operand() || is_subquery(e.left) || is_subquery(e.right) {
 		return e.compile_row_comparison(mut c)!
 	}
 
-	mut compiled_left := if retrospective && e.op in [.greater_than, .greater_than_or_equal] {
+	mut untyped_left := if retrospective && e.op in [.greater_than, .greater_than_or_equal] {
 		c.compile_retrospective(e.left)!
 	} else {
 		e.left.compile(mut c)!
 	}
-	mut compiled_right := if retrospective && e.op in [.less_than, .less_than_or_equal] {
+	mut untyped_right := if retrospective && e.op in [.less_than, .less_than_or_equal] {
 		c.compile_retrospective(e.right)!
 	} else {
 		e.right.compile(mut c)!
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
-	compiled_left, compiled_right = c.with_pair_types(compiled_left, compiled_right, same_type)
-	e.op.check_ordering_operands(mut c.conn, [compiled_left.typ, compiled_right.typ])!
-	c.check_comparison(compiled_left.typ, compiled_right.typ, compiled_left.null_parameter
-		|| compiled_right.null_parameter, e.op in [.equal, .not_equal])!
+	// The operands are typed in place (see set_pair_types).
+	c.set_pair_types(mut untyped_left, mut untyped_right, same_type)
+	// A local, because -autofree does not free an array literal that is an
+	// argument of a ! call.
+	operand_types := [untyped_left.typ, untyped_right.typ]
+	e.op.check_ordering_operands(mut c.conn, operand_types)!
+	c.check_comparison(untyped_left.typ, untyped_right.typ, untyped_left.null_parameter
+		|| untyped_right.null_parameter, e.op in [.equal, .not_equal])!
 
-	return bound_expr('COMPARE ${e.op}', new_type('BOOLEAN', 0, 0), [compiled_left, compiled_right],
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'COMPARE ${e.op}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [untyped_left, untyped_right]
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), literal_args,
 		ComparisonData{e.op, 1}, eval_comparison)
 }
 
@@ -246,19 +275,29 @@ fn eval_row_comparison(mut conn Connection, e &BoundExpr, data Row, params map[s
 // compile_row_comparison compiles a comparison where either side is a row.
 fn (e ComparisonPredicate) compile_row_comparison(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
-	mut rows := [e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!]
+	// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+	left_fields := e.left.compile_fields(mut c)!
+	right_fields := e.right.compile_fields(mut c)!
+	mut rows := [left_fields, right_fields]
 	c.set_row_types(mut rows)
-	left_types := rows[0].map(it.typ)
-	right_types := rows[1].map(it.typ)
+	left_types := expr_types(rows[0])
+	right_types := expr_types(rows[1])
 	mut types := left_types.clone()
-	types << right_types
+	// One at a time, because -autofree does not free an array that is
+	// appended (moved) to another array.
+	for t in right_types {
+		types << t
+	}
 	e.op.check_ordering_operands(mut c.conn, types)!
-	c.check_row_comparison(left_types, right_types, null_parameters(rows[0], rows[1]),
-		e.op in [.equal, .not_equal])!
+	nulls := null_parameters(rows[0], rows[1])
+	c.check_row_comparison(left_types, right_types, nulls, e.op in [.equal, .not_equal])!
 
 	fields := left_types.len
 	args := flatten(mut rows)
-	return bound_expr('COMPARE ROW ${e.op}', new_type('BOOLEAN', 0, 0), args, ComparisonData{e.op, fields},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'COMPARE ROW ${e.op}'
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), args, ComparisonData{e.op, fields},
 		eval_row_comparison)
 }
 
@@ -464,42 +503,53 @@ fn compare_numbers(xv Value, yv Value) !CompareResult {
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3
 fn compare_strings(xv Value, yv Value) CompareResult {
 	// compare_strings is only invoked when both sides are known to use
-	// string_value.
-	mut x := xv.string_value()
-	mut y := yv.string_value()
+	// string_value. A large value must be loaded. Other strings are read in
+	// place, because -autofree does not free the copies from string_value.
+	if xv.is_large || yv.is_large {
+		x := xv.string_value()
+		y := yv.string_value()
+		result := compare_padded_strings(x, y)
 
-	// 9.15 decides the collation of an operation that compares, groups or
-	// orders values. vsql supports only the default collation, which has the
-	// PAD SPACE characteristic.
-	//
-	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.a
-	// ISO/IEC 9075-2:2023, 9.11, Equality operations, Syntax Rules, 4
-	// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 4
-	// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 4
-	// ISO/IEC 9075-2:2023, 9.15, Collation determination, Syntax Rules, 2-4
+		return result
+	}
 
+	unsafe {
+		return compare_padded_strings(xv.v.string_value, yv.v.string_value)
+	}
+}
+
+// compare_padded_strings compares x and y as if the shorter string had spaces
+// on the right to the length of the longer one. It does not make the padded
+// string.
+//
+// 9.15 decides the collation of an operation that compares, groups or orders
+// values. vsql supports only the default collation, which has the PAD SPACE
+// characteristic.
+//
+// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.a
+// ISO/IEC 9075-2:2023, 9.11, Equality operations, Syntax Rules, 4
+// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 4
+// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 4
+// ISO/IEC 9075-2:2023, 9.15, Collation determination, Syntax Rules, 2-4
+fn compare_padded_strings(x string, y string) CompareResult {
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.b:
 	// the shorter string is padded on the right with spaces (for a PAD SPACE
 	// collation) to the length of the longer one.
-	len_x := x.len
-	len_y := y.len
-
-	if len_x < len_y {
-		x += strings.repeat(` `, len_y - len_x)
-	} else if len_y < len_x {
-		y += strings.repeat(` `, len_x - len_y)
-	}
-
+	//
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 3.c:
-	// the collation gives the result. When strings are equal, the string that
-	// MAX, MIN, DISTINCT, UNION and the other operations keep is
-	// implementation-dependent (General Rules, 3.d).
-	if x < y {
-		return .is_less
-	}
-
-	if x > y {
-		return .is_greater
+	// the collation gives the result. It compares the octets in order. When
+	// strings are equal, the string that MAX, MIN, DISTINCT, UNION and the
+	// other operations keep is implementation-dependent (General Rules, 3.d).
+	n := if x.len > y.len { x.len } else { y.len }
+	for i in 0 .. n {
+		a := if i < x.len { x[i] } else { u8(` `) }
+		b := if i < y.len { y[i] } else { u8(` `) }
+		if a < b {
+			return .is_less
+		}
+		if a > b {
+			return .is_greater
+		}
 	}
 
 	return .is_equal
@@ -536,7 +586,17 @@ fn compare_json(x []u8, y []u8) CompareResult {
 	mut y_key := new_empty_bytes()
 	write_key_json(mut y_key, y)
 
-	return compare_binary_strings(x_key.bytes().bytestr(), y_key.bytes().bytestr())
+	// The buffers, not copies from bytes(), because -autofree does not free a
+	// call result that is a receiver.
+	cmp := compare_bytes(x_key.data, y_key.data)
+	if cmp < 0 {
+		return .is_less
+	}
+	if cmp > 0 {
+		return .is_greater
+	}
+
+	return .is_equal
 }
 
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 8: True
@@ -573,7 +633,7 @@ fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand)
 				expr:     left
 				op:       op
 				all:      all
-				subquery: new_subquery(subquery.body as QueryExpression)
+				subquery: p.new_subquery(subquery.body as QueryExpression)
 			})
 		} else {
 			if err !is ParseUnhandled || all {
@@ -583,7 +643,9 @@ fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand)
 		p.reset(mark)
 	}
 
-	return Predicate(ComparisonPredicate{left, op, p.row_value_predicand(p.operand()!)!})
+	right_operand := p.operand()!
+	right := p.row_value_predicand(right_operand)!
+	return Predicate(ComparisonPredicate{left, op, right})
 }
 
 // comp_op is a <comp op>. "!=" is not in the standard (V301-01).

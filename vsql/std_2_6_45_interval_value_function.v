@@ -17,10 +17,15 @@ fn (mut c Compiler) compile_interval_abs(x BoundExpr) BoundExpr {
 		c.conn.flag('F052')
 	}
 
-	return BoundExpr{
-		...bound_expr('ABS INTERVAL', x.typ, [x], NoData{}, eval_interval_abs)
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [x]
+	mut unfolded := BoundExpr{
+		...bound_expr('ABS INTERVAL', x.typ, literal_args, NoData{}, eval_interval_abs)
 		constant: x.constant
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 fn eval_interval_abs(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

@@ -115,7 +115,10 @@ fn large_object_length(digits string, scale u64) string {
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 12 and 17
 fn parse_large_object_type(name string, length string) !Type {
-	n := strconv.parse_uint(length.all_before(' '), 10, 64) or { max_u64 }
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	digits := length.all_before(' ')
+	n := strconv.parse_uint(digits, 10, 64) or { max_u64 }
 	if n < 1 {
 		return sqlstate_42601('${name} length must be greater than 0')
 	}
@@ -181,11 +184,24 @@ fn check_fractional_seconds_precision(name string, prec string) ! {
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 2
 fn check_noncharacters(s string) ! {
-	// runes_iterator does not need 4 bytes for each byte of a long string, but
-	// runes() does.
-	for r in s.runes_iterator() {
-		if (r >= 0xFDD0 && r <= 0xFDEF) || (u32(r) & 0xFFFE) == 0xFFFE {
-			return sqlstate_22029()
+	// vsql examines the UTF-8 bytes, so it makes no runes. With -autofree,
+	// runes_iterator makes a copy of s that is not freed.
+	//
+	// - U+FDD0 to U+FDEF is EF B7 90 to EF B7 AF.
+	// - U+FFFE and U+FFFF are EF BF BE and EF BF BF.
+	// - The last two code points of planes 1 to 16 have 4 bytes: F0 to F4, then
+	//   a byte that ends in F, then BF, then BE or BF.
+	for i := 0; i < s.len; i++ {
+		b := s[i]
+		if b == 0xEF && i + 2 < s.len {
+			if (s[i + 1] == 0xB7 && s[i + 2] >= 0x90 && s[i + 2] <= 0xAF)
+				|| (s[i + 1] == 0xBF && s[i + 2] >= 0xBE) {
+				return sqlstate_22029()
+			}
+		} else if b >= 0xF0 && b <= 0xF4 && i + 3 < s.len {
+			if s[i + 1] & 0x0F == 0x0F && s[i + 2] == 0xBF && s[i + 3] >= 0xBE {
+				return sqlstate_22029()
+			}
 		}
 	}
 }
@@ -414,7 +430,8 @@ fn (mut p Parser) large_object_type(name string, is_character bool) !Type {
 // character_length is a <character length>: a length, with units (T062) or
 // not.
 fn (mut p Parser) character_length() !string {
-	return p.length_units(p.unsigned_integer()!)
+	length := p.unsigned_integer()!
+	return p.length_units(length)
 }
 
 // length_units is the length followed by CHARACTERS or OCTETS (T062), if

@@ -65,7 +65,8 @@ fn (mut p Parser) json_key_uniqueness_constraint(feature string) !JsonUniqueness
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 8
 fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 	unique := e.uniqueness == .with_unique
-	compiled := c.with_type(e.e.compile(mut c)!, Type{
+	mut compiled := e.e.compile(mut c)!
+	c.set_type(mut compiled, Type{
 		typ:  .is_varchar
 		size: max_character_length
 	})
@@ -85,12 +86,17 @@ fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 	c.check_deterministic('JSON')!
 
 	// JSON is possibly not deterministic, so op is empty.
-	return BoundExpr{
-		...bound_expr('', Type{.is_json, 0, 0, false, false}, [compiled],
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	mut unfolded := BoundExpr{
+		...bound_expr('', Type{.is_json, 0, 0, false, false}, literal_args,
 			JsonParseData{encoding, unique},
 			eval_json_parse)
 		constant: compiled.constant
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 fn eval_json_parse(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -103,7 +109,11 @@ fn eval_json_parse(mut conn Connection, e &BoundExpr, data Row, params map[strin
 
 	// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 3
 	d := &(e.data as JsonParseData)
-	return new_json_value(parse_json_text_with(json_text_of(value, d.encoding)!, d.unique)!)
+	// Locals, because -autofree does not free a call result that is an
+	// argument with "!".
+	text := json_text_of(value, d.encoding)!
+	encoded := parse_json_text_with(text, d.unique)!
+	return new_json_value(encoded)
 }
 
 // JsonParseData is the BoundData of JSON: the ENCODING of a binary string, and
@@ -129,5 +139,5 @@ fn (mut p Parser) json_parse() !JsonParse {
 	p.expect(token_operator_right_paren)!
 	p.flag('T801')
 
-	return JsonParse{new_ref[ValueExpression](e), format, uniqueness}
+	return JsonParse{p.box[ValueExpression](e), format, uniqueness}
 }

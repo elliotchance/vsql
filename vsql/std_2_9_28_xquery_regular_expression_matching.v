@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 9.28, XQuery regular expression matching
 //
 // This file contains the XQuery regular expressions. The like_regex predicate
@@ -252,13 +254,16 @@ fn (p XqueryParser) next_is_digit() bool {
 
 // expression is a <regExp>: one or more branches, separated by "|".
 fn (mut p XqueryParser) expression() !XqueryNode {
-	mut branches := [p.branch()!]
+	first := p.branch()!
+	// Not an array of one branch, because -autofree does not free the array
+	// when the result is its element.
+	if !p.next_is(`|`) {
+		return first
+	}
+	mut branches := [first]
 	for p.next_is(`|`) {
 		p.pos++
 		branches << p.branch()!
-	}
-	if branches.len == 1 {
-		return branches[0]
 	}
 
 	return XqueryNode{
@@ -455,10 +460,13 @@ fn (mut p XqueryParser) escape() !XqueryNode {
 		}
 	}
 	if c in xquery_class_escapes {
+		// A local, because -autofree makes the list before the call, and does
+		// not free it when the call fails.
+		item := p.class_escape(c)!
 		return XqueryNode{
 			kind: .chars
 			set:  XqueryCharSet{
-				items: [p.class_escape(c)!]
+				items: [item]
 			}
 		}
 	}
@@ -534,7 +542,11 @@ fn (mut p XqueryParser) class_escape(c rune) !XqueryCharItem {
 	negated := c >= `A` && c <= `Z`
 	match c {
 		`s`, `S` {
-			mut ranges := [XqueryRange{` `, ` `}, XqueryRange{`\t`, `\t`}]
+			// The capacity is for all of the ranges, because -autofree does not
+			// free the buffer that an array outgrows.
+			mut ranges := []XqueryRange{cap: 2 + xquery_line_terminators.len}
+			ranges << XqueryRange{` `, ` `}
+			ranges << XqueryRange{`\t`, `\t`}
 			for t in xquery_line_terminators {
 				ranges << XqueryRange{t, t}
 			}
@@ -592,13 +604,16 @@ fn (mut p XqueryParser) category_escape(negated bool) !XqueryCharItem {
 	if p.pos >= p.chars.len {
 		return error('expected "}"')
 	}
-	name := p.chars[start..p.pos].string()
+	name := runes_string(p.chars[start..p.pos])
 	p.pos++
 
 	if name.starts_with('Is') {
 		loose := xquery_loose_block_name(name[2..])
 		for i, block in unicode_block_names {
-			if xquery_loose_block_name(block) == loose {
+			// A local, because -autofree does not free a call result that is
+			// an operand.
+			block_name := xquery_loose_block_name(block)
+			if block_name == loose {
 				r := unicode_block_ranges[i]
 				return XqueryCharItem{
 					negated: negated
@@ -623,7 +638,17 @@ fn (mut p XqueryParser) category_escape(negated bool) !XqueryCharItem {
 // xquery_loose_block_name is the name of a block without case, white space,
 // "-" and "_".
 fn xquery_loose_block_name(name string) string {
-	return name.to_lower().replace_each([' ', '', '-', '', '_', ''])
+	// A builder, because -autofree does not free the array literal of a
+	// replace_each.
+	lower := name.to_lower()
+	mut sb := strings.new_builder(lower.len)
+	for c in lower {
+		if c != ` ` && c != `-` && c != `_` {
+			sb.write_u8(c)
+		}
+	}
+
+	return builder_string(mut sb)
 }
 
 // xquery_categories is a bit for each General Category that has the name (such
@@ -728,7 +753,20 @@ struct XqueryState {
 }
 
 fn (s XqueryState) key() string {
-	return if s.groups.len == 0 { s.pos.str() } else { '${s.pos} ${s.groups}' }
+	if s.groups.len == 0 {
+		return s.pos.str()
+	}
+
+	// A builder, because -autofree does not free the strings that the str()
+	// of an array makes in an interpolation.
+	mut sb := strings.new_builder(16)
+	sb.write_decimal(s.pos)
+	for group in s.groups {
+		sb.write_u8(` `)
+		sb.write_decimal(group)
+	}
+
+	return builder_string(mut sb)
 }
 
 // xquery_add adds the state to states if it is not in seen, and reports
@@ -781,15 +819,14 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 	mut seen := map[string]bool{}
 	match n.kind {
 		.sequence {
-			mut current := states.clone()
-			for arg in n.args {
-				current = m.ends(arg, current)
-			}
-			return current
+			return m.sequence_ends(n.args, 0, states)
 		}
 		.alternation {
 			for arg in n.args {
-				for state in m.ends(arg, states) {
+				// A local, because -autofree does not free a call result
+				// that a for loop reads.
+				arg_ends := m.ends(arg, states)
+				for state in arg_ends {
 					xquery_add(mut out, mut seen, state)
 				}
 			}
@@ -845,7 +882,8 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 				return m.ends(n.args[0], states)
 			}
 			for state in states {
-				for end in m.ends(n.args[0], [state]) {
+				group_ends := m.ends(n.args[0], [state])
+				for end in group_ends {
 					mut groups := end.groups.clone()
 					groups[2 * n.group - 2] = state.pos
 					groups[2 * n.group - 1] = end.pos
@@ -905,6 +943,17 @@ fn (m XqueryMatcher) repeat(n XqueryNode, states []XqueryState) []XqueryState {
 	}
 
 	return out
+}
+
+// sequence_ends returns each state after a match of the args from i, in
+// order (see ends). It is recursive, because -autofree does not free an
+// array that an assignment replaces.
+fn (m XqueryMatcher) sequence_ends(args []XqueryNode, i int, states []XqueryState) []XqueryState {
+	if i == args.len {
+		return states.clone()
+	}
+	next := m.ends(args[i], states)
+	return m.sequence_ends(args, i + 1, next)
 }
 
 // xquery_same_states reports whether a and b have the same states. Each state

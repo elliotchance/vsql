@@ -7,7 +7,8 @@ struct PageIterator {
 	min []u8
 	max []u8
 mut:
-	btree Btree
+	// btree is the B-tree of the Storage (see Btree.free).
+	btree &Btree = unsafe { nil }
 	// leaf is the leaf page that the iterator reads now, and leaf_end is where
 	// its objects end. The iterator reads only the objects that it returns, not
 	// all of the objects of each page (a search for one key reads one page).
@@ -23,7 +24,7 @@ mut:
 	depth_iterator []int
 	// parents are the objects of the pages of path before the leaf. The
 	// iterator keeps them, so it does not read them again when it goes to the
-	// next leaf. It reads each one when it first needs it (see parent), so
+	// next leaf. It reads each one when it first needs it (see parent_len), so
 	// parents can have fewer pages than path.
 	parents [][]PageObject
 	// pages_read is the number of pages of the B-tree that the iterator read
@@ -37,17 +38,23 @@ mut:
 	err ?IError
 }
 
-// parent returns the objects of the page at depth in path, which is not a
-// leaf. If necessary, it reads the page (and each page before it in path that
-// it did not read).
-fn (mut iter PageIterator) parent(depth int) ![]PageObject {
+// parent_len is the number of objects of the page at depth in path, which is
+// not a leaf. If necessary, it reads the page (and each page before it in path
+// that it did not read). It does not return the objects, because -autofree
+// copies them and does not free the copy.
+fn (mut iter PageIterator) parent_len(depth int) !int {
+	iter.load_parents(depth)!
+	return iter.parents[depth].len
+}
+
+// load_parents reads the objects of each page of path to depth that the
+// iterator did not read.
+fn (mut iter PageIterator) load_parents(depth int) ! {
 	for iter.parents.len <= depth {
 		mut objects := []PageObject{}
 		(iter.btree.pager.read_page(iter.path[iter.parents.len])!).objects_in_place(mut objects)
 		iter.parents << objects
 	}
-
-	return iter.parents[depth]
 }
 
 // fail stops the iterator because of err (see PageIterator.err).
@@ -64,7 +71,9 @@ fn (mut iter PageIterator) next() ?PageObject {
 
 	// The first call finds the leaf page that has min.
 	if iter.path.len == 0 {
-		iter.path, iter.depth_iterator = iter.btree.search_page(iter.min) or { return iter.fail(err) }
+		iter.btree.search_page(iter.min, mut iter.path, mut iter.depth_iterator) or {
+			return iter.fail(err)
+		}
 		iter.pages_read += iter.path.len
 
 		// search_page does not return a position for the leaf, because it does
@@ -92,16 +101,19 @@ fn (mut iter PageIterator) next() ?PageObject {
 				return none
 			}
 
-			iter.path = iter.path[..iter.path.len - 1]
-			iter.depth_iterator = iter.depth_iterator[..iter.depth_iterator.len - 1]
-			if iter.parents.len > iter.path.len {
-				iter.parents = iter.parents[..iter.path.len]
+			// delete_last and pop, not slices. -autofree does not free a slice,
+			// or the new buffer of a slice that grows.
+			iter.path.delete_last()
+			iter.depth_iterator.delete_last()
+			for iter.parents.len > iter.path.len {
+				objects := iter.parents.pop()
+				_ = objects
 			}
 			iter.depth_iterator[iter.depth_iterator.len - 1]++
 
-			if iter.depth_iterator[iter.depth_iterator.len - 1] < (iter.parent(iter.path.len - 1) or {
+			if iter.depth_iterator[iter.depth_iterator.len - 1] < iter.parent_len(iter.path.len - 1) or {
 				return iter.fail(err)
-			}).len {
+			} {
 				break
 			}
 		}

@@ -32,9 +32,17 @@ fn is_datetime_operand(t Type) bool {
 	return t.typ.is_datetime() || t.typ.is_interval()
 }
 
-// compile_datetime_arithmetic compiles "x op y" when the declared type of x or
-// y is a datetime or an interval. The bool is false when neither is, and then
-// it is a <numeric value expression>.
+// is_datetime_arithmetic is true when the declared type of x or y is a
+// datetime or an interval (see compile_datetime_arithmetic). Otherwise, "x op
+// y" is a <numeric value expression>.
+fn (mut c Compiler) is_datetime_arithmetic(x BoundExpr, y BoundExpr) bool {
+	return (!c.is_untyped(x) && is_datetime_operand(x.typ))
+		|| (!c.is_untyped(y) && is_datetime_operand(y.typ))
+}
+
+// compile_datetime_arithmetic compiles "x op y" when is_datetime_arithmetic is
+// true. It does not return a second value, because -autofree copies a value of
+// a multi-return and does not free the original.
 //
 // A dynamic parameter gets the type from 20.7, General Rules, 5.a.x and
 // 5.a.xi, with two differences (see #1703):
@@ -48,12 +56,9 @@ fn is_datetime_operand(t Type) bool {
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Syntax Rules, 5.a and 5.b
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, Syntax Rules, 1, 2.b, 2.c, 3.a and 3.b
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.x.1, 5.a.x.2.A, 5.a.xi.1, 5.a.xi.2.A and 5.a.xi.2.B
-fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundExpr) !(BoundExpr, bool) {
+fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundExpr) !BoundExpr {
 	x_untyped := c.is_untyped(x)
 	y_untyped := c.is_untyped(y)
-	if !((!x_untyped && is_datetime_operand(x.typ)) || (!y_untyped && is_datetime_operand(y.typ))) {
-		return x, false
-	}
 
 	mut left := x
 	mut right := y
@@ -69,13 +74,12 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 
 	l := left.typ
 	r := right.typ
-	not_exist := sqlstate_42883('operator does not exist: ${l} ${op} ${r}')
 	typ := match op {
 		'+', '-' {
 			if l.typ.is_datetime() && r.typ.is_interval() {
-				datetime_plus_interval_type(l, r) or { return not_exist }
+				datetime_plus_interval_type(l, r) or { return operator_not_exist(l, op, r) }
 			} else if op == '+' && l.typ.is_interval() && r.typ.is_datetime() {
-				datetime_plus_interval_type(r, l) or { return not_exist }
+				datetime_plus_interval_type(r, l) or { return operator_not_exist(l, op, r) }
 			} else if l.typ.is_interval() && l.typ == r.typ {
 				combine_interval_types(l, r, max_interval_leading_precision)
 			} else if op == '-' && l.typ.is_datetime() && r.typ.is_datetime()
@@ -86,9 +90,15 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 				if c.conn.flagging {
 					c.conn.flag(code)
 				}
-				return c.compile_datetime_difference(left, right, typ)!, true
+				// -autofree copies the code for the result, and does not free it.
+				$if autofree {
+					$if !vsql_arena ? {
+						unsafe { code.free() }
+					}
+				}
+				return c.compile_datetime_difference(left, right, typ)!
 			} else {
-				return not_exist
+				return operator_not_exist(l, op, r)
 			}
 		}
 		else {
@@ -98,7 +108,7 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 			} else if op == '*' && l.typ.is_number() && r.typ.is_interval() {
 				with_leading_precision(r, max_interval_leading_precision)
 			} else {
-				return not_exist
+				return operator_not_exist(l, op, r)
 			}
 		}
 	}
@@ -106,11 +116,19 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 	// A datetime without a time zone is never added to a datetime with a time
 	// zone (the other operand is always an interval). Thus, the result depends
 	// only on the operands.
-	return BoundExpr{
-		...bound_expr('DATETIME ${op}', typ, [left, right], DatetimeArithmeticData{op, typ},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'DATETIME ${op}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [left, right]
+	mut unfolded := BoundExpr{
+		...bound_expr(bound_op, typ, literal_args, DatetimeArithmeticData{op, typ},
 			eval_datetime_operator)
 		constant: left.constant && right.constant
-	}.fold(), true
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 struct DatetimeArithmeticData {
@@ -317,7 +335,10 @@ fn add_intervals(x i64, y i64) !i64 {
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, General Rules, 1, 5.a-5.f
 fn multiply_interval(i Value, n Value, q IntervalQualifier) !i64 {
 	factor := n.as_numeric()!
-	product := big.integer_from_i64(i.int_value()) * factor.numerator / factor.denominator
+	// Locals, because -autofree does not free the operands of an operator.
+	x := big.integer_from_i64(i.int_value())
+	scaled := x * factor.numerator
+	product := scaled / factor.denominator
 
 	return interval_from_big(product, q)!
 }
@@ -331,7 +352,10 @@ fn divide_interval(i Value, n Value, q IntervalQualifier) !i64 {
 	if divisor.is_zero() {
 		return sqlstate_22012()
 	}
-	quotient := big.integer_from_i64(i.int_value()) * divisor.denominator / divisor.numerator
+	// Locals, because -autofree does not free the operands of an operator.
+	x := big.integer_from_i64(i.int_value())
+	scaled := x * divisor.denominator
+	quotient := scaled / divisor.numerator
 
 	return interval_from_big(quotient, q)!
 }
@@ -339,7 +363,11 @@ fn divide_interval(i Value, n Value, q IntervalQualifier) !i64 {
 // interval_from_big truncates x to the least significant field of q. It returns
 // 22015 (interval field overflow) if x does not fit in an interval.
 fn interval_from_big(x big.Integer, q IntervalQualifier) !i64 {
-	if x.abs() > big.integer_from_i64(max_i64) {
+	// Locals, because -autofree does not free a call result that is an
+	// operand.
+	magnitude := x.abs()
+	max := big.integer_from_i64(max_i64)
+	if magnitude > max {
 		return sqlstate_22015()
 	}
 
@@ -393,8 +421,9 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !BoundExpr {
 			if inner is NumericValueExpression {
 				if n := inner.n {
 					if inner.op == '-' {
-						return c.compile_datetime_difference(n.compile(mut c)!, inner.term.compile(mut c)!,
-							typ)!
+						x := n.compile(mut c)!
+						y := inner.term.compile(mut c)!
+						return c.compile_datetime_difference(x, y, typ)!
 					}
 				}
 			}
@@ -416,10 +445,12 @@ fn (mut c Compiler) compile_datetime_difference(x BoundExpr, y BoundExpr, typ Ty
 	mut left := x
 	mut right := y
 	if c.is_untyped(left) && !c.is_untyped(right) {
-		left = c.with_type(left, right.typ)
+		// This is in place, because V does not free left when it gets a new value
+		// from a call that reads it.
+		c.set_type(mut left, right.typ)
 	}
 	if c.is_untyped(right) && !c.is_untyped(left) {
-		right = c.with_type(right, left.typ)
+		c.set_type(mut right, left.typ)
 	}
 	if !left.typ.typ.is_datetime() || !right.typ.typ.is_datetime()
 		|| datetime_fields(left.typ.typ) != datetime_fields(right.typ.typ) {
@@ -437,14 +468,19 @@ fn (mut c Compiler) compile_datetime_difference(x BoundExpr, y BoundExpr, typ Ty
 		'DATETIME DIFFERENCE'
 	}
 
-	return BoundExpr{
-		...bound_expr(op, typ, [left, right], DatetimeDifferenceData{typ},
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [left, right]
+	mut unfolded := BoundExpr{
+		...bound_expr(op, typ, literal_args, DatetimeDifferenceData{typ},
 			eval_datetime_difference)
 		// A datetime with a time zone is in the time zone of the session first,
 		// which can change.
 		constant: left.constant && right.constant && !left.typ.has_time_zone()
 			&& !right.typ.has_time_zone()
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 struct DatetimeDifferenceData {
@@ -474,5 +510,13 @@ fn (mut p Parser) interval_qualified_primary(e ValueExpressionPrimary) !NumericP
 	qualifier := p.interval_qualifier()!
 	p.flag('F052')
 
-	return NumericPrimary(new_interval_qualified_primary(new_ref[ValueExpressionPrimary](e), qualifier))
+	return NumericPrimary(new_interval_qualified_primary(p.box[ValueExpressionPrimary](e), qualifier))
+}
+
+// operator_not_exist is the error 42883 of an operator that does not exist for
+// the types. It is a function, so that vsql makes the error only when it
+// returns it, because -autofree does not free an error
+// (https://github.com/vlang/v/issues/33843).
+fn operator_not_exist(left Type, op string, right Type) IError {
+	return sqlstate_42883('operator does not exist: ${left} ${op} ${right}')
 }

@@ -477,11 +477,11 @@ fn replace_host_parameters(text string, replacement fn (string) !string) !(strin
 			text_sql += ' '
 		} else if cs[i] == `'` {
 			_, end, _ := read_string_literal(cs, i)!
-			text_sql += cs[i..end].string()
+			text_sql += runes_string(cs[i..end])
 			i = end
 		} else if cs[i] == `"` {
 			end := int_min(skip_delimited_identifier(cs, i), cs.len)
-			text_sql += cs[i..end].string()
+			text_sql += runes_string(cs[i..end])
 			i = end
 		} else if cs[i] == `:` && i !in separators {
 			name, end := read_host_parameter_name(cs, i)!
@@ -490,7 +490,7 @@ fn replace_host_parameters(text string, replacement fn (string) !string) !(strin
 			// <indicator parameter> ::= [ INDICATOR ] <host parameter name>
 			mut indicator := ''
 			mut j := skip_spaces(cs, i)
-			if j + 9 < cs.len && cs[j..j + 9].string().to_upper() == 'INDICATOR'
+			if j + 9 < cs.len && runes_string(cs[j..j + 9]).to_upper() == 'INDICATOR'
 				&& !is_identifier_char(cs[j + 9], true) {
 				j = skip_spaces(cs, j + 9)
 				if j >= cs.len || cs[j] != `:` {
@@ -533,7 +533,7 @@ fn read_host_parameter_name(cs []rune, i int) !(string, int) {
 		return sqlstate_42601('expected a host parameter name after :')
 	}
 
-	return cs[i + 1..j].string(), j
+	return runes_string(cs[i + 1..j]), j
 }
 
 fn skip_spaces(cs []rune, i int) int {

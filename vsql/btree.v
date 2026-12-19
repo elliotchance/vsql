@@ -36,8 +36,80 @@ mut:
 	// uses written_keys to find the objects again at the end of a
 	// transaction.
 	written_keys map[string]bool
-	// undo is the same UndoLog as in Storage.
+	// undo is the same UndoLog as in Storage. The B-tree owns it, and Storage
+	// borrows it.
 	undo &UndoLog = unsafe { nil }
+}
+
+// free frees what the B-tree owns: its maps, its undo log and a MemoryPager.
+// Storage owns a FilePager (see Storage.file_pager), so free does not free it.
+// Each catalog has one Btree (in Storage). A PageIterator borrows it, and does
+// not copy it, because a change must go to the same maps and undo log. With the
+// statement arena (-d vsql_arena), Storage.free_heap frees this data instead,
+// so free does nothing.
+@[unsafe]
+fn (mut p Btree) free() {
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { p.free_owned() }
+		}
+	}
+}
+
+@[unsafe]
+fn (mut p Btree) free_owned() {
+	if mut p.pager is MemoryPager {
+		p.pager.free_pages()
+	}
+	if p.undo != unsafe { nil } {
+		// trim frees each entry (and its object), but free() does not.
+		p.undo.entries.trim(0)
+		unsafe {
+			p.undo.entries.free()
+			free(p.undo)
+		}
+		p.undo = unsafe { nil }
+	}
+	unsafe {
+		free_map(&p.written_pages)
+		free_map(&p.written_keys)
+	}
+}
+
+// set_pager replaces the pager. It frees a MemoryPager that it replaces,
+// because the B-tree owns it (see free).
+fn (mut p Btree) set_pager(pager Pager) {
+	$if autofree {
+		$if !vsql_arena ? {
+			if mut p.pager is MemoryPager {
+				p.pager.free_pages()
+			}
+		}
+	}
+	p.pager = pager
+}
+
+// drop frees a B-tree that new_btree allocated (not the B-tree of a Storage).
+@[unsafe]
+fn (mut p Btree) drop() {
+	$if autofree {
+		$if vsql_arena ? {
+			// The arena has the B-tree and its undo log. Only the pages and
+			// the maps are on the heap (see arena_pause).
+			if mut p.pager is MemoryPager {
+				p.pager.free_pages()
+			}
+			unsafe {
+				free_map(&p.written_pages)
+				free_map(&p.written_keys)
+			}
+		} $else {
+			unsafe {
+				p.free_owned()
+				free(p)
+			}
+		}
+	}
 }
 
 // UndoLog has each change to an object in the B-tree since the first savepoint
@@ -73,12 +145,12 @@ fn new_btree(pager Pager, page_size int) &Btree {
 
 fn (mut p Btree) store_page(page_number int, page Page) ! {
 	p.pager.store_page(page_number, page)!
-	p.written_pages[page_number] = true
+	p.mark_written_page(page_number)
 }
 
 fn (mut p Btree) append_page(page Page) !int {
 	page_number := p.pager.append_page(page)!
-	p.written_pages[page_number] = true
+	p.mark_written_page(page_number)
 
 	return page_number
 }
@@ -89,16 +161,18 @@ fn (mut p Btree) append_page(page Page) !int {
 // If the key is before the first page, the result is the first page. If the
 // key is after the last page, the result is the last page.
 //
-// The first result is the path. It has each page to go through, and the last
-// page is the only leaf page. The second result is the index of the pointer in
-// each non-leaf page, so its length is one less than the length of the path.
+// path gets each page to go through, and the last page is the only leaf page.
+// depth_iterator gets the index of the pointer in each non-leaf page, so its
+// length is one less than the length of the path. The arrays are arguments and
+// not results, because -autofree does not free the values of a multiple
+// assignment (https://github.com/vlang/v/issues/33544).
 //
 // The B-tree must have one or more pages. A caller uses search_page only for
 // an object that exists (to change or remove it). add() and PageIterator
 // examine an empty B-tree themselves.
-fn (mut p Btree) search_page(key []u8) !([]int, []int) {
-	mut path := []int{}
-	mut depth_iterator := []int{}
+fn (mut p Btree) search_page(key []u8, mut path []int, mut depth_iterator []int) ! {
+	path.clear()
+	depth_iterator.clear()
 	mut current_page := p.pager.root_page()
 	for {
 		path << current_page
@@ -116,8 +190,25 @@ fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 		depth_iterator << index
 		current_page = pointer
 	}
+}
 
-	return path, depth_iterator
+// search_path is the path of search_page, without the depth iterator. Use it
+// when you need only the path, because -autofree does not free a result that
+// the caller ignores with _.
+fn (mut p Btree) search_path(key []u8) ![]int {
+	mut path := []int{}
+	mut current_page := p.pager.root_page()
+	for {
+		path << current_page
+		page := p.pager.read_page(current_page)!
+		if page.kind == kind_leaf {
+			break
+		}
+		_, pointer := page.find_pointer(key)
+		current_page = pointer
+	}
+
+	return path
 }
 
 // update replaces the version of the object that obj.tid (the current
@@ -126,9 +217,11 @@ fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 // never changes, because vsql deletes and adds again a row that gets a new
 // PRIMARY KEY (see UpdateStatementSearched).
 fn (mut p Btree) update(obj PageObject) !int {
-	p.written_keys[obj.key.bytestr()] = true
+	// A local, because -autofree does not free the argument.
+	written_key := obj.key.bytestr()
+	p.mark_written_key(written_key)
 	// Find the page for the old object (if it exists).
-	mut path, _ := p.search_page(obj.key)!
+	mut path := p.search_path(obj.key)!
 	page_number := path[path.len - 1]
 	mut page := p.pager.fetch_page(page_number)!
 
@@ -137,7 +230,10 @@ fn (mut p Btree) update(obj PageObject) !int {
 	// remove the blob of the old version before the B-tree adds the new
 	// version.
 	own_version := page.get(obj.key, obj.tid)
-	other_version := page.get(obj.key, page.versions(obj.key)[0] or { 0 })
+	// A local, because -autofree does not free a call result that is
+	// indexed.
+	versions := page.versions(obj.key)
+	other_version := page.get(obj.key, versions[0] or { 0 })
 	page.update(obj, obj.tid)!
 	if own_version.key.len > 0 {
 		p.record_undo(.deleted, own_version)
@@ -166,7 +262,7 @@ fn (mut p Btree) update(obj PageObject) !int {
 
 	p.add(obj)!
 
-	path, _ = p.search_page(obj.key)!
+	path = p.search_path(obj.key)!
 	p.fix_parent_pages(path)!
 
 	return page_number
@@ -175,7 +271,7 @@ fn (mut p Btree) update(obj PageObject) !int {
 // get returns the object that has the key and tid. Its key and value are part
 // of the page, and nothing changes the page in place (see Pager.read_page).
 fn (mut p Btree) get(key []u8, tid u64) !PageObject {
-	path, _ := p.search_page(key)!
+	path := p.search_path(key)!
 	page := p.pager.read_page(path[path.len - 1])!
 	obj := page.get_in_place(key, tid)
 	if obj.key.len == 0 {
@@ -199,20 +295,22 @@ fn (mut p Btree) read_blob(ref PageObject) !PageObject {
 		parts << (p.get(fragment_object_key(ref.key), ref.tid)!).value
 	}
 
-	// Copy the parts only one time, into data that has the correct size.
+	// Copy the parts only one time, into data that has the correct size. The
+	// loops use an index, because -autofree copies each value of a for loop.
 	mut size := 0
-	for part in parts {
-		size += part.len
+	for i in 0 .. parts.len {
+		size += parts[i].len
 	}
 	mut data := []u8{cap: size}
-	for part in parts {
-		data << part
+	for i in 0 .. parts.len {
+		data << parts[i]
 	}
 
 	// data is the object as it is in a page (see bytes_range), with the same
 	// key as ref. Its value is the remaining part of data, which does not have
-	// to be a copy (without unsafe, V copies the slice).
-	return PageObject{ref.key, unsafe { data[page_object_prefix_length + ref.key.len..] }, false, ref.tid, ref.xid}
+	// to be a copy (without unsafe, V copies the slice). With -autofree it is a
+	// copy, because -autofree frees data when the function returns.
+	return PageObject{ref.key, own_array(unsafe { data[page_object_prefix_length + ref.key.len..] }), false, ref.tid, ref.xid}
 }
 
 // remove_blob removes the blob and fragment objects of a blob reference. It
@@ -231,7 +329,7 @@ fn (mut p Btree) remove_blob(ref PageObject) ! {
 	}
 
 	for key in keys {
-		path, _ := p.search_page(key)!
+		path := p.search_path(key)!
 		page_number := path[path.len - 1]
 		mut page := p.pager.fetch_page(page_number)!
 		object := page.get(key, ref.tid)
@@ -248,7 +346,7 @@ fn (mut p Btree) remove_blob(ref PageObject) ! {
 // version stays, a new version of the key can make three versions, and a page
 // does not let that occur (see the rules at the top of the file).
 fn (mut p Btree) remove_dead_version(key []u8, tid u64) ! {
-	path, _ := p.search_page(key)!
+	path := p.search_path(key)!
 	page_number := path[path.len - 1]
 	mut page := p.pager.fetch_page(page_number)!
 	dead := page.get(key, tid)
@@ -266,7 +364,9 @@ fn (mut p Btree) remove_dead_version(key []u8, tid u64) ! {
 
 // add returns the page number that the object was added to.
 fn (mut p Btree) add(object PageObject) !int {
-	p.written_keys[object.key.bytestr()] = true
+	// A local, because -autofree does not free the argument.
+	written_key := object.key.bytestr()
+	p.mark_written_key(written_key)
 	mut obj := object
 
 	// If the object is larger than half a page, move it to blob storage first.
@@ -335,13 +435,14 @@ fn (mut p Btree) add(object PageObject) !int {
 		// not page 0 (for example, a page from the free list). Thus set the
 		// root page to the page that append_page gives.
 		page_number := p.append_page(page)!
+		free_new_page(page)
 		p.pager.set_root_page(page_number)!
 
 		return page_number
 	}
 
 	// Find the page for the object.
-	mut path, _ := p.search_page(obj.key)!
+	mut path := p.search_path(obj.key)!
 	left_page_number := path[path.len - 1]
 
 	// If the key is less than the keys of the page, update the parent pages
@@ -387,7 +488,7 @@ fn (mut p Btree) add(object PageObject) !int {
 
 		// The split can put the key in a different page, so find the page
 		// again.
-		path, _ = p.search_page(obj.key)!
+		path = p.search_path(obj.key)!
 	}
 
 	p.fix_parent_pages(path)!
@@ -409,10 +510,11 @@ fn (mut p Btree) fix_parent_pages(path []int) ! {
 		t_head := (p.pager.read_page(path[path_index])!).head()
 		if compare_bytes(min_key, t_head.key) < 0 {
 			mut t := p.pager.fetch_page(path[path_index])!
-			new_object := new_page_object(min_key.clone(), 0, 0, t_head.value.clone())
+			// new_page_object copies the key and value.
+			new_object := new_page_object(min_key, 0, 0, t_head.value)
 			if p.replace_pointer(path[..path_index + 1], mut t, t_head.key, new_object)! {
 				// The page split, so the remaining part of the path changed.
-				new_path, _ := p.search_page(min_key)!
+				new_path := p.search_path(min_key)!
 				return p.fix_parent_pages(new_path)
 			}
 		}
@@ -454,23 +556,30 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	mut objects := []PageObject{}
 	page.objects_in_place(mut objects)
 	mut inserted_at := -1
-	for pos, object in objects {
-		if compare_bytes(obj.key, object.key) <= 0 {
-			mut new_objects := objects[..pos].clone()
-			new_objects << obj
-			new_objects << objects[pos..]
-			objects = new_objects.clone()
+	// An index, because -autofree copies each object of a for loop.
+	for pos in 0 .. objects.len {
+		if compare_bytes(obj.key, objects[pos].key) <= 0 {
 			inserted_at = pos
 			break
 		}
 	}
+	// objects grows in place, because -autofree does not free the memory that
+	// objects_in_place gave it when objects is replaced. objects gets a copy of
+	// obj from a call. If objects gets obj, -autofree copies obj to the heap and
+	// does not free it.
+	if inserted_at != -1 {
+		objects.insert(inserted_at, obj.owned_copy())
+	}
 
 	if inserted_at == -1 {
-		objects << obj
+		objects << obj.owned_copy()
 	}
 
 	groups := p.split_objects(objects, inserted_at == -1
 		|| !is_same_key_space(obj.key, objects[inserted_at + 1].key))
+	defer {
+		free_object_groups(groups)
+	}
 
 	// The first group stays in the page that splits, and the other groups go
 	// into new pages.
@@ -497,6 +606,7 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 		} else {
 			page_numbers << p.append_page(split)!
 		}
+		free_new_page(split)
 	}
 
 	// The object is in the sorted objects, so the old pointers can be wrong.
@@ -508,7 +618,9 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	for i, group in groups {
 		mut buf := new_empty_bytes()
 		buf.write_i32(page_numbers[i])
-		pointers << new_page_object(group[0].key.clone(), 0, 0, buf.bytes())
+		// new_page_object makes copies, so the arguments are not copies. V
+		// does not free a copy from buf.bytes().
+		pointers << new_page_object(group[0].key, 0, 0, buf.data)
 	}
 
 	// If the page was the root, make a new root.
@@ -519,6 +631,7 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 		}
 
 		new_root_page := p.append_page(root)!
+		free_new_page(root)
 		p.pager.set_root_page(new_root_page)!
 
 		return
@@ -536,7 +649,10 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	if inserted_at == 0 {
 		mut parent := p.pager.fetch_page(path[path.len - 2])!
 		mut old_key := []u8{}
-		for parent_object in parent.objects() {
+		// A local, because -autofree does not free a call result that is a
+		// loop container.
+		parent_objects := parent.objects()
+		for parent_object in parent_objects {
 			mut buf := new_bytes(parent_object.value)
 			if buf.read_i32() == left_page_number {
 				old_key = parent_object.key.clone()
@@ -553,7 +669,7 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	mut previous_path := path.clone()
 	for i in 1 .. pointers.len {
 		if i > 1 || parent_split {
-			search_path, _ := p.search_page(pointers[i - 1].key)!
+			search_path := p.search_path(pointers[i - 1].key)!
 			index := search_path.index(page_numbers[i - 1])
 			if index < 1 {
 				return sqlstate_xx001('cannot find page ${page_numbers[i - 1]} after split')
@@ -644,6 +760,22 @@ fn (p Btree) split_objects_in_half(objects []PageObject) ?[][]PageObject {
 	return [objects[..best], objects[best..]]
 }
 
+// free_object_groups frees the lists of groups (from split_objects), and not
+// the objects in them, which the lists share with the objects that they were
+// split from. -autofree does not free the lists, because it cannot see that
+// split_objects makes new lists (https://github.com/vlang/v/issues/35119).
+fn free_object_groups(groups [][]PageObject) {
+	$if autofree {
+		$if !vsql_arena ? {
+			for i in 0 .. groups.len {
+				// free does not free a slice (see split_objects_in_half).
+				unsafe { groups[i].free() }
+			}
+			unsafe { groups.free() }
+		}
+	}
+}
+
 // fill_objects divides the objects (which are in order) into the minimum number
 // of pages. It fills each page before it starts the next page.
 //
@@ -668,7 +800,10 @@ fn (p Btree) fill_objects(objects []PageObject) [][]PageObject {
 			last := group.last()
 			if group.len > 1 && compare_bytes(last.key, object.key) == 0
 				&& last.length() + object_size <= max_allowed_in_page {
-				groups << group[..group.len - 1]
+				// A slice would keep the memory of group, which -autofree does
+				// not free. Thus the last object is removed in place.
+				group.delete_last()
+				groups << group
 				group = [last]
 				consumed = last.length()
 			} else {
@@ -695,16 +830,21 @@ fn (mut p Btree) add_page_pointer(path []int, pointer PageObject) ! {
 	// have different lengths.
 	mut parent := p.pager.fetch_page(path[path.len - 2])!
 	if parent.used > p.page_size - pointer.length() {
-		p.split_page(path[..path.len - 1].clone(), parent, pointer, kind_not_leaf)!
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		parent_path := path[..path.len - 1].clone()
+		p.split_page(parent_path, parent, pointer, kind_not_leaf)!
 	} else {
 		parent.add(pointer)!
 		p.store_page(path[path.len - 2], parent)!
 	}
 }
 
-fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
+// new_range_iterator returns an iterator that borrows the B-tree. Thus the
+// B-tree must stay until the iterator is finished.
+fn (mut p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 	return PageIterator{
-		btree: p
+		btree: unsafe { &p }
 		min:   min
 		max:   max
 	}
@@ -715,14 +855,16 @@ fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 // or -1 if the object does not exist.
 fn (mut p Btree) expire(key []u8, tid u64, xid u64) !int {
 	// Find the page for the key.
-	mut path, _ := p.search_page(key)!
+	mut path := p.search_path(key)!
 	page_number := path[path.len - 1]
 
 	mut page := p.pager.fetch_page(page_number)!
 
 	old := page.get(key, tid)
 	if page.expire(key, tid, xid)! {
-		p.written_keys[key.bytestr()] = true
+		// A local, because -autofree does not free the argument.
+		written_key := key.bytestr()
+		p.mark_written_key(written_key)
 		p.store_page(page_number, page)!
 		p.record_undo(.expired, old)
 		return page_number
@@ -735,14 +877,17 @@ fn (mut p Btree) expire(key []u8, tid u64, xid u64) !int {
 // the tid or xid. The new value must have the same size, so that it fits in the
 // page.
 fn (mut p Btree) replace_value(obj PageObject, value []u8) ! {
-	path, _ := p.search_page(obj.key)!
+	path := p.search_path(obj.key)!
 	page_number := path[path.len - 1]
 	mut page := p.pager.fetch_page(page_number)!
 	if !page.delete(obj.key, obj.tid) {
 		return sqlstate_xx001('object does not exist: ${obj.key.bytestr()}')
 	}
 
-	page.add(PageObject{obj.key, value, false, obj.tid, obj.xid})!
+	// A local, because -autofree does not free the copies of the fields of a
+	// struct literal that is an argument.
+	replaced := PageObject{obj.key, value, false, obj.tid, obj.xid}
+	page.add(replaced)!
 	p.store_page(page_number, page)!
 }
 
@@ -787,7 +932,7 @@ fn (mut p Btree) store_leaf(path []int, page Page) ! {
 fn (mut p Btree) merge_leaf(path []int, page Page) !bool {
 	page_number := path.last()
 	parent := p.pager.read_page(path[path.len - 2])!
-	pointers := parent.objects().map(page_pointer(it))
+	pointers := parent.pointers()
 	index := pointers.index(page_number)
 	if index < 0 || pointers.len < 2 {
 		return false
@@ -805,7 +950,10 @@ fn (mut p Btree) merge_leaf(path []int, page Page) !bool {
 		return false
 	}
 
-	for object in right.objects() {
+	// A local, because -autofree does not free a call result that is a
+	// loop container.
+	right_objects := right.objects()
+	for object in right_objects {
 		left.add(object)!
 	}
 	p.store_page(left_number, left)!
@@ -834,13 +982,20 @@ fn page_pointer(pointer PageObject) int {
 fn (mut p Btree) free_path(path []int) ! {
 	page_number := path.last()
 	p.pager.free_page(page_number)!
-	p.written_pages[page_number] = true
+	p.mark_written_page(page_number)
 
 	parent_number := path[path.len - 2]
 	mut parent := p.pager.fetch_page(parent_number)!
-	for object in parent.objects() {
-		if page_pointer(object) == page_number {
-			parent.delete(object.key.clone(), 0)
+	// A local, because -autofree does not free a call result that is a loop
+	// container.
+	objects := parent.objects()
+	// An index and a local, because -autofree copies each value of a for
+	// loop, and does not free a call result that is an argument. The key is
+	// a copy, because delete changes the page that it is in.
+	for i in 0 .. objects.len {
+		if page_pointer(objects[i]) == page_number {
+			key := objects[i].key.clone()
+			parent.delete(key, 0)
 			break
 		}
 	}
@@ -853,13 +1008,33 @@ fn (mut p Btree) free_path(path []int) ! {
 		return p.free_path(path[..path.len - 1])
 	}
 
-	p.store_page(parent_number, new_page(kind_leaf, p.page_size))!
+	empty := new_page(kind_leaf, p.page_size)
+	p.store_page(parent_number, empty)!
+	free_new_page(empty)
 }
 
 fn (mut p Btree) record_undo(kind UndoKind, obj PageObject) {
 	if p.undo.recording {
-		p.undo.entries << UndoEntry{kind, obj}
+		// The undo log stays after the statement ends (see arena_pause).
+		h := arena_pause()
+		// "&obj" would copy the parameter to the heap, and nothing frees it.
+		p.undo.entries << UndoEntry{kind, PageObject{obj.key.clone(), obj.value.clone(), obj.is_blob_ref, obj.tid, obj.xid}}
+		arena_resume(h)
 	}
+}
+
+// mark_written_page and mark_written_key remember what the statement wrote.
+// This data stays after the statement ends (see arena_pause).
+fn (mut p Btree) mark_written_page(page_number int) {
+	h := arena_pause()
+	p.written_pages[page_number] = true
+	arena_resume(h)
+}
+
+fn (mut p Btree) mark_written_key(key string) {
+	h := arena_pause()
+	p.written_keys[key.clone()] = true
+	arena_resume(h)
 }
 
 // undo_to undoes each change in the undo log after position, newest first, and
@@ -869,10 +1044,13 @@ fn (mut p Btree) record_undo(kind UndoKind, obj PageObject) {
 fn (mut p Btree) undo_to(position int) ! {
 	p.undo.recording = false
 	for i := p.undo.entries.len - 1; i >= position; i-- {
-		entry := p.undo.entries[i]
+		// A copy of the entry would free the object at the end of the scope,
+		// before trim frees it again. The address is computed, because V
+		// drops a copy of the entry for "&p.undo.entries[i]".
+		entry := unsafe { &UndoEntry(voidptr(usize(p.undo.entries.data) + usize(i) * sizeof(UndoEntry))) }
 		match entry.kind {
 			.added {
-				path, _ := p.search_page(entry.obj.key)!
+				path := p.search_path(entry.obj.key)!
 				page_number := path[path.len - 1]
 				mut page := p.pager.fetch_page(page_number)!
 				page.delete(entry.obj.key, entry.obj.tid)
@@ -886,6 +1064,7 @@ fn (mut p Btree) undo_to(position int) ! {
 			}
 		}
 	}
+	// trim frees the objects of the entries that it removes.
 	p.undo.entries.trim(position)
 	p.undo.recording = true
 }

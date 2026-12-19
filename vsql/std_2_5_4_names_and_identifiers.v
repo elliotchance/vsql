@@ -167,7 +167,14 @@ fn new_identifier3(s string) !Identifier {
 			// support.
 			//
 			// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 5
-			return sqlstate_42601('invalid column reference: ${parts.map(requote_identifier(it)).join('.')}')
+			// A loop and locals, because -autofree does not free a call result
+			// in an interpolation.
+			mut names := []string{cap: parts.len}
+			for part in parts {
+				names << requote_identifier(part)
+			}
+			msg := prefixed_join('invalid column reference: ', names, '.')
+			return sqlstate_42601(msg)
 		}
 	}
 }
@@ -188,43 +195,50 @@ fn split_identifier_parts(s string) ![]string {
 		return sqlstate_42602('cannot use empty string for identifier')
 	}
 
+	// start is the position where the next part begins. It is an offset into
+	// s, not a copy of the rest of s. The reason is that -autofree frees a
+	// copy of a parameter: https://github.com/vlang/v/issues/32453
 	mut parts := []string{}
-	mut s2 := s
-	for s2 != '' {
-		if s2[0] == `"` {
+	mut start := 0
+	for start < s.len {
+		if s[start] == `"` {
 			// A doubled quote ("") is one quote character of the name.
 			mut part := []u8{}
-			mut i := 1
+			mut i := start + 1
 			for {
-				if i >= s2.len {
+				if i >= s.len {
 					return sqlstate_42602('invalid identifier chain: ${s}')
 				}
-				if s2[i] == `"` {
-					if i + 1 < s2.len && s2[i + 1] == `"` {
+				if s[i] == `"` {
+					if i + 1 < s.len && s[i + 1] == `"` {
 						part << `"`
 						i += 2
 						continue
 					}
 					break
 				}
-				part << s2[i]
+				part << s[i]
 				i++
 			}
 			parts << part.bytestr()
-			s2 = s2[i + 1..]
+			start = i + 1
 		} else {
 			// A regular identifier is its case-normal form, which is the same as
 			// a delimited identifier in upper case (ISO/IEC 9075-2:2023, 5.2,
 			// <token> and <separator>, Syntax Rules, 25 to 29).
-			mut index := s2.index('.') or { -1 }
+			index := s.index_after('.', start) or { -1 }
+			// Each slice is a local, because -autofree does not free a slice
+			// that the code calls a method of.
 			if index < 0 {
-				parts << s2.to_upper()
+				rest := s[start..]
+				parts << rest.to_upper()
 				break
 			}
-			if index > 0 {
-				parts << s2[..index].to_upper()
+			if index > start {
+				name := s[start..index]
+				parts << name.to_upper()
 			}
-			s2 = s2[index + 1..]
+			start = index + 1
 		}
 	}
 
@@ -234,7 +248,7 @@ fn split_identifier_parts(s string) ![]string {
 	// (such as of a schema or sequence) are in the keys of objects in the
 	// file, which must fit in a page.
 	for part in parts {
-		if part.runes().len > max_identifier_length {
+		if part.len_utf8() > max_identifier_length {
 			return sqlstate_42601('identifier is longer than ${max_identifier_length} characters: ${part}')
 		}
 	}
@@ -250,7 +264,43 @@ const max_identifier_length = 128
 //
 // A quote in the name is doubled ("").
 fn delimit_identifier(s string) string {
-	return '"${s.replace('"', '""')}"'
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	escaped := s.replace('"', '""')
+	return '"${escaped}"'
+}
+
+// delimit_identifier_list is each name (see delimit_identifier), with a comma
+// between them. It does not use map and join, because -autofree does not free
+// the result of map in a local.
+fn delimit_identifier_list(names []string) string {
+	mut list := ''
+	for i in 0 .. names.len {
+		name := delimit_identifier(names[i])
+		list = if i == 0 { name.clone() } else { '${list}, ${name}' }
+	}
+
+	return list
+}
+
+// delimit_identifiers is the names, each delimited (see delimit_identifier)
+// and separated by commas. Use it instead of a map() and join(), because
+// -autofree does not free the array of a map() that is a receiver. It is
+// manualfree, so it frees the parts.
+@[manualfree]
+fn delimit_identifiers(names []string) string {
+	mut parts := []string{cap: names.len}
+	for i in 0 .. names.len {
+		parts << delimit_identifier(names[i])
+	}
+	s := parts.join(', ')
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { parts.free() }
+		}
+	}
+
+	return s
 }
 
 // requote_identifier quotes the name only if it must, so that the parser reads
@@ -258,8 +308,13 @@ fn delimit_identifier(s string) string {
 fn requote_identifier(s string) string {
 	// vsql does not parse the names of subqueries (such as $1), so it does not
 	// quote them.
-	if s.starts_with('$') || (s.to_upper() == s && is_regular_identifier(s)) {
-		return s
+	// A local, because -autofree does not free a call result that is an
+	// operand.
+	upper := s.to_upper()
+	if s.starts_with('$') || (upper == s && is_regular_identifier(s)) {
+		// A copy, because -autofree does not clone a parameter that is returned
+		// (https://github.com/vlang/v/issues/34851).
+		return s.clone()
 	}
 
 	return delimit_identifier(s)
@@ -412,7 +467,10 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 	if c.conn.recursive_queries.len > 0 && e.custom_id == '' {
 		for _, table in c.tables {
 			if e.is_column_of_table(c.conn, table) {
-				if (table.column(e.sub_entity_name) or { Column{} }).recursive {
+				// A local, because -autofree does not free a call result in
+				// parentheses that is a receiver.
+				column := table.column(e.sub_entity_name) or { Column{} }
+				if column.recursive {
 					c.recursive_refs++
 				}
 			}
@@ -479,7 +537,7 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 	if c.check_column != '' && e.custom_id == '' && e.sub_entity_name != c.check_column {
 		return sqlstate_42601('CHECK on column ${c.check_column} cannot use column ${e.sub_entity_name}')
 	}
-	if c.restricted != '' && e.custom_id == '' {
+	if c.is_restricted() && e.custom_id == '' {
 		c.check_columns[e.sub_entity_name] = true
 	}
 
@@ -509,10 +567,13 @@ fn (e Identifier) is_position_key() bool {
 // column_str returns the name of a column reference for a message. For a
 // position key, it is the table and column name, not the key.
 fn (e Identifier) column_str() string {
-	return Identifier{
+	// A local, because -autofree does not free a struct literal that is a
+	// receiver.
+	name := Identifier{
 		...e
 		custom_id: ''
-	}.str()
+	}
+	return name.str()
 }
 
 // is_grouping_column is true if the column reference is one of the grouping
@@ -544,7 +605,7 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 	// unless it is a column of this query.
 	if c.conn.subquery_scopes.len > 0 && !e.is_column_of(c.conn, c.tables, c.context) {
 		for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
-			scope := c.conn.subquery_scopes[i]
+			scope := &c.conn.subquery_scopes[i]
 			if e.is_column_of(c.conn, scope.tables, scope.context) {
 				if e.is_ambiguous_in(c.conn, scope.tables) {
 					return sqlstate_42702(e.sub_entity_name)
@@ -593,9 +654,12 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 		}
 
 		// The table of a CHECK constraint does not exist yet when vsql checks
-		// the CREATE TABLE (see CheckConstraintDefinition.compile).
-		if table := c.tables[qualifier.id()] {
-			if column := table.column(e.sub_entity_name) {
+		// the CREATE TABLE (see CheckConstraintDefinition.compile). The key is
+		// a local, because -autofree does not free a call result that is a map
+		// index.
+		qualifier_id := qualifier.id()
+		if table := c.tables[qualifier_id] {
+			if column := table.find_column(e.sub_entity_name) {
 				column_id := column.name.id()
 				return column_ref(column_id, column.name, column.typ)
 			}
@@ -625,19 +689,27 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 	}
 	// vsql finds the table by its name, and does not look at each table. When
 	// vsql gets the Table of a virtual table, it copies all of the columns.
-	table_id := Identifier{
+	// A local, because -autofree does not free a struct literal that
+	// is a receiver.
+	table_id_literal := Identifier{
 		schema_name: ident.schema_name
 		entity_name: ident.entity_name
-	}.storage_id()
+	}
+	table_id := table_id_literal.storage_id()
 	// A view is a table only in the FROM clause (see create_view_plan), and
 	// its columns do not have the catalog in their names.
 	if table_id in catalog.storage.views {
-		if table := c.tables[Identifier{
+		// A local, because -autofree does not free a call result that is a
+		// map index.
+		// A local, because -autofree does not free a struct literal that
+		// is a receiver.
+		view_id_literal := Identifier{
 			schema_name: ident.schema_name
 			entity_name: ident.entity_name
-		}.id()]
-		{
-			if column := table.column(ident.sub_entity_name) {
+		}
+		view_id := view_id_literal.id()
+		if table := c.tables[view_id] {
+			if column := table.find_column(ident.sub_entity_name) {
 				column_id := column.name.id()
 				return column_ref(column_id, column.name, column.typ)
 			}
@@ -645,7 +717,7 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 	}
 
 	mut found := ?Table(none)
-	if table := catalog.storage.tables[table_id] {
+	if table := catalog.storage.find_table(table_id) {
 		found = table
 	} else if virtual_table := catalog.virtual_tables[table_id] {
 		found = virtual_table.table()
@@ -664,7 +736,7 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 	if e.entity_name == '' {
 		mut tables_with_column := map[string]bool{}
 		for _, table in c.tables {
-			if _ := table.column(e.sub_entity_name) {
+			if table.has_column(e.sub_entity_name) {
 				tables_with_column[table.name.id()] = true
 			}
 		}
@@ -678,7 +750,9 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 	for _, table in c.tables {
 		column := table.column(e.sub_entity_name) or { Column{} }
 		if e.entity_name == '' && column.name.sub_entity_name == e.sub_entity_name {
-			ident = column.name
+			// With -autofree, V frees column at the end of the loop. There is no
+			// small example of this problem yet.
+			ident = column.name.clone()
 
 			ident_id := ident.id()
 			return column_ref(ident_id, ident, column.typ)
@@ -722,7 +796,7 @@ fn (e Identifier) is_column_of(conn &Connection, tables map[string]&Table, conte
 	if context.entity_name != '' {
 		table_name := conn.resolve_identifier(context)
 		if catalog := conn.catalogs[table_name.catalog_name] {
-			if table := catalog.storage.tables[table_name.storage_id()] {
+			if table := catalog.storage.find_table(table_name.storage_id()) {
 				return e.is_column_of_table(conn, table)
 			}
 		}
@@ -758,7 +832,9 @@ fn (e Identifier) is_ambiguous_in(conn &Connection, tables map[string]&Table) bo
 }
 
 fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
-	table.column(e.sub_entity_name) or { return false }
+	if !table.has_column(e.sub_entity_name) {
+		return false
+	}
 
 	if e.entity_name == '' {
 		return true
@@ -767,7 +843,10 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 	// vsql knows a derived table, or a table with a correlation name, only by
 	// that name.
 	if table.name.schema_name == '' {
-		return e.schema_name == '' && e.catalog_name == '' && table.name.id() == e.entity_name
+		// A local, because -autofree does not free a call result that is an
+		// operand of ==.
+		table_id := table.name.id()
+		return e.schema_name == '' && e.catalog_name == '' && table_id == e.entity_name
 	}
 
 	qualifier := conn.resolve_identifier(Identifier{
@@ -788,7 +867,9 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 8
 fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
-	scope := c.conn.subquery_scopes[i]
+	// The scope is a reference, because a copy frees its aggregates (see
+	// SubqueryScope.free). vsql uses it only before it moves the scopes.
+	scope := &c.conn.subquery_scopes[i]
 	c.outer_references++
 	c.outer_columns << e
 
@@ -816,13 +897,19 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
 		tables:  scope.tables
 		context: scope.context
 	}
-	scopes := c.conn.subquery_scopes.clone()
-	c.conn.subquery_scopes = scopes[..i].clone()
+	// While vsql compiles that query, it moves the scopes of the queries in it
+	// aside. Then it puts them back (see push_subquery_scope).
+	inner := c.conn.subquery_scopes.len - i
+	moved := unsafe { C.malloc(uint(inner) * sizeof(SubqueryScope)) }
+	unsafe {
+		vmemcpy(moved, &c.conn.subquery_scopes[i], inner * int(sizeof(SubqueryScope)))
+	}
+	c.conn.cut_subquery_scopes(i)
 	compiled := e.compile_column(mut outer) or {
-		c.conn.subquery_scopes = scopes
+		c.conn.restore_subquery_scopes(i, moved, inner)
 		return err
 	}
-	c.conn.subquery_scopes = scopes
+	c.conn.restore_subquery_scopes(i, moved, inner)
 	c.conn.vary_subqueries(i)
 
 	return BoundExpr{
@@ -876,7 +963,7 @@ fn column_ref(id string, name Identifier, typ Type) BoundExpr {
 fn eval_column_ref(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	mut ref := unsafe { &(e.data as ColumnRef) }
 	keys := data.data.keys
-	if ref.slot < keys.len && keys[ref.slot] == ref.id {
+	if ref.slot < keys.names.len && keys.names[ref.slot] == ref.id {
 		return data.data.values[ref.slot]
 	}
 
@@ -888,6 +975,49 @@ fn eval_column_ref(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	return data.data.values[i]
 }
 
+// restore_subquery_scopes puts back the scopes that Identifier.compile_outer
+// moved aside, on top of the first len.
+fn (mut conn Connection) restore_subquery_scopes(len int, moved voidptr, inner int) {
+	h := arena_pause()
+	conn.cut_subquery_scopes(len)
+	unsafe {
+		conn.subquery_scopes.push_many(moved, inner)
+		C.free(moved)
+	}
+	arena_resume(h)
+}
+
+// take_subquery_scopes moves the scopes out of the connection, which then has
+// none (see put_subquery_scopes). An assignment would copy them, and
+// -autofree would not free the scopes that the assignment replaces.
+fn (mut conn Connection) take_subquery_scopes() []SubqueryScope {
+	mut moved := []SubqueryScope{}
+	unsafe {
+		vmemcpy(&moved, &conn.subquery_scopes, int(sizeof([]SubqueryScope)))
+		conn.subquery_scopes = []SubqueryScope{}
+	}
+	return moved
+}
+
+// put_subquery_scopes moves scopes (from take_subquery_scopes) back into the
+// connection, and leaves scopes empty. The connection has no scopes before.
+fn (mut conn Connection) put_subquery_scopes(mut scopes []SubqueryScope) {
+	unsafe {
+		conn.subquery_scopes.free()
+		vmemcpy(&conn.subquery_scopes, &scopes, int(sizeof([]SubqueryScope)))
+		scopes = []SubqueryScope{}
+	}
+}
+
+// cut_subquery_scopes removes the scopes from len, but does not free them,
+// because the caller moved them aside (see restore_subquery_scopes). With
+// -autofree, trim frees the scopes that it removes (see SubqueryScope.free).
+fn (mut conn Connection) cut_subquery_scopes(len int) {
+	unsafe {
+		conn.subquery_scopes.len = len
+	}
+}
+
 // id returns the internal canonical name, which vsql uses in memory. str
 // returns the form that people read.
 fn (e Identifier) id() string {
@@ -895,23 +1025,25 @@ fn (e Identifier) id() string {
 		return e.custom_id
 	}
 
-	// vsql calls this for each name that it compiles, so it does not make an
-	// array of the parts to join them.
-	return join_name_part(join_name_part(join_name_part(e.catalog_name, e.schema_name),
-		e.entity_name), e.sub_entity_name)
+	return join_name_parts(e.catalog_name, e.schema_name, e.entity_name, e.sub_entity_name)
 }
 
-// join_name_part puts part after name with a '.', unless either is empty.
-fn join_name_part(name string, part string) string {
-	if part == '' {
-		return name
+// join_name_parts puts a '.' between the parts that are not empty. It is one
+// interpolation, and not one join at a time, because -autofree does not free
+// the old string of a variable that gets a new value
+// (https://github.com/vlang/v/issues/33541). Its string is not made in a
+// buffer, because then callers do not free it
+// (https://github.com/vlang/v/issues/33869).
+fn join_name_parts(catalog string, schema string, entity string, sub_entity string) string {
+	after_catalog := if catalog != '' && (schema != '' || entity != '' || sub_entity != '') {
+		'.'
+	} else {
+		''
 	}
+	after_schema := if schema != '' && (entity != '' || sub_entity != '') { '.' } else { '' }
+	after_entity := if entity != '' && sub_entity != '' { '.' } else { '' }
 
-	if name == '' {
-		return part
-	}
-
-	return '${name}.${part}'
+	return '${catalog}${after_catalog}${schema}${after_schema}${entity}${after_entity}${sub_entity}'
 }
 
 // storage_id is the internal canonical name for disk storage, as opposed to
@@ -919,8 +1051,13 @@ fn join_name_part(name string, part string) string {
 fn (e Identifier) storage_id() string {
 	// Note: The catalog name is not included, because the connection registers
 	// the catalog for the storage.
-	return join_name_part(join_name_part(storage_id_part(e.schema_name), storage_id_part(e.entity_name)),
-		storage_id_part(e.sub_entity_name))
+	//
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	schema := storage_id_part(e.schema_name)
+	entity := storage_id_part(e.entity_name)
+	sub_entity := storage_id_part(e.sub_entity_name)
+	return join_name_parts('', schema, entity, sub_entity)
 }
 
 // storage_id_part returns a part of a storage_id. vsql quotes a name that
@@ -964,8 +1101,10 @@ fn (e Identifier) pstr(_ map[string]Value) string {
 // schema, name and column) that is set is delimited if it needs to be, such as
 // ``PUBLIC."foo"``.
 pub fn (e Identifier) str() string {
+	// A copy, so that each result is new. -autofree does not free the result
+	// of a function that can return a field of its receiver.
 	if e.custom_id != '' {
-		return e.custom_id
+		return e.custom_id.clone()
 	}
 
 	mut parts := []string{}
@@ -991,16 +1130,18 @@ pub fn (e Identifier) str() string {
 
 // table_name is a <table name>: a local_or_schema_qualified_name.
 fn (mut p Parser) table_name() !Identifier {
-	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+	// A local, because -autofree does not free the argument of new_*_identifier.
+	qualified := p.local_or_schema_qualified_name()!
+	return new_table_identifier(qualified.identifier)!
 }
 
 // local_or_schema_qualified_name is a <local or schema qualified name>: an
 // identifier, with an optional schema, and catalog (F651), before it.
 fn (mut p Parser) local_or_schema_qualified_name() !IdentifierChain {
 	mut parts := []string{}
-	parts << p.identifier()!.identifier
+	parts << p.identifier_name()!
 	for parts.len < 3 && p.accept(token_operator_period) {
-		parts << p.identifier()!.identifier
+		parts << p.identifier_name()!
 	}
 	if parts.len == 3 {
 		p.flag('F651')
@@ -1011,23 +1152,36 @@ fn (mut p Parser) local_or_schema_qualified_name() !IdentifierChain {
 
 // column_name is a <column name>.
 fn (mut p Parser) column_name() !Identifier {
-	return new_column_identifier(p.identifier()!.identifier)!
+	// A local, because -autofree does not free a propagated call result that
+	// is an argument (https://github.com/vlang/v/issues/34875).
+	name := p.identifier_name()!
+	return new_column_identifier(name)!
 }
 
 // correlation_name is a <correlation name>.
 fn (mut p Parser) correlation_name() !Identifier {
-	return new_column_identifier(p.identifier()!.identifier)!
+	// A local, because -autofree does not free a propagated call result that
+	// is an argument (https://github.com/vlang/v/issues/34875).
+	name := p.identifier_name()!
+	return new_column_identifier(name)!
 }
 
 // schema_name is a <schema name>, with an optional catalog (F651) before it.
 fn (mut p Parser) schema_name() !Identifier {
-	name := p.identifier()!.identifier
+	name := p.identifier_name()!
 	if !p.accept(token_operator_period) {
 		return new_schema_identifier(name)!
 	}
 	p.flag('F651')
+	// The schema name is a local, because -autofree does not free the left
+	// operand of the concatenation when the right operand is a call that can
+	// fail.
+	schema := p.identifier_name()!
+	// A local, because -autofree does not free a concatenation that is an
+	// argument of a call with "!".
+	qualified := name + '.' + schema
 
-	return new_schema_identifier(name + '.' + p.identifier()!.identifier)!
+	return new_schema_identifier(qualified)!
 }
 
 // constraint_name is a <constraint name>. Every one needs F491, which includes
@@ -1043,10 +1197,33 @@ fn (mut p Parser) constraint_name() !Identifier {
 
 // sequence_generator_name is a <sequence generator name>.
 fn (mut p Parser) sequence_generator_name() !Identifier {
-	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+	// A local, because -autofree does not free the argument of new_*_identifier.
+	qualified := p.local_or_schema_qualified_name()!
+	return new_table_identifier(qualified.identifier)!
 }
 
 // cursor_name is a <cursor name>.
 fn (mut p Parser) cursor_name() !string {
-	return new_column_identifier(p.identifier()!.identifier)!.sub_entity_name
+	return p.column_name_part()!
+}
+
+// column_name_part is the name of a <column name>. It is a copy from a local,
+// because -autofree does not free the other parts of an identifier that is
+// the receiver of a field access.
+fn (mut p Parser) column_name_part() !string {
+	name := p.column_name()!
+	return name.sub_entity_name.clone()
+}
+
+// clone returns a copy of the identifier that has its own strings (for
+// -autofree).
+pub fn (i Identifier) clone() Identifier {
+	return Identifier{
+		catalog_name:    i.catalog_name.clone()
+		schema_name:     i.schema_name.clone()
+		entity_name:     i.entity_name.clone()
+		sub_entity_name: i.sub_entity_name.clone()
+		custom_id:       i.custom_id.clone()
+		custom_typ:      i.custom_typ
+	}
 }

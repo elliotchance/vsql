@@ -51,7 +51,10 @@ fn (e NextValueExpression) compile(mut c Compiler) !BoundExpr {
 	// The value has the data type of the sequence.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 3
-	typ := catalog.storage.sequence(name)!.typ
+	// A local, because -autofree does not free a call result that only a field
+	// is read from.
+	sequence := catalog.storage.sequence(name)!
+	typ := sequence.typ
 
 	// NEXT VALUE FOR has no op, because each row has a new value.
 	return BoundExpr{
@@ -89,8 +92,11 @@ fn eval_next_value(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	}
 
 	next := d.catalog.storage.sequence_next_value(d.name)!
-	conn.row_sequence_values[key] = next
-	conn.sequence_currvals[key] = next
+	// vsql keeps the maps between statements (see Connection.begin_row).
+	h := arena_pause()
+	conn.row_sequence_values[key.clone()] = next
+	conn.sequence_currvals[key.clone()] = next
+	arena_resume(h)
 	conn.lastval = next
 
 	return sequence_value(mut conn, next, d.typ)
@@ -131,12 +137,28 @@ mut:
 	stats StepStats
 }
 
+// new_sequence_values_operation gets a value of each NEXT VALUE FOR in exprs for
+// each row. The operation has its own copy of each argument, so that Plan.free
+// can free it.
+fn new_sequence_values_operation(params map[string]Value, exprs []ValueExpression, columns Columns, tables map[string]&Table, conn &Connection) &SequenceValuesOperation {
+	return &SequenceValuesOperation{
+		params:  params
+		exprs:   exprs
+		columns: columns
+		tables:  tables
+		conn:    conn
+	}
+}
+
 fn (o &SequenceValuesOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
 
 fn (o &SequenceValuesOperation) str() string {
-	return 'SEQUENCE VALUES (${o.exprs.map(it.pstr(o.params)).join(', ')})'
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	joined := join_strings(o.exprs.map(it.pstr(o.params)), ', ')
+	return 'SEQUENCE VALUES (${joined})'
 }
 
 fn (o &SequenceValuesOperation) columns() Columns {

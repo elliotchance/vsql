@@ -36,6 +36,26 @@ fn (e SortSpecification) pstr(params map[string]Value) string {
 	return '${e.expr.pstr(params)} ${direction} NULLS ${nulls}'
 }
 
+// sort_specifications_pstr is the pstr of each sort specification, separated
+// by commas. Use it instead of a map() and join(), because -autofree does not
+// free the array of a map() that is a receiver. It is manualfree, so it frees
+// the parts.
+@[manualfree]
+fn sort_specifications_pstr(specs []SortSpecification, params map[string]Value) string {
+	mut parts := []string{cap: specs.len}
+	for i in 0 .. specs.len {
+		parts << specs[i].pstr(params)
+	}
+	s := parts.join(', ')
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { parts.free() }
+		}
+	}
+
+	return s
+}
+
 // sort_specification_list is a <sort specification list>. What each <sort key>
 // contains is flagged (see flag_sort_key).
 fn (mut p Parser) sort_specification_list() ![]SortSpecification {

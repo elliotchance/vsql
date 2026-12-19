@@ -23,7 +23,10 @@ fn (e NullPredicate) compile(mut c Compiler) !BoundExpr {
 	compiled := e.expr.compile_fields(mut c)!
 
 	not := if e.not { 'NOT ' } else { '' }
-	return bound_expr('IS ${not}NULL', new_type('BOOLEAN', 0, 0), compiled, NullData{e.not},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'IS ${not}NULL'
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), compiled, NullData{e.not},
 		eval_null_predicate)
 }
 

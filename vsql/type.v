@@ -12,6 +12,17 @@ import math
 // ISO/IEC 9075-2:2023, 4.8, JSON types
 // ISO/IEC 9075-2:2023, 4.8.1, Introduction to JSON types
 
+// types_str joins the names of types with separator. It is a loop, because
+// -autofree does not free the result of map
+// (https://github.com/vlang/v/issues/33831).
+fn types_str(types []Type, separator string) string {
+	mut names := []string{cap: types.len}
+	for i in 0 .. types.len {
+		names << types[i].str()
+	}
+	return names.join(separator)
+}
+
 // Type is a fully-qualified SQL type, such as the type of a column or a value.
 pub struct Type {
 pub mut:
@@ -307,7 +318,10 @@ fn implicit_cast_type(v Value, t Type) Type {
 		}
 
 		if v.typ.typ in [.is_smallint, .is_integer, .is_bigint] && !v.is_null {
-			return Type{t.typ, v.str().trim_left('-').len, 0, false, false}
+			// Locals, because -autofree does not free a call result in a chain.
+			text := v.str()
+			digits := text.trim_left('-')
+			return Type{t.typ, digits.len, 0, false, false}
 		}
 	}
 
@@ -441,7 +455,8 @@ pub fn (t Type) str() string {
 		}
 		.is_character {
 			if t.size > 0 {
-				'CHARACTER(${t.size_str()})'
+				size := t.size_str()
+				'CHARACTER(${size})'
 			} else {
 				'CHARACTER'
 			}
@@ -460,7 +475,8 @@ pub fn (t Type) str() string {
 		}
 		.is_varchar {
 			if t.size > 0 {
-				'CHARACTER VARYING(${t.size_str()})'
+				size := t.size_str()
+				'CHARACTER VARYING(${size})'
 			} else {
 				'CHARACTER VARYING'
 			}
@@ -488,7 +504,8 @@ pub fn (t Type) str() string {
 		}
 		.is_clob {
 			if t.octets {
-				'CHARACTER LARGE OBJECT(${t.size_str()})'
+				size := t.size_str()
+				'CHARACTER LARGE OBJECT(${size})'
 			} else {
 				large_object_type_str('CHARACTER LARGE OBJECT', t.size)
 			}
@@ -506,7 +523,8 @@ pub fn (t Type) str() string {
 			'DECFLOAT(${t.size})'
 		}
 		.is_interval_year_month, .is_interval_day_time {
-			'INTERVAL ${t.interval_qualifier()}'
+			qualifier := t.interval_qualifier().str()
+			'INTERVAL ${qualifier}'
 		}
 		.is_json {
 			'JSON'
@@ -514,7 +532,9 @@ pub fn (t Type) str() string {
 	}
 
 	if t.not_null {
-		s += ' NOT NULL'
+		// append_string frees the old value, because -autofree does not free
+		// the old value of "+=".
+		s = append_string(s, ' NOT NULL', '')
 	}
 
 	return s

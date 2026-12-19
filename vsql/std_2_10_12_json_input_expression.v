@@ -138,7 +138,7 @@ fn (e JsonInputExpression) pstr(params map[string]Value) string {
 fn (mut p Parser) json_input_expression() !JsonInputExpression {
 	value := p.value_expression()!
 
-	return JsonInputExpression{new_ref[ValueExpression](value), p.json_input_clause()!}
+	return JsonInputExpression{p.box[ValueExpression](value), p.json_input_clause()!}
 }
 
 // CompiledJsonInput is a compiled <JSON input expression>. format is true if
@@ -162,7 +162,8 @@ struct CompiledJsonInput {
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 4.a, 6 and 7
 fn (e JsonInputExpression) compile(mut c Compiler, place string) !CompiledJsonInput {
 	format := e.format.explicit || is_json_returning_function(*e.value)
-	compiled := c.with_type(e.value.compile(mut c)!, json_value_type)
+	mut compiled := e.value.compile(mut c)!
+	c.set_type(mut compiled, json_value_type)
 	if format {
 		c.check_json_input(compiled, e.format, place)!
 	} else if cast_kind(compiled.typ.typ) == .binary {

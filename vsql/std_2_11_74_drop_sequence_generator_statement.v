@@ -27,6 +27,7 @@ fn (stmt DropSequenceGeneratorStatement) execute(mut conn Connection, _ map[stri
 	// A sequence cannot be in a schema that does not exist.
 	name := conn.resolve_schema_identifier(stmt.sequence_name) or {
 		if stmt.if_exists && err is SQLState3F000 {
+			unsafe { free_error(err) }
 			return new_result_msg('DROP SEQUENCE 0', elapsed_parse, t.elapsed())
 		}
 
@@ -37,6 +38,7 @@ fn (stmt DropSequenceGeneratorStatement) execute(mut conn Connection, _ map[stri
 	// ISO/IEC 9075-2:2023, 11.74, <drop sequence generator statement>, Syntax Rules, 2
 	sequence := catalog.storage.sequence(name) or {
 		if stmt.if_exists && err is SQLState42P01 {
+			unsafe { free_error(err) }
 			return new_result_msg('DROP SEQUENCE 0', elapsed_parse, t.elapsed())
 		}
 

@@ -47,7 +47,14 @@ fn (e RoutineInvocation) pstr(params map[string]Value) string {
 		return 'POSITION(${e.args[0].pstr(params)} IN ${e.args[1].pstr(params)}${using})'
 	}
 
-	args := e.args.map(it.pstr(params)).join(', ')
+	// A loop, because -autofree does not free the result of map
+	// (https://github.com/vlang/v/issues/33831).
+	mut parts := []string{cap: e.args.len}
+	for i in 0 .. e.args.len {
+		part := e.args[i].pstr(params)
+		parts << part
+	}
+	args := parts.join(', ')
 	quantifier := if e.distinct { 'DISTINCT ' } else { '' }
 	return '${e.qualified_name()}(${quantifier}${args}${using})${filter_pstr(e.filter, params)}'
 }
@@ -73,10 +80,14 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, Syntax Rules, 9.c.ii
 	mut schema_name := ''
 	if e.schema_name != '' {
-		schema_name = c.conn.resolve_schema_identifier(Identifier{
+		// Locals, because -autofree does not free a struct literal that is an
+		// argument, or a call result whose field is read.
+		qualified := Identifier{
 			catalog_name: e.catalog_name
 			schema_name:  e.schema_name
-		})!.schema_name
+		}
+		resolved := c.conn.resolve_schema_identifier(qualified)!
+		schema_name = resolved.schema_name.clone()
 	}
 
 	// CONCAT and CONCAT_WS take zero or more arguments (V404-08 and V404-09),
@@ -96,14 +107,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
 	is_agg := c.conn.funcs.any(it.name == e.function_name && it.is_agg)
 	c.in_aggregate = in_aggregate || is_agg
-	aggregated_columns := c.aggregated_columns
-	if is_agg {
-		c.aggregated_columns = []
-	}
+	aggregated_start := if is_agg { c.begin_aggregated_columns() } else { 0 }
 	defer {
 		c.in_aggregate = in_aggregate
 		if is_agg {
-			c.aggregated_columns = aggregated_columns
+			c.end_aggregated_columns(aggregated_start)
 		}
 	}
 
@@ -113,7 +121,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	for arg in e.args {
 		columns := c.aggregated_columns.len
 		args << arg.compile(mut c)!
-		arg_columns << c.aggregated_columns[columns..].clone()
+		arg_columns << c.aggregated_copy(columns)
 	}
 	arg_types := c.argument_types(e.function_name, args)
 	if is_agg {
@@ -144,15 +152,19 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		return c.compile_interval_abs(args[0])
 	}
 
-	mut found_func := c.conn.find_function_in(schema_name, func_name, arg_types)!
+	// found_func is a borrow of a function of the connection, which lives
+	// longer than the closure (see Func.free_heap).
+	found_func := c.conn.find_function_in(schema_name, func_name, arg_types)!
 	if !isnil(c.conn.view_usage) && c.conn.external_function(found_func) != none {
 		c.conn.view_usage.add_routine(c.conn.vsql_routine_specific_name(found_func))
 	}
+	// USING changes only the function that vsql calls (see using_function).
+	mut call := found_func.func
 	if e.using != '' {
-		found_func = using_function(found_func, e.using, arg_types)!
+		call = using_function(found_func, e.using, arg_types)!
 	}
 	if c.conn.flagging {
-		c.conn.flag(...found_func.features)
+		c.conn.flag_all(found_func.features)
 
 		// A DATE argument of a TIMESTAMP parameter needs TIMESTAMP in the type
 		// precedence list of DATE.
@@ -185,21 +197,27 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 			return sqlstate_42601('nested set function: ${e.pstr(c.params)}')
 		}
 
-		filter := compile_filter(mut c, e.filter, e.pstr(c.params))!
-		name := if e.distinct { '${func_name} DISTINCT' } else { func_name }
-		key := aggregate_key(name, args, filter, e.pstr(c.params))
+		text := e.pstr(c.params)
+		filter := compile_filter(mut c, e.filter, text)!
+		// A copy, because -autofree then thinks that name is func_name, and
+		// does not free func_name.
+		name := if e.distinct { '${func_name} DISTINCT' } else { func_name.clone() }
+		key := aggregate_key(name, args, filter, text)
 
 		typ := if func_name in binary_set_functions {
 			binary_set_function_type(func_name, arg_types)
 		} else {
 			set_function_type(func_name, arg_types[0])
 		}
+		// -autofree frees arg_types only where RoutineData takes it (below),
+		// so this return frees it.
+		unsafe { arg_types.free() }
 		return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, key)!
 	}
 
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 21
 	if func_name == 'WIDTH_BUCKET' && arg_types[3].scale != 0 {
-		return sqlstate_42883('function does not exist: ${func_name}(${arg_types.map(it.str()).join(', ')})')
+		return sqlstate_42883('function does not exist: ${func_name}(${types_str(arg_types, ', ')})')
 	}
 
 	if e.args.len != found_func.arg_types.len {
@@ -248,12 +266,12 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	}
 	// DATE_TRUNC (V402-20) has the type of its source, and vsql checks its
 	// field when it compiles it.
-	if func_name == 'DATE_TRUNC' && found_func.features == [vsql_date_trunc] {
+	if func_name == 'DATE_TRUNC' && found_func.has_only_feature(vsql_date_trunc) {
 		return_type = date_trunc_type(mut c, compiled_args[0], arg_types[1])!
 	}
 	// MAKE_INTERVAL (V402-21) is a year-month or day-time interval. Its
 	// arguments decide which.
-	if func_name == 'MAKE_INTERVAL' && found_func.features == [vsql_make_interval] {
+	if func_name == 'MAKE_INTERVAL' && found_func.has_only_feature(vsql_make_interval) {
 		return_type = make_interval_type(mut c, compiled_args)!
 	}
 	// RANDOM_BINARY(n) is a BINARY VARYING(n) when n is a constant (V403-26).
@@ -270,14 +288,15 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	// A function that is not deterministic, or that can add a warning, has no
 	// op. So does a function that create_function registers.
 	op := if found_func.is_deterministic && !is_fold && !is_external {
-		'FUNCTION ${func_name}(${arg_types.map(it.str()).join(', ')}) USING ${e.using}'
+		'FUNCTION ${func_name}(${types_str(arg_types, ', ')}) USING ${e.using}'
 	} else {
 		''
 	}
 
-	return BoundExpr{
+	mut unfolded := BoundExpr{
 		...bound_expr(op, return_type, compiled_args, RoutineData{
-			func:        &Func{ ...found_func }
+			func:        found_func
+			call:        call
 			func_name:   func_name
 			arg_types:   arg_types
 			is_fold:     is_fold
@@ -288,12 +307,19 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		}, eval_routine)
 		// UPPER and LOWER can add a warning, see fold.
 		constant: found_func.is_deterministic && !is_fold && compiled_args.all(it.constant)
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).
+//
+// func is a borrow of a function of the connection, which lives longer than
+// the expression (see Func.free_heap). call is the function that vsql calls, which
+// USING can change (see using_function).
 struct RoutineData {
 	func        &Func
+	call        fn (FunctionContext, []Value) !Value = unsafe { nil }
 	func_name   string
 	arg_types   []Type
 	is_fold     bool
@@ -305,7 +331,9 @@ struct RoutineData {
 
 fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as RoutineData)
-	mut args := []Value{}
+	// The capacity is known, because -autofree does not free the memory that
+	// an array outgrows.
+	mut args := []Value{cap: d.arg_types.len}
 	for i, typ in d.arg_types {
 		// The argument can need an implicit cast to the parameter type,
 		// such as a SMALLINT to a DOUBLE PRECISION. The target has no
@@ -343,14 +371,14 @@ fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 	}
 
 	// See Func.called_on_null_input.
-	if !d.func.called_on_null_input && args.any(it.is_null) {
+	if !d.func.called_on_null_input && has_null(args) {
 		return Value{
 			typ:     d.return_type
 			is_null: true
 		}
 	}
 
-	result := d.func.func(FunctionContext{ conn: conn }, args)!
+	result := d.call(FunctionContext{ conn: conn }, args)!
 	// A custom function can return infinity or NaN, which are not SQL
 	// values (see check_finite).
 	check_finite(result)!
@@ -403,19 +431,16 @@ fn fold_result(mut conn Connection, result Value, typ Type) Value {
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 5.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 2.b
-fn using_function(f Func, using string, arg_types []Type) !Func {
+fn using_function(f &Func, using string, arg_types []Type) !fn (FunctionContext, []Value) !Value {
 	if arg_types.any(it.typ.is_binary_string()) {
-		return sqlstate_42601('${f.name} of ${arg_types.map(it.str()).join(' IN ')} cannot have USING ${using}')
+		return sqlstate_42601('${f.name} of ${types_str(arg_types, ' IN ')} cannot have USING ${using}')
 	}
 
 	if using != 'OCTETS' {
-		return f
+		return f.func
 	}
 
-	return Func{
-		...f
-		func: if f.name == 'POSITION' { func_octet_position } else { func_octet_length }
-	}
+	return if f.name == 'POSITION' { func_octet_position } else { func_octet_length }
 }
 
 // A Func is a built-in function, or a function that create_function registers.
@@ -433,8 +458,8 @@ struct Func {
 	// is true for:
 	//
 	// - QUOTE, CONCAT, CONCAT_WS, ERROR and the PostgreSQL functions.
-	// - The functions that create_function registers. For RETURNS NULL ON NULL
-	//   INPUT, create_function gives a function that returns NULL itself.
+	// - The functions that create_function registers, except for RETURNS NULL
+	//   ON NULL INPUT.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
 	called_on_null_input bool
@@ -461,6 +486,69 @@ struct Func {
 	// function can be variadic, and it has its own compile (see
 	// RoutineInvocation.compile).
 	is_variadic bool
+}
+
+// free_heap frees what a function has on the heap. Only Connection.funcs owns
+// functions (see register_func), and it frees them when the connection closes.
+// The others are borrows (&Func), such as the function that a call uses, which
+// its closure keeps. func is not freed, because the frame of its closure has it
+// (see Connection.keep).
+//
+// It is not named free, because -autofree then frees no field of a Func
+// literal argument that has a borrowed field (such as a name from a loop).
+@[unsafe]
+fn (mut f Func) free_heap() {
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				f.name.free()
+				f.arg_types.free()
+				// With -autofree, free of a []string also frees each string.
+				f.features.free()
+				f.arg_names.free()
+			}
+		}
+	}
+}
+
+// clone is a copy of f that has its own heap (see free_heap). It shares func. It
+// does not use heap_clone, because -autofree clones a dereferenced value.
+// has_only_feature is true when feature is the only feature of the function.
+// It does not compare with an array literal, which -autofree does not free.
+fn (f Func) has_only_feature(feature string) bool {
+	return f.features.len == 1 && f.features[0] == feature
+}
+
+fn (f Func) clone() Func {
+	return Func{
+		name:                 f.name.clone()
+		arg_types:            f.arg_types.clone()
+		is_agg:               f.is_agg
+		func:                 f.func
+		return_type:          f.return_type
+		called_on_null_input: f.called_on_null_input
+		is_deterministic:     f.is_deterministic
+		features:             f.features.map(it.clone())
+		arg_names:            f.arg_names.map(it.clone())
+		is_variadic:          f.is_variadic
+	}
+}
+
+// heap_clone is a clone of f on the heap, with a copy of arg_names (see
+// Connection.register_func).
+fn (f Func) heap_clone(arg_names []string) &Func {
+	return &Func{
+		name:                 f.name.clone()
+		arg_types:            f.arg_types.clone()
+		is_agg:               f.is_agg
+		func:                 f.func
+		return_type:          f.return_type
+		called_on_null_input: f.called_on_null_input
+		is_deterministic:     f.is_deterministic
+		features:             f.features.map(it.clone())
+		arg_names:            arg_names.map(it.clone())
+		is_variadic:          f.is_variadic
+	}
 }
 
 // variadic_parameter_name is the name of the parameter that has the arguments
@@ -540,7 +628,10 @@ fn register_builtin_funcs(mut conn Connection) ! {
 // function with a set quantifier (such as PRODUCT(DISTINCT x)) can have only
 // one argument.
 fn (mut p Parser) routine_invocation() !RoutineInvocation {
-	name := new_function_identifier(p.routine_name()!)!
+	// A local, because -autofree does not free a propagated call result that
+	// is an argument (https://github.com/vlang/v/issues/34875).
+	routine_name := p.routine_name()!
+	name := new_function_identifier(routine_name)!
 	if p.peek_at(1) !in [token_distinct, token_all] {
 		args := p.sql_argument_list()!
 		if any_dynamic_parameter(args) {
@@ -585,7 +676,7 @@ fn (mut p Parser) routine_name() !string {
 			p.pos++
 			break
 		}
-		parts << p.identifier()!.identifier
+		parts << p.identifier_name()!
 		if !p.accept(token_operator_period) {
 			break
 		}

@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 6.35, <JSON query>
 //
 // This file contains JSON_QUERY. JSON_QUERY is the JSON value (such as an
@@ -20,25 +22,44 @@ struct JsonQuery {
 	on_error    ?JsonQueryBehavior
 }
 
+// A builder and locals, because -autofree frees neither the old value of
+// "s +=" nor a call result in an interpolation.
 fn (e JsonQuery) pstr(params map[string]Value) string {
-	mut s := 'JSON_QUERY(${e.common.pstr(params)}'
+	mut sb := strings.new_builder(64)
+	common := e.common.pstr(params)
+	sb.write_string('JSON_QUERY(')
+	sb.write_string(common)
 	if returning := e.returning {
-		s += ' RETURNING ${returning}${e.format}'
+		typ := returning.str()
+		format := e.format.str()
+		sb.write_string(' RETURNING ')
+		sb.write_string(typ)
+		sb.write_string(format)
 	}
 	if wrapper := e.wrapper {
-		s += ' ${wrapper} WRAPPER'
+		text := wrapper.str()
+		sb.write_string(' ')
+		sb.write_string(text)
+		sb.write_string(' WRAPPER')
 	}
 	if omit_quotes := e.omit_quotes {
-		s += if omit_quotes { ' OMIT QUOTES' } else { ' KEEP QUOTES' }
+		sb.write_string(if omit_quotes { ' OMIT QUOTES' } else { ' KEEP QUOTES' })
 	}
 	if on_empty := e.on_empty {
-		s += ' ${on_empty} ON EMPTY'
+		text := on_empty.str()
+		sb.write_string(' ')
+		sb.write_string(text)
+		sb.write_string(' ON EMPTY')
 	}
 	if on_error := e.on_error {
-		s += ' ${on_error} ON ERROR'
+		text := on_error.str()
+		sb.write_string(' ')
+		sb.write_string(text)
+		sb.write_string(' ON ERROR')
 	}
 
-	return s + ')'
+	sb.write_string(')')
+	return sb.str()
 }
 
 // compile checks the type of the result, which must be a JSON or a string (see
@@ -68,7 +89,7 @@ fn (e JsonQuery) compile(mut c Compiler) !BoundExpr {
 	on_error := e.on_error or { JsonQueryBehavior.is_null }
 	c.check_deterministic('JSON_QUERY')!
 
-	d := JsonQueryData{&JsonPath{ ...e.common.path }, &JsonApiVars{ ...common.vars() }, encoding, wrapper, omit_quotes, on_empty, on_error}
+	d := JsonQueryData{common.api_data(e.common.path), encoding, wrapper, omit_quotes, on_empty, on_error}
 
 	// JSON_QUERY is possibly not deterministic, so op is empty.
 	return BoundExpr{
@@ -80,8 +101,7 @@ fn (e JsonQuery) compile(mut c Compiler) !BoundExpr {
 // JsonQueryData is the BoundData of JSON_QUERY. The operands are the context
 // item and the variables.
 struct JsonQueryData {
-	path        &JsonPath
-	vars        &JsonApiVars
+	api         []JsonApiData
 	encoding    JsonEncoding
 	wrapper     JsonWrapper
 	omit_quotes bool
@@ -91,7 +111,8 @@ struct JsonQueryData {
 
 fn eval_json_query(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as JsonQueryData)
-	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], d.vars, data, params)!
+	api := &d.api[0]
+	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], api.vars, data, params)!
 	to := e.typ
 
 	// - GR 1
@@ -105,12 +126,12 @@ fn eval_json_query(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	// - GR 2 to 6. An error of the path, or of the sequence, is the result of
 	// the ON ERROR behavior.
 	if to.typ == .is_json {
-		seq := eval_json_path(mut conn, d.path, input) or { return d.on_error.result(err)! }
+		seq := eval_json_path(mut conn, api.path, input) or { return d.on_error.result(err)! }
 		return json_sequence_item(seq, d.wrapper, d.on_empty) or {
 			return d.on_error.result(err)!
 		}
 	}
-	seq := eval_json_path(mut conn, d.path, input) or {
+	seq := eval_json_path(mut conn, api.path, input) or {
 		return d.on_error.text_result(mut conn, to, d.encoding, err)!
 	}
 	return serialize_json_sequence(mut conn, seq, d.wrapper, d.omit_quotes, d.on_empty,

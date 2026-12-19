@@ -1,6 +1,9 @@
 module vsql
 
-import arrays
+// Each function in this file is manualfree. The flagger only reads the
+// statement, but -autofree frees the parts of the statement that the flagger
+// copies into variables (there is no small repro yet). The flagger runs only
+// when you enable it.
 
 // ISO/IEC 9075-1:2023, 9.6, SQL flagger
 //
@@ -732,13 +735,27 @@ fn (mut p Parser) flag_simple_case(operand RowValueConstructorPredicand, whens [
 // is an <identifier start> and fewer than 18 <identifier part>s. A doubled
 // quote in a <delimited identifier> is one <delimited identifier part>.
 fn is_long_identifier(identifier string) bool {
-	body := if identifier.starts_with('"') {
-		identifier[1..identifier.len - 1].replace('""', '"')
-	} else {
-		identifier
+	// The characters are counted without a new string, because -autofree does
+	// not free a local that is a new string in one branch and a borrow in the
+	// other.
+	if !identifier.starts_with('"') {
+		return identifier.len_utf8() > 18
+	}
+	mut characters := 0
+	mut i := 1
+	for i < identifier.len - 1 {
+		if identifier[i] == `"` && i + 1 < identifier.len - 1 && identifier[i + 1] == `"` {
+			// A doubled quote is one character.
+			i++
+		}
+		// A byte that does not continue a UTF-8 sequence starts a character.
+		if identifier[i] & 0xc0 != 0x80 {
+			characters++
+		}
+		i++
 	}
 
-	return body.runes().len > 18
+	return characters > 18
 }
 
 // name_features returns F391 if one of the names (each as it is written, with
@@ -764,13 +781,17 @@ fn name_features(names []string) []string {
 // <time zone interval> that Core SQL does not permit (ISO/IEC 9075-2:2023,
 // 5.3, <literal>, Conformance Rules, 2, 3 and 7).
 fn (mut p Parser) flag_datetime_literal(value string, is_timestamp bool) {
-	time_part := value.trim_space().all_after_last(' ')
+	// Locals and positions, because -autofree does not free a string that is
+	// a receiver, or a string that a different string can be.
+	trimmed := value.trim_space()
+	time_part := trimmed.all_after_last(' ')
 	time_zone := time_part.index_any('+-')
-	time_only := if time_zone >= 0 { time_part[..time_zone] } else { time_part }
-	fraction := time_only.all_after('.')
+	time_end := if time_zone >= 0 { time_zone } else { time_part.len }
+	dot := time_part.index_u8(`.`)
 	p.flag_if(time_zone >= 0, 'F411')
-	if fraction != time_only {
-		p.flag_if(!is_timestamp || fraction.len > 6, 'F555')
+	if dot >= 0 && dot < time_end {
+		// The digits after the "." are the <seconds fraction>.
+		p.flag_if(!is_timestamp || time_end - dot - 1 > 6, 'F555')
 	}
 }
 
@@ -874,10 +895,21 @@ fn (mut p Parser) start_sort_key() {
 // flag_sort_key flags the <sort key> that the parser read, from the parts
 // after its start.
 fn (mut p Parser) flag_sort_key() {
-	parts := p.sort_key_parts[p.sort_key_starts.pop()..]
-	p.flag_if(SortKeyPart.column_reference !in parts, vsql_sort_key_without_column)
-	p.flag_if(SortKeyPart.query_expression in parts, vsql_sort_key_subquery)
-	p.flag_if(SortKeyPart.set_function in parts, vsql_sort_key_aggregate)
+	// A loop and not a slice, because a slice keeps -autofree from freeing
+	// the buffers that sort_key_parts outgrows.
+	mut has_column := false
+	mut has_query := false
+	mut has_set_function := false
+	for i in p.sort_key_starts.pop() .. p.sort_key_parts.len {
+		match p.sort_key_parts[i] {
+			.column_reference { has_column = true }
+			.query_expression { has_query = true }
+			.set_function { has_set_function = true }
+		}
+	}
+	p.flag_if(!has_column, vsql_sort_key_without_column)
+	p.flag_if(has_query, vsql_sort_key_subquery)
+	p.flag_if(has_set_function, vsql_sort_key_aggregate)
 }
 
 // flag_mod_argument flags an argument of MOD that contains a literal with a
@@ -948,18 +980,41 @@ fn (mut p Parser) flag_row_count(count ValueSpecification, feature string) {
 // an entire expression (such as a column reference or a literal), or none if
 // it is a different expression.
 fn primary_of(e RowValueConstructorPredicand) ?NonparenthesizedValueExpressionPrimary {
-	return match e {
-		BooleanPredicand {
-			if e is NonparenthesizedValueExpressionPrimary { e } else { none }
+	if e is BooleanPredicand {
+		if e is NonparenthesizedValueExpressionPrimary {
+			return e
 		}
-		CommonValueExpression {
-			primary := common_primary_of(e)?
-			if primary is NonparenthesizedValueExpressionPrimary { primary } else { none }
-		}
-		ExplicitRowValueConstructor {
-			none
-		}
+		return none
 	}
+	if e is CommonValueExpression {
+		primary := common_primary_of(e)?
+		mut result := ?NonparenthesizedValueExpressionPrimary(none)
+		if primary is NonparenthesizedValueExpressionPrimary {
+			result = NonparenthesizedValueExpressionPrimary(primary)
+		}
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_value_expression_primary(&primary)
+			}
+		}
+		return result
+	}
+
+	return none
+}
+
+// drop_value_expression_primary frees the expression at e, but not e. owned
+// is a copy that the function owns, so -autofree frees it at the end. -autofree
+// does not free the result of common_primary_of in primary_of.
+fn drop_value_expression_primary(e &ValueExpressionPrimary) {
+	owned := ValueExpressionPrimaryBox{unsafe { *e }}
+	_ = owned
+}
+
+// ValueExpressionPrimaryBox holds an expression, so that
+// drop_value_expression_primary can free it.
+struct ValueExpressionPrimaryBox {
+	expr ValueExpressionPrimary
 }
 
 // common_primary_of returns the <value expression primary> that is an entire
@@ -1296,10 +1351,10 @@ fn distinct_count(tokens []Token, start int) int {
 // <dynamic parameter specification> (B031). A cursor in a module is standard
 // SQL, so the features of a cursor outside of a module are removed.
 fn parse_module_sql(text_sql string) !(Stmt, []string) {
-	stmt, _, _, features := parse_sql(text_sql)!
+	parsed := parse_sql(text_sql)!
 
-	return stmt, features.filter(it !in ['B031', vsql_declare_cursor, vsql_delete_positioned,
-		vsql_update_positioned])
+	return parsed.stmt, parsed.features.filter(it !in ['B031', vsql_declare_cursor,
+		vsql_delete_positioned, vsql_update_positioned])
 }
 
 // module_statement_features returns the features of the
@@ -1528,8 +1583,16 @@ fn (p ExternallyInvokedProcedure) parameter_features() ![]string {
 // unique_features returns the features (and the other ones) sorted and without
 // duplicates.
 fn unique_features(all []string, others ...string) []string {
-	mut features := []string{}
-	for feature in arrays.append(all, others) {
+	// The capacity, because -autofree does not free the buffer that an array
+	// outgrows. There is no combined array (such as from arrays.append),
+	// because it is a shallow copy, but -autofree frees its strings.
+	mut features := []string{cap: all.len + others.len}
+	for feature in all {
+		if feature !in features {
+			features << feature
+		}
+	}
+	for feature in others {
 		if feature !in features {
 			features << feature
 		}
@@ -1537,6 +1600,26 @@ fn unique_features(all []string, others ...string) []string {
 	features.sort()
 
 	return features
+}
+
+// flag_plan plans stmt only to flag its features, and frees the plan. The plan
+// is a local, because -autofree does not free an unused call result (it frees
+// the local plan). V never frees an IError, so free_error frees the error.
+fn flag_plan(stmt Stmt, params map[string]Value, mut conn Connection) {
+	plan := create_plan(stmt, params, mut conn) or {
+		unsafe { free_error(err) }
+		return
+	}
+	_ = plan
+}
+
+// flag_query_expression_plan is flag_plan for the query of a cursor.
+fn flag_query_expression_plan(query QueryExpression, params map[string]Value, mut conn Connection) {
+	plan := create_query_expression_plan(query, params, mut conn, Correlation{}) or {
+		unsafe { free_error(err) }
+		return
+	}
+	_ = plan
 }
 
 // resolved_features returns the features of the rules that depend on what a
@@ -1556,10 +1639,20 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 	}
 
 	conn.flagging = true
-	conn.flagged_features = []
-	conn.flagged_tables = []
+	// The features and the tables of the statement before are freed here, and
+	// not when it ends, because the caller gets a copy of the features.
+	// -autofree does not free the value that an assignment to a field
+	// replaces.
+	free_string_list(mut conn.flagged_features)
+	free_string_list(mut conn.flagged_tables)
 	defer {
 		conn.flagging = false
+	}
+	// The plans are only flagged, so the plans of their subqueries are freed
+	// at the end (see own_unframed_subquery_plans).
+	plans_mark := conn.own_unframed_subquery_plans()
+	defer {
+		conn.free_unframed_subquery_plans(plans_mark)
 	}
 
 	match stmt {
@@ -1567,10 +1660,10 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 			conn.flag_alter_table(stmt)
 		}
 		DeclareCursor {
-			create_query_expression_plan(stmt.query, params, mut conn, Correlation{}) or {}
+			flag_query_expression_plan(stmt.query, params, mut conn)
 		}
 		DeleteStatementSearched {
-			create_plan(stmt, params, mut conn) or {}
+			flag_plan(stmt, params, mut conn)
 			conn.flag_self_reference(stmt.table_name)
 		}
 		InsertStatement {
@@ -1578,31 +1671,35 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 			// a subquery in the VALUES of a <from constructor>.
 			if query := stmt.query {
 				conn.flag_query_tables = true
-				create_plan(query, params, mut conn) or {}
+				flag_plan(query, params, mut conn)
 				conn.flag_query_tables = false
 				conn.flag_self_reference(stmt.table_name)
 			}
 		}
 		QueryExpression {
-			create_plan(stmt, params, mut conn) or {}
+			flag_plan(stmt, params, mut conn)
 		}
 		TableDefinition {
 			if as_subquery := stmt.as_subquery {
-				create_plan(as_subquery.query, params, mut conn) or {}
+				flag_plan(as_subquery.query, params, mut conn)
 			}
-			conn.flag_foreign_keys(stmt, conn.resolve_identifier(stmt.table_name), 0)
+			// A local, because -autofree does not free a call result that is
+			// an argument.
+			table_name := conn.resolve_identifier(stmt.table_name)
+			conn.flag_foreign_keys(stmt, table_name, 0)
 		}
 		UpdateStatementPositioned {
 			conn.flag_set_clauses(stmt.table_name, stmt.set, params)
 		}
 		UpdateStatementSearched {
-			create_plan(stmt, params, mut conn) or {}
+			flag_plan(stmt, params, mut conn)
 			conn.flag_set_clauses(stmt.table_name, stmt.set, params)
 		}
 		else {}
 	}
 
-	return conn.flagged_features
+	// The connection keeps flagged_features, thus the caller gets a copy.
+	return copy_strings(conn.flagged_features)
 }
 
 // flag_subquery_table records a base table that a subquery (or the query of an
@@ -1691,14 +1788,25 @@ fn information_schema_column_features(table_name Identifier, column_name string)
 		return []
 	}
 
-	return information_schema_features['${table_name.entity_name}.${column_name}'] or { [] }
+	// A copy, because -autofree treats a map read as borrowed. Then no caller of
+	// PlanOperation.columns would free its result (see VirtualTable).
+	key := '${table_name.entity_name}.${column_name}'
+	if key in information_schema_features {
+		return unsafe { information_schema_features[key] }.clone()
+	}
+
+	return []
 }
 
 // flag_information_schema_view flags a view of the INFORMATION_SCHEMA that a
 // query reads (see information_schema_features).
 fn (mut conn Connection) flag_information_schema_view(table_name Identifier) {
 	if conn.flagging && table_name.schema_name == information_schema_name {
-		conn.flag(...information_schema_features[table_name.entity_name] or { [] })
+		// The list is not copied, because -autofree does not free a copy
+		// that is an argument.
+		if table_name.entity_name in information_schema_features {
+			conn.flag_all(unsafe { information_schema_features[table_name.entity_name] })
+		}
 	}
 }
 
@@ -1707,7 +1815,7 @@ fn (mut conn Connection) flag_information_schema_view(table_name Identifier) {
 fn (mut conn Connection) flag_asterisk(table Table) {
 	if conn.flagging {
 		for column in table.columns {
-			conn.flag(...column.features)
+			conn.flag_all(column.features)
 		}
 	}
 }
@@ -1723,7 +1831,11 @@ fn (mut conn Connection) flag_asterisk(table Table) {
 // ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Conformance Rules, 1.a
 // ISO/IEC 9075-2:2023, 14.15, <set clause list>, Conformance Rules, 1.a
 fn (mut conn Connection) flag_self_reference(table_name Identifier) {
-	if conn.resolve_identifier(table_name).id() in conn.flagged_tables {
+	// Locals, because -autofree does not free the results of a chain of
+	// calls.
+	name := conn.resolve_identifier(table_name)
+	id := name.id()
+	if id in conn.flagged_tables {
 		conn.flag('F781')
 	}
 }
@@ -1737,7 +1849,8 @@ fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause
 		context: conn.resolve_identifier(table_name)
 	}
 	for clause in set {
-		clause.source.compile(mut c) or {}
+		// V never frees an error (https://github.com/vlang/v/issues/33843).
+		clause.source.compile(mut c) or { unsafe { free_error(err) } }
 	}
 	conn.flag_self_reference(table_name)
 }
@@ -1746,15 +1859,24 @@ fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause
 // constraint or on a new column. The FOREIGN KEYs that the table already has
 // are not a part of the statement.
 fn (mut conn Connection) flag_alter_table(stmt AlterTableStatement) {
-	table_name := conn.resolve_table_identifier(stmt.table_name, false) or { return }
-	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
+	table_name := conn.resolve_table_identifier(stmt.table_name, false) or {
+		unsafe { free_error(err) }
+		return
+	}
+	table := conn.catalog_for(table_name).storage.table_named(table_name)
 	mut elements := table.elements()
 	match stmt.action {
 		AddColumnDefinition { elements << stmt.action.column_definition }
 		AddTableConstraintDefinition { elements << stmt.action.constraint }
 		else { return }
 	}
-	conn.flag_foreign_keys(TableDefinition{ table_name: table.name, table_elements: elements }, table.name, table.foreign_keys.len)
+	// A local, because -autofree does not free a struct literal that is an
+	// argument.
+	definition := TableDefinition{
+		table_name:     table.name
+		table_elements: elements
+	}
+	conn.flag_foreign_keys(definition, table.name, table.foreign_keys.len)
 }
 
 // flag_foreign_keys flags each FOREIGN KEY of a definition with a referencing
@@ -1763,20 +1885,65 @@ fn (mut conn Connection) flag_alter_table(stmt AlterTableStatement) {
 // already exist, so that vsql can examine it.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Conformance Rules, 5
+@[manualfree]
 fn (mut conn Connection) flag_foreign_keys(definition TableDefinition, table_name Identifier, existing int) {
-	mut table := definition.table(table_name, 0) or { return }
-	resolve_foreign_keys(mut conn, mut table) or { return }
-	for key in table.foreign_keys[existing..] {
-		referenced := if key.referenced_table.storage_id() == table_name.storage_id() {
-			table
-		} else {
-			conn.catalog_for(key.referenced_table).storage.table(key.referenced_table.storage_id())
+	// V never frees an error (https://github.com/vlang/v/issues/33843).
+	mut table := definition.table(table_name, 0) or {
+		unsafe { free_error(err) }
+		return
+	}
+	// The function is manualfree, so it frees its values. It reads the keys
+	// and the columns in place, because V copies the element of a for-in
+	// loop, and the value of an if expression.
+	table_id := table_name.storage_id()
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe {
+					free_table_fields(&table)
+					table_id.free()
+				}
+			}
 		}
-		for i, name in key.referenced_columns {
-			a := (referenced.column(name) or { Column{} }).typ
-			b := (table.column(key.columns[i]) or { Column{} }).typ
-			if a.typ != b.typ || a.size != b.size || a.scale != b.scale {
+	}
+	resolve_foreign_keys(mut conn, mut table) or {
+		unsafe { free_error(err) }
+		return
+	}
+	for i_key in existing .. table.foreign_keys.len {
+		key := unsafe { &table.foreign_keys[i_key] }
+		referenced_id := key.referenced_table.storage_id()
+		mut other := Table{}
+		if referenced_id != table_id {
+			// The function is manualfree, so the assignment does not free the
+			// empty table.
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { free_table_fields(&other) }
+				}
+			}
+			other = conn.catalog_for(key.referenced_table).storage.table(referenced_id)
+		}
+		referenced := if referenced_id == table_id { &table } else { &other }
+		for i in 0 .. key.referenced_columns.len {
+			a := referenced.column(key.referenced_columns[i]) or { Column{} }
+			b := table.column(key.columns[i]) or { Column{} }
+			if a.typ.typ != b.typ.typ || a.typ.size != b.typ.size || a.typ.scale != b.typ.scale {
 				conn.flag('T201')
+			}
+			$if autofree {
+				$if !vsql_arena ? {
+					drop_column(&a)
+					drop_column(&b)
+				}
+			}
+		}
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe {
+					free_table_fields(&other)
+					referenced_id.free()
+				}
 			}
 		}
 	}
@@ -1805,8 +1972,9 @@ fn (mut c Compiler) flag_set_function(e RoutineInvocation, arg_columns [][]Aggre
 		c.conn.flag('F441')
 	}
 
-	for i, columns in arg_columns {
-		if !columns.any(it.scope >= 0) {
+	// Indexes, because -autofree does not free the copy of each list.
+	for i in 0 .. arg_columns.len {
+		if !arg_columns[i].any(it.scope >= 0) {
 			continue
 		}
 
@@ -1814,7 +1982,7 @@ fn (mut c Compiler) flag_set_function(e RoutineInvocation, arg_columns [][]Aggre
 			c.conn.flag('F441')
 		}
 
-		c.flag_mixed_references(columns)
+		c.flag_mixed_references(arg_columns[i])
 	}
 }
 
@@ -1823,15 +1991,22 @@ fn (mut c Compiler) flag_set_function(e RoutineInvocation, arg_columns [][]Aggre
 // expression>, which is only a column reference when it is one
 // <numeric primary>.
 fn is_column_argument(e ValueExpression) bool {
+	// Pointers, because -autofree clones the value of a sum type cast, and
+	// does not free the clone.
 	if e is CommonValueExpression {
-		common := CommonValueExpression(e)
+		common := unsafe { &CommonValueExpression(&e) }
 		if common is NumericValueExpression {
-			numeric := NumericValueExpression(common)
-			factor := numeric.term.factor
-			if numeric.n == none && numeric.term.term == none && factor is ValueExpressionPrimary {
-				primary := ValueExpressionPrimary(factor)
-				if primary is NonparenthesizedValueExpressionPrimary {
-					return NonparenthesizedValueExpressionPrimary(primary) is &Identifier
+			numeric := unsafe { &NumericValueExpression(common) }
+			factor := unsafe { &numeric.term.factor }
+			// Smart casts of factor, and not casts, because the cast of a
+			// pointer to a sum type ("&T(p)") copies the value to the heap, and
+			// -autofree does not free the copy
+			// (https://github.com/vlang/v/issues/34432).
+			if numeric.n == none && numeric.term.term == none {
+				if factor is ValueExpressionPrimary {
+					if factor is NonparenthesizedValueExpressionPrimary {
+						return factor is &Identifier
+					}
 				}
 			}
 		}
@@ -1855,19 +2030,20 @@ fn (mut c Compiler) flag_ordered_set_function(e OrderedSetFunction) {
 	}
 
 	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
 	c.in_aggregate = true
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
 	}
 
 	mut exprs := e.args.clone()
 	exprs << e.order.map(it.expr)
 	for expr in exprs {
-		c.aggregated_columns = []
-		expr.compile(mut c) or {}
-		c.flag_mixed_references(c.aggregated_columns)
+		aggregated_start := c.begin_aggregated_columns()
+		// V never frees an error (https://github.com/vlang/v/issues/33843).
+		expr.compile(mut c) or { unsafe { free_error(err) } }
+		columns := c.aggregated_copy(c.aggregated_start)
+		c.flag_mixed_references(columns)
+		c.end_aggregated_columns(aggregated_start)
 	}
 }
 
@@ -1906,7 +2082,7 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 	mut tables := c.tables.clone()
 	if !e.is_column_of(c.conn, tables, c.context) {
 		for i := c.conn.subquery_scopes.len - 1; i >= 0; i-- {
-			scope := c.conn.subquery_scopes[i]
+			scope := &c.conn.subquery_scopes[i]
 			if e.is_column_of(c.conn, scope.tables, scope.context) {
 				tables = scope.tables.clone()
 				break
@@ -1921,7 +2097,7 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 			if column.from_aggregate && in_where_or_aggregate {
 				c.conn.flag('F441')
 			}
-			c.conn.flag(...column.features)
+			c.conn.flag_all(column.features)
 		}
 	}
 }
@@ -1935,13 +2111,34 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 //
 // IDs that start with "V" are features that only vsql has, such as "V001-01"
 // for EXPLAIN.
+//
+// vsql plans the statement in an arena (with -d vsql_arena), and then frees
+// the arena. Thus, this function copies the IDs out of the arena first.
 pub fn (p PreparedStmt) features() []string {
+	h, paused := kept_arena_begin()
+	ids := p.features_in_arena()
+	kept_arena_end(h, paused)
+	if isnil(h) {
+		return ids
+	}
+	mut copied := []string{cap: ids.len}
+	for id in ids {
+		copied << id.clone()
+	}
+	arena_free_handle(h)
+	return copied
+}
+
+fn (p PreparedStmt) features_in_arena() []string {
 	mut conn := unsafe { p.c }
 
 	return unique_features(p.features, ...conn.resolved_features(p.stmt, map[string]Value{}))
 }
 
-// any_dynamic_parameter is true if any of values is a dynamic parameter.
+// any_dynamic_parameter is true if any of values is a dynamic parameter. It
+// uses a loop and not values.any(). If the array is a value from the stack of
+// the parser, -autofree frees the array after any(). But the syntax tree
+// still uses the array.
 fn any_dynamic_parameter(values []ValueExpression) bool {
 	for i in 0 .. values.len {
 		if is_dynamic_parameter(values[i]) {
@@ -1953,7 +2150,7 @@ fn any_dynamic_parameter(values []ValueExpression) bool {
 }
 
 // all_value_specifications is true if each of values is a value
-// specification.
+// specification, see any_dynamic_parameter.
 fn all_value_specifications(values []RowValueConstructorPredicand) bool {
 	for i in 0 .. values.len {
 		if !is_value_specification(values[i]) {

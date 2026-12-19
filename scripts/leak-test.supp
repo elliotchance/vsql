@@ -1,0 +1,97 @@
+# LeakSanitizer suppressions for "make leak-test" and "make autofree-test":
+# memory that V's own runtime keeps (or leaks) rather than vsql. Each one is a
+# function of V, so a leak in vsql isn't hidden unless it's in a stack with one
+# of these.
+
+# The registry of arenas: a full one is replaced by a bigger one, and the old
+# one is kept on purpose, for threads that may still be reading it.
+leak:arena_registry_add
+
+# The bookkeeping of closures, whose arrays leak their old memory as they grow
+# (https://github.com/vlang/v/issues/32977), and a lifetime's frame.
+leak:closure__closure_lifetime_track_no_lock
+leak:closure__Lifetime__begin_frame
+
+# os.read_lines grows its array of lines with <<, which leaks each buffer
+# that it outgrows (https://github.com/vlang/v/issues/32977).
+leak:os__read_lines_from_open_file
+
+# os.walk_ext grows its array of paths with <<, which leaks each buffer that it
+# outgrows (https://github.com/vlang/v/issues/32977).
+leak:os__impl_walk_ext
+
+# Made once, when the program starts or reads its environment.
+leak:rand__new_default
+leak:os__getenv_opt
+
+# os.open_file doesn't free the path that fix_windows_path returns, which is a
+# copy of the path with the patched V ("mut p := path").
+leak:os__fix_windows_path
+
+# A struct that's returned by os.stat (or os.lstat) is copied with
+# posix_memalign, which is never freed.
+leak:os__stat
+leak:os__lstat
+
+# The error of a socket option that can't be set, when the server accepts a
+# client, is never freed.
+leak:net__socket_error
+
+# time.Time.strftime allocates a C struct tm that it never frees.
+leak:time__Time__strftime
+
+# A closure lifetime's list of frames leaks the buffer that it outgrows
+# (https://github.com/vlang/v/issues/32977).
+leak:closure__Lifetime__end_frame
+
+# math.big addition copies its digit arrays in a multiple assignment from an if
+# expression, and never frees the copies (https://github.com/vlang/v/issues/33599).
+leak:big__add_digit_array
+
+# math.big makes an integer from bytes with << on a list without a capacity,
+# which does not free the buffers that it outgrows
+# (https://github.com/vlang/v/issues/32977).
+leak:big__integer_from_bytes
+
+# math.big parsing grows the result with *= and +=, which do not free the old
+# value (https://github.com/vlang/v/issues/33530).
+leak:big__integer_from_regular_string
+
+# os.real_path at the pinned V commit takes a pointer into its path buffer, so
+# the buffer goes on the heap and is never freed. V master does not take the
+# pointer.
+leak:os__real_path
+
+# os.mkdir_all calls a method of a call result and grows a string with +=,
+# which leak (https://github.com/vlang/v/issues/33531,
+# https://github.com/vlang/v/issues/33541).
+leak:os__mkdir_all
+
+# os.rmdir_all does not free the path from join_path_single, because that
+# function is after it (https://github.com/vlang/v/issues/33647).
+leak:os__rmdir_all
+
+# net.dial_tcp leaks the addresses that it resolves
+# (https://github.com/vlang/v/issues/33670).
+leak:net__resolve_ipaddrs
+
+# math.big general_str (from Integer.str) passes strings.repeat to
+# Builder.write_string. -autofree does not free a call result of a function of
+# another module that is an argument.
+leak:big__general_str
+
+# net.Ip.str (from Addr.str) copies its local char buffer to the heap and does
+# not free it, or the string that it makes from the buffer.
+leak:net__Ip__str
+leak:net__Ip6__str
+
+# os.abs_path and os.norm_path leak their own strings with -autofree
+# (https://github.com/vlang/v/issues/34322).
+leak:os__abs_path
+leak:os__norm_path
+
+# math.big's "/" does not free the remainder (and the temporaries) of
+# div_mod_internal, and isqrt does not free the temporaries of each step
+# (https://github.com/vlang/v/issues/34494).
+leak:big__Integer__div_mod_internal
+leak:big__Integer__isqrt_checked

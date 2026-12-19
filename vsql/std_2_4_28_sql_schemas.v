@@ -24,7 +24,11 @@ pub:
 
 // bytes is how the schema is stored in the file: its CREATE SCHEMA statement.
 fn (s Schema) bytes() []u8 {
-	return 'CREATE SCHEMA ${delimit_identifier(s.name)}'.bytes()
+	// Locals, because -autofree does not free a call result in an
+	// interpolation, or a string that is only the receiver of a call.
+	name := delimit_identifier(s.name)
+	text := 'CREATE SCHEMA ${name}'
+	return text.bytes()
 }
 
 fn new_schema_from_bytes(data []u8, tid u64) !Schema {

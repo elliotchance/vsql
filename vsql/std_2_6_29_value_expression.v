@@ -14,6 +14,26 @@ fn (e ValueExpression) pstr(params map[string]Value) string {
 	}
 }
 
+// value_expressions_pstr is the pstr of each expression, separated by commas.
+// Use it instead of a map() and join(), because -autofree does not free the
+// array of a map() that is a receiver. It is manualfree, so it frees the
+// parts.
+@[manualfree]
+fn value_expressions_pstr(exprs []ValueExpression, params map[string]Value) string {
+	mut parts := []string{cap: exprs.len}
+	for i in 0 .. exprs.len {
+		parts << exprs[i].pstr(params)
+	}
+	s := parts.join(', ')
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { parts.free() }
+		}
+	}
+
+	return s
+}
+
 fn (e ValueExpression) compile(mut c Compiler) !BoundExpr {
 	match e {
 		CommonValueExpression, BooleanValueExpression {
@@ -90,7 +110,8 @@ fn (mut p Parser) common_or_boolean_value_expression() !ValueExpression {
 		return ValueExpression(p.boolean_value_expression()!)
 	}
 
-	return p.common_or_boolean_from(p.operand()!)!
+	operand := p.operand()!
+	return p.common_or_boolean_from(operand)!
 }
 
 // common_or_boolean_from is a common_or_boolean_value_expression after the
@@ -163,13 +184,15 @@ fn (mut p Parser) at_predicate() bool {
 fn (mut p Parser) operand() !Operand {
 	token := p.peek()
 	if token in [token_operator_plus, token_operator_minus] {
+		factor := p.factor()!
 		return Operand{
-			common: CommonValueExpression(p.numeric_value_expression_from(p.factor()!)!)
+			common: CommonValueExpression(p.numeric_value_expression_from(factor)!)
 		}
 	}
 	if is_numeric_value_function(token) {
+		function := p.numeric_value_function()!
 		return Operand{
-			common: CommonValueExpression(p.numeric_value_expression_from(p.numeric_value_function()!)!)
+			common: CommonValueExpression(p.numeric_value_expression_from(function)!)
 		}
 	}
 	if is_string_value_function(token) {
@@ -205,7 +228,8 @@ fn (mut p Parser) operand() !Operand {
 		}
 	}
 
-	return p.operand_after_primary(p.value_expression_primary()!)!
+	primary := p.value_expression_primary()!
+	return p.operand_after_primary(primary)!
 }
 
 // operand_after_primary is the operand that starts with the primary. An
@@ -214,8 +238,9 @@ fn (mut p Parser) operand_after_primary(primary ValueExpressionPrimary) !Operand
 	e := p.cast_suffixes(primary)!
 	match p.peek() {
 		token_year, token_month, token_day, token_hour, token_minute, token_second {
+			interval := p.interval_qualified_primary(e)!
 			return Operand{
-				common: CommonValueExpression(p.numeric_value_expression_from(p.interval_qualified_primary(e)!)!)
+				common: CommonValueExpression(p.numeric_value_expression_from(interval)!)
 			}
 		}
 		token_at {

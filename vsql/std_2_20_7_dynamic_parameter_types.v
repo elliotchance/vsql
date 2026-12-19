@@ -37,6 +37,24 @@ const untyped_parameter_type = Type{.is_varchar, 0, 0, false, false}
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vi and 5.a.viii.2
 const position_parameter_type = Type{.is_numeric, max_numeric_precision, 0, false, false}
 
+// reset_parameter_types forgets the types of the dynamic parameters (see
+// describe_parameters). It frees the old maps, because -autofree does not free
+// the old value of a field that is assigned through a reference.
+fn (mut conn Connection) reset_parameter_types() {
+	$if autofree {
+		$if !vsql_arena ? {
+			// free also makes each map empty again.
+			unsafe {
+				conn.parameter_types.free()
+				conn.compiled_parameters.free()
+			}
+			return
+		}
+	}
+	conn.parameter_types = map[string]Type{}
+	conn.compiled_parameters = map[string]bool{}
+}
+
 // describe_parameters returns the data type that the statement gives to each
 // dynamic parameter (by its name, such as "?1"):
 //
@@ -45,27 +63,36 @@ const position_parameter_type = Type{.is_numeric, max_numeric_precision, 0, fals
 //   the statement) has the type of its value.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.b
-fn (mut conn Connection) describe_parameters(stmt Stmt, params map[string]Value) !map[string]Type {
+fn (mut conn Connection) describe_parameters(stmt &Stmt, params map[string]Value) !map[string]Type {
 	conn.describing = true
-	conn.parameter_types = map[string]Type{}
-	conn.compiled_parameters = map[string]bool{}
+	conn.reset_parameter_types()
 	defer {
 		conn.describing = false
-		conn.parameter_types = map[string]Type{}
-		conn.compiled_parameters = map[string]bool{}
+		conn.reset_parameter_types()
 	}
 
 	// Release the closures that the compilation of the statement makes, as
 	// when vsql executes a statement (see PreparedStmt.query).
+	// A reference, because a copy in the field is not freed. The frame runs
+	// before describe_parameters returns, thus stmt still exists.
 	conn.frame_describe = stmt
-	conn.frame_params = params
+	conn.set_frame_params(params)
 	ran := conn.run_frame()
 	conn.frame_describe = none
 	mut described := true
+	// The errors are not needed, and V never frees an error
+	// (https://github.com/vlang/v/issues/33843).
 	if ran {
-		described = conn.frame_err is none
+		if err := conn.frame_err {
+			described = false
+			conn.frame_err = none
+			unsafe { free_error(err) }
+		}
 	} else {
-		conn.describe_statement(stmt, params) or { described = false }
+		conn.describe_statement(*stmt, params) or {
+			described = false
+			unsafe { free_error(err) }
+		}
 	}
 
 	// If vsql cannot give a type to a dynamic parameter, this can also be the
@@ -73,7 +100,10 @@ fn (mut conn Connection) describe_parameters(stmt Stmt, params map[string]Value)
 	// the first such dynamic parameter.
 	mut undetermined := 0
 	for name, _ in conn.compiled_parameters {
-		position := name[1..].int()
+		// A local, because -autofree does not free a string that is only the
+		// receiver of a call.
+		digits := name[1..]
+		position := digits.int()
 		if name !in conn.parameter_types && (undetermined == 0 || position < undetermined) {
 			undetermined = position
 		}
@@ -97,16 +127,20 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 		conn.release_read_connection()
 	}
 
+	// Each plan is only made to find the types, so it is freed (see Plan.free).
 	match stmt {
 		DeleteStatementSearched, QueryExpression {
-			create_plan(stmt, params, mut conn)!
+			mut plan := create_plan(stmt, params, mut conn)!
+			plan.free()
 		}
 		UpdateStatementSearched {
-			create_plan(stmt, params, mut conn)!
+			mut plan := create_plan(stmt, params, mut conn)!
+			plan.free()
 			stmt.describe_set_clauses(mut conn, params)!
 		}
 		DeclareCursor {
-			create_plan(stmt.query, params, mut conn)!
+			mut plan := create_plan(stmt.query, params, mut conn)!
+			plan.free()
 		}
 		UpdateStatementPositioned {
 			UpdateStatementSearched{
@@ -133,7 +167,8 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 					conn:   conn
 					params: params
 				}
-				c.with_type(value.compile(mut c)!, hour_to_minute_type)
+				mut compiled := value.compile(mut c)!
+				c.set_type(mut compiled, hour_to_minute_type)
 			}
 		}
 		else {}
@@ -150,7 +185,8 @@ fn describe_session_name(mut conn Connection, params map[string]Value, value Val
 		conn:   conn
 		params: params
 	}
-	c.with_type(value.compile(mut c)!, character_type(untyped_parameter_type))
+	mut compiled := value.compile(mut c)!
+	c.set_type(mut compiled, character_type(untyped_parameter_type))
 }
 
 // describe_values gives the type of its column to each dynamic parameter that
@@ -164,9 +200,9 @@ fn describe_session_name(mut conn Connection, params map[string]Value, value Val
 fn (stmt InsertStatement) describe_values(mut conn Connection, params map[string]Value) ! {
 	table_name := conn.resolve_table_identifier(stmt.table_name, false)!
 	mut catalog := conn.catalog_for(table_name)
-	table := catalog.storage.table(table_name.storage_id())
+	table := catalog.storage.table_named(table_name)
 	columns := if stmt.columns.len > 0 { stmt.columns } else { table.columns.map(it.name) }
-	mut rows := stmt.values.map(row_elements(it))
+	mut rows := value_rows(stmt.values)
 	if query := stmt.query {
 		rows = contained_rows(query.body)
 	}
@@ -183,7 +219,8 @@ fn (stmt InsertStatement) describe_values(mut conn Connection, params map[string
 				default_value: column.default_value
 				identity:      identity_of(table, column)
 			}
-			c.with_type(element.compile(mut c)!, column.typ)
+			mut compiled := element.compile(mut c)!
+			c.set_type(mut compiled, column.typ)
 		}
 	}
 
@@ -237,7 +274,7 @@ fn table_value_constructor_row(row RowValueConstructor) []ContextuallyTypedRowVa
 fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, params map[string]Value) ! {
 	table_name := conn.resolve_table_identifier(stmt.table_name, false)!
 	mut catalog := conn.catalog_for(table_name)
-	table := catalog.storage.table(table_name.storage_id())
+	table := catalog.storage.table_named(table_name)
 
 	// A correlation name is the only name of the table (see execute).
 	mut tables := map[string]&Table{}
@@ -264,7 +301,8 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 		c.null_type = table_column.typ
 		c.default_value = table_column.default_value
 		c.identity = identity_of(table, table_column)
-		c.with_type(clause.source.compile(mut c)!, table_column.typ)
+		mut compiled := clause.source.compile(mut c)!
+		c.set_type(mut compiled, table_column.typ)
 	}
 }
 
@@ -314,7 +352,8 @@ fn (mut c Compiler) with_type(r BoundExpr, typ Type) BoundExpr {
 // set_type is with_type for r in place.
 fn (mut c Compiler) set_type(mut r BoundExpr, typ Type) {
 	if c.is_untyped(r) {
-		r = parameter_result('', c.set_parameter_type(r.untyped_parameter, typ))
+		new_typ := c.set_parameter_type(r.untyped_parameter, typ)
+		r = parameter_result('', new_typ)
 	}
 }
 
@@ -385,15 +424,28 @@ fn (mut c Compiler) with_boolean_type(r BoundExpr) BoundExpr {
 	return c.with_type(r, Type{.is_boolean, 0, 0, false, false})
 }
 
-// with_pair_types is set_types for two operands, such as the sides of a
-// comparison.
-fn (mut c Compiler) with_pair_types(a BoundExpr, b BoundExpr, derive fn (Type) Type) (BoundExpr, BoundExpr) {
+// set_boolean_type is set_type for a BOOLEAN. A caller compiles r into a local
+// and then calls it, and does not pass a compiled result to
+// with_boolean_type. -autofree does not free the result of a call with "!"
+// that is an argument, and with_boolean_type copies it.
+fn (mut c Compiler) set_boolean_type(mut r BoundExpr) {
+	c.set_type(mut r, Type{.is_boolean, 0, 0, false, false})
+}
+
+// set_pair_types is set_types for two operands in place, such as the sides of
+// a comparison. It changes the operands, and does not return them, because V
+// does not allow a multi-return of values that might be the parameters.
+fn (mut c Compiler) set_pair_types(mut a BoundExpr, mut b BoundExpr, derive fn (Type) Type) {
 	if !c.conn.describing {
-		return a, b
+		return
 	}
 
-	typ := c.combined_type([&a, &b]) or { return a, b }
-	return c.with_type(a, derive(typ)), c.with_type(b, derive(typ))
+	// A local, because -autofree does not free an array literal that is an
+	// argument.
+	pair := [&a, &b]
+	typ := c.combined_type(pair) or { return }
+	c.set_type(mut a, derive(typ))
+	c.set_type(mut b, derive(typ))
 }
 
 // set_row_types is set_types for each position of rows that are compared
@@ -436,46 +488,58 @@ fn (mut c Compiler) set_field_types(mut fields []BoundExpr, types []Type) {
 	}
 }
 
-// with_pattern_types gives a type to the dynamic parameters of a LIKE or
+// set_pattern_types gives a type to the dynamic parameters of a LIKE or
 // SIMILAR TO (the value, the pattern and the escape character, if there is
-// one). The type is the combined type of the other operands, as a character
-// string. If all of the operands are dynamic parameters, they are all
+// one) in place. The type is the combined type of the other operands, as a
+// character string. If all of the operands are dynamic parameters, they are all
 // character strings.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxv
-fn (mut c Compiler) with_pattern_types(value BoundExpr, pattern BoundExpr, escape BoundExpr, has_escape bool) (BoundExpr, BoundExpr, BoundExpr) {
-	operands := if has_escape { [&value, &pattern, &escape] } else { [&value, &pattern] }
-
-	mut typ := character_type(untyped_parameter_type)
-	if !operands.all(c.is_untyped(it)) {
-		if !c.conn.describing {
-			return value, pattern, escape
-		}
-		typ = character_type(c.combined_type(operands) or { return value, pattern, escape })
+fn (mut c Compiler) set_pattern_types(mut value BoundExpr, mut pattern BoundExpr, mut escape BoundExpr, has_escape bool) {
+	mut refs := []&BoundExpr{cap: 3}
+	refs << &value
+	refs << &pattern
+	if has_escape {
+		refs << &escape
 	}
 
-	return c.with_type(value, typ), c.with_type(pattern, typ), if has_escape {
-		c.with_type(escape, typ)
-	} else {
-		escape
+	mut typ := character_type(untyped_parameter_type)
+	if !refs.all(c.is_untyped(it)) {
+		if !c.conn.describing {
+			return
+		}
+		typ = character_type(c.combined_type(refs) or { return })
+	}
+
+	c.set_type(mut value, typ)
+	c.set_type(mut pattern, typ)
+	if has_escape {
+		c.set_type(mut escape, typ)
 	}
 }
 
-// with_similar_substring_types gives types to the dynamic parameters of a
+// set_similar_substring_types gives types to the dynamic parameters of a
 // SUBSTRING ... SIMILAR, if one of the other operands is a character string.
 // The value and the pattern are a CHARACTER VARYING(ML), and the escape
 // character is a CHARACTER(1). If all of the operands are dynamic parameters,
 // they stay untyped.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vii, 5.a.vii.1.A-D, 5.a.vii.2, 5.a.vii.2.A and 5.a.vii.2.B
-fn (mut c Compiler) with_similar_substring_types(value BoundExpr, pattern BoundExpr, escape BoundExpr) (BoundExpr, BoundExpr, BoundExpr) {
-	if ![&value, &pattern, &escape].any(!c.is_untyped(it) && it.typ.typ.is_string()) {
-		return value, pattern, escape
+fn (mut c Compiler) set_similar_substring_types(mut value BoundExpr, mut pattern BoundExpr, mut escape BoundExpr) {
+	if !(c.is_string_operand(value) || c.is_string_operand(pattern) || c.is_string_operand(escape)) {
+		return
 	}
 
 	typ := character_type(untyped_parameter_type)
+	c.set_type(mut value, typ)
+	c.set_type(mut pattern, typ)
+	c.set_type(mut escape, Type{.is_character, 1, 0, false, false})
+}
 
-	return c.with_type(value, typ), c.with_type(pattern, typ), c.with_type(escape, Type{.is_character, 1, 0, false, false})
+// is_string_operand is true if r is a character string that is not an untyped
+// dynamic parameter (see set_similar_substring_types).
+fn (c Compiler) is_string_operand(r &BoundExpr) bool {
+	return !c.is_untyped(r) && r.typ.typ.is_string()
 }
 
 // argument_types returns the type of each argument of a function, after it
@@ -518,11 +582,21 @@ fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Typ
 			c.set_argument_types(args, same_type, mut types)
 		}
 		else {
-			candidates := c.conn.funcs.filter(it.name == function_name
-				&& it.arg_types.len == args.len && !it.is_agg)
-			if candidates.len == 1 {
-				for i, typ in candidates[0].arg_types {
-					types[i] = c.parameter_type(&args[i], character_type(typ))
+			// A loop and not a filter: -autofree does not free an array of
+			// references that filter returns.
+			mut found := -1
+			mut count := 0
+			for i in 0 .. c.conn.funcs.len {
+				f := c.conn.funcs[i]
+				if f.name == function_name && f.arg_types.len == args.len && !f.is_agg {
+					found = i
+					count++
+				}
+			}
+			if count == 1 {
+				candidate := c.conn.funcs[found]
+				for i in 0 .. candidate.arg_types.len {
+					types[i] = c.parameter_type(&args[i], character_type(candidate.arg_types[i]))
 				}
 			}
 		}

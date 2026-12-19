@@ -59,7 +59,9 @@ fn (mut w EmbeddedExceptionDeclarations) declare(mut t ModuleTokens, schema stri
 		}
 		t.expect(')')!
 	} else if t.accept('CONSTRAINT') {
-		mut parts := [t.identifier('a constraint name')!]
+		// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+		first := t.identifier('a constraint name')!
+		mut parts := [first]
 		for parts.len < 3 && t.accept('.') {
 			parts.prepend(t.identifier('a constraint name')!)
 		}

@@ -12,6 +12,8 @@ module vsql
 // ISO/IEC 9075-2:2023, 4.17.12, Identity columns
 // ISO/IEC 9075-2:2023, 4.17.13, Base columns and generated columns
 
+import strings
+
 // A <column constraint>. NOT NULL is the only one that vsql does not add to the
 // table as a table constraint. But it is also a table element, so that it can
 // have a name and <constraint characteristics>.
@@ -41,39 +43,48 @@ struct NotNullConstraint {
 //   a CHECK.
 //
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 17
-fn add_column_constraint(elements []TableElement, constraint ColumnConstraint) []TableElement {
+//
+// It changes elements, and does not return a new list, because -autofree does
+// not free the old value of a variable that gets a new value
+// (https://github.com/vlang/v/issues/33541).
+fn add_column_constraint(mut elements []TableElement, constraint ColumnConstraint) {
 	column := elements[0] as Column
 	match constraint {
 		NotNullConstraint {
-			mut new_elements := elements.clone()
-			new_elements[0] = Column{
-				...column
-				not_null: true
-			}
-			new_elements << NotNullConstraint{
+			elements << NotNullConstraint{
 				...constraint
 				column: column.name.sub_entity_name
 			}
-			return new_elements
+			set_first_column_not_null(mut elements)
 		}
 		UniqueConstraintDefinition {
-			return append_list(elements, TableElement(UniqueConstraintDefinition{
+			elements << UniqueConstraintDefinition{
 				...constraint
 				columns: [column.name]
-			}))
+			}
 		}
 		ReferentialConstraintDefinition {
-			return append_list(elements, TableElement(ReferentialConstraintDefinition{
+			elements << ReferentialConstraintDefinition{
 				...constraint
 				columns: [column.name]
-			}))
+			}
 		}
 		CheckConstraintDefinition {
-			return append_list(elements, TableElement(CheckConstraintDefinition{
+			elements << CheckConstraintDefinition{
 				...constraint
 				column_name: column.name.sub_entity_name
-			}))
+			}
 		}
+	}
+}
+
+// set_first_column_not_null makes the column (the first element) NOT NULL.
+// It changes the column in place, because -autofree does not free the old
+// element when a new column replaces it.
+fn set_first_column_not_null(mut elements []TableElement) {
+	mut first := unsafe { &elements[0] }
+	if mut first is Column {
+		first.not_null = true
 	}
 }
 
@@ -97,13 +108,28 @@ mut:
 //   GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647)
 fn (i IdentityColumn) str() string {
 	generated := if i.always { 'ALWAYS' } else { 'BY DEFAULT' }
-	mut options := ['START WITH ${i.sequence.start_value}', 'INCREMENT BY ${i.sequence.increment_by}',
-		'MINVALUE ${i.sequence.min_value}', 'MAXVALUE ${i.sequence.max_value}']
-	if i.sequence.cycle {
-		options << 'CYCLE'
+	// A builder, because -autofree does not free the interpolations in an
+	// array literal, or a call result in an interpolation.
+	mut b := strings.new_builder(128)
+	defer {
+		unsafe { b.free() }
 	}
+	b.write_string('GENERATED ')
+	b.write_string(generated)
+	b.write_string(' AS IDENTITY (START WITH ')
+	b.write_decimal(i.sequence.start_value)
+	b.write_string(' INCREMENT BY ')
+	b.write_decimal(i.sequence.increment_by)
+	b.write_string(' MINVALUE ')
+	b.write_decimal(i.sequence.min_value)
+	b.write_string(' MAXVALUE ')
+	b.write_decimal(i.sequence.max_value)
+	if i.sequence.cycle {
+		b.write_string(' CYCLE')
+	}
+	b.write_u8(`)`)
 
-	return 'GENERATED ${generated} AS IDENTITY (${options.join(' ')})'
+	return b.str()
 }
 
 // exact_numeric_range returns the smallest and largest values of an exact
@@ -140,26 +166,28 @@ fn exact_numeric_range(t Type) (i64, i64) {
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, General Rules, 4
 // ISO/IEC 9075-2:2023, 9.36, Creation of a sequence generator, Syntax Rules, 7 and 8
 fn new_identity_sequence(column Column, options []SequenceGeneratorOption) !Sequence {
-	if column.typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric]
-		|| column.typ.scale != 0 {
+	exact := match column.typ.typ {
+		.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric { true }
+		else { false }
+	}
+	if !exact || column.typ.scale != 0 {
 		return sqlstate_42601('identity column ${column.name.sub_entity_name} must be an exact numeric with a scale of 0, not ${column.typ}')
 	}
 
 	check_sequence_options(options)!
-	sequence := SequenceGeneratorDefinition{
-		options: options
-	}.sequence(column.name)
+	sequence := sequence_of(options, column.name)
 	min, max := identity_range(column.typ, sequence.increment_by)
-	mut all_options := options.clone()
+	// The capacity, because -autofree does not free the buffer that an array
+	// outgrows.
+	mut all_options := []SequenceGeneratorOption{cap: options.len + 2}
+	all_options << options
 	if !sequence.has_min_value {
 		all_options << SequenceGeneratorMinvalueOption{new_bigint_value(min)}
 	}
 	if !sequence.has_max_value {
 		all_options << SequenceGeneratorMaxvalueOption{new_bigint_value(max)}
 	}
-	identity_sequence := SequenceGeneratorDefinition{
-		options: all_options
-	}.sequence(column.name)
+	identity_sequence := sequence_of(all_options, column.name)
 	check_identity_sequence(column.typ, identity_sequence)!
 	identity_sequence.check_in_range('START WITH', identity_sequence.start_value)!
 
@@ -241,13 +269,19 @@ fn (g GenerationClause) str() string {
 //
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 1 and 10.c to 10.f
 fn (g GenerationClause) compile(mut conn Connection, table Table, column Column, stored bool) !BoundExpr {
+	// The compiler borrows a copy of the table. The function frees it,
+	// because -autofree does not free a &Table in a map.
+	table_copy := &Table{
+		...table.clone()
+	}
+	defer {
+		free_compiler_table(table_copy)
+	}
 	mut c := Compiler{
 		conn:                   conn
 		params:                 map[string]Value{}
 		tables:                 {
-			table.name.id(): &Table{
-				...table
-			}
+			table.name.id(): table_copy
 		}
 		context:                table.name
 		next_value_not_allowed: 'a generation expression'
@@ -267,13 +301,19 @@ fn (g GenerationClause) compile(mut conn Connection, table Table, column Column,
 // columns are the names of the columns of the table that the generation
 // expression uses.
 fn (g GenerationClause) columns(mut conn Connection, table Table, column Column) ![]string {
+	// The compiler borrows a copy of the table. The function frees it,
+	// because -autofree does not free a &Table in a map.
+	table_copy := &Table{
+		...table.clone()
+	}
+	defer {
+		free_compiler_table(table_copy)
+	}
 	mut c := Compiler{
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
-				...table
-			}
+			table.name.id(): table_copy
 		}
 		context:           table.name
 		restricted:        'a generation expression'
@@ -293,12 +333,28 @@ fn (g GenerationClause) columns(mut conn Connection, table Table, column Column)
 //
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 13.a and 13.c
 fn resolve_generated_columns(mut conn Connection, mut table Table, first_new int) ! {
-	for i, column in table.columns {
+	// A pointer to each column, not a copy, because -autofree does not free
+	// the copy of a column (in a for-in loop, or a local) when the loop
+	// continues.
+	for i in 0 .. table.columns.len {
+		column := unsafe { &table.columns[i] }
 		generated := column.generated or { continue }
-		typ := generated.compile(mut conn, table, column, i < first_new)!.typ
+		// A local, because -autofree does not free the result of a call with
+		// "!" when it reads a field of it.
+		compiled := generated.compile(mut conn, table, *column, i < first_new)!
+		typ := compiled.typ
 		if generated.infer_type {
+			// A copy, because the new column replaces the old one, which
+			// -autofree does not free when an assignment through a reference
+			// replaces it.
+			copy := table.columns[i]
+			$if autofree {
+				$if !vsql_arena ? {
+					drop_column(&table.columns[i])
+				}
+			}
 			table.columns[i] = Column{
-				...column
+				...copy
 				typ: typ
 			}
 		} else {
@@ -315,6 +371,9 @@ struct GeneratedColumns {
 	exprs   []BoundExpr
 }
 
+// It is manualfree because the compiled expressions keep parts of the
+// generation clauses. -autofree frees these parts with each copy of the
+// generation clause of a column (no small repro yet).
 fn new_generated_columns(mut conn Connection, table Table) !GeneratedColumns {
 	mut columns := []Column{}
 	mut exprs := []BoundExpr{}
@@ -326,6 +385,15 @@ fn new_generated_columns(mut conn Connection, table Table) !GeneratedColumns {
 	}
 
 	return GeneratedColumns{table, columns, exprs}
+}
+
+// drop_generated_columns frees the values of g, but not the value at g, for a
+// manualfree function. -autofree frees a GeneratedColumns local of a different
+// function in the same way. owned is a copy that the function owns, so
+// -autofree frees it at the end.
+fn drop_generated_columns(g &GeneratedColumns) {
+	owned := unsafe { *g }
+	_ = owned
 }
 
 // apply sets each generated column of a new row to the result of its generation
@@ -341,16 +409,25 @@ fn (g GeneratedColumns) apply(mut conn Connection, mut row Row) ! {
 	}
 
 	// The expressions use the full column names, like a row from the table.
+	// Index loops and locals, because -autofree copies each value of a for
+	// loop, and does not free a literal or call result that is an argument
+	// (https://github.com/vlang/v/issues/33491).
 	mut data := map[string]Value{}
-	for column in g.table.columns {
-		data[column.name.id()] = row.data.value(column.name.sub_entity_name)
+	for i in 0 .. g.table.columns.len {
+		table_column := unsafe { &g.table.columns[i] }
+		data[table_column.name.id()] = row.data.value(table_column.name.sub_entity_name)
 	}
 	full_row := new_row(data)
+	params := map[string]Value{}
 
-	for i, column in g.columns {
+	for i in 0 .. g.columns.len {
+		column := unsafe { &g.columns[i] }
 		column_name := column.name.sub_entity_name
-		raw_value := g.exprs[i].eval(mut conn, full_row, map[string]Value{})!
-		value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
+		raw_value := g.exprs[i].eval(mut conn, full_row, params)!
+		// A local, because -autofree does not free an interpolation that is
+		// an argument of a call with "!".
+		context := 'for column ${column_name}'
+		value := cast(mut conn, context, raw_value, column.typ)!
 		if value.is_null && column.not_null {
 			return sqlstate_23502(g.table, column_name)
 		}
@@ -367,12 +444,15 @@ fn (mut p Parser) column_definition() ![]TableElement {
 	if p.peek() == token_generated {
 		generated := p.generation_clause()!
 		p.flag('T175')
+		// A local, because Parser.box copies its argument, and -autofree does not
+		// free a literal or call result that is an argument.
+		inferred := GenerationClause{
+			...generated
+			infer_type: true
+		}
 		elements << TableElement(Column{
 			name:      name
-			generated: new_ref(GenerationClause{
-				...generated
-				infer_type: true
-			})
+			generated: p.box(inferred)
 		})
 	} else {
 		typ := p.data_type()!
@@ -381,7 +461,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			elements << TableElement(Column{
 				name:          name
 				typ:           typ
-				default_value: new_ref(clause.option)
+				default_value: p.box(clause.option)
 				default_text:  clause.text
 			})
 		} else if p.peek() == token_generated && p.peek_at(1) == token_always
@@ -391,7 +471,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			elements << TableElement(Column{
 				name:      name
 				typ:       typ
-				generated: new_ref(generated)
+				generated: p.box(generated)
 			})
 		} else if p.peek() == token_generated {
 			identity := p.identity_column_specification()!
@@ -399,7 +479,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			elements << TableElement(Column{
 				name:     name
 				typ:      typ
-				identity: new_ref(identity)
+				identity: identity
 			})
 		} else {
 			elements << TableElement(Column{
@@ -411,7 +491,8 @@ fn (mut p Parser) column_definition() ![]TableElement {
 
 	for {
 		if p.at_constraint_characteristic() {
-			elements = with_constraint_characteristic(elements, p.constraint_characteristic()!)!
+			clause := p.constraint_characteristic()!
+			with_constraint_characteristic(mut elements, clause)!
 			continue
 		}
 		constraint := p.column_constraint_definition() or {
@@ -420,7 +501,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			}
 			return err
 		}
-		elements = add_column_constraint(elements, constraint)
+		add_column_constraint(mut elements, constraint)
 	}
 
 	return elements

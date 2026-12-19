@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>
 //
 // This file contains IS JSON, which is true if a value is JSON text, such as
@@ -26,18 +28,29 @@ struct JsonPredicate {
 	uniqueness JsonUniqueness
 }
 
+// A builder and locals, because -autofree frees neither the old value of
+// "s +=" nor a call result in an interpolation.
 fn (e JsonPredicate) pstr(params map[string]Value) string {
-	mut s := '${e.expr.pstr(params)}${e.format} IS '
+	mut sb := strings.new_builder(32)
+	expr := e.expr.pstr(params)
+	format := e.format.str()
+	sb.write_string(expr)
+	sb.write_string(format)
+	sb.write_string(' IS ')
 	if e.not {
-		s += 'NOT '
+		sb.write_string('NOT ')
 	}
-	s += 'JSON'
+	sb.write_string('JSON')
 	if e.has_type {
-		s += ' ' + e.typ.str().to_upper()
+		typ := e.typ.str()
+		upper := typ.to_upper()
+		sb.write_string(' ')
+		sb.write_string(upper)
 	}
-	s += e.uniqueness.str()
+	uniqueness := e.uniqueness.str()
+	sb.write_string(uniqueness)
 
-	return s
+	return sb.str()
 }
 
 // compile checks that the value is a JSON, a character string or a binary
@@ -48,7 +61,8 @@ fn (e JsonPredicate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 8
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Conformance Rules, 5
 fn (e JsonPredicate) compile(mut c Compiler) !BoundExpr {
-	compiled := c.with_type(e.expr.compile(mut c)!, json_type)
+	mut compiled := e.expr.compile(mut c)!
+	c.set_type(mut compiled, json_type)
 	unique := e.uniqueness == .with_unique
 	if !compiled.null_parameter {
 		check_json_input_type(compiled.typ, e.format, 'in IS JSON')!
@@ -57,12 +71,15 @@ fn (e JsonPredicate) compile(mut c Compiler) !BoundExpr {
 		c.conn.flag('T851')
 	}
 
-	return bound_expr('IS ${e.not} JSON ${e.typ}${e.format}${if unique {
-		' WITH UNIQUE KEYS'
-	} else {
-		''
-	}}', new_type('BOOLEAN', 0, 0),
-		[compiled], JsonPredicateData{e.typ, e.not, e.format.encoding, unique}, eval_json_predicate)
+	// A local, because -autofree does not free a string that is an argument
+	// (bound_expr copies it).
+	unique_keys := if unique { ' WITH UNIQUE KEYS' } else { '' }
+	bound_op := 'IS ${e.not} JSON ${e.typ}${e.format}${unique_keys}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), literal_args, JsonPredicateData{e.typ, e.not, e.format.encoding, unique},
+		eval_json_predicate)
 }
 
 // JsonPredicateData is the BoundData of IS JSON. encoding is the ENCODING of
@@ -102,7 +119,10 @@ fn eval_json_predicate(mut conn Connection, e &BoundExpr, data Row, params map[s
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, General Rules, 2.b, 2.c and 3
 // ISO/IEC 9075-2:2023, 9.42, Parsing JSON text, General Rules, 3.a.iii.2
 fn is_json(v Value, encoding JsonEncoding, typ JsonPredicateType, unique bool) bool {
-	root := json_input_root_with(v, encoding, unique) or { return false }
+	root := json_input_root_with(v, encoding, unique) or {
+		unsafe { free_error(err) }
+		return false
+	}
 	is_array := root[0] in [jsonb_empty_array, jsonb_array]
 	is_object := root[0] in [jsonb_empty_object, jsonb_object]
 

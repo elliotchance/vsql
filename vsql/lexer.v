@@ -7,6 +7,32 @@ import encoding.utf8
 import math.big
 import strings
 
+// own_copy returns a deep copy of *v for -autofree. It copies a struct, sum
+// type or interface (for example IError) through an array, because only an
+// array has a clone() for all types. It frees the arrays, because they leak
+// outside of an arena. It does not free their contents: the first array shares
+// its contents with v, and the second array has the copy.
+fn own_copy[T](v &T) T {
+	$if T is $array {
+		return v.clone()
+	} $else $if T is string {
+		return v.clone()
+	} $else $if T is $struct || T is $sumtype || T is $interface {
+		one := [*v]
+		copies := one.clone()
+		defer {
+			unsafe {
+				C.array__free(&one)
+				C.array__free(&copies)
+			}
+		}
+		return copies[0]
+	}
+	return *v
+}
+
+fn C.array__free(a voidptr)
+
 // Token is a token of a statement. start and end are the byte positions of
 // its first character and of the character after it, in the text that the
 // lexer read. Thus, the text of the token is text[start..end] (see
@@ -171,7 +197,7 @@ fn escape_definition_strings(text string) string {
 	}
 	sb.write_string(text[i..])
 
-	return sb.str()
+	return builder_string(mut sb)
 }
 
 // mixed_parameters_error is the error for a statement that uses "?" and "$n".
@@ -189,7 +215,10 @@ fn count_dynamic_parameters(tokens []Token) int {
 	mut count := 0
 	for token in tokens {
 		if token.token == token_operator_question_mark {
-			n := token.str[1..].int()
+			// A local, because -autofree does not free a string that is only
+			// the receiver of a call.
+			digits := token.str[1..]
+			n := digits.int()
 			if n > count {
 				count = n
 			}
@@ -308,9 +337,8 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				return sqlstate_42601('a non-decimal integer cannot have a period or exponent: ${s[first_position..i + 1]}')
 			}
 			tokens << Token{token_literal_number, 0, 0, non_decimal_integer_value(word, radix)!}
-			unsafe {
-				goto next
-			}
+			finish_token(mut tokens, start_tokens, first_position, i)
+			continue
 		}
 		if s[i] >= `0` && s[i] <= `9` {
 			start := i
@@ -337,9 +365,8 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				i++
 			}
 
-			unsafe {
-				goto next
-			}
+			finish_token(mut tokens, start_tokens, first_position, i)
+			continue
 		}
 
 		// A binary string literal, like X'0A1B' (5.3). The X may be lower case,
@@ -350,7 +377,11 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			i = end
 			// A compound binary literal is T023, rather than F271 like a
 			// compound character literal (5.3 Syntax Rule 5).
-			features << literal_features.map(if it == 'F271' { 'T023' } else { it })
+			// A loop, because -autofree does not free the result of map
+			// (https://github.com/vlang/v/issues/33831).
+			for feature in literal_features {
+				features << if feature == 'F271' { 'T023' } else { feature.clone() }
+			}
 			// Spaces between the hexits are ignored, even between the two hexits
 			// of an octet, such as X'0A 1B' or X'0 A1B'.
 			//
@@ -360,9 +391,8 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				features << 'T024'
 			}
 			tokens << Token{token_literal_binary, 0, 0, binary_string_literal_octets(parts)!}
-			unsafe {
-				goto next
-			}
+			finish_token(mut tokens, start_tokens, first_position, i)
+			continue
 		}
 
 		// A national character string literal, such as N'abc' (5.3), which
@@ -375,9 +405,19 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			features << 'F421'
 			check_noncharacters(word)!
 			tokens << Token{token_literal_string, 0, 0, normalize_nfc(word)}
-			unsafe {
-				goto next
+			// The token has a copy of word (see normalize_nfc), and -autofree
+			// does not free a local of a multi-return assignment
+			// (https://github.com/vlang/v/issues/34316).
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe {
+						word.free()
+						C.array__free(&literal_features)
+					}
+				}
 			}
+			finish_token(mut tokens, start_tokens, first_position, i)
+			continue
 		}
 
 		// A character string literal, or a Unicode string such as U&'\0041'
@@ -392,19 +432,49 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			mut word, end, literal_features := read_string_literal_at(s, last, i)!
 			i = end
 			features << literal_features
+			// The strings moved, and -autofree does not free a local of a
+			// multi-return assignment
+			// (https://github.com/vlang/v/issues/34316).
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { C.array__free(&literal_features) }
+				}
+			}
 			if is_unicode {
 				features << 'F393'
-				escape, escape_end := read_unicode_escape_specifier_at(s, last, i)!
+				// -autofree does not free word when the error returns
+				// (https://github.com/vlang/v/issues/34316).
+				escape, escape_end := read_unicode_escape_specifier_at(s, last, i) or {
+					$if autofree {
+						$if !vsql_arena ? {
+							unsafe { word.free() }
+						}
+					}
+					return err
+				}
 				i = escape_end
-				word = unescape_unicode(word, escape)!
+				// -autofree does not free word when the error returns either.
+				word = unescape_unicode(word, escape) or {
+					$if autofree {
+						$if !vsql_arena ? {
+							unsafe { word.free() }
+						}
+					}
+					return err
+				}
 			}
 			check_noncharacters(word)!
 			// The character repertoire is always UCS, so the value is normalized
 			// (5.3 General Rule 2), after a compound literal is put together.
 			tokens << Token{token_literal_string, 0, 0, normalize_nfc(word)}
-			unsafe {
-				goto next
+			// The token has a copy of word (see normalize_nfc).
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { word.free() }
+				}
 			}
+			finish_token(mut tokens, start_tokens, first_position, i)
+			continue
 		}
 
 		// Delimited identifiers. The body must have one or more characters
@@ -431,7 +501,11 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				}
 				c, size := decode_rune_at(s, i)
 				if !is_source_language_character(c) {
-					return sqlstate_42601('invalid character in delimited identifier: U+${u32(c):04X}')
+					mut sb := strings.new_builder(64)
+					sb.write_string('invalid character in delimited identifier: U+')
+					write_hex4(mut sb, u32(c))
+					msg := sb.str()
+					return sqlstate_42601(msg)
 				}
 				ascii = ascii && size == 1 && c < 0x80
 				i += size
@@ -454,9 +528,8 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 				}
 			}
 			tokens << Token{token_literal_identifier, 0, 0, name}
-			unsafe {
-				goto next
-			}
+			finish_token(mut tokens, start_tokens, first_position, i)
+			continue
 		}
 
 		// Operators
@@ -465,9 +538,8 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 			if multi_token != 0 {
 				tokens << Token{multi_token, 0, 0, ''}
 				i += 2
-				unsafe {
-					goto next
-				}
+				finish_token(mut tokens, start_tokens, first_position, i)
+				continue
 			}
 		}
 
@@ -475,9 +547,8 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		if single_token != 0 {
 			tokens << Token{single_token, 0, 0, ''}
 			i++
-			unsafe {
-				goto next
-			}
+			finish_token(mut tokens, start_tokens, first_position, i)
+			continue
 		}
 
 		// Keyword or regular identifier
@@ -500,19 +571,11 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 
 		tokens << Token{word_token(s, word_start, i), 0, 0, ''}
 
-		next: for j in start_tokens .. tokens.len {
-			tokens[j].start = first_position
-			tokens[j].end = i
-		}
-		length, new_token := tail_substitution(tokens)
-		if length > 0 {
-			start := tokens[tokens.len - length].start
-			end := tokens[tokens.len - 1].end
-			tokens.trim(tokens.len - length)
-			tokens << Token{new_token, start, end, ''}
-		}
+		finish_token(mut tokens, start_tokens, first_position, i)
 	}
 
+	// vsql changes only the kind of a token. With -autofree, a new token frees
+	// the value of the old token, but the new token also uses this value.
 	for position in 0 .. tokens.len {
 		if tokens[position].token == token_ilike && is_ilike_operator(tokens, position) {
 			tokens[position].token = token_operator_ilike
@@ -525,7 +588,9 @@ fn tokenize_with_features(sql_stmt string) !([]Token, []string) {
 		}
 	}
 
-	return tokens, features
+	// tokenize_with_features returns a clone, because -autofree also frees
+	// tokens when the function returns them.
+	return tokens.clone(), features
 }
 
 // word_token returns the token of the keyword or regular identifier
@@ -561,7 +626,10 @@ fn replace_invalid_utf8(s string) string {
 		return s.clone()
 	}
 
-	return s.runes().string()
+	// A local, because -autofree does not free a call result that is a part of
+	// a chain.
+	runes := s.runes()
+	return runes_string(runes)
 }
 
 // equal_upper reports whether s[start..end] is word (which must be upper case)
@@ -708,6 +776,15 @@ fn is_limit_clause(tokens []Token, text string, i int) bool {
 	return next in [token_literal_number, token_literal_string, token_true, token_false, token_unknown]
 }
 
+// hex_digit_value is the value (0 to 15) of a hexadecimal digit.
+fn hex_digit_value(c u8) u8 {
+	return match c {
+		`0`...`9` { c - `0` }
+		`a`...`f` { c - `a` + 10 }
+		else { c - `A` + 10 }
+	}
+}
+
 // binary_string_literal_octets returns the octets of the value of a
 // <binary string literal>, from its <hexit>s (two for each octet). The
 // standard lets each implementation decide the declared type. In vsql, it is a
@@ -721,15 +798,26 @@ fn is_limit_clause(tokens []Token, text string, i int) bool {
 fn binary_string_literal_octets(parts []string) !string {
 	for part in parts {
 		hexits := part.replace(' ', '')
-		if hexits.len % 2 != 0 || !hexits.bytes().all(it.is_hex_digit()) {
+		// A loop, because -autofree does not free a temporary value of a
+		// chain.
+		mut valid := hexits.len % 2 == 0
+		for j in 0 .. hexits.len {
+			if !hexits[j].is_hex_digit() {
+				valid = false
+			}
+		}
+		if !valid {
 			return sqlstate_42601("X'${part}' is not a valid binary string literal")
 		}
 	}
 
-	hexits := parts.join('').replace(' ', '')
+	joined := parts.join('')
+	hexits := joined.replace(' ', '')
 	mut octets := []u8{len: hexits.len / 2}
+	// Each digit, because -autofree does not free a substring that is a
+	// receiver. The digits are valid (see above).
 	for i in 0 .. octets.len {
-		octets[i] = u8(hexits[i * 2..i * 2 + 2].parse_uint(16, 8) or { 0 })
+		octets[i] = hex_digit_value(hexits[i * 2]) * 16 + hex_digit_value(hexits[i * 2 + 1])
 	}
 
 	return octets.bytestr()
@@ -752,7 +840,7 @@ fn binary_string_literal_octets(parts []string) !string {
 // It is for the parts of a module that vsql reads as runes (see ModuleToken).
 // Thus, it is read_string_literal_at of the text from the quote.
 fn read_string_literal(cs []rune, start int) !(string, int, []string) {
-	text := cs[start..].string()
+	text := runes_string(cs[start..])
 	word, end, features := read_string_literal_at(text, text.len, 0)!
 
 	return word, start + text[..end].runes().len, features
@@ -802,7 +890,7 @@ fn skip_comment(cs []rune, start int) !int {
 		}
 	}
 
-	return sqlstate_42601('unterminated comment: ${cs[start..].string()}')
+	return sqlstate_42601('unterminated comment: ${runes_string(cs[start..])}')
 }
 
 // unescape_unicode replaces each escape in a Unicode string. An escape is the
@@ -816,7 +904,7 @@ fn skip_comment(cs []rune, start int) !int {
 // ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 22 to 24
 fn unescape_unicode(s string, escape rune) !string {
 	cs := s.runes()
-	mut result := []rune{}
+	mut result := []rune{cap: cs.len}
 	mut i := 0
 	for i < cs.len {
 		if cs[i] != escape {
@@ -833,7 +921,7 @@ fn unescape_unicode(s string, escape rune) !string {
 
 		start, digits := if i + 1 < cs.len && cs[i + 1] == `+` { i + 2, 6 } else { i + 1, 4 }
 		if start + digits > cs.len || !cs[start..start + digits].all(is_hexit(it)) {
-			return sqlstate_42601('invalid Unicode escape: ${cs[i..].string()}')
+			return sqlstate_42601('invalid Unicode escape: ${runes_string(cs[i..])}')
 		}
 
 		mut code_point := u32(0)
@@ -841,14 +929,14 @@ fn unescape_unicode(s string, escape rune) !string {
 			code_point = code_point * 16 + u32(hexit_value(c))
 		}
 		if code_point > 0x10FFFF || (code_point >= 0xD800 && code_point <= 0xDFFF) {
-			return sqlstate_42601('invalid Unicode code point: ${cs[i..start + digits].string()}')
+			return sqlstate_42601('invalid Unicode code point: ${runes_string(cs[i..start + digits])}')
 		}
 
 		result << rune(code_point)
 		i = start + digits
 	}
 
-	return result.string()
+	return runes_string(result)
 }
 
 // The functions from here to is_exponent_at read the bytes of the statement s
@@ -981,6 +1069,16 @@ fn read_string_literal_parts_at(s string, end int, start int) !([]string, int, [
 		separator_features << 'F271'
 		separator_features << next_features
 		parts << next_parts
+		// -autofree does not free the arrays on the right of <<. The strings
+		// moved, so only the buffers are freed.
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe {
+					C.array__free(&next_features)
+					C.array__free(&next_parts)
+				}
+			}
+		}
 		return parts, next_end, separator_features
 	}
 
@@ -1097,7 +1195,8 @@ fn read_non_decimal_integer_at(s string, end int, start int, radix u32) !(string
 		return sqlstate_42601('invalid ${radix_name(radix)} integer: ${s[start..i + 1]}')
 	}
 
-	return s[start + 2..i], i
+	// V requires each value of a multi-return to be a copy, not part of a parameter.
+	return s[start + 2..i].clone(), i
 }
 
 // is_exponent_at returns true if s[i] is the E of an approximate numeric
@@ -1129,7 +1228,10 @@ fn radix_name(radix u32) string {
 // ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 23 to 25
 // ISO/IEC 9075-2:2023, 5.3, <literal>, General Rules, 4 to 6
 fn non_decimal_integer_value(digits string, radix u32) !string {
-	value := big.integer_from_radix(digits.replace('_', '').to_lower(), radix) or {
+	// Locals, because -autofree does not free the strings of a chain.
+	cleaned := digits.replace('_', '')
+	lower := cleaned.to_lower()
+	value := big.integer_from_radix(lower, radix) or {
 		return sqlstate_42601('invalid ${radix_name(radix)} integer: ${digits}')
 	}
 
@@ -1160,6 +1262,28 @@ fn is_identifier_char(c rune, is_not_first bool) bool {
 	}
 
 	return yes
+}
+
+// finish_token sets the position of the tokens that the lexer made for the text
+// from first_position to i (the tokens from start_tokens), and then replaces
+// the last tokens with one token if they are one (see tail_substitution). Each
+// kind of token calls it, and then continues with the next token. A "goto" to
+// the end of the loop would not free the values of the kind (the drops of a
+// block do not run with "goto" with -autofree).
+fn finish_token(mut tokens []Token, start_tokens int, first_position int, i int) {
+	for j in start_tokens .. tokens.len {
+		tokens[j].start = first_position
+		tokens[j].end = i
+	}
+	length, new_token := tail_substitution(tokens)
+	if length > 0 {
+		start := tokens[tokens.len - length].start
+		end := tokens[tokens.len - 1].end
+		// vsql makes the array shorter in place, and does not replace it
+		// with a copy. With -autofree, V does not free the old array.
+		tokens.trim(tokens.len - length)
+		tokens << Token{new_token, start, end, ''}
+	}
 }
 
 fn tail_substitution(tokens []Token) (int, int) {
@@ -1202,7 +1326,9 @@ fn tail_substitution(tokens []Token) (int, int) {
 // cannot be, such as SELECT and FROM, sorted by name. Non-reserved key words,
 // such as NAME, are not included, because an identifier can be one.
 pub fn reserved_words() []string {
-	mut words := []string{}
+	// The array has space for all of the tokens. With -autofree and without
+	// the garbage collector, an array that grows leaks its old memory.
+	mut words := []string{cap: token_labels.len}
 	for name in token_labels {
 		// Only words are tokens in the lexer (operators and literals are not).
 		// E is a regular identifier, unless it is directly after a number.
@@ -1315,7 +1441,8 @@ struct Keyword {
 const keywords_by_name = new_keywords_by_name()
 
 fn new_keywords_by_name() []Keyword {
-	mut keywords := []Keyword{}
+	// See reserved_words.
+	mut keywords := []Keyword{cap: token_labels.len}
 	for tok_pos, tok_name in token_labels {
 		// The name of an operator or a literal is not a word.
 		if tok_name != '' && !tok_name.starts_with('OPERATOR_') && !tok_name.starts_with('LITERAL_') {

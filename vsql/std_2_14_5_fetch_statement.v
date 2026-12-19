@@ -59,11 +59,23 @@ fn (stmt FetchStatement) execute(mut conn Connection, params map[string]Value, e
 	if !cursor.move(stmt.orientation.direction, j) {
 		conn.add_warning(sqlstate_02000())
 
-		return new_result(cursor.columns, []Row{}, elapsed_parse, t.elapsed())
+		// A Result, not new_result, because -autofree does not free an array
+		// literal that is an argument of a function that copies it into a
+		// struct.
+		return Result{
+			columns:       cursor.columns
+			rows:          []Row{}
+			elapsed_parse: elapsed_parse
+			elapsed_exec:  t.elapsed()
+		}
 	}
 
-	return new_result(cursor.columns, [cursor.rows[cursor.position]], elapsed_parse,
-		t.elapsed())
+	return Result{
+		columns:       cursor.columns
+		rows:          [cursor.rows[cursor.position]]
+		elapsed_parse: elapsed_parse
+		elapsed_exec:  t.elapsed()
+	}
 }
 
 // number returns the value of ABSOLUTE or RELATIVE, which must be an exact
@@ -79,8 +91,14 @@ fn (o FetchOrientation) number(mut conn Connection, params map[string]Value) !i6
 		params: params
 	}
 
-	return exact_integer('${o.direction.str().to_upper()} value', value.compile(mut c)!.eval(mut conn,
-		Row{}, params)!)
+	compiled_expr := value.compile(mut c)!
+	// Locals, because -autofree does not free a call result that is a
+	// receiver, an interpolation or an argument with "!".
+	direction := o.direction.str()
+	upper := direction.to_upper()
+	description := '${upper} value'
+	n := compiled_expr.eval(mut conn, Row{}, params)!
+	return exact_integer(description, n)
 }
 
 // move moves the cursor for a FETCH, and returns true if the cursor is on a

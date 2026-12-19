@@ -110,28 +110,9 @@ fn register_string_funcs(mut conn Connection) ! {
 	// CHARACTER LARGE OBJECT.
 	$for typ in SQLType.values {
 		if typ.value !in [.is_character, .is_binary] {
-			conn.register_func(Func{
-				name:                 'QUOTE'
-				arg_types:            [
-					match typ.value {
-						// The size of an interval is its qualifier, so 0 is not
-						// valid.
-						.is_interval_year_month { make_interval_year_month }
-						.is_interval_day_time { make_interval_day_time }
-						else { Type{typ.value, 0, 0, false, false} }
-					},
-				]
-				func:                 func_quote
-				return_type:          if typ.value in [.is_clob, .is_blob] {
-					Type{.is_clob, 0, 0, false, false}
-				} else {
-					varchar
-				}
-				called_on_null_input: true
-				is_deterministic:     true
-				features:             [vsql_quote]
-				arg_names:            ['VALUE']
-			})!
+			// The body is a function call, because V does not free the locals of
+			// a $for body under -autofree.
+			register_quote_func(mut conn, typ.value)!
 		}
 	}
 	conn.register_func(Func{'QUOTE_IDENT', [varchar], false, func_quote_ident, varchar, false, true, [
@@ -143,6 +124,36 @@ fn register_string_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'TRANSLATE', [varchar, varchar, varchar], false, func_translate, varchar, false, true, [
 		vsql_translate,
 	], [], false})!
+}
+
+// register_quote_func registers the QUOTE for an argument of type typ (see
+// register_string_funcs).
+fn register_quote_func(mut conn Connection, typ SQLType) ! {
+	// A local, because -autofree does not free a struct literal (with a match
+	// in it) that is an argument of a ! call.
+	func := Func{
+		name:                 'QUOTE'
+		arg_types:            [
+			match typ {
+				// The size of an interval is its qualifier, so 0 is not
+				// valid.
+				.is_interval_year_month { make_interval_year_month }
+				.is_interval_day_time { make_interval_day_time }
+				else { Type{typ, 0, 0, false, false} }
+			},
+		]
+		func:                 func_quote
+		return_type:          if typ in [.is_clob, .is_blob] {
+			Type{.is_clob, 0, 0, false, false}
+		} else {
+			Type{.is_varchar, 0, 0, false, false}
+		}
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_quote]
+		arg_names:            ['VALUE']
+	}
+	conn.register_func(func)!
 }
 
 // QUOTE(any) CHARACTER VARYING
@@ -158,7 +169,7 @@ fn func_quote(_ FunctionContext, args []Value) !Value {
 
 	// The type is a CHARACTER VARYING without a maximum length, like the
 	// declared type, also for NULL.
-	return new_varchar_value(s).with_type(Type{.is_varchar, 0, 0, false, false})
+	return new_typed_string_value(Type{.is_varchar, 0, 0, false, false}, s)
 }
 
 // QUOTE_IDENT(CHARACTER VARYING) CHARACTER VARYING
@@ -205,14 +216,26 @@ fn func_ends_with(_ FunctionContext, args []Value) !Value {
 // many code points (such as a letter and then a combining accent) does not
 // stay together.
 fn func_reverse(_ FunctionContext, args []Value) !Value {
-	return new_varchar_value(args[0].string_value().runes().reverse().string())
+	// Locals, because -autofree does not free the call results of a chain.
+	s := args[0].string_value()
+	mut runes := s.runes()
+	runes.reverse_in_place()
+	reversed := runes_string(runes)
+	value := new_varchar_value(reversed)
+
+	return value
 }
 
 // REVERSE(BINARY VARYING) BINARY VARYING, and for a BINARY LARGE OBJECT
 //
 // The octets in the opposite order.
 fn func_reverse_binary(_ FunctionContext, args []Value) !Value {
-	return new_binary_string_value(args[0].typ.typ, args[0].string_value().bytes().reverse().bytestr())
+	// Locals, because -autofree does not free a call result that is a receiver,
+	// an argument or an operand.
+	text := args[0].string_value()
+	octets := text.bytes()
+	reversed := octets.reverse()
+	return new_binary_string_value(args[0].typ.typ, reversed.bytestr())
 }
 
 // TRANSLATE(CHARACTER VARYING, CHARACTER VARYING, CHARACTER VARYING) CHARACTER VARYING
@@ -244,7 +267,7 @@ fn func_translate(_ FunctionContext, args []Value) !Value {
 		}
 	}
 
-	return new_varchar_value(result.string())
+	return new_varchar_value(runes_string(result))
 }
 
 // LEFT(CHARACTER VARYING, BIGINT) CHARACTER VARYING
@@ -254,7 +277,7 @@ fn func_translate(_ FunctionContext, args []Value) !Value {
 // n is more than its length, and an empty string when -n is.
 fn func_left(_ FunctionContext, args []Value) !Value {
 	runes := args[0].string_value().runes()
-	return new_varchar_value(runes[..left_right_keep(runes.len, args[1].int_value())].string())
+	return new_varchar_value(runes_string(runes[..left_right_keep(runes.len, args[1].int_value())]))
 }
 
 // RIGHT(CHARACTER VARYING, BIGINT) CHARACTER VARYING
@@ -262,7 +285,7 @@ fn func_left(_ FunctionContext, args []Value) !Value {
 // The last n characters, or all but the first -n, see func_left.
 fn func_right(_ FunctionContext, args []Value) !Value {
 	runes := args[0].string_value().runes()
-	return new_varchar_value(runes[runes.len - left_right_keep(runes.len, args[1].int_value())..].string())
+	return new_varchar_value(runes_string(runes[runes.len - left_right_keep(runes.len, args[1].int_value())..]))
 }
 
 // LEFT(BINARY VARYING, BIGINT) BINARY VARYING, and for a BINARY LARGE OBJECT
@@ -335,18 +358,21 @@ fn func_initcap(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	mut result := strings.new_builder(s.len)
 	mut in_word := false
-	for r in s.runes_iterator() {
+	mut i := 0
+	for i < s.len {
+		r, n := decode_rune_at(s, i)
+		i += n
 		if !utf8.is_letter(r) && !utf8.is_number(r) {
 			result.write_rune(r)
 			in_word = false
 			continue
 		}
 
-		result.write_string(replace_case_mappings(r.str(), if in_word {
-			lower_case_mappings
+		if in_word {
+			write_case_mapping(mut result, r, lower_case_mappings)
 		} else {
-			upper_case_mappings
-		}))
+			write_case_mapping(mut result, r, upper_case_mappings)
+		}
 		in_word = true
 	}
 
@@ -366,15 +392,18 @@ fn func_chr(_ FunctionContext, args []Value) !Value {
 
 	s := rune(n).str()
 	check_noncharacters(s)!
+	value := new_varchar_value(s)
 
-	return new_varchar_value(s)
+	return value
 }
 
 // UNICODE(CHARACTER VARYING) INTEGER
 //
 // The Unicode code point of the first character, or 0 for an empty string.
 fn func_unicode(_ FunctionContext, args []Value) !Value {
-	for r in args[0].string_value().runes_iterator() {
+	s := args[0].string_value()
+	if s.len > 0 {
+		r, _ := decode_rune_at(s, 0)
 		return new_integer_value(int(r))
 	}
 

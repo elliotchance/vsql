@@ -40,6 +40,23 @@ mut:
 	stats StepStats
 }
 
+// set_sort_keys sets the ORDER BY of a grouped query. The operation gets its
+// own copy of each argument, so that Plan.free can free it.
+fn (mut o GroupOperation) set_sort_keys(sort_keys []SortSpecification, result_columns map[string][]ValueExpression) {
+	// An assignment to a field through a reference does not free the old
+	// value. Each is empty (see new_group_operation), but the map has memory.
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				o.sort_keys.free()
+				free_sort_keys(mut o.result_columns)
+			}
+		}
+	}
+	o.sort_keys = sort_keys
+	o.result_columns = result_columns
+}
+
 fn (o &GroupOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
@@ -86,7 +103,7 @@ fn group_column(expr Identifier, tables map[string]&Table) !Column {
 	if expr.entity_name == '' {
 		mut tables_with_column := map[string]bool{}
 		for _, table in tables {
-			if _ := table.column(expr.sub_entity_name) {
+			if table.has_column(expr.sub_entity_name) {
 				tables_with_column[table.name.id()] = true
 			}
 		}
@@ -101,7 +118,7 @@ fn group_column(expr Identifier, tables map[string]&Table) !Column {
 			continue
 		}
 
-		if column := table.column(expr.sub_entity_name) {
+		if column := table.find_column(expr.sub_entity_name) {
 			return column
 		}
 	}
@@ -133,7 +150,9 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 	// vsql copies the data, because it adds the aggregate results to it below.
 	// Without a copy, set[0] has the same map. When the map grows, set[0] can
 	// lose its values before the next aggregate function reads them.
-	mut final_rows := []Row{}
+	// The capacity, so that the array never grows (-autofree does not free
+	// the buffer that it outgrows).
+	mut final_rows := []Row{cap: sets.len}
 	for set in sets {
 		final_rows << if set.len > 0 {
 			Row{
@@ -167,6 +186,9 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 	if having := o.having {
 		having.compile(mut agg_c)!
 	}
+	// -autofree does not free the old value of a field that is assigned, so
+	// this frees it.
+	unsafe { free_sort_keys(mut agg_c.result_columns) }
 	agg_c.result_columns = o.result_columns.clone()
 	for spec in o.sort_keys {
 		spec.expr.compile(mut agg_c)!
@@ -191,18 +213,17 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 				}
 				JsonArrayAggregate {
 					set := filter_rows(mut c, aggregate.filter, group)!
-					final_rows[i].data.set(key, aggregate.eval(mut c, set)!)
+					json := aggregate.eval(mut c, set)!
+					final_rows[i].data.set(key, json)
 				}
 				JsonObjectAggregate {
 					set := filter_rows(mut c, aggregate.filter, group)!
-					final_rows[i].data.set(key, aggregate.eval(mut c, set)!)
+					json := aggregate.eval(mut c, set)!
+					final_rows[i].data.set(key, json)
 				}
 				ListaggSetFunction {
 					set := filter_rows(mut c, aggregate.filter, group)!
-					value, eliminated := aggregate.eval(mut c, set)!
-					if eliminated {
-						null_eliminated = true
-					}
+					value := aggregate.eval(mut c, set, &null_eliminated)!
 					final_rows[i].data.set(key, value)
 				}
 				OrderedSetFunction {
@@ -222,8 +243,8 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 					// V405-08).
 					if aggregate.function_name in arg_extreme_functions {
 						key_arg := aggregate.args[1].compile(mut c)!
-						mut values := []Value{}
-						mut keys := []Value{}
+						mut values := []Value{cap: set.len}
+						mut keys := []Value{cap: set.len}
 						for row in set {
 							k := key_arg.eval(mut o.conn, row, o.params)!
 							if k.is_null {
@@ -234,8 +255,11 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 							keys << k
 						}
 
-						final_rows[i].data.set(key, eval_arg_extreme(o.conn, aggregate.function_name,
-							values, keys, arg.typ)!)
+						// A local, because -autofree does not free a call result
+						// that is an argument.
+						extreme := eval_arg_extreme(o.conn, aggregate.function_name,
+							values, keys, arg.typ)!
+						final_rows[i].data.set(key, extreme)
 						continue
 					}
 
@@ -243,8 +267,8 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 					// values is NULL (GR 8.a).
 					if aggregate.args.len == 2 {
 						arg2 := aggregate.args[1].compile(mut c)!
-						mut ys := []Value{}
-						mut xs := []Value{}
+						mut ys := []Value{cap: set.len}
+						mut xs := []Value{cap: set.len}
 						for row in set {
 							y := arg.eval(mut o.conn, row, o.params)!
 							x := arg2.eval(mut o.conn, row, o.params)!
@@ -260,12 +284,15 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 							arg.typ,
 							arg2.typ,
 						])
-						final_rows[i].data.set(key, eval_binary_set_function(mut o.conn, aggregate.function_name,
-							ys, xs, typ)!)
+						binary := eval_binary_set_function(mut o.conn, aggregate.function_name,
+							ys, xs, typ)!
+						final_rows[i].data.set(key, binary)
 						continue
 					}
 
-					mut values := []Value{}
+					// The capacity, so that the array never grows (-autofree
+					// does not free the buffer that it outgrows).
+					mut values := []Value{cap: set.len}
 					for row in set {
 						value := arg.eval(mut o.conn, row, o.params)!
 						if value.is_null {
@@ -278,8 +305,9 @@ fn (mut o GroupOperation) execute(rows []Row) ![]Row {
 						values = distinct_values(mut o.conn, values, arg.typ)!
 					}
 
-					final_rows[i].data.set(key, eval_set_function(mut o.conn, aggregate.function_name,
-						values, arg.typ)!)
+					result := eval_set_function(mut o.conn, aggregate.function_name,
+						values, arg.typ)!
+					final_rows[i].data.set(key, result)
 				}
 			}
 		}

@@ -29,13 +29,16 @@ fn (mut catalog CatalogConnection) register_column_column_usage_view() ! {
 					for used_column in table.columns {
 						name := used_column.name.sub_entity_name
 						if name in used {
-							t.next_values([
+							// A local, because -autofree does not free an array literal that is
+							// an argument (https://github.com/vlang/v/issues/33491).
+							row_values := [
 								new_varchar_value(c.catalog_name), // TABLE_CATALOG
 								new_varchar_value(table.name.schema_name), // TABLE_SCHEMA
 								new_varchar_value(table.name.entity_name), // TABLE_NAME
 								new_varchar_value(name), // COLUMN_NAME
 								new_varchar_value(column.name.sub_entity_name), // DEPENDENT_COLUMN
-							])
+							]
+							t.next_values(row_values)
 						}
 					}
 				}

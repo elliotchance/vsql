@@ -1,5 +1,6 @@
 module vsql
 
+import strings
 import time
 
 // ISO/IEC 9075-2:2023, 11.3, <table definition>
@@ -124,9 +125,19 @@ fn (stmt TableDefinition) execute(mut conn Connection, _ map[string]Value, elaps
 // create creates the table and returns true, or false if it already exists with
 // IF NOT EXISTS. The caller must have the write connection open.
 fn (stmt TableDefinition) create(mut conn Connection) !bool {
-	created, _ := stmt.create_table(mut conn, false, [])!
+	result := stmt.create_table(mut conn, false, [])!
+	// A local, because -autofree does not free result when the return uses a
+	// field of it.
+	created := result.created
 
 	return created
+}
+
+// CreatedTable is the result of create_table. It is a struct, because
+// -autofree does not free the values of a multiple return.
+struct CreatedTable {
+	created bool
+	table   Table
 }
 
 // create_table creates the table (see create) and also returns the table. When
@@ -134,8 +145,8 @@ fn (stmt TableDefinition) create(mut conn Connection) !bool {
 // But the foreign keys get names (which cannot be in reserved_names), and the
 // returned table has them. Thus, the caller can add them when the tables that
 // they reference exist (see SchemaDefinition.create_elements).
-fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys bool, reserved_names []string) !(bool, Table) {
-	mut table_name := conn.resolve_schema_identifier(stmt.table_name)!
+fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys bool, reserved_names []string) !CreatedTable {
+	table_name := conn.resolve_schema_identifier(stmt.table_name)!
 	check_writable_schema(table_name)!
 	mut catalog := conn.catalog_for(table_name)
 	if table_name.storage_id() in catalog.storage.tables
@@ -144,19 +155,81 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		// The table does not change, and vsql does not compare it with this
 		// definition. vsql also does not check the definition.
 		if stmt.if_not_exists {
-			return false, Table{}
+			return CreatedTable{}
 		}
 
 		// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 7
 		return sqlstate_42p07_table(table_name) // duplicate table
 	}
 
-	definition := stmt.as_table_elements(mut conn)!.with_like_columns(mut conn, table_name)!
+	// A definition without AS or LIKE is used as it is. as_table_elements and
+	// with_like_columns return a copy of a definition that they do not change,
+	// and -autofree does not free the original. AS replaces the <table
+	// element list>, so a definition has either AS or LIKE.
+	//
+	// Each definition is a local, because -autofree does not free the result
+	// of "call()!" when it calls a method of it.
+	if stmt.as_subquery != none {
+		elements := stmt.as_table_elements(mut conn)!
+		return elements.create_defined_table(mut conn, stmt, table_name, mut catalog,
+			defer_foreign_keys, reserved_names)
+	}
+	if stmt.table_elements.any(it is LikeClause) {
+		definition := stmt.with_like_columns(mut conn, table_name)!
+		return definition.create_defined_table(mut conn, stmt, table_name, mut catalog,
+			defer_foreign_keys, reserved_names)
+	}
+	return stmt.create_defined_table(mut conn, stmt, table_name, mut catalog, defer_foreign_keys,
+		reserved_names)
+}
+
+// create_defined_table is create_table for the definition of stmt, which has
+// the columns of AS and LIKE.
+fn (definition TableDefinition) create_defined_table(mut conn Connection, stmt TableDefinition, table_name Identifier, mut catalog CatalogConnection, defer_foreign_keys bool, reserved_names []string) !CreatedTable {
 	definition.check_limits(table_name)!
 	mut table := definition.table(table_name, 0)!
-	mut other_names := catalog.storage.schema_constraint_names(table_name)
+	// -autofree does not free table when one of the checks fails.
+	complete_new_table(mut conn, mut table, mut catalog, defer_foreign_keys, reserved_names) or {
+		unsafe { table.free() }
+		return err
+	}
+
+	// Storage.create_table copies the table that it keeps.
+	catalog.storage.create_table(table, defer_foreign_keys)!
+
+	// WITH DATA inserts the rows of the query into the new table.
+	//
+	// ISO/IEC 9075-2:2023, 11.3, <table definition>, General Rules, 10
+	if as_subquery := stmt.as_subquery {
+		if as_subquery.with_data {
+			// A local, because -autofree does not always free a map literal that
+			// is an argument (as_table_elements leaked it).
+			no_params := map[string]Value{}
+			// A copy of table_name, because -autofree does not free a variable
+			// that one branch moves (https://github.com/vlang/v/issues/33765).
+			InsertStatement{
+				table_name: table_name.clone()
+				query:      as_subquery.query
+			}.insert(mut conn, no_params)!
+		}
+	}
+
+	return CreatedTable{
+		created: true
+		table:   table
+	}
+}
+
+// complete_new_table names the constraints of a new table, resolves its
+// generated columns and foreign keys, and checks its defaults and CHECK
+// constraints (see create_table).
+fn complete_new_table(mut conn Connection, mut table Table, mut catalog CatalogConnection, defer_foreign_keys bool, reserved_names []string) ! {
+	mut other_names := catalog.storage.schema_constraint_names(table.name)
 	other_names << reserved_names
-	table.name_constraints(other_names, catalog.storage.schema_index_names(table_name))!
+	// A local, because -autofree does not free a call result that is an
+	// argument of a call with "!".
+	index_names := catalog.storage.schema_index_names(table.name)
+	table.name_constraints(other_names, index_names)!
 	resolve_generated_columns(mut conn, mut table, 0)!
 	if !defer_foreign_keys {
 		resolve_foreign_keys(mut conn, mut table)!
@@ -165,25 +238,6 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		check_default_clause(mut conn, column)!
 	}
 	check_new_check_constraints(mut conn, table, 0)!
-
-	catalog.storage.create_table(Table{
-		...table
-		foreign_keys: if defer_foreign_keys { []ForeignKey{} } else { table.foreign_keys }
-	})!
-
-	// WITH DATA inserts the rows of the query into the new table.
-	//
-	// ISO/IEC 9075-2:2023, 11.3, <table definition>, General Rules, 10
-	if as_subquery := stmt.as_subquery {
-		if as_subquery.with_data {
-			InsertStatement{
-				table_name: table_name
-				query:      as_subquery.query
-			}.insert(mut conn, map[string]Value{})!
-		}
-	}
-
-	return true, table
 }
 
 // as_table_elements returns the definition with the columns of its <as subquery
@@ -201,13 +255,16 @@ fn (stmt TableDefinition) as_table_elements(mut conn Connection) !TableDefinitio
 	// without parameters, because the query cannot use them.
 	//
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 4 and 16
-	plan := create_plan(as_subquery.query, map[string]Value{}, mut conn) or {
+	// A local, because -autofree does not always free a map literal that
+	// is an argument (as_table_elements leaked it).
+	no_params := map[string]Value{}
+	plan := create_plan(as_subquery.query, no_params, mut conn) or {
 		if err is SQLState42P02 {
 			return sqlstate_42601('parameter ${err.parameter_name} cannot be used in CREATE TABLE')
 		}
 		return err
 	}
-	query_columns := plan.columns()
+	query_columns := plan_columns(plan.operations)
 
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 10.e
 	if as_subquery.columns.len > 0 && as_subquery.columns.len != query_columns.len {
@@ -221,11 +278,11 @@ fn (stmt TableDefinition) as_table_elements(mut conn Connection) !TableDefinitio
 	mut elements := []TableElement{}
 	for i, column in query_columns {
 		name := if as_subquery.columns.len > 0 {
-			as_subquery.columns[i].sub_entity_name
+			as_subquery.columns[i].sub_entity_name.clone()
 		} else if column.unnamed {
 			return sqlstate_42601('column ${i + 1} of the query needs a name, or a column name list is needed')
 		} else {
-			column.name.sub_entity_name
+			column.name.sub_entity_name.clone()
 		}
 		// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 10.f.ii, 10.f.iii, 10.f.iv and 10.g
 		elements << Column{
@@ -273,53 +330,55 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 			}
 
 			for column in like_table.columns {
-				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iii and 9.b.v
-				mut new_column := Column{
-					name:     Identifier{
-						sub_entity_name: column.name.sub_entity_name
-					}
-					typ:      column.typ
-					not_null: column.not_null
-				}
-
+				// The column is made once from its parts, because -autofree does
+				// not free the old value of a variable that is assigned.
+				//
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.5
+				mut identity_column := ?IdentityColumn(none)
 				if identity := column.identity {
 					if include_identity {
-						new_column = Column{
-							...new_column
-							identity: &IdentityColumn{
-								always:  identity.always
-								options: [
-									SequenceGeneratorOption(SequenceGeneratorStartWithOption{new_bigint_value(identity.sequence.start_value)}),
-									SequenceGeneratorIncrementByOption{new_bigint_value(identity.sequence.increment_by)},
-									SequenceGeneratorMinvalueOption{new_bigint_value(identity.sequence.min_value)},
-									SequenceGeneratorMaxvalueOption{new_bigint_value(identity.sequence.max_value)},
-									SequenceGeneratorCycleOption{identity.sequence.cycle},
-								]
-							}
+						identity_column = IdentityColumn{
+							always:  identity.always
+							options: [
+								SequenceGeneratorOption(SequenceGeneratorStartWithOption{new_bigint_value(identity.sequence.start_value)}),
+								SequenceGeneratorIncrementByOption{new_bigint_value(identity.sequence.increment_by)},
+								SequenceGeneratorMinvalueOption{new_bigint_value(identity.sequence.min_value)},
+								SequenceGeneratorMaxvalueOption{new_bigint_value(identity.sequence.max_value)},
+								SequenceGeneratorCycleOption{identity.sequence.cycle},
+							]
 						}
 					}
 				}
 
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.6
+				mut generated_clause := ?&GenerationClause(none)
 				if generated := column.generated {
 					if include_generated {
-						new_column = Column{
-							...new_column
-							generated: like_generated_column(table_name, generated.text)!.generated
-						}
+						generated_clause = like_generated_column(table_name, generated.text)!.generated
 					}
 				}
 
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.7
+				mut default_option := ?&DefaultOption(none)
+				mut default_text := ''
 				if default_value := column.default_value {
 					if include_defaults {
-						new_column = Column{
-							...new_column
-							default_value: default_value
-							default_text:  column.default_text
-						}
+						default_option = default_value
+						default_text = column.default_text
 					}
+				}
+
+				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iii and 9.b.v
+				new_column := Column{
+					name:          Identifier{
+						sub_entity_name: column.name.sub_entity_name
+					}
+					typ:           column.typ
+					not_null:      column.not_null
+					default_value: default_option
+					default_text:  default_text
+					identity:      identity_column
+					generated:     generated_clause
 				}
 
 				elements << new_column
@@ -346,7 +405,9 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.6.A and 9.b.iv.6.B
 fn like_generated_column(table_name Identifier, text string) !Column {
 	tokens := tokenize(text)!
-	mut new_text := ''
+	// A builder, and a local for each part, because -autofree does not free
+	// the old value of "+=", or a slice that is an argument.
+	mut sb := strings.new_builder(text.len)
 	mut from := 0
 	for i, token in tokens {
 		// A name with a period after it is the qualifier of the name after the
@@ -355,13 +416,18 @@ fn like_generated_column(table_name Identifier, text string) !Column {
 		// is part of the number.
 		if token.token != token_literal_number && i + 2 < tokens.len
 			&& tokens[i + 1].token == token_operator_period {
-			new_text += text[from..token.start]
+			part := text[from..token.start]
+			sb.write_string(part)
 			from = tokens[i + 2].start
 		}
 	}
-	new_text += text[from..]
-
-	stmt := parse_definition('CREATE TABLE ${table_name.storage_sql()} (c INTEGER GENERATED ALWAYS AS ${new_text})'.bytes())!
+	rest := text[from..]
+	sb.write_string(rest)
+	new_text := sb.str()
+	storage_name := table_name.storage_sql()
+	sql := 'CREATE TABLE ${storage_name} (c INTEGER GENERATED ALWAYS AS ${new_text})'
+	sql_bytes := sql.bytes()
+	stmt := parse_definition(sql_bytes)!
 
 	return (stmt as TableDefinition).table_elements[0] as Column
 }
@@ -372,7 +438,7 @@ fn (mut conn Connection) like_table(name Identifier) !Table {
 	table_name := conn.resolve_table_identifier(name, true)!
 	catalog := conn.catalog_for(table_name)
 	id := table_name.storage_id()
-	if table := catalog.storage.tables[id] {
+	if table := catalog.storage.find_table(id) {
 		return table
 	}
 
@@ -405,7 +471,10 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 	mut unique_constraints := []UniqueConstraint{}
 	mut foreign_keys := []ForeignKey{}
 	mut column_names := map[string]bool{}
-	for table_element in stmt.table_elements {
+	// A pointer to each element, because -autofree does not free a copy of it
+	// (from "for x in" or an index) at the end of each iteration.
+	for e in 0 .. stmt.table_elements.len {
+		table_element := unsafe { &stmt.table_elements[e] }
 		match table_element {
 			Column {
 				if table_element.name.sub_entity_name in column_names {
@@ -413,39 +482,30 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 				}
 				column_names[table_element.name.sub_entity_name] = true
 
-				mut column := Column{
-					...table_element
-					name: Identifier{
-						catalog_name:    table_name.catalog_name
-						schema_name:     table_name.schema_name
-						entity_name:     table_name.entity_name
-						sub_entity_name: table_element.name.sub_entity_name
-					}
-				}
-
 				// A table can have at most one identity column (also for ADD
 				// COLUMN), which is implicitly NOT NULL.
 				//
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 15
 				// ISO/IEC 9075-2:2023, 11.11, <add column definition>, Syntax Rules, 3
 				// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 16
-				if identity := column.identity {
-					if _ := Table{
-						columns: columns
-					}.identity_column()
-					{
+				if identity := table_element.identity {
+					if has_identity_column(columns) {
 						return sqlstate_42601_table('table ${table_name} has more than one identity column', table_name)
 					}
-					column = Column{
-						...column
-						not_null: true
-						identity: &IdentityColumn{
-							...identity
-							sequence: new_identity_sequence(column, identity.options)!
-						}
+					// The sequence needs the column without its identity.
+					column := table_column(table_name, table_element, none)
+					sequence := new_identity_sequence(column, identity.options)!
+					// A local, because -autofree does not free a struct literal
+					// that is an argument (table_column copies it).
+					identity_column := IdentityColumn{
+						always:   identity.always
+						options:  identity.options
+						sequence: sequence
 					}
+					columns << table_column(table_name, table_element, identity_column)
+				} else {
+					columns << table_column(table_name, table_element, none)
 				}
-				columns << column
 			}
 			CheckConstraintDefinition {
 				check_constraints << CheckConstraintDefinition{
@@ -586,20 +646,28 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 	// Each unique constraint must have a different set of columns, in any order.
 	//
 	// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 6.c
-	mut column_sets := map[string]bool{}
-	mut all_unique_columns := [primary_key]
-	all_unique_columns << unique_constraints.map(it.columns)
-	for unique_columns in all_unique_columns {
-		if unique_columns.len == 0 {
+	//
+	// Position -1 is the PRIMARY KEY. Indexes, loops and no map, because
+	// -autofree copies each value of a for loop, does not free the result of
+	// map (https://github.com/vlang/v/issues/33831), and never frees a local
+	// map (https://github.com/vlang/v/issues/33839).
+	mut column_sets := []string{}
+	for i in -1 .. unique_constraints.len {
+		// A call, not an if expression, because -autofree copies the string
+		// of an if expression into column_sets, and does not free it.
+		set := unique_column_set_at(primary_key, unique_constraints, i)
+		if set == '' {
 			continue
 		}
-		mut sorted := unique_columns.clone()
-		sorted.sort()
-		set := sorted.map(delimit_identifier(it)).join(', ')
 		if set in column_sets {
-			return sqlstate_42601_table('UNIQUE (${unique_columns.map(requote_identifier(it)).join(', ')}) has the same columns as another unique constraint', table_name)
+			listed := if i < 0 {
+				requoted_column_list(primary_key)
+			} else {
+				requoted_column_list(unique_constraints[i].columns)
+			}
+			return sqlstate_42601_table('UNIQUE (${listed}) has the same columns as another unique constraint', table_name)
 		}
-		column_sets[set] = true
+		column_sets << set
 	}
 
 	// Columns in the PRIMARY KEY are implicitly NOT NULL, even when the
@@ -608,12 +676,15 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 	// Table.deferrable_not_nulls).
 	//
 	// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 8
-	for i, column in columns {
-		columns[i] = Column{
-			...column
-			not_null: column.name.sub_entity_name in primary_key
-				|| (column.not_null && column.name.sub_entity_name !in deferrable_not_nulls)
-		}
+	//
+	// An index loop, because after a for-in loop over columns, -autofree copies
+	// columns into the table below, and does not free columns.
+	for i in 0 .. columns.len {
+		not_null := columns[i].name.sub_entity_name in primary_key
+			|| (columns[i].not_null && columns[i].name.sub_entity_name !in deferrable_not_nulls)
+		// The field is set in place, because -autofree does not free an element
+		// that an assignment replaces (https://github.com/vlang/v/issues/33673).
+		columns[i].not_null = not_null
 	}
 
 	return Table{
@@ -629,6 +700,68 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 		unique_constraints:          unique_constraints
 		foreign_keys:                foreign_keys
 	}
+}
+
+// table_column is the column of the table for the column of a <table element
+// list>. An identity column is also NOT NULL. It is a function, because
+// -autofree copies a local struct that is pushed to an array (or assigned) and
+// does not free the original. Each field is named, and "...e" is not used,
+// because -autofree copies the name of e for the struct update and does not
+// free the copy.
+fn table_column(table_name Identifier, e Column, identity ?IdentityColumn) Column {
+	return Column{
+		name:           Identifier{
+			catalog_name:    table_name.catalog_name
+			schema_name:     table_name.schema_name
+			entity_name:     table_name.entity_name
+			sub_entity_name: e.name.sub_entity_name
+		}
+		typ:            e.typ
+		not_null:       e.not_null || identity != none
+		default_value:  e.default_value
+		default_text:   e.default_text
+		identity:       identity
+		generated:      e.generated
+		unnamed:        e.unnamed
+		from_aggregate: e.from_aggregate
+		recursive:      e.recursive
+		features:       e.features
+	}
+}
+
+// unique_column_set is the columns of a unique constraint in order, so that two
+// constraints with the same columns in a different order have the same set.
+fn unique_column_set(columns []string) string {
+	mut sorted := columns.clone()
+	sorted.sort()
+	mut parts := []string{cap: sorted.len}
+	for i in 0 .. sorted.len {
+		part := delimit_identifier(sorted[i])
+		parts << part
+	}
+
+	return parts.join(', ')
+}
+
+// unique_column_set_at is the unique_column_set of the PRIMARY KEY (i is -1)
+// or of the ith unique constraint.
+fn unique_column_set_at(primary_key []string, unique_constraints []UniqueConstraint, i int) string {
+	if i < 0 {
+		return unique_column_set(primary_key)
+	}
+	return unique_column_set(unique_constraints[i].columns)
+}
+
+// requoted_column_list is the columns of a unique constraint, as they are in
+// an error message.
+fn requoted_column_list(columns []string) string {
+	mut parts := []string{cap: columns.len}
+	for i in 0 .. columns.len {
+		part := requote_identifier(columns[i])
+		parts << part
+	}
+
+	return parts.join(', ')
 }
 
 // table_constraint_name returns the name of a constraint of a table, or empty
@@ -711,9 +844,14 @@ fn (mut p Parser) table_definition() !TableDefinition {
 
 	p.expect(token_operator_left_paren)!
 	mut elements := []TableElement{}
-	elements << p.table_element()!
+	// Each element is a local, because -autofree does not free the array of a
+	// propagated call result that is appended
+	// (https://github.com/vlang/v/issues/34956).
+	first := p.table_element()!
+	elements << first
 	for p.accept(token_operator_comma) {
-		elements << p.table_element()!
+		element := p.table_element()!
+		elements << element
 	}
 	p.expect(token_operator_right_paren)!
 	p.flag_unique_columns(elements)
@@ -779,12 +917,16 @@ fn (mut p Parser) as_subquery_clause() !AsSubqueryClause {
 // clause> (T171).
 fn (mut p Parser) table_element() ![]TableElement {
 	match p.peek() {
+		// Each element is a local, because -autofree makes the array before the
+		// call and does not free it when the call fails.
 		token_constraint, token_unique, token_primary, token_foreign, token_check {
-			return [p.table_constraint_definition()!]
+			constraint := p.table_constraint_definition()!
+			return [constraint]
 		}
 		token_like {
 			p.flag('T171')
-			return [TableElement(p.like_clause()!)]
+			like := p.like_clause()!
+			return [TableElement(like)]
 		}
 		else {
 			return p.column_definition()!

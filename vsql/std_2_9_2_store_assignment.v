@@ -42,6 +42,10 @@ pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
 // cast converts v to the type t with the rules of a store assignment. A CAST
 // also uses these rules for most types.
 //
+// The result is always a new value, also when it is equal to v. If cast
+// returned v, -autofree would clone each result (as it could be v), and a
+// new result would leak.
+//
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 1-3
 fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 	// - GR 1. T is t and V is v.
@@ -53,7 +57,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 	if v.is_null {
 		// - GR 3.a.i and 3.a.iv. T is set to the null value.
 		if !v.typ.not_null {
-			return v
+			return v.clone()
 		}
 
 		// - GR 3.a.ii and 3.a.iii. The module checks the indicator of a host
@@ -65,7 +69,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 	// reference. Thus vsql does not read and write it again, such as when an
 	// UPDATE changes a different column of the row.
 	if v.is_large && v.typ.typ == t.typ && v.typ.size == t.size {
-		return v
+		return v.clone()
 	}
 
 	// - GR 3.b. Otherwise, by the type of T:
@@ -90,7 +94,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 
 			// - GR 3.b.xv.1. V is already of the type of T.
 			if v.typ == t {
-				return v
+				return v.clone()
 			}
 
 			// - GR 3.b.xv.2 and 3.b.xv.3. cast_numeric rounds or truncates V to
@@ -109,15 +113,17 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 			// - GR 3.b.xvi.1. When only one of them has a time zone, V is first cast
 			// to the type of T.
 			if t.typ == .is_timestamp_with_time_zone && v.typ.typ == .is_timestamp_without_time_zone {
-				return cast(mut conn, msg, cast_timestamp_without_to_timestamp_with(conn, v, t)!, t)
+				mut with_zone := cast_timestamp_without_to_timestamp_with(conn, v, t)!
+				return cast_converted(mut conn, msg, mut with_zone, t)
 			}
 			if t.typ == .is_timestamp_without_time_zone && v.typ.typ == .is_timestamp_with_time_zone {
-				return cast(mut conn, msg, cast_timestamp_with_to_timestamp_without(conn, v, t)!, t)
+				mut without_zone := cast_timestamp_with_to_timestamp_without(conn, v, t)!
+				return cast_converted(mut conn, msg, mut without_zone, t)
 			}
 
 			// - GR 3.b.xvi.2.A. V is already of the type of T.
 			if v.typ == t {
-				return v
+				return v.clone()
 			}
 
 			// - GR 3.b.xvi.2.B. If not, truncate V to the type of T (the
@@ -148,7 +154,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 			// - GR 3.b.xix. Set a JSON to V. vsql assigns only a JSON to a JSON
 			// (Syntax Rule 3, see check_assignable). A CAST also has only a
 			// JSON (see check_cast).
-			return v
+			return v.clone()
 		}
 		.is_boolean {
 			// - GR 3.b.xviii. Set a BOOLEAN to V.
@@ -157,7 +163,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 			// check_assignable). A CAST can also cast a character string (see
 			// cast_character_to_boolean). Other types are a 42846 error.
 			if v.typ.typ == .is_boolean {
-				return v
+				return v.clone()
 			}
 		}
 	}
@@ -197,7 +203,7 @@ fn cast_character(v Value, t Type) !Value {
 		// <truncating whitespace>, remove them.
 		chars := s.runes()
 		if chars[l..].all(is_truncating_whitespace(it)) {
-			return new_character_value(chars[..l].string())
+			return new_character_value(runes_string(chars[..l]))
 		}
 
 		// - GR 3.b.ii.2. If not, the error is 22001 (string data, right
@@ -237,7 +243,7 @@ fn cast_varchar(v Value, t Type) !Value {
 	if chars[l..].all(is_truncating_whitespace(it)) {
 		// - GR 3.b.v.1. If the extra characters are all
 		// <truncating whitespace>, remove them.
-		return new_varchar_value(chars[..l].string())
+		return new_varchar_value(runes_string(chars[..l]))
 	}
 
 	// - GR 3.b.v.2. If not, the error is 22001 (string data, right
@@ -262,18 +268,23 @@ fn cast_binary(v Value, t Type) !Value {
 	}
 
 	l := t.size
-	mut s := v.string_value()
+	s := v.string_value()
+	mut end := s.len
 	if l > 0 && s.len > l {
-		if !s[l..].bytes().all(it == 0) {
-			return sqlstate_22001(t)
+		for i in l .. s.len {
+			if s[i] != 0 {
+				return sqlstate_22001(t)
+			}
 		}
-		s = s[..l]
+		end = l
 	}
-	if t.typ == .is_binary && s.len < l {
-		s += '\0'.repeat(l - s.len)
+	pad := if t.typ == .is_binary && end < l { l - end } else { 0 }
+	if end == s.len && pad == 0 {
+		return new_binary_string_value(t.typ, s)
 	}
+	resized := resized_octets(s, end, pad)
 
-	return new_binary_string_value(t.typ, s)
+	return new_binary_string_value(t.typ, resized)
 }
 
 // cast_clob is the store assignment of v to a CHARACTER LARGE OBJECT(L) t, see
@@ -301,7 +312,7 @@ fn cast_clob(v Value, t Type) !Value {
 	if chars[l..].all(is_truncating_whitespace(it)) {
 		// - GR 3.b.vii.1. If the extra characters are all
 		// <truncating whitespace>, remove them.
-		return new_clob_value(chars[..l].string())
+		return new_clob_value(runes_string(chars[..l]))
 	}
 
 	// - GR 3.b.vii.2. If not, the error is 22001 (string data, right
@@ -370,21 +381,40 @@ fn exact_character_string(s string, l int) string {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.b and 12.b
 fn approximate_character_string(shortest string) string {
-	parts := shortest.trim_left('-').split('e')
+	// Locals and a builder, because -autofree does not free a string that is
+	// a receiver or a part of an interpolation.
+	unsigned := shortest.trim_left('-')
+	parts := unsigned.split('e')
 	all_digits := parts[0].replace('.', '')
 	significant := all_digits.trim_left('0')
 	if significant == '' {
 		return '0E0'
 	}
 
-	sign := if shortest.starts_with('-') { '-' } else { '' }
-	fraction := significant[1..].trim_right('0')
-	mut exponent := parts[0].all_before('.').len - 1 - (all_digits.len - significant.len)
+	after_first := significant[1..]
+	fraction := after_first.trim_right('0')
+	dot := parts[0].index_u8(`.`)
+	integer_digits := if dot >= 0 { dot } else { parts[0].len }
+	mut exponent := integer_digits - 1 - (all_digits.len - significant.len)
 	if parts.len == 2 {
 		exponent += parts[1].int()
 	}
 
-	return '${sign}${significant[..1]}.${if fraction == '' { '0' } else { fraction }}E${exponent}'
+	mut sb := strings.new_builder(24)
+	if shortest.starts_with('-') {
+		sb.write_u8(`-`)
+	}
+	sb.write_u8(significant[0])
+	sb.write_u8(`.`)
+	if fraction == '' {
+		sb.write_u8(`0`)
+	} else {
+		sb.write_string(fraction)
+	}
+	sb.write_u8(`E`)
+	sb.write_decimal(exponent)
+
+	return builder_string(mut sb)
 }
 
 fn cast_datetime(conn Connection, v Value, t Type) !Value {
@@ -591,7 +621,8 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 		.is_smallint {
 			// The fraction is truncated before the range is checked, so 32767.9 fits
 			// in a SMALLINT.
-			mut numeric_value := v.as_numeric()!.trunc()
+			untruncated := v.as_numeric()!
+			mut numeric_value := untruncated.trunc()
 			check_numeric_range(numeric_value, .is_smallint)!
 
 			return new_smallint_value(i16(numeric_value.i64()))
@@ -599,7 +630,8 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 		.is_integer {
 			// The fraction is truncated before the range is checked, so 32767.9 fits
 			// in a SMALLINT.
-			mut numeric_value := v.as_numeric()!.trunc()
+			untruncated := v.as_numeric()!
+			mut numeric_value := untruncated.trunc()
 			check_numeric_range(numeric_value, .is_integer)!
 
 			return new_integer_value(int(numeric_value.i64()))
@@ -607,10 +639,12 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 		.is_bigint {
 			// The fraction is truncated before the range is checked, so 32767.9 fits
 			// in a SMALLINT.
-			mut numeric_value := v.as_numeric()!.trunc()
+			untruncated := v.as_numeric()!
+			mut numeric_value := untruncated.trunc()
 			check_numeric_range(numeric_value, .is_bigint)!
 
-			return new_bigint_value(numeric_value.str().i64())
+			numeric_text := numeric_value.str()
+			return new_bigint_value(numeric_text.i64())
 		}
 		.is_real {
 			return approximate_value(v.as_f64()!, .is_real)
@@ -627,8 +661,13 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 			// does not use all of the digits of its size. A zero integer part
 			// (such as 0.5) uses no integer digits, so it fits in a
 			// NUMERIC(p,p).
-			parts := numeric_value.str().split('.')
-			if parts[0].trim_left('-').trim_left('0').len > t.numeric_precision() - t.scale {
+			numeric_text := numeric_value.str()
+			parts := numeric_text.split('.')
+			// Locals, because -autofree does not free a temporary value of a
+			// chain.
+			unsigned := parts[0].trim_left('-')
+			integer_digits := unsigned.trim_left('0')
+			if integer_digits.len > t.numeric_precision() - t.scale {
 				// numeric value out of range
 				return sqlstate_22003()
 			}
@@ -653,17 +692,20 @@ fn cast_numeric(mut _ Connection, v Value, t Type) !Value {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 10.a
 fn cast_to_decfloat(v Value, t Type) !Value {
+	// Locals, because -autofree does not free a call result that is a
+	// receiver or an argument.
 	s := match v.typ.typ {
 		.is_decfloat {
-			v.decfloat_value().str()
+			d := v.decfloat_value()
+			d.str()
 		}
 		// An approximate number is its shortest decimal representation, which
 		// converts back to the same number. A whole number has no ".0".
 		.is_real {
-			f32(v.f64_value()).str().trim_string_right('.0')
+			shortest_decimal(f32(v.f64_value()).str())
 		}
 		.is_double_precision {
-			v.f64_value().str().trim_string_right('.0')
+			shortest_decimal(v.f64_value().str())
 		}
 		.is_smallint, .is_integer, .is_bigint, .is_numeric, .is_decimal {
 			v.str()
@@ -673,7 +715,15 @@ fn cast_to_decfloat(v Value, t Type) !Value {
 		}
 	}
 
-	return new_decfloat_value(t, new_decfloat_from_string(s, t.size)!)
+	d := new_decfloat_from_string(s, t.size)!
+	return new_decfloat_value(t, d)
+}
+
+// shortest_decimal is text without a ".0" at the end. It is a function,
+// because -autofree does not free a local in a match branch that is a value
+// (but it frees the argument).
+fn shortest_decimal(text string) string {
+	return text.trim_string_right('.0')
 }
 
 fn check_integer_range(x i64, typ SQLType) ! {
@@ -754,6 +804,18 @@ fn cast_timestamp_with_to_date(_ &Connection, v Value, _ Type) !Value {
 // '2022-06-30 12:34:56.999999+0500' => '12:34:56.999999+0500'
 fn cast_timestamp_with_to_time_with(_ &Connection, v Value, to Type) !Value {
 	return new_time_value(v.time_value().str_full_time(to.size, true, true))
+}
+
+// cast_converted is cast of a value v that the caller converted first. It
+// frees v, because -autofree does not free the union of a Value (see
+// Value.free).
+fn cast_converted(mut conn Connection, msg string, mut v Value, t Type) !Value {
+	result := cast(mut conn, msg, v, t) or {
+		unsafe { v.free() }
+		return err
+	}
+	v.free_unless_shared(result)
+	return result
 }
 
 // '2022-06-30 12:34:56.999999+0500' => '12:34:56.999999'

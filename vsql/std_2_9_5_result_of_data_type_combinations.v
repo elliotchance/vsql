@@ -180,7 +180,10 @@ fn convert_to_combined_type(mut conn Connection, context string, v Value, typ Ty
 		return v
 	}
 
-	return cast(mut conn, context, v, to)!.with_type(to)
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	casted := cast(mut conn, context, v, to)!
+	return casted.with_type(to)
 }
 
 // integer_digits is the number of digits before the decimal point that an exact

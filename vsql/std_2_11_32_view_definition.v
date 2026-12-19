@@ -76,7 +76,9 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	}
 
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 2
-	for token in tokenize(stmt.text)! {
+	// A local, because -autofree does not free the list of a for-in over a call.
+	tokens := tokenize(stmt.text)!
+	for token in tokens {
 		if token.token == token_operator_question_mark {
 			return sqlstate_42601("a view can't contain a parameter")
 		}
@@ -87,7 +89,7 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Conformance Rules, 6 to 8
 	subplan := view_query_plan(mut conn, name, stmt.query)!
-	query_columns := subplan.columns()
+	query_columns := plan_columns(subplan.operations)
 
 	// A view column list is needed for a column with an implementation-dependent
 	// name (such as COL1), or two columns with the same name.
@@ -130,7 +132,7 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 17 and 18
 	if stmt.check_option != '' {
-		conn.updatable_view(view, name.catalog_name, map[string]Value{})!
+		conn.check_updatable_view(view, name.catalog_name)!
 		conn.check_view_deterministic(view, name)!
 	}
 
@@ -162,15 +164,24 @@ fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! 
 		conn.nondeterministic_leaf_allowed = nondeterministic_leaf_allowed
 	}
 
-	query := view.query_expression()!
-	view_query_plan(mut conn, name, query)!
+	query, boxes := view.query_expression()!
+	defer {
+		free_ast_boxes(boxes)
+	}
+	// A local, because -autofree does not free an unused call result (it
+	// frees the local plan).
+	plan := view_query_plan(mut conn, name, query)!
+	_ = plan
 
 	scope := conn.enter_view(name)
 	defer {
 		conn.leave_view(scope)
 	}
 	if query.body is QuerySpecification {
-		conn.tables_of_subqueries(query.body, map[string]Value{})!
+		// A local, because -autofree does not always free a map literal that
+		// is an argument (as_table_elements leaked it).
+		no_params := map[string]Value{}
+		conn.tables_of_subqueries(query.body, no_params)!
 	}
 }
 
@@ -183,7 +194,18 @@ fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression) 
 		conn.leave_view(scope)
 	}
 
-	mut plan := create_query_expression_plan(query, map[string]Value{}, mut conn, Correlation{})!
+	// A local, because -autofree does not free a map literal that is an
+	// argument. map.free() makes the map empty, so a second free does
+	// nothing.
+	mut params := map[string]Value{}
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { free_map(&params) }
+			}
+		}
+	}
+	mut plan := create_query_expression_plan(query, params, mut conn, Correlation{})!
 	plan.view = PlanView{name, conn}
 
 	return plan
@@ -192,29 +214,80 @@ fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression) 
 // ViewScope is how the connection resolved names before it started on the query
 // of a view (see enter_view).
 struct ViewScope {
+mut:
 	catalog                string
 	schema                 string
 	next_value_not_allowed string
 	in_derived_table       bool
+	// catalog_changed is true when enter_view set the catalog of the
+	// connection to a copy, which leave_view frees.
+	catalog_changed bool
 }
 
 // enter_view resolves the names that follow in the schema of the view called
 // name, until leave_view.
-fn (mut conn Connection) enter_view(name Identifier) ViewScope {
-	scope := ViewScope{conn.current_catalog, conn.current_schema, conn.next_value_not_allowed, conn.in_derived_table}
-	conn.current_catalog = if name.catalog_name != '' { name.catalog_name } else { scope.catalog }
-	conn.current_schema = name.schema_name
-	conn.next_value_not_allowed = 'a view'
+//
+// vsql saves the names of the connection and puts them back byte for byte.
+// Without this, -autofree copies each name into a local variable, puts the
+// copy back, and frees it. There is no small example of this problem yet.
+// enter_view and leave_view are @[manualfree], so that nothing frees the saved
+// names. The scope is a pointer (leave_view frees it), so the caller also does
+// not free the names.
+fn (mut conn Connection) enter_view(name Identifier) &ViewScope {
+	mut scope := &ViewScope{
+		in_derived_table: conn.in_derived_table
+	}
+	unsafe {
+		vmemcpy(&scope.catalog, &conn.current_catalog, int(sizeof(string)))
+		vmemcpy(&scope.schema, &conn.current_schema, int(sizeof(string)))
+		vmemcpy(&scope.next_value_not_allowed, &conn.next_value_not_allowed, int(sizeof(string)))
+	}
+	// Not assignments, because an assignment frees the old name, which scope
+	// has.
+	unsafe {
+		if name.catalog_name != '' {
+			replace_name(&conn.current_catalog, name.catalog_name)
+			scope.catalog_changed = true
+		}
+		replace_name(&conn.current_schema, name.schema_name)
+		not_allowed := 'a view'
+		vmemcpy(&conn.next_value_not_allowed, &not_allowed, int(sizeof(string)))
+	}
 	conn.in_derived_table = true
 
 	return scope
 }
 
-fn (mut conn Connection) leave_view(scope ViewScope) {
-	conn.current_catalog = scope.catalog
-	conn.current_schema = scope.schema
-	conn.next_value_not_allowed = scope.next_value_not_allowed
+// replace_name puts a copy of value in name, and does not free the old value of
+// name. The caller saved the old value byte for byte, and puts it back (see
+// enter_view and SchemaDefinition.create_elements).
+@[manualfree; unsafe]
+fn replace_name(name &string, value string) {
+	copy := value.clone()
+	vmemcpy(name, &copy, int(sizeof(string)))
+}
+
+@[manualfree]
+fn (mut conn Connection) leave_view(scope &ViewScope) {
+	// The names are the copies that enter_view made, and the saved names
+	// replace them.
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				if scope.catalog_changed {
+					conn.current_catalog.free()
+				}
+				conn.current_schema.free()
+			}
+		}
+	}
+	unsafe {
+		vmemcpy(&conn.current_catalog, &scope.catalog, int(sizeof(string)))
+		vmemcpy(&conn.current_schema, &scope.schema, int(sizeof(string)))
+		vmemcpy(&conn.next_value_not_allowed, &scope.next_value_not_allowed, int(sizeof(string)))
+	}
 	conn.in_derived_table = scope.in_derived_table
+	unsafe { free(scope) }
 }
 
 // view_table returns a view as a virtual table, for the INFORMATION_SCHEMA. The
@@ -227,26 +300,10 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 		...view.name
 		catalog_name: catalog_name
 	}
-	mut columns := []Column{}
 	// The query was parsed when the view was created, so it always can be.
-	if query := view.query_expression() {
-		if plan := view_query_plan(mut conn, name, query) {
-			query_columns := plan.columns()
-			if query_columns.len >= view.columns.len {
-				for i, column in view.columns {
-					columns << Column{
-						...query_columns[i]
-						name: Identifier{
-							...name
-							sub_entity_name: column
-						}
-					}
-				}
-			}
-		}
-	}
+	columns := view_columns(mut conn, name, view) or { []Column{} }
 
-	_ := conn.updatable_view(view, catalog_name, map[string]Value{}) or {
+	conn.check_updatable_view(view, catalog_name) or {
 		return Table{
 			name:       name
 			columns:    columns
@@ -262,14 +319,87 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 	}
 }
 
+// view_columns are the columns of the view called name (see view_table).
+fn view_columns(mut conn Connection, name Identifier, view View) ![]Column {
+	query, boxes := view.query_expression()!
+	defer {
+		free_ast_boxes(boxes)
+	}
+	plan := view_query_plan(mut conn, name, query)!
+	query_columns := plan_columns(plan.operations)
+	mut columns := []Column{}
+	if query_columns.len >= view.columns.len {
+		for i, column in view.columns {
+			columns << Column{
+				...query_columns[i]
+				name: Identifier{
+					...name
+					sub_entity_name: column
+				}
+			}
+		}
+	}
+	return columns
+}
+
 // find_view returns the view that a table name refers to, if it is one, and the
 // name of its catalog.
 fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
 	name := conn.resolve_schema_identifier(identifier) or { return none }
 	catalog := conn.catalogs[name.catalog_name] or { return none }
-	view := catalog.storage.views[name.storage_id()] or { return none }
+	// A copy, because the caller can free it (see map_value). The id is a
+	// local, because -autofree does not free a call result that is an
+	// argument.
+	view_id := name.storage_id()
+	view := map_value(catalog.storage.views, view_id) or { return none }
+	// A copy, because -autofree does not free the rest of name when a field
+	// of it is returned.
+	catalog_name := name.catalog_name.clone()
 
-	return view, name.catalog_name
+	return view, catalog_name
+}
+
+// is_view is true if a table name refers to a view (see find_view). Use it
+// when the view itself is not needed, because -autofree does not free the
+// values of an if guard with "_" (or the second value of one).
+fn (mut conn Connection) is_view(identifier Identifier) bool {
+	name := conn.resolve_schema_identifier(identifier) or { return false }
+	catalog := conn.catalogs[name.catalog_name] or { return false }
+	view_id := name.storage_id()
+	return view_id in catalog.storage.views
+}
+
+// view_correlation is the correlation of a view that a query reads. Its name
+// and columns are those of the view, unless correlation (of the table
+// reference) has them.
+fn view_correlation(view View, correlation Correlation) Correlation {
+	return Correlation{
+		name:    if correlation.name.sub_entity_name != '' {
+			correlation.name
+		} else {
+			view.name
+		}
+		columns: if correlation.columns.len > 0 {
+			correlation.columns
+		} else {
+			view.columns.map(Identifier{
+				sub_entity_name: it
+			})
+		}
+		degree:  view.columns.len
+	}
+}
+
+// drop_correlation frees the values of c, but not c. owned is a copy in a
+// struct, so -autofree frees it at the end.
+fn drop_correlation(c &Correlation) {
+	owned := CorrelationBox{unsafe { *c }}
+	_ = owned
+}
+
+// CorrelationBox holds a correlation, so that drop_correlation can free it.
+struct CorrelationBox {
+	c Correlation
 }
 
 // create_view_plan reads the rows of a view (the table primary is the name of
@@ -277,6 +407,10 @@ fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
 // name. A derived column list renames the columns of the view.
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 2.b.iii
+//
+// It is @[manualfree], because the plan owns the subplan of the view (see
+// add_correlation_plan), and -autofree must not free it.
+@[manualfree]
 fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View, params map[string]Value, mut conn Connection, catalog_name string, filter bool) !(Plan, Table) {
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 20
 	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
@@ -287,74 +421,110 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
 	}
 
-	mut query := view.query_expression()!
-	if conn.without_view_where && query.body is QuerySpecification {
-		spec := query.body as QuerySpecification
-		query = QueryExpression{
-			...query
-			body: QuerySpecification{
-				...spec
-				table_expression: &TableExpression{
-					...spec.table_expression
-					where_clause: none
-				}
+	mut query, boxes := view.query_expression()!
+	// The function is manualfree, so it frees the query (the plan has its own
+	// copies of the values, and the plan owns the boxes).
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_query_expression(&query)
 			}
 		}
 	}
-	name := Identifier{
+	if conn.without_view_where && query.body is QuerySpecification {
+		spec := query.body as QuerySpecification
+		// The function is manualfree, so the new query takes the values of the
+		// old query (they are not copies), and the old query is not freed. The
+		// AST boxes have the old table expression.
+		new_query := QueryExpression{
+			...query
+			body: QuerySpecification{
+				...spec
+				// The plan owns the node (see plan_ref).
+				table_expression: conn.plan_ref(TableExpression{
+					...spec.table_expression
+					where_clause: none
+				})
+			}
+		}
+		query = new_query
+	}
+	// The function is manualfree, so view_name has the strings of view and
+	// catalog_name (they are not copies), and name is a copy.
+	view_name := Identifier{
 		...view.name
 		catalog_name: catalog_name
+	}
+	name := view_name.clone()
+	// The function is manualfree, so it frees its copy of the name. The plan
+	// of the view has its own copy (see view_query_plan).
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_identifier(&name)
+			}
+		}
 	}
 	// The objects that the query of the view uses are not objects that the
 	// query that reads the view uses.
 	usage := conn.view_usage
 	conn.view_usage = unsafe { nil }
-	subplan := view_query_plan(mut conn, name, query) or {
+	mut subplan := view_query_plan(mut conn, name, query) or {
 		conn.view_usage = usage
+		free_ast_boxes(boxes)
 		return err
 	}
 	conn.view_usage = usage
+	// The plan of the view uses the nodes of its query.
+	subplan.adopt_ast_boxes(boxes)
 
 	// A column that the query no longer has (such as a column of a table that
 	// was dropped) is an error, but extra columns (a table read with * that
 	// has more columns) are left out, see add_correlation_plan.
-	if subplan.columns().len < view.columns.len {
-		return sqlstate_42601('view ${name} has ${view.columns.len} columns, but its query has ${subplan.columns().len}')
+	// A local, because -autofree does not free a call result that is a part
+	// of an expression.
+	// -autofree thinks that the columns are a part of the plan, so the
+	// defer frees them.
+	mut subplan_columns := subplan.columns()
+	defer {
+		unsafe { subplan_columns.free() }
+	}
+	if subplan_columns.len < view.columns.len {
+		// The function is manualfree, so it frees the subplan on an error.
+		subplan.free()
+		return sqlstate_42601('view ${name} has ${view.columns.len} columns, but its query has ${subplan_columns.len}')
 	}
 
-	mut correlation := Correlation{
-		name:    view.name
-		columns: view.columns.map(Identifier{
-			sub_entity_name: it
-		})
-		degree:  view.columns.len
-	}
-	if from_clause.correlation.name.sub_entity_name != '' {
-		correlation = Correlation{
-			...correlation
-			name: from_clause.correlation.name
-		}
-	}
-	if from_clause.correlation.columns.len > 0 {
-		correlation = Correlation{
-			...correlation
-			columns: from_clause.correlation.columns
+	// The function is manualfree, so it frees the correlation.
+	correlation := view_correlation(view, from_clause.correlation)
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_correlation(&correlation)
+			}
 		}
 	}
 
 	mut plan := Plan{}
-	table := add_correlation_plan(mut &plan, correlation.name, subplan, correlation,
-		params, mut conn)!
+	// The function is manualfree, so -autofree does not free subplan, and it
+	// does not need forget_plan (which makes a new empty plan).
+	owned_subplan := heap_plan(subplan)
+	// The plan owns the subplan (see add_correlation_plan), so the plan is
+	// freed on an error.
+	table := add_correlation_plan(mut plan, correlation.name, owned_subplan,
+		correlation, params, mut conn) or {
+		plan.free()
+		return err
+	}
 	if !isnil(conn.view_usage) {
 		conn.view_usage.add_correlation(table, view.name, view.columns)
 	}
 
 	if filter {
-		add_where_plan(mut &plan, body, params, conn, {
-			table.name.id(): &Table{
-				...table
-			}
-		}, [])!
+		add_single_table_where_plan(mut plan, body, params, mut conn, table, []) or {
+			plan.free()
+			return err
+		}
 	}
 
 	return plan, table
@@ -363,28 +533,83 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 // bytes is the definition of the view in the file, see "View Object" in the
 // "File Format" docs. Every name is delimited, but the query is kept exactly as
 // it was written.
+//
+// The parts are locals. -autofree does not free the result of a match, or the
+// result of delimit_identifiers, because that function is in a later file
+// (https://github.com/vlang/v/issues/33647). Thus, the function frees them.
 fn (v View) bytes() []u8 {
-	columns := v.columns.map(delimit_identifier(it)).join(', ')
-
+	name := v.name.storage_sql()
+	columns := delimit_identifiers(v.columns)
+	query := escape_definition_strings(v.query)
 	check_option := match v.check_option {
 		'' { '' }
 		'CASCADED' { ' WITH CHECK OPTION' }
 		else { ' WITH ${v.check_option} CHECK OPTION' }
 	}
+	definition := 'CREATE VIEW ${name} (${columns}) AS ${query}${check_option}'
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				name.free()
+				columns.free()
+				check_option.free()
+			}
+		}
+	}
 
-	return 'CREATE VIEW ${v.name.storage_sql()} (${columns}) AS ${escape_definition_strings(v.query)}${check_option}'.bytes()
+	return definition.bytes()
 }
 
-// query_expression parses the query of the view again.
-fn (v View) query_expression() !QueryExpression {
-	stmt := parse_definition(v.bytes())!
+// query_expression parses the query of the view again. The nodes of the query
+// are in the AstBoxes (nil without -autofree, or with -d vsql_arena). The
+// caller frees them (see free_ast_boxes) when nothing uses the query, or gives
+// them to a plan (see Plan.adopt_ast_boxes).
+fn (v View) query_expression() !(QueryExpression, &AstBoxes) {
+	data := v.bytes()
+	text := data.bytestr()
+	tokens := tokenize(text)!
+	defer {
+		$if autofree {
+			// -autofree does not free the tokens (because the lexer had them).
+			// The syntax tree has its own copies of their values.
+			for token in tokens {
+				unsafe { token.str.free() }
+			}
+			unsafe { tokens.free() }
+		}
+	}
+	parsed := parse_statement_boxes(tokens, text, '', true)!
+	// The result is a copy, because -autofree frees the statement at the end,
+	// also when the function returns a field of "stmt as ViewDefinition".
+	if parsed.stmt is ViewDefinition {
+		return own_copy(&parsed.stmt.query), parsed.ast_boxes
+	}
+	free_ast_boxes(parsed.ast_boxes)
 
-	return (stmt as ViewDefinition).query
+	return sqlstate_xx000('not a view definition')
 }
 
 // new_view_from_bytes reads a View Object, which is only ever a CREATE VIEW.
+//
+// The nodes of the query are in AstBoxes, which the function frees, because
+// the View keeps only the text. parse_definition has no owner for the nodes.
 fn new_view_from_bytes(data []u8, tid u64) !View {
-	stmt := parse_definition(data)! as ViewDefinition
+	text := data.bytestr()
+	tokens := tokenize(text)!
+	defer {
+		$if autofree {
+			// -autofree does not free the tokens (see parse_definition).
+			for token in tokens {
+				unsafe { token.str.free() }
+			}
+			unsafe { tokens.free() }
+		}
+	}
+	parsed := parse_statement_boxes(tokens, text, '', true)!
+	defer {
+		free_ast_boxes(parsed.ast_boxes)
+	}
+	stmt := parsed.stmt as ViewDefinition
 
 	return View{
 		name:         Identifier{
@@ -399,7 +624,11 @@ fn new_view_from_bytes(data []u8, tid u64) !View {
 }
 
 fn view_object_key(name Identifier) []u8 {
-	return 'W${name.storage_id()}'.bytes()
+	// Locals, because -autofree does not free a call result in an
+	// interpolation, or a string that is only the receiver of a call.
+	storage_id := name.storage_id()
+	key := 'W${storage_id}'
+	return key.bytes()
 }
 
 // create_view adds the view to the file. name is its full name, with the
@@ -423,7 +652,12 @@ fn (mut f Storage) create_view(name Identifier, view View) ! {
 		...view
 		tid: f.transaction_id
 	}
-	f.btree.add(new_page_object(view_object_key(view.name), f.transaction_id, 0, stored.bytes()))!
+	// Locals, because -autofree does not free a call result that is an
+	// argument of a call that is an argument.
+	object_key := view_object_key(view.name)
+	object_value := stored.bytes()
+	object := new_page_object(object_key, f.transaction_id, 0, object_value)
+	f.btree.add(object)!
 
 	f.save_schema()
 	f.views[view.name.storage_id()] = stored
@@ -446,6 +680,7 @@ fn (mut f Storage) delete_view(view View) ! {
 // load_views reads the views that are visible to the current transaction, see
 // load_schema.
 fn (mut f Storage) load_views() ! {
+	drop_map(mut f.views)
 	f.views = map[string]View{}
 	mut iter := f.btree.new_range_iterator('W'.bytes(), 'X'.bytes())
 	for {
@@ -506,24 +741,40 @@ fn (mut p Parser) recursive_view_definition(head RecursiveViewHead, query QueryE
 		TablePrimary{
 			body: query
 		})!
-	finish_recursive_with([element])
+	finish_recursive_with_element(element)
 
 	name := head.table_name.entity_name
 	table_expression := TableExpression{TableReference(p.table_or_query_name_primary(Identifier{ entity_name: name }, Correlation{})), none, []Identifier{}, none}
-	with_query := p.with_query_expression([element], QueryExpression{
+	// A local, because -autofree does not free an array literal that is an
+	// argument.
+	elements := [element]
+	with_query := p.with_query_expression(elements, QueryExpression{
 		body: SimpleTable(QuerySpecification{
 			exprs:            SelectList(AsteriskExpr(true))
-			table_expression: &table_expression
+			// A box, because the address of a local is a copy on the heap,
+			// which nothing frees.
+			table_expression: p.box(table_expression)
 		})
 	})
 
-	columns := head.columns.map(requote_identifier(it.sub_entity_name)).join(', ')
+	columns := join_strings(head.columns.map(requote_identifier(it.sub_entity_name)), ', ')
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	quoted_name := requote_identifier(name)
+	view_text := 'WITH RECURSIVE ${quoted_name} (${columns}) AS (${text}) SELECT * FROM ${quoted_name}'
+	// -autofree does not free the result of join_strings, because it is a
+	// local of join_strings.
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { columns.free() }
+		}
+	}
 
 	return ViewDefinition{
 		table_name: head.table_name
 		columns:    head.columns
 		query:      with_query
-		text:       'WITH RECURSIVE ${requote_identifier(name)} (${columns}) AS (${text}) SELECT * FROM ${requote_identifier(name)}'
+		text:       view_text
 	}
 }
 
@@ -549,7 +800,10 @@ fn (mut p Parser) view_definition() !ViewDefinition {
 		head := p.recursive_view_head(table_name, columns)!
 		first := p.pos
 		query := p.query_expression()!
-		return p.recursive_view_definition(head, query, p.written_text(first, p.pos - 1))!
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		text := p.written_text(first, p.pos - 1)
+		return p.recursive_view_definition(head, query, text)!
 	}
 
 	first := p.pos

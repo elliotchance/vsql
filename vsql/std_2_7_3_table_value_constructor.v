@@ -25,7 +25,10 @@ fn (e SimpleTable) pstr(params map[string]Value) string {
 				}
 			}
 
-			return 'VALUES ${rows.join(', ')}'
+			// A local, because -autofree does not free a call result in an
+			// interpolation.
+			joined := rows.join(', ')
+			return 'VALUES ${joined}'
 		}
 	}
 }
@@ -61,7 +64,9 @@ fn values_aggregation_query(conn &Connection) int {
 		return -1
 	}
 
-	return conn.subquery_scopes.last().aggregation_query or { conn.subquery_scopes.len - 1 }
+	return conn.subquery_scopes[conn.subquery_scopes.len - 1].aggregation_query or {
+		conn.subquery_scopes.len - 1
+	}
 }
 
 // new_values_operation compiles the rows of a VALUES. It must return a pointer,
@@ -83,7 +88,7 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 	// combined type of that column in every row (9.5).
 	//
 	// ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Syntax Rules, 1 and 3
-	mut compiled_rows := [][]BoundExpr{}
+	mut compiled_rows := [][]BoundExpr{cap: rows.len}
 	for row in rows {
 		compiled_rows << row.compile_elements(mut c)!
 	}
@@ -103,7 +108,10 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 		}
 
 		if i == 0 {
-			types = compiled.map(Type{it.typ.typ, it.typ.size, it.typ.scale, false, false})
+			// A loop, because -autofree does not free the result of a map().
+			for column in compiled {
+				types << Type{column.typ.typ, column.typ.size, column.typ.scale, false, false}
+			}
 			continue
 		}
 
@@ -123,7 +131,7 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 		return sqlstate_42601('ROW provides the wrong number of columns for the correlation')
 	}
 
-	mut columns := []Column{}
+	mut columns := []Column{cap: types.len}
 	for i, typ in types {
 		name := if correlation.columns.len > 0 {
 			correlation.columns[i]
@@ -145,12 +153,27 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 }
 
 fn (o &ValuesOperation) str() string {
-	mut rows := []string{}
-	for row in o.rows {
-		rows << row.pstr(o.params)
+	// The capacity, because -autofree does not free the buffer that a list
+	// outgrows.
+	mut rows := []string{cap: o.rows.len}
+	for i in 0 .. o.rows.len {
+		rows << o.rows[i].pstr(o.params)
 	}
-
-	return 'VALUES (${o.columns()}) = ${rows.join(', ')}'
+	// Locals, because -autofree does not free a call result in a string
+	// interpolation.
+	columns := o.columns.str()
+	joined := rows.join(', ')
+	text := 'VALUES (${columns}) = ${joined}'
+	// -autofree does not free them either.
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe {
+				columns.free()
+				joined.free()
+			}
+		}
+	}
+	return text
 }
 
 fn (o &ValuesOperation) columns() Columns {
@@ -159,7 +182,9 @@ fn (o &ValuesOperation) columns() Columns {
 
 // execute returns every row. OFFSET and FETCH are a LimitOperation.
 fn (mut o ValuesOperation) execute(_ []Row) ![]Row {
-	mut rows := []Row{}
+	// The capacity, so that the list never grows (-autofree does not free the
+	// buffer that it outgrows).
+	mut rows := []Row{cap: o.rows.len}
 	for row in o.rows {
 		o.conn.begin_row()
 		rows << row.eval_row(mut o.conn, Row{
@@ -167,17 +192,31 @@ fn (mut o ValuesOperation) execute(_ []Row) ![]Row {
 		}, o.params)!
 	}
 
-	columns := o.columns()
+	// V does not free a result that it thinks is part of o, so this frees it.
+	mut columns := o.columns()
+	defer {
+		unsafe { columns.free() }
+	}
 	if columns.len > 0 {
-		for mut row in rows {
+		// An index and locals, because -autofree copies each value of a for
+		// loop, and does not free a call result that is an argument.
+		for j in 0 .. rows.len {
 			mut data := RowData{}
-			for i in 1 .. row.data.len() + 1 {
-				column := columns[i - 1]
-				data.set(column.name.sub_entity_name, convert_to_combined_type(mut o.conn,
-					'in VALUES', row.data.value('COL${i}'), column.typ)!)
+			for i in 1 .. rows[j].data.len() + 1 {
+				column := unsafe { &columns[i - 1] }
+				key := 'COL${i}'
+				value := convert_to_combined_type(mut o.conn, 'in VALUES', rows[j].data.value(key),
+					column.typ)!
+				data.set(column.name.sub_entity_name, value)
 			}
 
-			row = Row{
+			// -autofree does not free the old row of an index assignment.
+			$if autofree {
+				$if !vsql_arena ? {
+					drop_row(unsafe { &rows[j] })
+				}
+			}
+			rows[j] = Row{
 				data: data
 			}
 		}

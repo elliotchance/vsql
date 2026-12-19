@@ -66,6 +66,8 @@ fn (stmt StartTransactionStatement) execute(mut conn Connection, params map[stri
 // statement. This also unlocks the file. If the next transaction cannot
 // start, the last transaction is still ended.
 fn (mut conn Connection) chain_transaction(characteristics TransactionCharacteristics, constraint_modes map[string]map[string]bool) ! {
+	// The functions that it calls pause the arena for the data that they keep
+	// (see arena_pause).
 	conn.take_isolation_error()!
 	conn.finish_write(true)!
 	if !characteristics.isolation_level.locks_transaction() {
@@ -73,8 +75,15 @@ fn (mut conn Connection) chain_transaction(characteristics TransactionCharacteri
 	}
 	conn.start_transaction(characteristics.isolation_level)!
 	conn.initiate_transaction(characteristics)
+	// vsql frees the old map, because -autofree does not free a field when it
+	// gets a new value. The loop copies each name, so vsql copies only the map
+	// while the arena is paused.
 	for name, mut catalog in conn.catalogs {
-		catalog.storage.constraint_modes = constraint_modes[name].clone()
+		modes := constraint_modes[name]
+		arena_h := arena_pause()
+		unsafe { free_map(&catalog.storage.constraint_modes) }
+		catalog.storage.constraint_modes = modes.clone()
+		arena_resume(arena_h)
 	}
 }
 
@@ -132,6 +141,9 @@ fn (mut catalog CatalogConnection) start_transaction(level IsolationLevel) ! {
 // TransactionState) active, so it can write. Call it while the write
 // connection is open.
 fn (mut f Storage) begin_transaction() ! {
+	// It does not pause the arena (see arena_pause). The changes that outlive
+	// the statement are in place, or functions that pause for them write them
+	// (see take_snapshot).
 	// isolation_start registers the transaction. Then, because of
 	// transaction_state, the next calls to isolation_start for each operation
 	// use the same transaction.

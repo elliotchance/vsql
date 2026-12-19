@@ -14,11 +14,11 @@ struct MatchPredicate {
 	subquery   Subquery
 }
 
-fn new_match_predicate(unique bool, match_type string, subquery TablePrimary) MatchPredicate {
+fn (mut p Parser) new_match_predicate(unique bool, match_type string, subquery TablePrimary) MatchPredicate {
 	return MatchPredicate{
 		unique:     unique
 		match_type: match_type
-		subquery:   new_subquery(subquery.body as QueryExpression)
+		subquery:   p.new_subquery(subquery.body as QueryExpression)
 	}
 }
 
@@ -39,7 +39,7 @@ fn (e MatchPredicate) compile(mut c Compiler) !BoundExpr {
 	// The args are the fields of the expression. The op is empty, because it
 	// has a subquery.
 	return BoundExpr{
-		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, MatchData{e.unique, e.match_type, &SubqueryPlan{ ...plan }},
+		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, MatchData{e.unique, e.match_type, box_subquery_plan(plan)},
 			eval_match)
 		contains_agg: compiled_expr.any(it.contains_agg) || plan.contains_agg
 	}
@@ -71,7 +71,14 @@ fn eval_match(mut conn Connection, e &BoundExpr, data Row, params map[string]Val
 //
 // ISO/IEC 9075-2:2023, 8.13, <match predicate>, General Rules, 1, 2, 3 and 4
 fn is_match(conn &Connection, expr []Value, unique bool, match_type string, rows [][]Value) !bool {
-	nulls := expr.filter(it.is_null).len
+	// A loop, because -autofree does not free the result of filter()
+	// (https://github.com/vlang/v/issues/33831).
+	mut nulls := 0
+	for i in 0 .. expr.len {
+		if expr[i].is_null {
+			nulls++
+		}
+	}
 	if nulls == expr.len || (nulls > 0 && match_type == 'SIMPLE') {
 		return true
 	}
@@ -112,7 +119,7 @@ fn (mut p Parser) match_predicate_part_2(left RowValueConstructorPredicand) !Mat
 	match_type := p.match_type() or { 'SIMPLE' }
 
 	return MatchPredicate{
-		...new_match_predicate(unique, match_type, p.table_subquery()!)
+		...p.new_match_predicate(unique, match_type, p.table_subquery()!)
 		expr: left
 	}
 }

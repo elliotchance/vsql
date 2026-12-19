@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>
 //
 // This file contains the datetime functions, such as CURRENT_DATE and
@@ -21,6 +23,13 @@ fn (e DatetimeValueFunction) pstr(_ map[string]Value) string {
 	}
 }
 
+// check_deterministic is a function of its own, because -autofree does not
+// free a local before a return with a struct literal.
+fn (e DatetimeValueFunction) check_deterministic(mut c Compiler) ! {
+	text := e.pstr(c.params)
+	c.check_deterministic(text)!
+}
+
 // compile gives each function its type. LOCALTIME and LOCALTIMESTAMP are
 // CURRENT_TIME and CURRENT_TIMESTAMP without the time zone. They all return the
 // statement timestamp (see set_statement_timestamp). vsql knows this timestamp
@@ -31,7 +40,7 @@ fn (e DatetimeValueFunction) pstr(_ map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>, General Rules, 1-3
 // ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 5
 fn (e DatetimeValueFunction) compile(mut c Compiler) !BoundExpr {
-	c.check_deterministic(e.pstr(c.params))!
+	e.check_deterministic(mut c)!
 
 	match e {
 		CurrentDate {
@@ -143,18 +152,26 @@ struct LocalTimestamp {
 fn time_value(conn &Connection, prec int, include_offset bool) string {
 	now := local_now(conn)
 
-	mut s := now.strftime('%H:%M:%S')
-
+	// A builder, because -autofree frees neither the old value of "+=" nor a
+	// call result that is an argument or an operand.
+	whole := now.strftime('%H:%M:%S')
+	mut sb := strings.new_builder(32)
+	sb.write_string(whole)
 	if prec > 0 {
-		microseconds := left_pad(int(now.nanosecond / 1000).str(), '0', 6)
-		s += '.' + microseconds.substr(0, prec)
+		// The first prec digits of the microseconds.
+		mut fraction := i64(now.nanosecond / 1000)
+		for _ in prec .. 6 {
+			fraction /= 10
+		}
+		sb.write_u8(`.`)
+		write_zpad(mut sb, fraction, prec)
 	}
-
 	if include_offset {
-		s += time_zone_str(conn.statement_time_zone)
+		offset := time_zone_str(conn.statement_time_zone)
+		sb.write_string(offset)
 	}
 
-	return s
+	return sb.str()
 }
 
 // is_datetime_value_function reports whether token starts a <datetime value

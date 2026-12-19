@@ -38,7 +38,10 @@ fn (stmt SetSchemaStatement) execute(mut conn Connection, params map[string]Valu
 	if parts.len > 2 {
 		return sqlstate_3f000(value)
 	}
-	new_schema := normalize_identifier(parts.last()) or { return sqlstate_3f000(value) }
+	// A local, because -autofree copies the element for the argument, and
+	// does not free the copy.
+	last_part := parts.last()
+	new_schema := normalize_identifier(last_part) or { return sqlstate_3f000(value) }
 	new_catalog := if parts.len == 2 {
 		conn.catalog_named(parts[0]) or { return sqlstate_3d000(parts[0]) }
 	} else {
@@ -54,8 +57,7 @@ fn (stmt SetSchemaStatement) execute(mut conn Connection, params map[string]Valu
 	}
 
 	// ISO/IEC 9075-2:2023, 19.6, <set schema statement>, General Rules, 3.b
-	conn.current_catalog = new_catalog
-	conn.current_schema = new_schema
+	conn.set_current_names(new_catalog, new_schema)
 
 	return new_result_msg('SET SCHEMA 1', elapsed_parse, t.elapsed())
 }
@@ -74,11 +76,13 @@ fn split_name_parts(s string) []string {
 		if c == `"` {
 			is_delimited = !is_delimited
 		} else if c == `.` && !is_delimited {
-			parts << s[start..i]
+			// A copy, so that -autofree knows that the caller owns the parts
+			// (https://github.com/vlang/v/issues/35119).
+			parts << s[start..i].clone()
 			start = i + 1
 		}
 	}
-	parts << s[start..]
+	parts << s[start..].clone()
 
 	return parts
 }

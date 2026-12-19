@@ -3,6 +3,8 @@
 
 module vsql
 
+import strings
+
 // pluralize returns word with an "s" on the end, unless n is 1, such as
 // ``pluralize(2, 'row')`` for ``rows``.
 pub fn pluralize(n int, word string) string {
@@ -36,15 +38,6 @@ fn compare_bytes(a []u8, b []u8) int {
 	return a.len - b.len
 }
 
-fn left_pad(s string, c string, len int) string {
-	mut new_s := s
-	for new_s.len < len {
-		new_s = c + new_s
-	}
-
-	return new_s
-}
-
 fn append_list[T](list []T, element T) []T {
 	mut new_list := list.clone()
 	new_list << element
@@ -70,4 +63,45 @@ fn push_list[T](element T, list []T) []T {
 	}
 
 	return new_list
+}
+
+// prefixed_join is prefix + a.join(sep), without a separate string for the
+// join. -autofree does not always free a local that only a result uses, and
+// whether it frees it changes with the other uses of the local
+// (https://github.com/vlang/v/issues/34563).
+fn prefixed_join(prefix string, a []string, sep string) string {
+	mut sb := strings.new_builder(prefix.len + a.len * 8)
+	sb.write_string(prefix)
+	for i in 0 .. a.len {
+		if i > 0 {
+			sb.write_string(sep)
+		}
+		sb.write_string(a[i])
+	}
+	return builder_string(mut sb)
+}
+
+// join_strings is a.join(sep), and it frees a. Use it for
+// join_strings(x.map(...), sep) instead of x.map(...).join(sep), because
+// -autofree frees the array of a map() neither when it is a receiver nor when
+// it is an argument. Do not pass an array that something else owns.
+fn join_strings(a []string, sep string) string {
+	s := a.join(sep)
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { a.free() }
+		}
+	}
+	return s
+}
+
+// has_null is true when a value is NULL. It is a loop, because -autofree does
+// not free an array that any() makes.
+fn has_null(values []Value) bool {
+	for value in values {
+		if value.is_null {
+			return true
+		}
+	}
+	return false
 }

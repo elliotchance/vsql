@@ -33,7 +33,7 @@ fn (stmt SetCatalogStatement) execute(mut conn Connection, params map[string]Val
 	}
 
 	// ISO/IEC 9075-2:2023, 19.5, <set catalog statement>, General Rules, 3
-	conn.current_catalog = new_catalog
+	conn.set_current_names(new_catalog, conn.current_schema)
 
 	return new_result_msg('SET CATALOG 1', elapsed_parse, t.elapsed())
 }
@@ -47,7 +47,11 @@ fn (stmt SetCatalogStatement) explain(mut _ Connection, _ map[string]Value, _ ti
 // spaces at the start and end. NULL is the empty string, which is not a
 // name.
 fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecification, statement string) !string {
-	v := value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!
+	compiled_expr := value.compile(mut c)!
+	// A local, because -autofree does not always free a map literal that
+	// is an argument (as_table_elements leaked it).
+	no_params := map[string]Value{}
+	v := compiled_expr.eval(mut conn, Row{}, no_params)!
 	if !v.typ.typ.is_string() {
 		return sqlstate_42804('for ${statement}', 'character string', v.typ.str())
 	}
@@ -55,7 +59,10 @@ fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecificat
 		return ''
 	}
 
-	return v.string_value().trim(' ')
+	// A local, because -autofree does not free a call result that is the
+	// receiver of a call.
+	s := v.string_value()
+	return s.trim(' ')
 }
 
 // catalog_named is the catalog of a <catalog name>. The name of a catalog comes

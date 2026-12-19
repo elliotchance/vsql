@@ -43,11 +43,14 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 		}
 	}
 
-	column_id := Identifier{
+	// A local, because -autofree does not free a struct literal that
+	// is a receiver.
+	column_id_literal := Identifier{
 		schema_name:     table.name.schema_name
 		entity_name:     table.name.entity_name
 		sub_entity_name: name
-	}.storage_id()
+	}
+	column_id := column_id_literal.storage_id()
 	views := conn.dependent_views(conn.catalog_for(table.name), [], [column_id])
 	if views.len > 0 {
 		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)}, it is used by view ${Identifier{

@@ -155,13 +155,25 @@ struct TransactionCharacteristics {
 //
 // ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 2 and 5
 fn check_transaction_modes(modes []TransactionMode) ! {
-	if modes.filter(it is TransactionAccessMode).len > 1 {
+	// Counts, because -autofree does not free the result of filter()
+	// (https://github.com/vlang/v/issues/33831).
+	mut access_modes := 0
+	mut isolation_levels := 0
+	mut diagnostics_sizes := 0
+	for i in 0 .. modes.len {
+		match modes[i] {
+			TransactionAccessMode { access_modes++ }
+			IsolationLevel { isolation_levels++ }
+			DiagnosticsSize { diagnostics_sizes++ }
+		}
+	}
+	if access_modes > 1 {
 		return sqlstate_42601('transaction access mode is specified more than once')
 	}
-	if modes.filter(it is IsolationLevel).len > 1 {
+	if isolation_levels > 1 {
 		return sqlstate_42601('isolation level is specified more than once')
 	}
-	if modes.filter(it is DiagnosticsSize).len > 1 {
+	if diagnostics_sizes > 1 {
 		return sqlstate_42601('DIAGNOSTICS SIZE can only be used once')
 	}
 	if modes.any(it is IsolationLevel && it == .read_uncommitted)
@@ -240,7 +252,8 @@ fn condition_area_limit(mut conn Connection, params map[string]Value, size Diagn
 		conn:   conn
 		params: params
 	}
-	v := size.number_of_conditions.compile(mut c)!.eval(mut conn, Row{}, params)!
+	compiled_expr := size.number_of_conditions.compile(mut c)!
+	v := compiled_expr.eval(mut conn, Row{}, params)!
 
 	// ISO/IEC 9075-2:2023, 17.3, <transaction characteristics>, Syntax Rules, 6
 	if !v.typ.uses_int() && !(v.typ.typ in [.is_numeric, .is_decimal] && v.typ.scale == 0) {

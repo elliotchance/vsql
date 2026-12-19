@@ -3,6 +3,7 @@
 module vsql
 
 import math.big
+import strings
 
 // The concepts are in:
 //
@@ -49,8 +50,10 @@ struct DecFloat {
 
 // box_decfloat is d on the heap, for InternalValue.decfloat_value.
 fn box_decfloat(d DecFloat) voidptr {
+	// The coefficient is copied with -autofree, see own_integer.
 	return voidptr(&DecFloat{
-		...d
+		coefficient: own_integer(d.coefficient)
+		exponent:    d.exponent
 	})
 }
 
@@ -72,13 +75,18 @@ fn new_decfloat_from_string(s string, p int) !DecFloat {
 	mut unsigned := s.trim_left('-+')
 	mut exponent := 0
 	at := unsigned.index_any('eE')
+	// Locals, because -autofree does not free a call result in a chain.
 	if at >= 0 {
-		exponent = unsigned[at + 1..].trim_left('+').int()
+		exponent_text := unsigned[at + 1..]
+		exponent_digits := exponent_text.trim_left('+')
+		exponent = exponent_digits.int()
 		unsigned = unsigned[..at]
 	}
-	mut digits := unsigned.replace('.', '').trim_left('0')
+	without_point := unsigned.replace('.', '')
+	mut digits := without_point.trim_left('0')
 	if unsigned.contains('.') {
-		exponent -= unsigned.all_after('.').len
+		fraction := unsigned.all_after('.')
+		exponent -= fraction.len
 	}
 
 	if digits == '' {
@@ -91,9 +99,14 @@ fn new_decfloat_from_string(s string, p int) !DecFloat {
 
 	if digits.len > p {
 		dropped := digits.len - p
-		mut kept := big.integer_from_string(digits[..p]) or { big.zero_int }
+		// A local, because -autofree does not free a slice that is an
+		// argument.
+		head := digits.substr(0, p)
+		mut kept := big.integer_from_string(head) or { big.zero_int }
 		first := digits[p]
-		rest_is_zero := digits[p + 1..].trim_right('0') == ''
+		rest := digits[p + 1..]
+		rest_digits := rest.trim_right('0')
+		rest_is_zero := rest_digits == ''
 		if first > `5` || (first == `5` && (!rest_is_zero || digits[p - 1] % 2 == 1)) {
 			kept += big.one_int
 		}
@@ -130,26 +143,45 @@ fn new_decfloat_from_string(s string, p int) !DecFloat {
 fn (d DecFloat) str() string {
 	negative := d.coefficient.signum < 0
 	sign := if negative { '-' } else { '' }
-	digits := d.coefficient.abs().str()
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	magnitude := d.coefficient.abs()
+	digits := magnitude.str()
 	adjusted := d.exponent + digits.len - 1
 
+	// One result and a builder, because -autofree does not free the locals
+	// when a return reads an expression of them.
+	mut sb := strings.new_builder(digits.len + 16)
+	sb.write_string(sign)
 	if d.exponent <= 0 && adjusted >= -6 {
-		if d.exponent == 0 {
-			return sign + digits
-		}
-
 		places := -d.exponent
-		if digits.len > places {
-			return '${sign}${digits[..digits.len - places]}.${digits[digits.len - places..]}'
+		if d.exponent == 0 {
+			sb.write_string(digits)
+		} else if digits.len > places {
+			unsafe { sb.write_ptr(digits.str, digits.len - places) }
+			sb.write_u8(`.`)
+			unsafe { sb.write_ptr(digits.str + digits.len - places, places) }
+		} else {
+			sb.write_string('0.')
+			for _ in 0 .. places - digits.len {
+				sb.write_u8(`0`)
+			}
+			sb.write_string(digits)
 		}
-
-		return '${sign}0.${'0'.repeat(places - digits.len)}${digits}'
+	} else {
+		sb.write_u8(digits[0])
+		if digits.len > 1 {
+			sb.write_u8(`.`)
+			unsafe { sb.write_ptr(digits.str + 1, digits.len - 1) }
+		}
+		sb.write_u8(`E`)
+		if adjusted >= 0 {
+			sb.write_u8(`+`)
+		}
+		sb.write_decimal(adjusted)
 	}
 
-	mantissa := if digits.len > 1 { '${digits[..1]}.${digits[1..]}' } else { digits }
-	exponent_sign := if adjusted >= 0 { '+' } else { '' }
-
-	return '${sign}${mantissa}E${exponent_sign}${adjusted}'
+	return builder_string(mut sb)
 }
 
 // exact_str is the number without an exponent, such as "1500" for 1.5E+3.
@@ -184,7 +216,10 @@ fn (d DecFloat) bytes() []u8 {
 // read_decfloat reads a DECFLOAT written by DecFloat.bytes.
 fn read_decfloat(mut buf Bytes) DecFloat {
 	exponent := buf.read_i16()
-	s := buf.read_u8s(buf.read_u8()).bytestr()
+	// Locals, because -autofree does not free a call result that is the
+	// receiver of a call.
+	digits := buf.read_u8s(buf.read_u8())
+	s := digits.bytestr()
 
 	return DecFloat{big.integer_from_string(s) or { big.zero_int }, exponent}
 }
@@ -203,15 +238,21 @@ fn round_decfloat(coefficient big.Integer, exponent int, sticky bool, p int) !De
 	}
 
 	negative := coefficient.signum < 0
-	mut digits := coefficient.abs().str()
+	// Locals, because -autofree does not free a temporary value of an
+	// expression.
+	magnitude := coefficient.abs()
+	mut digits := magnitude.str()
 	mut e := exponent
 	if digits.len > p {
 		dropped := digits.len - p
-		mut kept := big.integer_from_string(digits[..p]) or { big.zero_int }
+		head := digits[..p]
+		mut kept := big.integer_from_string(head) or { big.zero_int }
 		first := digits[p]
-		rest_is_zero := !sticky && digits[p + 1..].trim_right('0') == ''
+		tail := digits[p + 1..]
+		trimmed := tail.trim_right('0')
+		rest_is_zero := !sticky && trimmed == ''
 		if first > `5` || (first == `5` && (!rest_is_zero || digits[p - 1] % 2 == 1)) {
-			kept += big.one_int
+			kept = kept + big.one_int
 		}
 		digits = kept.str()
 		e += dropped
@@ -243,9 +284,25 @@ fn int_max(a int, b int) int {
 	return if a > b { a } else { b }
 }
 
-// pow10 is 10^n.
+// pow10 is 10^n. It is by squaring, with a local for each product and no
+// assignments, and not big.Integer.pow, because pow leaks its products with
+// -autofree (still on V master after
+// https://github.com/vlang/v/issues/33532).
 fn pow10(n int) big.Integer {
-	return big.integer_from_int(10).pow(u32(n))
+	if n <= 0 {
+		return big.integer_from_int(1)
+	}
+	if n == 1 {
+		return big.integer_from_int(10)
+	}
+	half := pow10(n / 2)
+	square := half * half
+	if n % 2 == 0 {
+		return square
+	}
+	ten := big.integer_from_int(10)
+	product := square * ten
+	return product
 }
 
 fn (d DecFloat) is_zero() bool {
@@ -260,18 +317,34 @@ fn (d DecFloat) abs() DecFloat {
 	return DecFloat{d.coefficient.abs(), d.exponent}
 }
 
+// Aligned is the coefficients of two values with the same exponent (see
+// aligned).
+struct Aligned {
+	x big.Integer
+	y big.Integer
+	e int
+}
+
 // aligned is the coefficients of a and b with the same (the smaller) exponent,
-// which is also returned.
-fn aligned(a DecFloat, b DecFloat) (big.Integer, big.Integer, int) {
+// which is also returned. It is a struct, because -autofree does not free the
+// locals of a function that returns more than one value
+// (https://github.com/vlang/v/issues/34316).
+fn aligned(a DecFloat, b DecFloat) Aligned {
 	e := int_min(a.exponent, b.exponent)
-	return a.coefficient * pow10(a.exponent - e), b.coefficient * pow10(b.exponent - e), e
+	// Locals, because -autofree does not free the operands of an operator.
+	scale_a := pow10(a.exponent - e)
+	scale_b := pow10(b.exponent - e)
+	x := a.coefficient * scale_a
+	y := b.coefficient * scale_b
+	return Aligned{x, y, e}
 }
 
 // add is a + b rounded to p digits. Like IEEE 754, the exponent is the smaller
 // of the two, so 1.50 + 1 is 2.50.
 fn (a DecFloat) add(b DecFloat, p int) !DecFloat {
-	x, y, e := aligned(a, b)
-	return round_decfloat(x + y, e, false, p)
+	both := aligned(a, b)
+	sum := both.x + both.y
+	return round_decfloat(sum, both.e, false, p)
 }
 
 fn (a DecFloat) subtract(b DecFloat, p int) !DecFloat {
@@ -281,7 +354,10 @@ fn (a DecFloat) subtract(b DecFloat, p int) !DecFloat {
 // multiply is a * b rounded to p digits. The exponents are added, so 1.5 * 1.5
 // is 2.25.
 fn (a DecFloat) multiply(b DecFloat, p int) !DecFloat {
-	return round_decfloat(a.coefficient * b.coefficient, a.exponent + b.exponent, false, p)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	product := a.coefficient * b.coefficient
+	return round_decfloat(product, a.exponent + b.exponent, false, p)
 }
 
 // divide is a / b rounded to p digits. Like in IEEE 754, an exact quotient has
@@ -323,11 +399,11 @@ fn (a DecFloat) divide(b DecFloat, p int) !DecFloat {
 
 // compare_decfloat compares the values of a and b, so 1.5 and 1.50 are equal.
 fn compare_decfloat(a DecFloat, b DecFloat) CompareResult {
-	x, y, _ := aligned(a, b)
-	if x < y {
+	both := aligned(a, b)
+	if both.x < both.y {
 		return .is_less
 	}
-	if x > y {
+	if both.x > both.y {
 		return .is_greater
 	}
 
@@ -358,22 +434,28 @@ fn (d DecFloat) sqrt(p int) !DecFloat {
 
 	// The coefficient moves by an even number of places. Thus the root has p +
 	// 1 digits or more, and its exponent is half of an even number.
-	mut shift := int_max(0, 2 * (p + 1) - d.coefficient.str().len + 1)
+	// Locals, and no assignments, because -autofree does not free a call
+	// result that is a receiver or an operand, or the old value of "/=".
+	digits := d.coefficient.str()
+	mut shift := int_max(0, 2 * (p + 1) - digits.len + 1)
 	if (d.exponent - shift) % 2 != 0 {
 		shift++
 	}
-	n := d.coefficient * pow10(shift)
-	mut root := n.isqrt()
-	exact := root * root == n
-	mut e := (d.exponent - shift) / 2
+	scale := pow10(shift)
+	n := d.coefficient * scale
+	root := n.isqrt()
+	square := root * root
+	exact := square == n
+	e := (d.exponent - shift) / 2
 	// An exact root of a coefficient with an even exponent is a whole number.
 	// Thus it always has the preferred exponent, and it does not lose digits.
 	if exact {
-		root /= pow10(preferred - e)
-		e = preferred
+		divisor := pow10(preferred - e)
+		whole := root / divisor
+		return round_decfloat(whole, preferred, false, p)
 	}
 
-	return round_decfloat(root, e, !exact, p)
+	return round_decfloat(root, e, true, p)
 }
 
 // normalized_str is the value of d without its trailing zeros or an exponent.
@@ -485,13 +567,13 @@ fn func_mod_decfloat(_ FunctionContext, args []Value) !Value {
 		return sqlstate_22012() // division by zero
 	}
 
-	x, y, e := aligned(n, m)
-	mut r := x.abs() % y.abs()
-	if x.signum < 0 {
+	both := aligned(n, m)
+	mut r := both.x.abs() % both.y.abs()
+	if both.x.signum < 0 {
 		r = r.neg()
 	}
 
-	return new_decfloat_value(args[0].typ, round_decfloat(r, e, false, args[0].typ.size)!)
+	return new_decfloat_value(args[0].typ, round_decfloat(r, both.e, false, args[0].typ.size)!)
 }
 
 // FLOOR(DECFLOAT) DECFLOAT
@@ -565,7 +647,9 @@ fn func_power_decfloat(ctx FunctionContext, args []Value) !Value {
 		return sqlstate_2201f()
 	}
 
-	if compare_decfloat(exponent, DecFloat{big.integer_from_int(5), -1}) == .is_equal {
+	// A local, because -autofree does not free a call result in an argument.
+	half := DecFloat{big.integer_from_int(5), -1}
+	if compare_decfloat(exponent, half) == .is_equal {
 		return new_decfloat_value(args[0].typ, base.sqrt(p)!)
 	}
 
@@ -606,7 +690,10 @@ fn round_decfloat_value(v Value, places i64, truncate bool) !Value {
 	t := int(-places)
 	factor := pow10(t - d.exponent)
 	mut q, r := d.coefficient.abs().div_mod(factor)
-	if !truncate && r * big.integer_from_int(2) >= factor {
+	// Locals, because -autofree does not free the operands of an operator.
+	two := big.integer_from_int(2)
+	twice := r * two
+	if !truncate && twice >= factor {
 		q += big.one_int
 	}
 	if d.coefficient.signum < 0 {
@@ -623,7 +710,11 @@ fn round_decfloat_value(v Value, places i64, truncate bool) !Value {
 
 // SIGN(DECFLOAT) DECFLOAT is -1, 0 or 1.
 fn func_sign_decfloat(_ FunctionContext, args []Value) !Value {
-	return new_decfloat_value(args[0].typ, DecFloat{big.integer_from_int(args[0].decfloat_value().coefficient.signum), 0})
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	d := args[0].decfloat_value()
+	sign := DecFloat{big.integer_from_int(d.coefficient.signum), 0}
+	return new_decfloat_value(args[0].typ, sign)
 }
 
 // trim_scale_decfloat is d without the trailing zeros after the decimal point,

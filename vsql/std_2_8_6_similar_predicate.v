@@ -26,27 +26,28 @@ struct SimilarPredicatePart2 {
 	not    bool
 }
 
+// pstr uses locals, because -autofree does not free a call result in an
+// interpolation, or the old value of "+=".
 fn (e SimilarPredicate) pstr(params map[string]Value) string {
-	mut s := e.left.pstr(params)
-	if e.not {
-		s += ' NOT'
-	}
-	s += ' SIMILAR TO ${e.right.pstr(params)}'
-
+	left := e.left.pstr(params)
+	not := if e.not { ' NOT' } else { '' }
+	right := e.right.pstr(params)
+	mut escape_text := ''
 	if escape := e.escape {
-		s += ' ESCAPE ${escape.pstr(params)}'
+		escape_text = escape.pstr(params)
 	}
+	escape_clause := if escape_text != '' { ' ESCAPE ' } else { '' }
 
-	return s
+	return '${left}${not} SIMILAR TO ${right}${escape_clause}${escape_text}'
 }
 
 // The value, the pattern and the escape character must be character strings.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 1
 fn (e SimilarPredicate) compile(mut c Compiler) !BoundExpr {
-	mut compiled_l := e.left.compile(mut c)!
-	mut compiled_right := e.right.compile(mut c)!
-	mut compiled_escape := if escape := e.escape {
+	mut untyped_l := e.left.compile(mut c)!
+	mut untyped_right := e.right.compile(mut c)!
+	mut untyped_escape := if escape := e.escape {
 		escape.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -55,18 +56,28 @@ fn (e SimilarPredicate) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	has_escape := e.escape != none
-	compiled_l, compiled_right, compiled_escape = c.with_pattern_types(compiled_l, compiled_right,
-		compiled_escape, has_escape)
-	check_string_operands('SIMILAR TO', compiled_l, compiled_right)!
+	// The operands are typed in place (see set_pattern_types).
+	c.set_pattern_types(mut untyped_l, mut untyped_right, mut untyped_escape, has_escape)
+	check_string_operands('SIMILAR TO', untyped_l, untyped_right)!
 	if has_escape {
-		check_string_operands('SIMILAR TO', compiled_l, compiled_escape)!
+		check_string_operands('SIMILAR TO', untyped_l, untyped_escape)!
 	}
-	c.flag_lob_pattern(compiled_l, compiled_right)
+	c.flag_lob_pattern(untyped_l, untyped_right)
 
-	op := if e.not { 'NOT SIMILAR TO' } else { 'SIMILAR TO' }
+	// Literals, because -autofree does not free a concatenation that is an
+	// argument.
+	op := if e.not && has_escape {
+		'NOT SIMILAR TO ESCAPE'
+	} else if e.not {
+		'NOT SIMILAR TO'
+	} else if has_escape {
+		'SIMILAR TO ESCAPE'
+	} else {
+		'SIMILAR TO'
+	}
 
-	return bound_expr(if has_escape { op + ' ESCAPE' } else { op }, new_type('BOOLEAN', 0, 0),
-		like_args(compiled_l, compiled_right, compiled_escape, has_escape), e.not, eval_similar)
+	return bound_expr(op, new_type('BOOLEAN', 0, 0), like_args(untyped_l, untyped_right,
+		untyped_escape, has_escape), e.not, eval_similar)
 }
 
 // eval_similar is SIMILAR TO. Its data is true for NOT SIMILAR TO. The args are
@@ -284,7 +295,9 @@ fn (mut p RegularParser) expect(ch rune) ! {
 
 // <regular expression> ::= <regular term> | <regular expression> "|" <regular term>
 fn (mut p RegularParser) parse_expression() !RegularNode {
-	mut terms := [p.parse_term()!]
+	// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+	first := p.parse_term()!
+	mut terms := [first]
 	for p.next_is(`|`) {
 		p.pos++
 		terms << p.parse_term()!
@@ -412,7 +425,7 @@ fn (mut p RegularParser) parse_unsigned_integer() !int {
 		return sqlstate_2201b()
 	}
 
-	return p.pattern[start..p.pos].string().int()
+	return runes_string(p.pattern[start..p.pos]).int()
 }
 
 // <regular primary> ::= <character specifier> | "%" | <regular character set>
@@ -518,7 +531,7 @@ fn (mut p RegularParser) parse_enumerations() ![]RegularRange {
 			for p.pos < p.pattern.len && !p.next_is(`:`) {
 				p.pos++
 			}
-			class := p.pattern[start..p.pos].string().to_upper()
+			class := runes_string(p.pattern[start..p.pos]).to_upper()
 			p.expect(`:`)!
 			p.expect(`]`)!
 
@@ -566,7 +579,9 @@ fn (n RegularNode) matches(s string) bool {
 	mut start := []bool{len: chars.len + 1}
 	start[0] = true
 
-	return n.ends(chars, start)[chars.len]
+	// A local, because -autofree does not free an indexed call result.
+	ends := n.ends(chars, start)
+	return ends[chars.len]
 }
 
 // ends returns all of the positions in s where a match of this node can end.
@@ -580,6 +595,12 @@ fn (n RegularNode) matches(s string) bool {
 // them. Thus, "a {1000}" does not need a try with 1000 spaces.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules, 7
+//
+// It is manualfree, because -autofree does not free an array that an
+// assignment replaces. An array that it moves is a clone, because -autofree
+// clones it anyway. It does not copy a node (such as in "for child in
+// n.children"), because a copy is not freed here.
+@[manualfree]
 fn (n RegularNode) ends(s []rune, starts []bool) []bool {
 	mut ends := []bool{len: starts.len}
 
@@ -605,49 +626,70 @@ fn (n RegularNode) ends(s []rune, starts []bool) []bool {
 			}
 		}
 		.sequence {
+			free_bools(mut ends)
 			ends = starts.clone()
-			for child in n.children {
-				ends = child.ends(s, ends)
+			for i in 0 .. n.children.len {
+				mut next := n.children[i].ends(s, ends)
+				free_bools(mut ends)
+				ends = next.clone()
+				free_bools(mut next)
 			}
 		}
 		.alternation {
-			for child in n.children {
-				child_ends := child.ends(s, starts)
-				for i in 0 .. ends.len {
-					ends[i] = ends[i] || child_ends[i]
+			for i in 0 .. n.children.len {
+				mut child_ends := n.children[i].ends(s, starts)
+				for j in 0 .. ends.len {
+					ends[j] = ends[j] || child_ends[j]
 				}
+				free_bools(mut child_ends)
 			}
 		}
 		.repeat {
-			child := n.children[0]
 			mut current := starts.clone()
 			for _ in 0 .. n.min {
-				next := child.ends(s, current)
+				mut next := n.children[0].ends(s, current)
 				if next == current {
 					// Every further repeat would give the same result.
+					free_bools(mut next)
 					break
 				}
+				free_bools(mut current)
 				current = next.clone()
+				free_bools(mut next)
 			}
 
+			free_bools(mut ends)
 			ends = current.clone()
 			mut repeats := n.min
 			for n.max == -1 || repeats < n.max {
-				next := child.ends(s, current)
+				mut next := n.children[0].ends(s, current)
 				if next == current || !next.any(it) {
+					free_bools(mut next)
 					break
 				}
+				free_bools(mut current)
 				current = next.clone()
+				free_bools(mut next)
 				repeats++
 
 				for i in 0 .. ends.len {
 					ends[i] = ends[i] || current[i]
 				}
 			}
+			free_bools(mut current)
 		}
 	}
 
 	return ends
+}
+
+// free_bools frees the array of RegularNode.ends.
+fn free_bools(mut a []bool) {
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { a.free() }
+		}
+	}
 }
 
 // matches_character reports whether ch is in the regular language of a "_", a
@@ -724,7 +766,8 @@ fn (mut p Parser) similar_predicate_part_2(left RowValueConstructorPredicand) !S
 	pattern := p.character_value_expression()!
 	mut escape := ?&CharacterValueExpression(none)
 	if p.accept(token_escape) {
-		escape = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		escape_node := p.character_value_expression()!
+		escape = p.box[CharacterValueExpression](escape_node)
 	}
 
 	return SimilarPredicate{left, pattern, escape, not}

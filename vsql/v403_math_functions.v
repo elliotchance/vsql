@@ -119,19 +119,9 @@ fn register_math_funcs(mut conn Connection) ! {
 	// The inverse hyperbolic functions have the same overloads as SINH, COSH
 	// and TANH, also a DECFLOAT version (see register_decfloat_funcs).
 	decfloat := Type{.is_decfloat, max_decfloat_precision, 0, false, false}
-	inverse_hyperbolic := {
-		'ASINH': InverseHyperbolic{func_asinh, vsql_asinh}
-		'ACOSH': InverseHyperbolic{func_acosh, vsql_acosh}
-		'ATANH': InverseHyperbolic{func_atanh, vsql_atanh}
-	}
-	for name, h in inverse_hyperbolic {
-		conn.register_func(Func{name, [double_precision], false, h.f, double_precision, false, true, [
-			h.feature,
-		], [], false})!
-		conn.register_func(Func{name, [decfloat], false, with_double_precision(h.f), decfloat, false, true, [
-			h.feature,
-		], [], false})!
-	}
+	register_inverse_hyperbolic(mut conn, 'ASINH', func_asinh, vsql_asinh, decfloat)!
+	register_inverse_hyperbolic(mut conn, 'ACOSH', func_acosh, vsql_acosh, decfloat)!
+	register_inverse_hyperbolic(mut conn, 'ATANH', func_atanh, vsql_atanh, decfloat)!
 
 	// TRIM_SCALE and MIN_SCALE come from PostgreSQL. vsql casts each exact
 	// number to a NUMERIC with the same precision and scale. The result of
@@ -152,7 +142,11 @@ fn min_scale(n Numeric) int {
 		return 0
 	}
 
-	return s.all_after('.').trim_right('0').len
+	// Locals, because -autofree does not free a call result that is a receiver,
+	// an argument or an operand.
+	fraction := s.all_after('.')
+	digits := fraction.trim_right('0')
+	return digits.len
 }
 
 // TRIM_SCALE(NUMERIC) DECFLOAT(34)
@@ -229,30 +223,27 @@ fn round_numeric(n Numeric, places i64, truncate bool) Numeric {
 	// Round the absolute value, so that the half is away from zero. Then put
 	// the sign back.
 	numerator := n.numerator.abs()
-	ten := big.integer_from_int(10)
-	factor := ten.pow(u32(math.abs(places)))
-	mut divisor := n.denominator
-	mut dividend := numerator
-	if places >= 0 {
-		dividend = numerator * factor
-	} else {
-		divisor = n.denominator * factor
-	}
+	factor := pow10(int(math.abs(places)))
+	// Locals, and no assignments, because -autofree does not free the
+	// operands of an operator or the old value of an assignment.
+	dividend := if places >= 0 { numerator * factor } else { numerator * big.one_int }
+	divisor := if places >= 0 { n.denominator * big.one_int } else { n.denominator * factor }
 
-	mut quotient := dividend / divisor
-	remainder := dividend - quotient * divisor
-	if !truncate && !(remainder * big.integer_from_int(2) < divisor) {
-		quotient = quotient + big.one_int
-	}
-	if n.is_negative() {
-		quotient = big.zero_int - quotient
-	}
+	truncated := dividend / divisor
+	product := truncated * divisor
+	remainder := dividend - product
+	two := big.integer_from_int(2)
+	twice := remainder * two
+	up := !truncate && !(twice < divisor)
+	magnitude := if up { truncated + big.one_int } else { truncated * big.one_int }
+	quotient := if n.is_negative() { magnitude.neg() } else { magnitude * big.one_int }
 
 	if places >= 0 {
 		return new_numeric(typ, quotient, factor)
 	}
+	scaled := quotient * factor
 
-	return new_numeric(typ, quotient * factor, big.one_int)
+	return new_numeric(typ, scaled, big.one_int)
 }
 
 // rounding_function_type is the declared type of ROUND and TRUNC of a NUMERIC
@@ -346,7 +337,10 @@ fn func_factorial(_ FunctionContext, args []Value) !Value {
 
 	mut result := big.one_int
 	for i in 2 .. n + 1 {
-		result = result * big.integer_from_i64(i)
+		// A local, because -autofree does not free a call result that is an
+		// operand.
+		factor := big.integer_from_i64(i)
+		result = result * factor
 	}
 
 	return new_numeric_value_from_numeric(new_numeric(Type{.is_numeric, 0, 0, false, false},
@@ -449,9 +443,16 @@ fn func_erfc(_ FunctionContext, args []Value) !Value {
 	return new_double_precision_value(math.erfc(args[0].f64_value()))
 }
 
-struct InverseHyperbolic {
-	f       fn (FunctionContext, []Value) !Value @[required]
-	feature string @[required]
+// register_inverse_hyperbolic registers the DOUBLE PRECISION and the DECFLOAT
+// version of an inverse hyperbolic function.
+fn register_inverse_hyperbolic(mut conn Connection, name string, f fn (FunctionContext, []Value) !Value, feature string, decfloat Type) ! {
+	double_precision := Type{.is_double_precision, 0, 0, false, false}
+	conn.register_func(Func{name, [double_precision], false, f, double_precision, false, true, [
+		feature,
+	], [], false})!
+	conn.register_func(Func{name, [decfloat], false, with_double_precision(f), decfloat, false, true, [
+		feature,
+	], [], false})!
 }
 
 // ASINH(DOUBLE PRECISION) DOUBLE PRECISION

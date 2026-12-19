@@ -85,12 +85,63 @@ pub struct PreparedStmt {
 mut:
 	c             &Connection
 	elapsed_parse time.Duration
+	// arena has the statement that Connection.prepare parsed (-d vsql_arena),
+	// or it is nil.
+	arena voidptr
+	// ast_boxes are the nodes of stmt on the heap. The PreparedStmt is one of
+	// their users until free (see AstBoxes).
+	ast_boxes &AstBoxes = unsafe { nil }
+	// sql is the text of the statement that vsql parsed. A DECLARE CURSOR
+	// parses it again (see declare_cursor).
+	sql string
+	// freed is true after free, which can then be called again.
+	freed bool
+}
+
+// free releases a statement that Connection.prepare returned. With
+// -d vsql_arena, vsql parsed the statement in a separate arena, and free frees
+// that arena. With -autofree (and no arena), it frees what the statement owns.
+// After free, you cannot execute the statement.
+pub fn (mut p PreparedStmt) free() {
+	arena_free_handle(p.arena)
+	p.arena = unsafe { nil }
+	$if autofree {
+		$if !vsql_arena ? {
+			if !p.freed {
+				p.freed = true
+				// owned is a copy that free owns, so -autofree frees each
+				// of its fields at the end. A struct is necessary, because
+				// V does not free a local copy of a sum type (see
+				// PreparedStmtParts).
+				owned := PreparedStmtParts{
+					stmt:            unsafe { *(&p.stmt) }
+					parameter_types: unsafe { *(&p.parameter_types) }
+					features:        unsafe { *(&p.features) }
+				}
+				_ = owned
+				unsafe { p.sql.free() }
+				release_ast_boxes(p.ast_boxes)
+			}
+		}
+	}
+}
+
+// PreparedStmtParts holds what a PreparedStmt owns, so that free can free it.
+// With -autofree, V frees a local struct, but not a local copy of a sum type
+// such as Stmt.
+struct PreparedStmtParts {
+	stmt            Stmt
+	parameter_types map[string]Type
+	features        []string
 }
 
 // query executes the prepared statement, with a value in params for each
 // dynamic parameter (see dynamic_parameter_count).
 pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	mut c := p.c
+	if c.arena_begin() {
+		return p.query_in_arena(params)
+	}
 
 	// You can cancel the outermost statement (see Connection.cancel) until it
 	// ends. A statement that a different statement runs is part of it.
@@ -102,12 +153,14 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 		}
 	}
 	if outermost {
-		c.shown_explain = c.last_explain
+		c.shown_explain = unsafe { c.last_explain }
 		c.last_explain = none
 	}
 	defer {
 		if outermost {
+			free_explain_error(c.shown_explain)
 			c.shown_explain = none
+			c.free_explain_plans()
 		}
 	}
 
@@ -118,11 +171,7 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	result := p.query_frame(params) or {
 		c.end_diagnostics(0, err)
 		if outermost {
-			if mut last := c.last_explain {
-				last.error_code = sqlstate_from_int(err.code())
-				last.error_message = err.msg()
-				c.last_explain = last
-			}
+			c.set_explain_error(err)
 		}
 		return err
 	}
@@ -131,23 +180,107 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	return result
 }
 
+// FrameParamsBox and SubqueryResultsBox hold a map of the connection that vsql
+// replaces, so that -autofree frees it. V does not free the old value of a
+// field that vsql assigns (and not a local copy of the map).
+struct FrameParamsBox {
+	params map[string]Value
+}
+
+struct SubqueryResultsBox {
+	results map[voidptr]SubqueryResult
+}
+
+// set_frame_params replaces the parameters of the frame (see run_frame).
+fn (mut conn Connection) set_frame_params(params map[string]Value) {
+	$if autofree {
+		$if !vsql_arena ? {
+			old := FrameParamsBox{unsafe { *(&conn.frame_params) }}
+			_ = old
+		}
+	}
+	conn.frame_params = params
+}
+
+// clear_subquery_results forgets the results of the subqueries of the
+// previous statement.
+fn (mut conn Connection) clear_subquery_results() {
+	$if autofree {
+		$if !vsql_arena ? {
+			old := SubqueryResultsBox{unsafe { *(&conn.subquery_results) }}
+			_ = old
+		}
+	}
+	conn.subquery_results = map[voidptr]SubqueryResult{}
+}
+
 // query_frame runs the statement in a frame of the lifetime when it can (see
 // run_frame).
 fn (mut p PreparedStmt) query_frame(params map[string]Value) !Result {
 	mut c := p.c
 	c.frame_stmt = unsafe { p }
-	c.frame_params = params
+	c.set_frame_params(params)
 	ran := c.run_frame()
 	c.frame_stmt = unsafe { nil }
 	if !ran {
 		return p.query_statement(params)
 	}
 
-	if c.frame_err !is none {
-		return c.frame_err
+	// A copy, because the frame keeps its error. V copies the error for the
+	// return. Without the arena, vsql then frees the error of the frame,
+	// because V never frees an error
+	// (https://github.com/vlang/v/issues/33843).
+	if err := c.frame_err {
+		$if vsql_arena ? {
+			return copy_error(err)
+		}
+		c.frame_err = none
+		defer {
+			unsafe { free_error(err) }
+		}
+		return err
 	}
 
-	return c.frame_result
+	// The result moves out of the connection. A return of the field would be
+	// a copy, and the next statement would replace the result without a free.
+	mut result := Result{}
+	unsafe {
+		C.memcpy(&result, &c.frame_result, sizeof(Result))
+		C.memset(&c.frame_result, 0, sizeof(Result))
+	}
+	return result
+}
+
+// query_in_arena runs a statement in the statement arena (see arena_begin). If
+// the statement changes the schema (see changes_schema), it runs in the arena
+// of the connection. Then, the function copies the result (or the error) out of
+// the arena.
+fn (mut p PreparedStmt) query_in_arena(params map[string]Value) !Result {
+	mut c := p.c
+	in_connection_arena := changes_schema(p.stmt)
+	if in_connection_arena {
+		c.arena_pop()
+		c.connection_arena_push()
+	}
+	result := p.query(params) or {
+		if in_connection_arena {
+			c.connection_arena_pop()
+		} else {
+			c.arena_pop()
+		}
+		e := c.error_copy(err)
+		c.arena_release()
+		return e
+	}
+	if in_connection_arena {
+		c.connection_arena_pop()
+	} else {
+		c.arena_pop()
+	}
+	copy := result.detached()
+	c.arena_release()
+
+	return copy
 }
 
 // run_frame runs frame_work in a frame of the lifetime, so vsql releases the
@@ -183,15 +316,25 @@ fn (mut c Connection) run_frame() bool {
 	c.lifetime.frame(c.frame_work) or {
 		// A lifetime belongs to the thread that made it. Thus, a connection
 		// that a different thread uses needs a new lifetime.
-		if !c.frame_ran && err.msg().contains('different thread') {
+		// A local that is freed, because -autofree does not free a call
+		// result that is only the receiver of a call, or this local.
+		msg := err.msg()
+		different_thread := msg.contains('different thread')
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { msg.free() }
+			}
+		}
+		if !c.frame_ran && different_thread {
 			c.lifetime = closure.new_lifetime()
 			c.lifetime.frame(c.frame_work) or {}
 		}
 	}
 	c.frame_active = false
-	c.plan_cache.key = ''
+	c.plan_cache.clear_key()
 	if c.frame_ran {
 		c.lifetime.reclaim_all() or {}
+		c.free_subquery_plans()
 	}
 
 	return c.frame_ran
@@ -257,6 +400,9 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 		if value := all_params[name] {
 			all_params[name] = cast_specification(mut p.c, value, typ) or {
 				if err is SQLState42846 {
+					// V never frees an error
+					// (https://github.com/vlang/v/issues/33843).
+					unsafe { free_error(err) }
 					return sqlstate_07006(value.typ, typ)
 				}
 				return err
@@ -265,6 +411,18 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 	}
 
 	return all_params
+}
+
+// free_params frees the copy of the parameters that with_parameters returns.
+// -autofree does not free a map that a function gets from a call with "!".
+// free_map does not free the values (and does not make a new empty map, like
+// map.free() does), so free_params frees them.
+@[unsafe]
+fn free_params(mut params map[string]Value) {
+	for _, mut v in params {
+		unsafe { v.free() }
+	}
+	unsafe { free_map(&params) }
 }
 
 // command_function returns the identifier and code of the statement, from
@@ -361,7 +519,10 @@ pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	}
 
 	p.c.set_statement_timestamp()
-	all_params := p.with_parameters(params)!
+	mut all_params := p.with_parameters(params)!
+	defer {
+		unsafe { free_params(mut all_params) }
+	}
 
 	if p.explain {
 		return stmt.explain(mut p.c, all_params, p.elapsed_parse)!.columns
@@ -373,8 +534,13 @@ pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	}
 
 	mut plan := create_plan(stmt, all_params, mut p.c)!
+	// -autofree does not free this plan, so the statement frees it (see
+	// Plan.free).
+	defer {
+		plan.free()
+	}
 
-	return plan.columns()
+	return plan_columns(plan.operations)
 }
 
 // name_resolution_errors are the SQLSTATEs of a catalog, schema, table or
@@ -429,26 +595,41 @@ pub fn (mut p PreparedStmt) resolve_names() ! {
 
 	mut c := p.c
 	c.open_read_connection()!
-	warnings := c.warnings.clone()
+	// vsql removes the warnings that it adds when it resolves the names.
+	warnings := c.save_warnings()
 	defer {
 		c.release_read_connection()
-		c.warnings = warnings
+		c.restore_warnings(warnings)
+	}
+	// The plans are only checked, so the plans of their subqueries are freed
+	// at the end (see own_unframed_subquery_plans).
+	plans_mark := c.own_unframed_subquery_plans()
+	defer {
+		c.free_unframed_subquery_plans(plans_mark)
 	}
 
 	resolve_statement_names(p.stmt, params, mut c) or {
 		if is_name_resolution_error(err) {
 			return err
 		}
+		// The statement reports the other errors when it runs.
+		unsafe { free_error(err) }
 	}
 }
 
+// It is manualfree, because -autofree did not free the plans that it makes
+// only to find the errors.
+@[manualfree]
 fn resolve_statement_names(stmt Stmt, params map[string]Value, mut conn Connection) ! {
 	match stmt {
 		DeclareCursor {
-			create_query_expression_plan(stmt.query, params, mut conn, Correlation{})!
+			mut plan := create_query_expression_plan(stmt.query, params, mut conn,
+				Correlation{})!
+			plan.free()
 		}
 		DeleteStatementSearched, QueryExpression {
-			create_plan(stmt, params, mut conn)!
+			mut plan := create_plan(stmt, params, mut conn)!
+			plan.free()
 		}
 		InsertStatement {
 			resolve_insert_names(stmt, params, mut conn)!
@@ -463,19 +644,28 @@ fn resolve_statement_names(stmt Stmt, params map[string]Value, mut conn Connecti
 	}
 }
 
-// resolve_insert_names checks the table, columns and query of an INSERT.
+// resolve_insert_names checks the table, columns and query of an INSERT. It is
+// separate from resolve_statement_names, so that -autofree frees only its own
+// variables.
+// It is manualfree because -autofree frees the query (there is no small repro
+// yet), and for the same reason as the planner (see planner.v).
 fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for column in stmt.columns {
 		table.column(column.sub_entity_name)!
 	}
 	if query := stmt.query {
-		create_plan(query, params, mut conn)!
+		// A local, because -autofree does not free an unused call result (it
+		// frees the local plan).
+		plan := create_plan(query, params, mut conn)!
+		_ = plan
 	}
 }
 
 // resolve_update_names checks the table and columns of an UPDATE, and compiles
 // the value of each <set clause>.
+// resolve_update_names is manualfree for the same reason as the planner (see
+// planner.v).
 fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for clause in stmt.set {
@@ -510,19 +700,26 @@ fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, m
 fn (mut conn Connection) resolved_table(name Identifier) !Table {
 	table_name := conn.resolve_table_identifier(name, false)!
 
-	return conn.catalog_for(table_name).storage.table(table_name.storage_id())
+	return conn.catalog_for(table_name).storage.table_named(table_name)
 }
 
-// fail ends a statement that failed with err.
+// fail ends a statement that failed with err. The caller gives err to fail.
+// failure is a copy of err (or a new error), so fail frees err at the end,
+// because V never frees an error (https://github.com/vlang/v/issues/33843).
 fn (mut p PreparedStmt) fail(err IError) IError {
+	defer {
+		unsafe { free_error(err) }
+	}
 	// A statement that fails must not change anything. But its transaction
 	// continues, unless the exception condition is a transaction rollback.
 	//
 	// ISO/IEC 9075-2:2023, 4.41.5, SQL-statement atomicity and statement execution contexts
 	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 20.b.i
 	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 8.b
-	p.c.take_isolation_error() or {}
-	p.c.finish_write(false) or {}
+	// The errors of the cleanup are not used, because err is the error of
+	// the statement.
+	p.c.take_isolation_error() or { unsafe { free_error(err) } }
+	p.c.finish_write(false) or { unsafe { free_error(err) } }
 
 	// The transaction is not active for a COMMIT that had nothing to commit.
 	failure := if p.stmt is CommitStatement && !p.explain && p.c.in_transaction() {
@@ -530,12 +727,17 @@ fn (mut p PreparedStmt) fail(err IError) IError {
 	} else {
 		err
 	}
-	if sqlstate_from_int(failure.code()).starts_with('40') {
+	// Locals, because -autofree does not free a call result that is a
+	// receiver, or in an interpolation.
+	failure_state := sqlstate_from_int(failure.code())
+	if failure_state.starts_with('40') {
 		// The exception condition says that vsql rolled back the transaction.
 		// If the rollback fails, the error tells the client that the
 		// transaction is still active.
 		p.c.rollback_after_error() or {
-			return error_with_code('${failure.msg()}, but the transaction is still active because it could not be rolled back: ${err.msg()}',
+			failure_msg := failure.msg()
+			rollback_msg := err.msg()
+			return error_with_code('${failure_msg}, but the transaction is still active because it could not be rolled back: ${rollback_msg}',
 				err.code())
 		}
 	}
@@ -547,8 +749,11 @@ fn (mut p PreparedStmt) fail(err IError) IError {
 fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	p.c.begin_row()
 	p.c.set_statement_timestamp()
-	all_params := p.with_parameters(params)!
-	p.c.subquery_results = map[voidptr]SubqueryResult{}
+	mut all_params := p.with_parameters(params)!
+	defer {
+		unsafe { free_params(mut all_params) }
+	}
+	p.c.clear_subquery_results()
 	p.c.statement_number++
 
 	// A statement that is not in an SQL-transaction starts its own
@@ -700,7 +905,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}
 
-			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
+			return p.declare_cursor(stmt, all_params)
 		}
 		DeleteStatementPositioned {
 			if p.explain {

@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 6.28, <JSON value function>
 //
 // This file contains JSON_VALUE. JSON_VALUE is the SQL value of the scalar that
@@ -15,19 +17,33 @@ struct JsonValueFunction {
 	on_error  ?JsonBehavior
 }
 
+// A builder and locals, because -autofree frees neither the old value of
+// "s +=" nor a call result in an interpolation.
 fn (e JsonValueFunction) pstr(params map[string]Value) string {
-	mut s := 'JSON_VALUE(${e.common.pstr(params)}'
+	mut sb := strings.new_builder(64)
+	common := e.common.pstr(params)
+	sb.write_string('JSON_VALUE(')
+	sb.write_string(common)
 	if returning := e.returning {
-		s += ' RETURNING ${returning}'
+		typ := returning.str()
+		sb.write_string(' RETURNING ')
+		sb.write_string(typ)
 	}
 	if on_empty := e.on_empty {
-		s += ' ${on_empty.pstr(params)} ON EMPTY'
+		text := on_empty.pstr(params)
+		sb.write_string(' ')
+		sb.write_string(text)
+		sb.write_string(' ON EMPTY')
 	}
 	if on_error := e.on_error {
-		s += ' ${on_error.pstr(params)} ON ERROR'
+		text := on_error.pstr(params)
+		sb.write_string(' ')
+		sb.write_string(text)
+		sb.write_string(' ON ERROR')
 	}
 
-	return s + ')'
+	sb.write_string(')')
+	return sb.str()
 }
 
 // json_value_type is the type of a JSON_VALUE without a RETURNING. It is
@@ -51,19 +67,16 @@ fn (e JsonValueFunction) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42804('in RETURNING', 'character string, number, BOOLEAN or datetime',
 			to.str())
 	}
-	on_empty := compile_json_behavior(mut c, e.on_empty, to)!
-	on_error := compile_json_behavior(mut c, e.on_error, to)!
+	mut args := common.bound_args()
+	on_empty, on_empty_arg := compile_json_behavior_arg(mut c, e.on_empty, to, mut args)!
+	on_error, on_error_arg := compile_json_behavior_arg(mut c, e.on_error, to, mut args)!
 	c.check_deterministic('JSON_VALUE')!
 
-	mut args := common.bound_args()
-	on_empty_arg := json_behavior_arg(mut args, on_empty)
-	on_error_arg := json_behavior_arg(mut args, on_error)
 	d := JsonValueData{
-		path:         &JsonPath{ ...e.common.path }
-		vars:         &JsonApiVars{ ...common.vars() }
-		on_empty:     on_empty.kind
+		api:          common.api_data(e.common.path)
+		on_empty:     on_empty
 		on_empty_arg: on_empty_arg
-		on_error:     on_error.kind
+		on_error:     on_error
 		on_error_arg: on_error_arg
 	}
 
@@ -78,8 +91,7 @@ fn (e JsonValueFunction) compile(mut c Compiler) !BoundExpr {
 // item, the variables, and then the DEFAULT of each behavior that has one.
 // on_empty_arg and on_error_arg are the index of that DEFAULT, or -1.
 struct JsonValueData {
-	path         &JsonPath
-	vars         &JsonApiVars
+	api          []JsonApiData
 	on_empty     JsonBehaviorKind
 	on_empty_arg int
 	on_error     JsonBehaviorKind
@@ -88,7 +100,8 @@ struct JsonValueData {
 
 fn eval_json_value(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as JsonValueData)
-	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], d.vars, data, params)!
+	api := &d.api[0]
+	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], api.vars, data, params)!
 	to := e.typ
 
 	// - GR 2
@@ -102,7 +115,7 @@ fn eval_json_value(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	// - GR 3 to 6. An error of the path or of the cast is the result of the ON
 	// ERROR behavior.
 	on_error := json_behavior_of(e, d.on_error, d.on_error_arg)
-	seq := eval_json_path(mut conn, d.path, input) or {
+	seq := eval_json_path(mut conn, api.path, input) or {
 		return on_error.result(mut conn, data, params, to, err)!
 	}
 	if seq.len == 0 {
@@ -114,19 +127,8 @@ fn eval_json_value(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	}
 }
 
-// json_behavior_arg adds the DEFAULT of the behavior b to args. It is the index
-// of the DEFAULT, or -1 if b has none.
-fn json_behavior_arg(mut args []BoundExpr, b CompiledJsonBehavior) int {
-	if value := b.value {
-		args << value
-		return args.len - 1
-	}
-
-	return -1
-}
-
 // json_behavior_of is the behavior of the kind kind with the DEFAULT that is
-// the operand arg of e (see json_behavior_arg). It borrows the DEFAULT.
+// the operand arg of e (see compile_json_behavior_arg). It borrows the DEFAULT.
 fn json_behavior_of(e &BoundExpr, kind JsonBehaviorKind, arg int) JsonBehaviorRef {
 	if arg < 0 {
 		return JsonBehaviorRef{

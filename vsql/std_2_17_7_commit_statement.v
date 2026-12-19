@@ -82,21 +82,34 @@ fn (mut conn Connection) commit_transaction() !map[string]map[string]bool {
 //
 // ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 6.a and 6.b
 // ISO/IEC 9075-3:2003, 6.17, EndTran, General Rules, 12.d.i and 12.d.iii
+//
+// The caller frees err (see PreparedStmt.fail). The arguments are locals,
+// because -autofree does not free a call result that is an argument.
 fn commit_error(err IError) IError {
 	sqlstate := sqlstate_from_int(err.code())
-	return if sqlstate.starts_with('23') {
-		sqlstate_40002(err.msg(), violated_constraint(err) or { Identifier{} },
-			condition_table(err) or { Identifier{} })
-	} else if sqlstate.starts_with('40') {
-		err
-	} else {
-		sqlstate_40v01(err.msg())
+	if sqlstate.starts_with('40') {
+		return err
 	}
+	msg := err.msg()
+	// -autofree does not free msg, because it is an argument. The new error
+	// has a copy of it.
+	defer {
+		unsafe { free_unfreed_string(msg) }
+	}
+	if sqlstate.starts_with('23') {
+		constraint := violated_constraint(err) or { Identifier{} }
+		table := condition_table(err) or { Identifier{} }
+		return sqlstate_40002(msg, constraint, table)
+	}
+	return sqlstate_40v01(msg)
 }
 
 // commit_transaction commits the SQL-transaction in the catalog. Call it while
 // the write connection is open, if the SQL-transaction changed data.
 fn (mut catalog CatalogConnection) commit_transaction() ! {
+	// The functions that this calls pause the arena (see arena_pause) around
+	// the changes that outlive the statement. Thus the pages and objects that
+	// it reads are freed with the statement.
 	if catalog.storage.transaction_state == .reading {
 		catalog.storage.transaction_state = .not_active
 		catalog.storage.end_constraint_modes()
@@ -104,8 +117,10 @@ fn (mut catalog CatalogConnection) commit_transaction() ! {
 	}
 
 	// Only remove the now expired records.
-	schema_changed := catalog.storage.remove_expired(catalog.storage.transaction_page_numbers()!,
-		true)!
+	// A local, because -autofree does not free a call result that is an
+	// argument of a ! call.
+	page_numbers := catalog.storage.transaction_page_numbers()!
+	schema_changed := catalog.storage.remove_expired(page_numbers, true)!
 	reload := catalog.storage.end_snapshot()!
 
 	// vsql can clear these now. It already read the pages, so isolation_end

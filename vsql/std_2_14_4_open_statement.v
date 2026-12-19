@@ -11,6 +11,8 @@ struct OpenStatement {
 	name string
 }
 
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (stmt OpenStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
@@ -40,11 +42,27 @@ fn (stmt OpenStatement) execute(mut conn Connection, _ map[string]Value, elapsed
 	// through the cursor.
 	//
 	// ISO/IEC 9075-2:2023, 15.1, Effect of opening a cursor, General Rules, 5.a, 5.g and 5.h
-	mut plan := create_plan(cursor.query, cursor.params, mut conn)!
+	//
+	// With -d vsql_arena, the rows are kept in an arena of the cursor's own
+	// until it is closed (see kept_arena_begin and Cursor.close).
+	h, paused := kept_arena_begin()
+	mut plan := create_plan(cursor.query, cursor.params, mut conn) or {
+		return conn.kept_arena_fail(h, paused, err)
+	}
+	// The connection owns the plan (see set_last_explain).
 	conn.set_last_explain(plan)
-	cursor.rows = plan.execute([]Row{})!
+	rows := plan.execute([]Row{}) or { return conn.kept_arena_fail(h, paused, err) }
+	cursor.rows = rows
 	cursor.row_states = []CursorRowState{len: cursor.rows.len}
-	cursor.columns = plan.columns()
+	// A local, because V copies a result of plan.columns() into the cursor, and
+	// this function is manualfree, so the result leaked. The local moves.
+	columns := plan.columns()
+	// The cursor owns the columns of the last time that it was opened. An
+	// assignment to a field through a reference does not free them.
+	free_columns(&cursor.columns)
+	cursor.columns = columns
+	kept_arena_end(h, paused)
+	cursor.rows_arena = h
 	cursor.is_open = true
 	cursor.isolation_level = conn.isolation_level
 	cursor.position = -1

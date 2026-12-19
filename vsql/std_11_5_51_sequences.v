@@ -44,7 +44,9 @@ fn (mut catalog CatalogConnection) register_sequences_view() ! {
 			})
 			for sequence in sequences {
 				data_type := data_type_descriptor(c.catalog_name, sequence.typ)
-				t.next_values([
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [
 					new_varchar_value(c.catalog_name), // SEQUENCE_CATALOG
 					new_varchar_value(sequence.name.schema_name), // SEQUENCE_SCHEMA
 					new_varchar_value(sequence.name.entity_name), // SEQUENCE_NAME
@@ -56,7 +58,8 @@ fn (mut catalog CatalogConnection) register_sequences_view() ! {
 					new_varchar_value('${sequence.min()}'), // MINIMUM_VALUE
 					new_varchar_value('${sequence.increment_by}'), // INCREMENT
 					yes_or_no(sequence.cycle), // CYCLE_OPTION
-				])
+				]
+				t.next_values(row_values)
 			}
 			t.done()
 		})!

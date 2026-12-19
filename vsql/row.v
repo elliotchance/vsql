@@ -20,12 +20,11 @@ mut:
 }
 
 // RowData is the value of each column of a Row, by the id of the column. Rows
-// with the same columns (such as the rows of a scan) use the same keys. vsql
-// copies the keys only when a row gets a new key (see set). This is much
-// smaller than a map for each row, and faster to make.
+// with the same columns (such as the rows of a scan) share their keys (see
+// RowKeys). This is much smaller than a map for each row, and faster to make.
 struct RowData {
 mut:
-	keys   []string
+	keys   &RowKeys = empty_row_keys
 	values []Value
 }
 
@@ -37,11 +36,10 @@ fn new_row(data map[string]Value) Row {
 
 fn new_row_data_from_map(data map[string]Value) RowData {
 	mut d := RowData{
-		keys:   []string{cap: data.len}
 		values: []Value{cap: data.len}
 	}
 	for k, v in data {
-		d.keys << k
+		d.keys = d.keys.with(k)
 		d.values << v
 	}
 
@@ -49,9 +47,13 @@ fn new_row_data_from_map(data map[string]Value) RowData {
 }
 
 // index is the position of key, or -1 if the row does not have key.
+//
+// The keys are read by index, because "for k in d.keys" copies each key with
+// -autofree, and the copy is not freed outside of an arena
+// (https://github.com/vlang/v/issues/32980).
 fn (d RowData) index(key string) int {
-	for i in 0 .. d.keys.len {
-		if d.keys[i] == key {
+	for i in 0 .. d.keys.names.len {
+		if d.keys.names[i] == key {
 			return i
 		}
 	}
@@ -68,32 +70,66 @@ fn (d RowData) get(key string) ?Value {
 	return d.values[i]
 }
 
+// is_null is true if the value of key is NULL. It is false if the row does
+// not have key, like value(key).is_null, but it does not copy the value.
+fn (d RowData) is_null(key string) bool {
+	i := d.index(key)
+	return i >= 0 && d.values[i].is_null
+}
+
 // value is the value of key, or the zero Value if the row does not have key.
 fn (d RowData) value(key string) Value {
 	return d.get(key) or { Value{} }
 }
 
+// clone is a copy of r. With -autofree, the copy has its own id and data,
+// because each row frees its id and data. Without -autofree, it shares them.
+//
+// With -autofree, clone names each field and does not use "...r", because
+// "...r" puts the id of r into the copy without a copy of it.
+fn (r Row) clone() Row {
+	$if autofree {
+		return Row{
+			id:   own_array(r.id)
+			tid:  r.tid
+			data: r.data.clone()
+		}
+	}
+	return Row{
+		...r
+	}
+}
+
 // set replaces the value of key, or adds key after the other keys. To add a
-// key, set copies the keys and values, because other rows can use them.
+// key, set copies the values.
+//
+// -autofree copies value and the values, and does not free what an assignment
+// to a field replaces. Thus, set frees the old value or values.
 fn (mut d RowData) set(key string, value Value) {
 	i := d.index(key)
 	if i >= 0 {
+		unsafe { d.values[i].free() }
 		d.values[i] = value
 		return
 	}
 
-	mut keys := []string{cap: d.keys.len + 1}
-	keys << d.keys
-	keys << key
+	// The values move to the new list: push_many copies their bytes. Thus,
+	// only the buffer of the old list is freed. "values << d.values" would
+	// copy each value into a list that -autofree does not free.
 	mut values := []Value{cap: d.values.len + 1}
-	values << d.values
+	unsafe { values.push_many(d.values.data, d.values.len) }
 	values << value
-	d.keys = keys
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { free_array_buffer(&d.values) }
+		}
+	}
+	d.keys = d.keys.with(key)
 	d.values = values
 }
 
 // clone copies the values, so a change to the copy does not change d. The copy
-// uses the same keys, because set copies the keys before it changes them.
+// uses the same keys, because they never change (see RowKeys).
 fn (d RowData) clone() RowData {
 	return RowData{
 		keys:   d.keys
@@ -103,23 +139,35 @@ fn (d RowData) clone() RowData {
 
 // merged is the keys and values of d, then those of other. A value of other
 // replaces the value of d with the same key.
+// merge_data replaces the data of r with the data merged with other (see
+// RowData.merged). It frees the old values, because -autofree does not free
+// the old value of a field that an assignment replaces.
+fn (mut r Row) merge_data(other RowData) {
+	merged := r.data.merged(other)
+	drop_values(&r.data.values)
+	r.data = merged.clone()
+}
+
 fn (d RowData) merged(other RowData) RowData {
-	if d.keys.len == 0 {
+	if d.keys.names.len == 0 {
 		return other.clone()
 	}
 
 	mut r := RowData{
-		keys:   []string{cap: d.keys.len + other.keys.len}
-		values: []Value{cap: d.keys.len + other.keys.len}
+		keys:   d.keys
+		values: []Value{cap: d.keys.names.len + other.keys.names.len}
 	}
-	r.keys << d.keys
-	r.values << d.values
-	for i, k in other.keys {
-		j := r.index(k)
+	// One at a time, because -autofree copies each array on the right of <<
+	// into a new array that it does not free.
+	for i in 0 .. d.keys.names.len {
+		r.values << d.values[i]
+	}
+	for i in 0 .. other.keys.names.len {
+		j := r.index(other.keys.names[i])
 		if j >= 0 {
 			r.values[j] = other.values[i]
 		} else {
-			r.keys << k
+			r.keys = r.keys.with(other.keys.names[i])
 			r.values << other.values[i]
 		}
 	}
@@ -128,7 +176,7 @@ fn (d RowData) merged(other RowData) RowData {
 }
 
 fn (d RowData) len() int {
-	return d.keys.len
+	return d.keys.names.len
 }
 
 // get_null returns true if the column name is NULL. It returns an error if the
@@ -224,7 +272,8 @@ pub fn (r Row) get_column(column Column) !Value {
 pub fn (r Row) get(name string) !Value {
 	return r.data.get(name) or {
 		// Be helpful and look for silly mistakes.
-		for n in r.data.keys {
+		for i in 0 .. r.data.keys.names.len {
+			n := r.data.keys.names[i]
 			if n.to_upper() == name.to_upper() {
 				return error('no such column ${name}, did you mean ${n}?')
 			}
@@ -235,10 +284,21 @@ pub fn (r Row) get(name string) !Value {
 }
 
 fn (r Row) for_storage() Row {
-	mut new_data := RowData{}
-	for i, k in r.data.keys {
-		parts := k.split('.')
-		new_data.set(parts[parts.len - 1], r.data.values[i])
+	// The keys and values are added in place, and set is not used. set copies
+	// the keys and values each time, and -autofree does not free the old ones.
+	mut new_data := RowData{
+		values: []Value{cap: r.data.keys.names.len}
+	}
+	for i in 0 .. r.data.keys.names.len {
+		parts := r.data.keys.names[i].split('.')
+		name := parts[parts.len - 1]
+		j := new_data.index(name)
+		if j >= 0 {
+			new_data.values[j] = r.data.values[i]
+		} else {
+			new_data.keys = new_data.keys.with(name)
+			new_data.values << r.data.values[i]
+		}
 	}
 
 	return Row{r.id, r.tid, new_data}
@@ -308,13 +368,16 @@ fn new_empty_value(typ Type) Value {
 		}
 	}
 
-	return Value{
+	// A local, because -autofree frees value after a spread only when the
+	// spread is not returned.
+	retyped := Value{
 		...value
 		typ: Type{
 			...value.typ
 			not_null: typ.not_null
 		}
 	}
+	return retyped
 }
 
 // max_row_size is the maximum number of bytes of a written row. The length of
@@ -337,6 +400,17 @@ fn (r Row) size_hint(t Table) i64 {
 	}
 
 	return size
+}
+
+// write_string_value writes the octets of a string value that is not large
+// (see large_value_marker). It reads the string in place, because it does not
+// keep it. string_value would make a copy, which -autofree does not free
+// (https://github.com/vlang/v/issues/33647).
+fn write_string_value(mut buf Bytes, v Value, limit i64) ! {
+	if i64(buf.data.len) + 4 + unsafe { v.v.string_value.len } > limit {
+		return sqlstate_54000('row is bigger than the maximum of ${limit} bytes')
+	}
+	buf.write_string4(unsafe { v.v.string_value })
 }
 
 // bytes is the row, written for a page object. A row that is larger than
@@ -415,15 +489,14 @@ fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 						continue
 					}
 
-					s := v.string_value()
-					if i64(buf.data.len) + 4 + s.len > limit {
-						return sqlstate_54000('row is bigger than the maximum of ${limit} bytes')
-					}
-					buf.write_string4(s)
+					write_string_value(mut buf, v, limit)!
 				}
 				.is_date, .is_time_with_time_zone, .is_time_without_time_zone,
 				.is_timestamp_with_time_zone, .is_timestamp_without_time_zone {
-					buf.write_u8s(v.time_value().bytes())
+					// A local, because -autofree does not free a call result
+					// that is an argument.
+					time_bytes := v.time_value().bytes()
+					buf.write_u8s(time_bytes)
 				}
 				.is_numeric, .is_decimal {
 					bytes := v.numeric_value().bytes()
@@ -431,7 +504,10 @@ fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 					buf.write_u8s(bytes)
 				}
 				.is_decfloat {
-					buf.write_u8s(v.decfloat_value().bytes())
+					// A local, because -autofree does not free a call result
+					// that is an argument.
+					decfloat_bytes := v.decfloat_value().bytes()
+					buf.write_u8s(decfloat_bytes)
 				}
 				.is_interval_year_month, .is_interval_day_time {
 					buf.write_i64(v.int_value())
@@ -444,18 +520,24 @@ fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 }
 
 fn new_row_from_bytes(t Table, data []u8, tid u64) Row {
-	return new_row_from_bytes_with_ids(t, t.column_ids(), data, tid)
+	return new_row_from_bytes_with_ids(t, t.column_keys(), data, tid)
 }
 
-// column_ids is the id of each column of the table, in sequence.
-fn (t Table) column_ids() []string {
-	return t.columns.map(it.name.id())
+// column_keys is the id of each column of the table, in sequence.
+fn (t Table) column_keys() &RowKeys {
+	mut k := empty_row_keys
+	for i in 0 .. t.columns.len {
+		id := t.columns[i].name.id()
+		k = k.with(id)
+	}
+
+	return k
 }
 
 // new_row_from_bytes_with_ids is new_row_from_bytes with the ids of the columns
 // of the table (see column_ids), so vsql does not make them again for each
 // row.
-fn new_row_from_bytes_with_ids(t Table, ids []string, data []u8, tid u64) Row {
+fn new_row_from_bytes_with_ids(t Table, ids &RowKeys, data []u8, tid u64) Row {
 	return new_row_from_bytes_needed(t, ids, [], data, tid)
 }
 
@@ -487,7 +569,7 @@ fn skip_value(mut buf Bytes, typ SQLType) {
 
 // new_row_from_bytes_needed is new_row_from_bytes_with_ids, but if needed is
 // not empty, it reads only the columns that needed has.
-fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, tid u64) Row {
+fn new_row_from_bytes_needed(t Table, ids &RowKeys, needed []bool, data []u8, tid u64) Row {
 	// The values are copies, so data does not need a copy first (see
 	// new_bytes).
 	mut buf := Bytes{
@@ -695,22 +777,27 @@ fn write_key_numeric(mut buf Bytes, value Numeric) {
 	// normalize_denominator) has the same key as it has with "places" equal to
 	// the scale.
 	places := 2 * int(value.typ.scale) + 3
-	magnitude := value.numerator.abs() * big.integer_from_int(10).pow(u32(places)) / value.denominator
+	magnitude := value.numerator.abs() * pow10(places) / value.denominator
 	mut s := magnitude.str()
 	if s.len <= places {
 		s = '0'.repeat(places + 1 - s.len) + s
 	}
 	is_negative := value.is_negative()
-	integer_digits := s[..s.len - places].trim_left('0')
+	// Locals, because -autofree does not free a temporary value of a chain.
+	integer_part := s[..s.len - places]
+	integer_digits := integer_part.trim_left('0')
 	fraction_digits := s[s.len - places..]
-	digits := (integer_digits + fraction_digits).trim_left('0').trim_right('0')
+	all_digits := integer_digits + fraction_digits
+	leading := all_digits.trim_left('0')
+	digits := leading.trim_right('0')
 
 	// For a number less than 1, the exponent is zero or negative: 0 for 0.5,
 	// and -1 for 0.05. Each zero after the decimal point decreases it by one.
+	significant := fraction_digits.trim_left('0')
 	exponent := if integer_digits != '' {
 		integer_digits.len
 	} else {
-		fraction_digits.trim_left('0').len - fraction_digits.len
+		significant.len - fraction_digits.len
 	}
 
 	write_key_digits(mut buf, is_negative, digits, exponent)
@@ -855,7 +942,10 @@ fn write_key_json(mut buf Bytes, node []u8) {
 		}
 		jsonb_empty_string, jsonb_string {
 			buf.write_u8(2)
-			write_key_binary(mut buf, jsonb_scalar_value(node).string_value())
+			// A local, because -autofree does not free a call result that is an
+			// argument.
+			s := jsonb_scalar_string(node)
+			write_key_binary(mut buf, s)
 		}
 		jsonb_false, jsonb_true {
 			buf.write_u8(node[0] - jsonb_false + 4)
@@ -874,7 +964,9 @@ fn write_key_json(mut buf Bytes, node []u8) {
 				mut key := new_empty_bytes()
 				write_key_binary(mut key, member.key)
 				write_key_json(mut key, member.value)
-				members << key.bytes().bytestr()
+				// The buffer, not a copy from bytes(), because -autofree does
+				// not free a call result that is a receiver.
+				members << key.data.bytestr()
 			}
 			members.sort()
 			for member in members {
@@ -887,7 +979,7 @@ fn write_key_json(mut buf Bytes, node []u8) {
 			write_key_numeric(mut buf, new_numeric_from_f64(jsonb_scalar_value(node).f64_value()))
 		}
 		jsonb_datetime {
-			t := jsonb_scalar_value(node).time_value()
+			t := jsonb_scalar_time(node)
 			is_time := t.typ.typ in [.is_time_with_time_zone, .is_time_without_time_zone]
 			has_time_zone := t.typ.typ in [.is_time_with_time_zone, .is_timestamp_with_time_zone]
 			buf.write_u8(3)
@@ -959,13 +1051,25 @@ fn write_key_value(mut buf Bytes, value Value, typ SQLType) {
 
 fn (mut r Row) object_key(t Table) ![]u8 {
 	// If there is a PRIMARY KEY, make the id from the key values.
-	if t.key_columns().len > 0 {
+	if t.has_key_columns() {
 		mut pk := new_empty_bytes()
 
-		for col_name in t.key_columns() {
-			write_key_value(mut pk, r.data.value(col_name), t.column(col_name)!.typ.typ)
+		// The key columns are the PRIMARY KEY (see has_key_columns), so vsql
+		// does not copy them. The value and the column are locals, because
+		// -autofree does not free a call result that is an argument.
+		for col_name in t.primary_key {
+			value := r.data.value(col_name)
+			col := t.column(col_name)!
+			write_key_value(mut pk, value, col.typ.typ)
 		}
 
+		// -autofree does not free the id that an assignment through a
+		// reference replaces.
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { r.id.free() }
+			}
+		}
 		r.id = pk.bytes()
 	} else {
 		if r.id.len == 0 {
@@ -973,8 +1077,21 @@ fn (mut r Row) object_key(t Table) ![]u8 {
 		}
 	}
 
-	mut key := row_key_prefix(t.id)
-	key << r.id
+	// One buffer, because -autofree does not free the buffer of the prefix
+	// when the key outgrows it.
+	mut key := new_bytes_with_capacity(9 + r.id.len)
+	key.write_u8(`R`)
+	key.write_u64(t.id)
+	key.write_u8s(r.id)
 
-	return key
+	return key.bytes()
+}
+
+// object_key_string is the object key of the row as a string, such as for the
+// key of a map. The key is a local, because -autofree does not free a call
+// result that is a receiver.
+fn (mut r Row) object_key_string(t Table) !string {
+	key := r.object_key(t)!
+	s := key.bytestr()
+	return s
 }

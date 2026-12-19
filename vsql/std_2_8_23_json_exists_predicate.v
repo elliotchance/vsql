@@ -47,7 +47,7 @@ fn (e JsonExistsPredicate) compile(mut c Compiler) !BoundExpr {
 	common := e.common.compile(mut c, 'JSON_EXISTS')!
 	c.check_deterministic('JSON_EXISTS')!
 
-	d := JsonExistsData{&JsonPath{ ...e.common.path }, &JsonApiVars{ ...common.vars() }, e.on_error}
+	d := JsonExistsData{common.api_data(e.common.path), e.on_error}
 
 	// JSON_EXISTS is possibly not deterministic, so op is empty.
 	return BoundExpr{
@@ -59,14 +59,14 @@ fn (e JsonExistsPredicate) compile(mut c Compiler) !BoundExpr {
 // JsonExistsData is the BoundData of JSON_EXISTS. The operands are the context
 // item and the variables.
 struct JsonExistsData {
-	path     &JsonPath
-	vars     &JsonApiVars
+	api      []JsonApiData
 	on_error JsonExistsBehavior
 }
 
 fn eval_json_exists(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as JsonExistsData)
-	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], d.vars, data, params)!
+	api := &d.api[0]
+	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], api.vars, data, params)!
 
 	// - GR 1
 	if input.context.is_null {
@@ -74,7 +74,12 @@ fn eval_json_exists(mut conn Connection, e &BoundExpr, data Row, params map[stri
 	}
 
 	// - GR 2 to 4
-	seq := eval_json_path(mut conn, d.path, input) or {
+	seq := eval_json_path(mut conn, api.path, input) or {
+		// V never frees an error (https://github.com/vlang/v/issues/33843), so
+		// it is freed when it is not returned.
+		if d.on_error != .is_error {
+			unsafe { free_error(err) }
+		}
 		return match d.on_error {
 			.is_false { new_boolean_value(false) }
 			.is_true { new_boolean_value(true) }

@@ -13,15 +13,14 @@ struct BetweenPredicate {
 }
 
 fn (e BetweenPredicate) pstr(params map[string]Value) string {
-	return '${e.expr.pstr(params)} ' + if e.not {
-		'NOT '
-	} else {
-		''
-	} + 'BETWEEN ' + if e.symmetric {
-		'SYMMETRIC '
-	} else {
-		''
-	} + '${e.left.pstr(params)} AND ${e.right.pstr(params)}'
+	// Locals, because -autofree does not free a call result in an
+	// interpolation.
+	expr := e.expr.pstr(params)
+	left := e.left.pstr(params)
+	right := e.right.pstr(params)
+	not := if e.not { 'NOT ' } else { '' }
+	symmetric := if e.symmetric { 'SYMMETRIC ' } else { '' }
+	return '${expr} ${not}BETWEEN ${symmetric}${left} AND ${right}'
 }
 
 // compile_between compiles the predicate. "X BETWEEN Z AND Y" is the same as
@@ -45,14 +44,13 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Bou
 	mut rows := [untyped_expr, untyped_left, untyped_right]
 	c.set_row_types(mut rows)
 	for i in 1 .. rows.len {
-		c.check_row_comparison(rows[0].map(it.typ), rows[i].map(it.typ), null_parameters(rows[0],
-			rows[i]), false)!
+		c.check_expr_comparison(rows[0], rows[i], false)!
 	}
 
 	// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.c
 	for i in 0 .. rows.len {
-		for typ in rows[i].map(it.typ) {
-			check_ordering_operand(mut c.conn, typ, 'operand of BETWEEN')!
+		for j in 0 .. rows[i].len {
+			check_ordering_operand(mut c.conn, rows[i][j].typ, 'operand of BETWEEN')!
 		}
 	}
 
@@ -61,7 +59,10 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Bou
 	args := flatten(mut rows)
 	not := if e.not { 'NOT ' } else { '' }
 	symmetric := if e.symmetric { 'SYMMETRIC ' } else { '' }
-	return bound_expr('${not}BETWEEN ${symmetric}', new_type('BOOLEAN', 0, 0), args,
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := '${not}BETWEEN ${symmetric}'
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), args,
 		BetweenData{e.not, e.symmetric}, eval_between)
 }
 
@@ -179,9 +180,11 @@ fn (mut p Parser) between_predicate_part_2(left RowValueConstructorPredicand) !B
 	} else if p.accept(token_asymmetric) {
 		p.flag('T461')
 	}
-	low := p.row_value_predicand(p.operand()!)!
+	low_operand := p.operand()!
+	low := p.row_value_predicand(low_operand)!
 	p.expect(token_and)!
-	high := p.row_value_predicand(p.operand()!)!
+	high_operand := p.operand()!
+	high := p.row_value_predicand(high_operand)!
 
 	return BetweenPredicate{
 		not:       not

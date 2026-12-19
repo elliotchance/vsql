@@ -54,17 +54,33 @@ fn json_path_error(message string, pos int) IError {
 //
 // ISO/IEC 9075-2:2023, 9.45, Syntax Rules, 1 and 2
 fn tokenize_json_path(text string) ![]JsonPathToken {
-	mut lexer := JsonPathLexer{
+	// A reference, because -autofree copies each token of a local lexer and
+	// does not free the token that next returns
+	// (https://github.com/vlang/v/issues/33830). -autofree does not free a
+	// reference, so the defer frees it.
+	mut lexer := &JsonPathLexer{
 		text: text
 	}
-	mut tokens := []JsonPathToken{}
-	for {
-		token := lexer.next()!
-		tokens << token
-		if token.kind == .end {
-			return tokens
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe {
+					lexer.text.free()
+					free(lexer)
+				}
+			}
 		}
 	}
+	// One return at the end, so that -autofree can free each buffer that
+	// tokens outgrows.
+	mut tokens := []JsonPathToken{}
+	mut done := false
+	for !done {
+		token := lexer.next()!
+		done = token.kind == .end
+		tokens << token
+	}
+	return tokens
 }
 
 // next is the next token, after white space and line terminators.
@@ -94,9 +110,14 @@ fn (mut l JsonPathLexer) next() !JsonPathToken {
 		return JsonPathToken{.string, l.string()!, start}
 	}
 
-	if l.pos + 1 < l.text.len && l.text[l.pos..l.pos + 2] in json_path_punctuators {
-		l.pos += 2
-		return JsonPathToken{.punctuator, l.text[start..l.pos], start}
+	if l.pos + 1 < l.text.len {
+		// A local, because -autofree does not free a substring that is a
+		// part of an expression.
+		pair := l.text[l.pos..l.pos + 2]
+		if pair in json_path_punctuators {
+			l.pos += 2
+			return JsonPathToken{.punctuator, pair, start}
+		}
 	}
 	l.pos++
 	return JsonPathToken{.punctuator, c.ascii_str(), start}
@@ -182,7 +203,7 @@ fn (mut l JsonPathLexer) string() !string {
 		c := l.text[l.pos]
 		l.pos++
 		if c == quote {
-			return sb.str()
+			return builder_string(mut sb)
 		}
 		if c in [`\n`, `\r`] {
 			break

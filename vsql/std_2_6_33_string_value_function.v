@@ -1,6 +1,7 @@
 module vsql
 
 import math
+import strings
 
 // ISO/IEC 9075-2:2023, 6.33, <string value function>
 //
@@ -53,22 +54,33 @@ fn new_character_substring_function(value &CharacterValueExpression, from &Numer
 	return CharacterSubstringFunction{value, from, @for, using}
 }
 
+// pstr uses a builder and locals, because -autofree frees neither the old
+// value of "s +=" nor a call result in an interpolation.
 fn (e CharacterSubstringFunction) pstr(params map[string]Value) string {
-	mut s := 'SUBSTRING(${e.value.pstr(params)}'
+	mut sb := strings.new_builder(32)
+	value := e.value.pstr(params)
+	sb.write_string('SUBSTRING(')
+	sb.write_string(value)
 
 	if from := e.from {
-		s += ' FROM ${from.pstr(params)}'
+		text := from.pstr(params)
+		sb.write_string(' FROM ')
+		sb.write_string(text)
 	}
 
 	if @for := e.@for {
-		s += ' FOR ${@for.pstr(params)}'
+		text := @for.pstr(params)
+		sb.write_string(' FOR ')
+		sb.write_string(text)
 	}
 
 	if e.using != '' {
-		s += ' USING ${e.using}'
+		sb.write_string(' USING ')
+		sb.write_string(e.using)
 	}
 
-	return s + ')'
+	sb.write_string(')')
+	return sb.str()
 }
 
 // A dynamic parameter that is the start position or string length has the type
@@ -78,8 +90,9 @@ fn (e CharacterSubstringFunction) pstr(params map[string]Value) string {
 fn (e CharacterSubstringFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_value := e.value.compile(mut c)!
 	compiled_from := if f := e.from {
-		check_substring_argument('SUBSTRING', 'start position', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		mut typed := f.compile(mut c)!
+		c.set_type(mut typed, position_parameter_type)
+		check_substring_argument('SUBSTRING', 'start position', f, typed.typ)!
 		f.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -88,8 +101,9 @@ fn (e CharacterSubstringFunction) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	compiled_for := if f := e.@for {
-		check_substring_argument('SUBSTRING', 'string length', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		mut typed := f.compile(mut c)!
+		c.set_type(mut typed, position_parameter_type)
+		check_substring_argument('SUBSTRING', 'string length', f, typed.typ)!
 		f.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -124,18 +138,13 @@ struct SubstringData {
 
 // substring_op is the op of a SUBSTRING or OVERLAY (see BoundExpr.op).
 fn substring_op(name string, has_from bool, has_for bool, using string) string {
-	mut op := name
-	if has_from {
-		op += ' FROM'
-	}
-	if has_for {
-		op += ' FOR'
-	}
-	if using != '' {
-		op += ' USING ${using}'
-	}
+	// One interpolation, and not "op +=", because -autofree does not free the
+	// old string of += (https://github.com/vlang/v/issues/33541).
+	from := if has_from { ' FROM' } else { '' }
+	@for := if has_for { ' FOR' } else { '' }
+	using_clause := if using != '' { ' USING ' } else { '' }
 
-	return op
+	return '${name}${from}${@for}${using_clause}${using}'
 }
 
 // substring_args is the args of a SUBSTRING or OVERLAY (see SubstringData).
@@ -179,14 +188,20 @@ fn eval_substring(mut conn Connection, e &BoundExpr, data Row, params map[string
 			'start position', from_value)!, d.has_for, substring_position('SUBSTRING',
 			'string length', for_value)!)!
 
-		return new_varchar_value(value.octets(start, end)!).with_type(typ)
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		typed_text := value.octets(start, end)!
+		return new_typed_string_value(typ, typed_text)
 	}
 
 	characters := value.string_value().runes()
 	start, end := substring_range(characters.len, substring_position('SUBSTRING', 'start position',
 		from_value)!, d.has_for, substring_position('SUBSTRING', 'string length', for_value)!)!
 
-	return new_varchar_value(characters[start..end].string()).with_type(typ)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	typed_text := runes_string(characters[start..end])
+	return new_typed_string_value(typ, typed_text)
 }
 
 // compile_binary is a <binary substring function>, which is a <binary value
@@ -233,7 +248,10 @@ fn eval_binary_substring(mut conn Connection, e &BoundExpr, data Row, params map
 		'start position', from_value)!, d.has_for, substring_position('SUBSTRING', 'string length',
 		for_value)!)!
 
-	return new_binary_string_value(typ.typ, value.octets(start, end)!).with_type(typ)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	typed_text := value.octets(start, end)!
+	return new_typed_string_value(typ, typed_text)
 }
 
 // binary_value_function_type returns the declared type of a
@@ -373,27 +391,37 @@ fn new_overlay_function(value &CharacterValueExpression, placing &CharacterValue
 }
 
 fn (e OverlayFunction) pstr(params map[string]Value) string {
-	mut s := 'OVERLAY(${e.value.pstr(params)} PLACING ${e.placing.pstr(params)} FROM ${e.from.pstr(params)}'
+	// Locals, and append_string to free the old value, because -autofree does not free the old value of "+=", or a call result in an
+	// interpolation.
+	value := e.value.pstr(params)
+	placing := e.placing.pstr(params)
+	from := e.from.pstr(params)
+	mut s := 'OVERLAY(${value} PLACING ${placing} FROM ${from}'
 	if @for := e.@for {
-		s += ' FOR ${@for.pstr(params)}'
+		for_text := @for.pstr(params)
+		s = append_string(s, ' FOR ', for_text)
 	}
 
 	if e.using != '' {
-		s += ' USING ${e.using}'
+		s = append_string(s, ' USING ', e.using)
 	}
+	s = append_string(s, ')', '')
 
-	return s + ')'
+	return s
 }
 
 fn (e OverlayFunction) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.viii
-	compiled_value, compiled_placing := c.with_pair_types(e.value.compile(mut c)!, e.placing.compile(mut c)!,
-		character_type)
-	compiled_from := c.with_type(e.from.compile(mut c)!, position_parameter_type)
+	mut untyped_value := e.value.compile(mut c)!
+	mut untyped_placing := e.placing.compile(mut c)!
+	c.set_pair_types(mut untyped_value, mut untyped_placing, character_type)
+	mut compiled_from := e.from.compile(mut c)!
+	c.set_type(mut compiled_from, position_parameter_type)
 	check_substring_argument('OVERLAY', 'start position', e.from, compiled_from.typ)!
 	compiled_for := if f := e.@for {
-		check_substring_argument('OVERLAY', 'string length', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		mut typed := f.compile(mut c)!
+		c.set_type(mut typed, position_parameter_type)
+		check_substring_argument('OVERLAY', 'string length', f, typed.typ)!
 		f.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -402,12 +430,12 @@ fn (e OverlayFunction) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 
-	if compiled_value.typ.typ.is_binary_string() && compiled_placing.typ.typ.is_binary_string() {
-		return e.compile_binary(mut c, compiled_value, compiled_placing, compiled_from, compiled_for)
+	if untyped_value.typ.typ.is_binary_string() && untyped_placing.typ.typ.is_binary_string() {
+		return e.compile_binary(mut c, untyped_value, untyped_placing, compiled_from, compiled_for)
 	}
 
-	if !compiled_value.typ.typ.is_string() || !compiled_placing.typ.typ.is_string() {
-		return sqlstate_42883('function does not exist: OVERLAY(${compiled_value.typ} PLACING ${compiled_placing.typ})')
+	if !untyped_value.typ.typ.is_string() || !untyped_placing.typ.typ.is_string() {
+		return sqlstate_42883('function does not exist: OVERLAY(${untyped_value.typ} PLACING ${untyped_placing.typ})')
 	}
 
 	// OVERLAY is equivalent to:
@@ -418,12 +446,12 @@ fn (e OverlayFunction) compile(mut c Compiler) !BoundExpr {
 	// VARYING as long as CV) and RS.
 	//
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 17.c
-	substring_type := varying_string_type('OVERLAY', compiled_value.typ)!
-	typ := concatenation_type(concatenation_type(substring_type, compiled_placing.typ)!,
+	substring_type := varying_string_type('OVERLAY', untyped_value.typ)!
+	typ := concatenation_type(concatenation_type(substring_type, untyped_placing.typ)!,
 		substring_type)!
 
 	return bound_expr(substring_op('OVERLAY', true, e.@for != none, e.using), typ,
-		substring_args([compiled_value, compiled_placing], compiled_from, compiled_for,
+		substring_args([untyped_value, untyped_placing], compiled_from, compiled_for,
 			true, e.@for != none), SubstringData{true, e.@for != none, e.using, typ}, eval_overlay)
 }
 
@@ -461,8 +489,14 @@ fn eval_overlay(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 		after_start, after_end := substring_range(characters.len, overlay_after(from, length),
 			false, 0)!
 
-		return new_varchar_value(limit_concatenation(characters[before_start..before_end].string() +
-			placing.string_value() + characters[after_start..after_end].string(), typ)!).with_type(typ)
+		// Locals, because -autofree does not free a call result that is an
+		// argument or a part of an expression.
+		before_text := runes_string(characters[before_start..before_end])
+		placing_text := placing.string_value()
+		after_text := runes_string(characters[after_start..after_end])
+		joined := '${before_text}${placing_text}${after_text}'
+		limited := limit_concatenation(joined, typ)!
+		return new_typed_string_value(typ, limited)
 	}
 
 	str := value.string_value()
@@ -475,8 +509,14 @@ fn eval_overlay(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 	after_start, after_end := substring_range(str.len, overlay_after(from, length), false,
 		0)!
 
-	return new_varchar_value(limit_concatenation(str.substr(before_start, before_end) +
-		placing.string_value() + str.substr(after_start, after_end), typ)!).with_type(typ)
+	// Locals, because -autofree does not free a call result that is an
+	// argument or a part of an expression.
+	before_text := str.substr(before_start, before_end)
+	placing_text := placing.string_value()
+	after_text := str.substr(after_start, after_end)
+	joined := '${before_text}${placing_text}${after_text}'
+	limited := limit_concatenation(joined, typ)!
+	return new_typed_string_value(typ, limited)
 }
 
 // compile_binary is a <binary overlay function>, which is a
@@ -534,8 +574,14 @@ fn eval_binary_overlay(mut conn Connection, e &BoundExpr, data Row, params map[s
 	after_start, after_end := substring_range(str.len, overlay_after(from, length), false,
 		0)!
 
-	return new_binary_string_value(typ.typ, limit_binary_concatenation(str[before_start..before_end] +
-		placing.string_value() + str[after_start..after_end], typ)!).with_type(typ)
+	// Locals, because -autofree does not free a call result that is an
+	// argument or a part of an expression.
+	before_text := str[before_start..before_end]
+	placing_text := placing.string_value()
+	after_text := str[after_start..after_end]
+	joined := '${before_text}${placing_text}${after_text}'
+	limited := limit_binary_concatenation(joined, typ)!
+	return new_typed_string_value(typ, limited)
 }
 
 // overlay_before_length returns SP - 1, the length of the part of an OVERLAY
@@ -585,16 +631,21 @@ fn (e RegularExpressionSubstringFunction) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 7
 fn (e RegularExpressionSubstringFunction) compile(mut c Compiler) !BoundExpr {
-	compiled_value, compiled_pattern, compiled_escape := c.with_similar_substring_types(e.value.compile(mut c)!,
-		e.pattern.compile(mut c)!, e.escape.compile(mut c)!)
+	mut untyped_value := e.value.compile(mut c)!
+	mut untyped_pattern := e.pattern.compile(mut c)!
+	mut untyped_escape := e.escape.compile(mut c)!
+	c.set_similar_substring_types(mut untyped_value, mut untyped_pattern, mut untyped_escape)
 
-	if !compiled_value.typ.typ.is_string() || !compiled_pattern.typ.typ.is_string()
-		|| !compiled_escape.typ.typ.is_string() {
-		return sqlstate_42883('function does not exist: SUBSTRING(${compiled_value.typ} SIMILAR ${compiled_pattern.typ} ESCAPE ${compiled_escape.typ})')
+	if !untyped_value.typ.typ.is_string() || !untyped_pattern.typ.typ.is_string()
+		|| !untyped_escape.typ.typ.is_string() {
+		return sqlstate_42883('function does not exist: SUBSTRING(${untyped_value.typ} SIMILAR ${untyped_pattern.typ} ESCAPE ${untyped_escape.typ})')
 	}
-	typ := varying_string_type('SUBSTRING', compiled_value.typ)!
+	typ := varying_string_type('SUBSTRING', untyped_value.typ)!
 
-	return bound_expr('SUBSTRING SIMILAR', typ, [compiled_value, compiled_pattern, compiled_escape],
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [untyped_value, untyped_pattern, untyped_escape]
+	return bound_expr('SUBSTRING SIMILAR', typ, literal_args,
 		typ, eval_similar_substring)
 }
 
@@ -610,13 +661,24 @@ fn eval_similar_substring(mut conn Connection, e &BoundExpr, data Row, params ma
 	}
 
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.ii
-	result, found := similar_substring(value.string_value(), pattern.string_value(),
-		escape_character(escape)!)!
-	if !found {
+	// Locals, because -autofree does not free the arguments of a call that
+	// returns an error.
+	value_string := value.string_value()
+	pattern_string := pattern.string_value()
+	result := similar_substring(value_string, pattern_string, escape_character(escape)!)!
+	if !result.found {
 		return new_null_value(.is_varchar).with_type(typ)
 	}
 
-	return new_varchar_value(result).with_type(typ)
+	return new_typed_string_value(typ, result.text)
+}
+
+// SimilarMatch is the result of similar_substring. It is a struct, because
+// -autofree does not free the locals of a function with more than one return
+// value (https://github.com/vlang/v/issues/34316).
+struct SimilarMatch {
+	text  string
+	found bool
 }
 
 // similar_substring returns the part of value that matches the middle of the
@@ -624,18 +686,24 @@ fn eval_similar_substring(mut conn Connection, e &BoundExpr, data Row, params ma
 // pattern.
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.iii, 6.a.iv and 6.a.iv.1-3
-fn similar_substring(value string, pattern string, escape rune) !(string, bool) {
+fn similar_substring(value string, pattern string, escape rune) !SimilarMatch {
 	// The pattern must have exactly two of the escape character followed by a
 	// double quote.
 	//
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.iii
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.iv
 	chars := pattern.runes()
-	mut parts := [][]rune{len: 1}
+	// Each part has the capacity of the whole pattern, so that it never grows
+	// (-autofree does not free the buffer that an element outgrows).
+	// The first part is pushed, and not an init of the array, because
+	// -autofree copies the init value into each element and does not free it
+	// (https://github.com/vlang/v/issues/34424).
+	mut parts := [][]rune{cap: 3}
+	parts << []rune{cap: chars.len}
 	mut i := 0
 	for i < chars.len {
 		if chars[i] == escape && i + 1 < chars.len && chars[i + 1] == `"` {
-			parts << []rune{}
+			parts << []rune{cap: chars.len}
 			i += 2
 			continue
 		}
@@ -645,7 +713,7 @@ fn similar_substring(value string, pattern string, escape rune) !(string, bool) 
 	if parts.len != 3 {
 		return sqlstate_2200c()
 	}
-	r1, r2, r3 := parts[0].string(), parts[1].string(), parts[2].string()
+	r1, r2, r3 := runes_string(parts[0]), runes_string(parts[1]), runes_string(parts[2])
 
 	// Each part is a <regular expression>, or empty.
 	//
@@ -656,7 +724,7 @@ fn similar_substring(value string, pattern string, escape rune) !(string, bool) 
 
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.iv.2
 	if !parse_similar_pattern(r1 + r2 + r3, escape)!.matches(value) {
-		return '', false
+		return SimilarMatch{}
 	}
 
 	// The "(R2R3)" only groups the two parts, so it is the same as R2 || R3.
@@ -673,18 +741,18 @@ fn similar_substring(value string, pattern string, escape rune) !(string, bool) 
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.iv.3
 	s := value.runes()
 	for start in 0 .. s.len + 1 {
-		if !p1.matches(s[..start].string()) || !p23.matches(s[start..].string()) {
+		if !p1.matches(runes_string(s[..start])) || !p23.matches(runes_string(s[start..])) {
 			continue
 		}
 		s23 := s[start..]
 		for end := s23.len; end >= 0; end-- {
-			if p3.matches(s23[end..].string()) && p2.matches(s23[..end].string()) {
-				return s23[..end].string(), true
+			if p3.matches(runes_string(s23[end..])) && p2.matches(runes_string(s23[..end])) {
+				return SimilarMatch{runes_string(s23[..end]), true}
 			}
 		}
 	}
 
-	return '', false
+	return SimilarMatch{}
 }
 
 // TrimFunction is TRIM. character and source are references, because a
@@ -737,7 +805,13 @@ fn (e TrimFunction) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42883('function does not exist: TRIM(${compiled_character.typ} FROM ${compiled_source.typ})')
 	}
 
-	return bound_expr('TRIM ${e.specification}', typ, [compiled_source, compiled_character],
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'TRIM ${e.specification}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled_source, compiled_character]
+	return bound_expr(bound_op, typ, literal_args,
 		TrimData{e.specification, typ}, eval_trim)
 }
 
@@ -782,7 +856,10 @@ fn eval_trim(mut conn Connection, e &BoundExpr, data Row, params map[string]Valu
 		}
 	}
 
-	return new_varchar_value(chars[start..end].string()).with_type(typ)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	typed_text := runes_string(chars[start..end])
+	return new_typed_string_value(typ, typed_text)
 }
 
 // compile_binary is a <binary trim function>, which is a <binary value
@@ -802,7 +879,13 @@ fn (e TrimFunction) compile_binary(mut c Compiler, compiled_source BoundExpr, co
 	typ := binary_value_function_type(compiled_source.typ)
 	c.flag_binary_value_function(typ)
 
-	return bound_expr('BINARY TRIM ${e.specification}', typ, [compiled_source, compiled_octet],
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'BINARY TRIM ${e.specification}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled_source, compiled_octet]
+	return bound_expr(bound_op, typ, literal_args,
 		TrimData{e.specification, typ}, eval_binary_trim)
 }
 
@@ -838,7 +921,10 @@ fn eval_binary_trim(mut conn Connection, e &BoundExpr, data Row, params map[stri
 		}
 	}
 
-	return new_binary_string_value(typ.typ, s[start..end]).with_type(typ)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	typed_text := s[start..end]
+	return new_typed_string_value(typ, typed_text)
 }
 
 // varying_string_type returns the declared type of SUBSTRING and TRIM. This is
@@ -964,7 +1050,10 @@ fn eval_multi_character_trim(mut conn Connection, e &BoundExpr, data Row, params
 		}
 	}
 
-	return new_varchar_value(chars[start..end].string()).with_type(typ)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	typed_text := runes_string(chars[start..end])
+	return new_typed_string_value(typ, typed_text)
 }
 
 // PadFunction is LPAD or RPAD, which pads (or truncates) a string to a number
@@ -1010,9 +1099,18 @@ fn (e PadFunction) compile(mut c Compiler) !BoundExpr {
 		compiled_padding = padding.compile(mut c)!
 	}
 
-	mut signature := '${compiled_source.typ}, ${compiled_length.typ}'
+	// Locals, because -autofree frees neither the old value of "+=" nor a
+	// call result in an interpolation.
+	source_type := compiled_source.typ.str()
+	length_type := compiled_length.typ.str()
+	mut padding_type := ''
 	if compiled := compiled_padding {
-		signature += ', ${compiled.typ}'
+		padding_type = compiled.typ.str()
+	}
+	signature := if padding_type == '' {
+		'${source_type}, ${length_type}'
+	} else {
+		'${source_type}, ${length_type}, ${padding_type}'
 	}
 	if !compiled_source.typ.typ.is_string()
 		|| compiled_length.typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_decimal,
@@ -1072,7 +1170,7 @@ fn eval_pad(mut conn Connection, e &BoundExpr, data Row, params map[string]Value
 		length.as_int()
 	}
 	if total < 1 {
-		return new_varchar_value('').with_type(typ)
+		return new_typed_string_value(typ, '')
 	}
 	if padding_is_null {
 		return new_null_value(.is_varchar).with_type(typ)
@@ -1082,7 +1180,10 @@ fn eval_pad(mut conn Connection, e &BoundExpr, data Row, params map[string]Value
 	chars := source.string_value().runes()
 	result_length := int(math.min(total, i64(max_character_length)))
 	if result_length <= chars.len {
-		return new_varchar_value(chars[..result_length].string()).with_type(typ)
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		typed_text := runes_string(chars[..result_length])
+		return new_typed_string_value(typ, typed_text)
 	}
 	if padding.len == 0 {
 		return source.with_type(typ)
@@ -1094,12 +1195,12 @@ fn eval_pad(mut conn Connection, e &BoundExpr, data Row, params map[string]Value
 		pad << padding[pad.len % padding.len]
 	}
 	result := if left {
-		pad.string() + chars.string()
+		runes_string(pad) + runes_string(chars)
 	} else {
-		chars.string() + pad.string()
+		runes_string(chars) + runes_string(pad)
 	}
 
-	return new_varchar_value(result).with_type(typ)
+	return new_typed_string_value(typ, result)
 }
 
 // flag_clob_function flags a <character substring function> or <trim source>
@@ -1142,21 +1243,26 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 	p.expect(token_operator_left_paren)!
 	match token {
 		token_substring {
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value_node := p.character_value_expression()!
+			value := p.box[CharacterValueExpression](value_node)
 			if p.accept(token_similar) {
-				pattern := new_ref[CharacterValueExpression](p.character_value_expression()!)
+				pattern_node := p.character_value_expression()!
+				pattern := p.box[CharacterValueExpression](pattern_node)
 				p.expect(token_escape)!
-				escape := new_ref[CharacterValueExpression](p.character_value_expression()!)
+				escape_node := p.character_value_expression()!
+				escape := p.box[CharacterValueExpression](escape_node)
 				p.expect(token_operator_right_paren)!
 				p.flag('T581')
 				return CharacterValueFunction(new_regular_expression_substring_function(value,
 					pattern, escape))
 			}
 			p.expect(token_from)!
-			from := new_ref(p.numeric_value_expression()!)
+			from_node := p.numeric_value_expression()!
+			from := p.box(from_node)
 			mut length := ?&NumericValueExpression(none)
 			if p.accept(token_for) {
-				length = new_ref(p.numeric_value_expression()!)
+				length_node := p.numeric_value_expression()!
+				length = p.box(length_node)
 			}
 			units := if p.accept(token_using) { p.char_length_units()! } else { '' }
 			p.expect(token_operator_right_paren)!
@@ -1172,14 +1278,18 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 			})
 		}
 		token_overlay {
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value_node := p.character_value_expression()!
+			value := p.box[CharacterValueExpression](value_node)
 			p.expect(token_placing)!
-			placing := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			placing_node := p.character_value_expression()!
+			placing := p.box[CharacterValueExpression](placing_node)
 			p.expect(token_from)!
-			from := new_ref(p.numeric_value_expression()!)
+			from_node := p.numeric_value_expression()!
+			from := p.box(from_node)
 			mut length := ?&NumericValueExpression(none)
 			if p.accept(token_for) {
-				length = new_ref(p.numeric_value_expression()!)
+				length_node := p.numeric_value_expression()!
+				length = p.box(length_node)
 			}
 			units := if p.accept(token_using) { p.char_length_units()! } else { '' }
 			p.expect(token_operator_right_paren)!
@@ -1191,10 +1301,12 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 			return CharacterValueFunction(p.trim_operands()!)
 		}
 		token_btrim, token_ltrim, token_rtrim {
-			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			source_node := p.character_value_expression()!
+			source := p.box[CharacterValueExpression](source_node)
 			mut character := ?&CharacterValueExpression(none)
 			if p.accept(token_operator_comma) {
-				character = new_ref[CharacterValueExpression](p.character_value_expression()!)
+				character_node := p.character_value_expression()!
+				character = p.box[CharacterValueExpression](character_node)
 			}
 			p.expect(token_operator_right_paren)!
 			p.flag('T056')
@@ -1202,19 +1314,24 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 				character))
 		}
 		token_lpad, token_rpad {
-			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			source_node := p.character_value_expression()!
+			source := p.box[CharacterValueExpression](source_node)
 			p.expect(token_operator_comma)!
-			length := new_ref(p.numeric_value_expression()!)
+			length_node := p.numeric_value_expression()!
+			length := p.box(length_node)
 			mut padding := ?&CharacterValueExpression(none)
 			if p.accept(token_operator_comma) {
-				padding = new_ref[CharacterValueExpression](p.character_value_expression()!)
+				padding_node := p.character_value_expression()!
+				padding = p.box[CharacterValueExpression](padding_node)
 			}
 			p.expect(token_operator_right_paren)!
 			p.flag('T055')
 			return CharacterValueFunction(new_pad_function(name, source, length, padding))
 		}
 		else {
-			mut args := []ValueExpression{}
+			// Room for the three arguments, because -autofree does not free
+			// the buffer that a list outgrows.
+			mut args := []ValueExpression{cap: 3}
 			args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
 			for _ in 0 .. 2 {
 				p.expect(token_operator_comma)!
@@ -1235,7 +1352,8 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 fn (mut p Parser) trim_operands() !TrimFunction {
 	if p.accept(token_from) {
 		p.flag(vsql_trim_only_from)
-		source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+		source_node := p.character_value_expression()!
+		source := p.box[CharacterValueExpression](source_node)
 		p.expect(token_operator_right_paren)!
 		return new_trim_function('BOTH', none, source)
 	}
@@ -1246,13 +1364,15 @@ fn (mut p Parser) trim_operands() !TrimFunction {
 		specification = p.keyword()
 		p.pos++
 		if p.accept(token_from) {
-			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			source_node := p.character_value_expression()!
+			source := p.box[CharacterValueExpression](source_node)
 			p.expect(token_operator_right_paren)!
 			return new_trim_function(specification, none, source)
 		}
 	}
 
-	e := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	e_node := p.character_value_expression()!
+	e := p.box[CharacterValueExpression](e_node)
 	if !p.accept(token_from) {
 		if has_specification {
 			return unhandled()
@@ -1260,7 +1380,8 @@ fn (mut p Parser) trim_operands() !TrimFunction {
 		p.expect(token_operator_right_paren)!
 		return new_trim_function('BOTH', none, e)
 	}
-	source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	source_node := p.character_value_expression()!
+	source := p.box[CharacterValueExpression](source_node)
 	p.expect(token_operator_right_paren)!
 
 	return new_trim_function(specification, e, source)

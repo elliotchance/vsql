@@ -27,8 +27,11 @@ fn (s AlterIdentityColumnSpecification) execute(mut conn Connection, table Table
 	check_sequence_options(s.options)!
 	identity := column.identity or { return error('not an identity column') }
 	mut catalog := conn.catalog_for(table.name)
-	mut sequence := alter_sequence(mut conn, map[string]Value{}, catalog.storage.identity_sequence(table)!,
-		s.options)!
+	// Locals, because -autofree does not free a map literal or a call result
+	// that is an argument.
+	no_params := map[string]Value{}
+	current := catalog.storage.identity_sequence(table)!
+	mut sequence := alter_sequence(mut conn, no_params, current, s.options)!
 	min, max := identity_range(column.typ, sequence.increment_by)
 	if !sequence.has_min_value {
 		sequence.has_min_value = true
@@ -40,11 +43,13 @@ fn (s AlterIdentityColumnSpecification) execute(mut conn Connection, table Table
 	}
 	check_identity_sequence(column.typ, sequence)!
 
+	// Each field, and not ...identity, because -autofree does not free
+	// identity after a struct update of it.
+	always := s.always or { identity.always }
 	return Column{
 		...column
-		identity: &IdentityColumn{
-			...identity
-			always:   s.always or { identity.always }
+		identity: IdentityColumn{
+			always:   always
 			options:  sequence.identity_options()
 			sequence: sequence
 		}

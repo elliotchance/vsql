@@ -56,7 +56,7 @@ struct DefaultSpecification {}
 fn (e DefaultSpecification) compile(mut c Compiler) !BoundExpr {
 	if table := c.identity {
 		mut catalog := c.conn.catalog_for(table.name)
-		start_value := ((table.identity_column() or { Column{} }).identity or { &IdentityColumn{} }).sequence.start_value
+		start_value := ((table.identity_column() or { Column{} }).identity or { IdentityColumn{} }).sequence.start_value
 
 		return BoundExpr{
 			eval_fn:      eval_default_identity
@@ -79,6 +79,19 @@ struct DefaultIdentity {
 	start_value i64
 mut:
 	catalog &CatalogConnection
+}
+
+// free_default_identity frees the copy of the table that DEFAULT for an
+// identity column has. -autofree does not free a reference in the data of an
+// expression.
+fn free_default_identity(e &BoundExpr) {
+	$if autofree {
+		$if !vsql_arena ? {
+			if e.data is DefaultIdentity {
+				unsafe { free(e.data.table) }
+			}
+		}
+	}
 }
 
 fn eval_default_identity(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

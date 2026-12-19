@@ -46,10 +46,14 @@ fn (b JsonQueryBehavior) str() string {
 // result is the result of the behavior: the error, NULL, [] or {}.
 //
 // ISO/IEC 9075-2:2023, 9.44, Converting an SQL/JSON sequence to an SQL/JSON item, General Rules, 4.c.i, 5.a.i and 5.b
+//
+// It owns error: it returns it or frees it. move_error, because -autofree
+// returns a copy of a parameter, and the caller does not free the parameter.
 fn (b JsonQueryBehavior) result(error IError) !Value {
 	if b == .is_error {
-		return error
+		return move_error(error)
 	}
+	unsafe { free_error(error) }
 	if b == .is_null {
 		return Value{
 			typ:     json_type

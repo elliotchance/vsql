@@ -4,6 +4,7 @@ module vsql
 
 import math.big
 import strconv
+import strings
 
 // The concepts are in:
 //
@@ -219,12 +220,15 @@ fn new_interval_value_from_string(sign string, s string, q IntervalQualifier) !V
 
 	// The separator before each field after the first one, such as "-" before
 	// the MONTH of a YEAR TO MONTH.
-	mut fields := []IntervalField{}
+	mut fields := []IntervalField{cap: int(q.end) - int(q.start) + 1}
 	for f := int(q.start); f <= int(q.end); f++ {
 		fields << unsafe { IntervalField(f) }
 	}
 
-	mut values := []i64{}
+	// The arrays have space for all of the fields, because -autofree does not
+	// free the old memory of an array that grows
+	// (https://github.com/vlang/v/issues/32977).
+	mut values := []i64{cap: fields.len}
 	mut fraction := ''
 	mut rest := str
 	for i, f in fields {
@@ -266,7 +270,10 @@ fn new_interval_value_from_string(sign string, s string, q IntervalQualifier) !V
 		// ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, Syntax Rules, 7
 		// ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, General Rules, 2
 		if i == 0 {
-			if part.trim_left('0').len > q.leading_precision {
+			// A local, because -autofree does not free a call result that
+			// is a receiver.
+			digits := part.trim_left('0')
+			if digits.len > q.leading_precision {
 				return invalid_interval_literal(s, q)
 			}
 		} else {
@@ -336,24 +343,30 @@ fn interval_string(typ Type, x i64) string {
 		return '${sign}${rest / 12}-${rest % 12:02}'
 	}
 
-	mut s := sign
+	// A builder, and not "s +=", because -autofree does not free the old
+	// string of += (https://github.com/vlang/v/issues/33541).
+	mut sb := strings.new_builder(32)
+	sb.write_string(sign)
 	for f := int(q.start); f <= int(q.end); f++ {
 		field := unsafe { IntervalField(f) }
 		n := rest / field.micros()
 		rest = rest % field.micros()
-		if field == q.start {
-			s += '${n}'
-		} else {
-			s += if field == .hour { ' ' } else { ':' }
-			s += '${n:02}'
+		if field != q.start {
+			sb.write_u8(if field == .hour { ` ` } else { `:` })
+			if n < 10 {
+				sb.write_u8(`0`)
+			}
 		}
+		sb.write_decimal(n)
 	}
 
 	if q.end == .second && q.fractional_precision > 0 {
-		s += '.' + '${rest:06}'[..q.fractional_precision]
+		fraction := '${rest:06}'
+		sb.write_u8(`.`)
+		unsafe { sb.write_ptr(fraction.str, q.fractional_precision) }
 	}
 
-	return s
+	return builder_string(mut sb)
 }
 
 // cast_interval converts an interval to a different interval type of the same
@@ -415,7 +428,15 @@ fn (q IntervalQualifier) check_leading(x i64) ! {
 		.month { x }
 		else { x / q.start.micros() }
 	}
-	if '${if leading < 0 { -leading } else { leading }}'.len > q.leading_precision {
+	// The digits are counted, and not the length of a string, because
+	// -autofree does not free a string that is a receiver.
+	mut rest := if leading < 0 { -leading } else { leading }
+	mut digits := 1
+	for rest >= 10 {
+		rest /= 10
+		digits++
+	}
+	if digits > q.leading_precision {
 		return sqlstate_22015()
 	}
 }
@@ -466,7 +487,11 @@ fn cast_character_to_interval(v Value, t Type) !Value {
 // parse_interval_qualifier_string is the <interval qualifier> s, such as
 // "YEAR(3) TO MONTH" or "SECOND(2, 3)", in any case and with any spaces.
 fn parse_interval_qualifier_string(s string) ?IntervalQualifier {
-	parts := s.to_upper().replace(' ', '').split('TO')
+	// Locals, because -autofree does not free a call result that is a
+	// receiver.
+	upper := s.to_upper()
+	compact := upper.replace(' ', '')
+	parts := compact.split('TO')
 	if parts.len > 2 {
 		return none
 	}
@@ -505,7 +530,11 @@ fn parse_interval_field_precisions(s string) ?[]IntervalFieldPrecision {
 		return none
 	}
 
-	precisions := s.all_after('(').trim_right(')').split(',')
+	// Locals, because -autofree does not free a call result that is a
+	// receiver.
+	inside := s.all_after('(')
+	digits := inside.trim_right(')')
+	precisions := digits.split(',')
 	if precisions.len > 2 || precisions.any(it == '' || !it.bytes().all(it.is_digit())) {
 		return none
 	}
@@ -528,7 +557,11 @@ fn cast_exact_numeric_to_interval(v Value, t Type) !Value {
 		.month { i64(1) }
 		else { q.start.micros() }
 	}
-	x := interval_from_big(n.numerator * big.integer_from_i64(base) / n.denominator, q)!
+	// Locals, because -autofree does not free the operands of an operator.
+	scale := big.integer_from_i64(base)
+	scaled := n.numerator * scale
+	quotient := scaled / n.denominator
+	x := interval_from_big(quotient, q)!
 	q.check_leading(x)!
 
 	return new_interval_value(t, x)
@@ -548,7 +581,12 @@ fn cast_interval_to_exact_numeric(v Value) Value {
 		abs := if x < 0 { -x } else { x }
 		mut s := '${sign}${abs / 1_000_000}'
 		if q.fractional_precision > 0 {
-			s += '.' + '${abs % 1_000_000:06}'[..q.fractional_precision]
+			// Locals, and append_string to free the old value, because
+			// -autofree does not free the old value of "+=", or a slice of a
+			// temporary.
+			micros := '${abs % 1_000_000:06}'
+			fraction := micros.substr(0, q.fractional_precision)
+			s = append_string(s, '.', fraction)
 		}
 
 		return new_numeric_value(s)

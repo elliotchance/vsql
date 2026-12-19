@@ -6,11 +6,12 @@ module vsql
 // are cross joins, which are left associative.
 fn (mut p Parser) from_clause() !TableReference {
 	p.expect(token_from)!
-	mut left := new_ref[TableReference](p.table_reference()!)
+	mut left := p.table_reference()!
 	for p.accept(token_operator_comma) {
-		right := new_ref[TableReference](p.table_reference()!)
-		left = new_ref[TableReference](TableReference(new_cross_join(left, right)))
+		right_node := p.table_reference()!
+		right := p.box[TableReference](right_node)
+		left = TableReference(p.new_cross_join(p.box[TableReference](left), right))
 	}
 
-	return *left
+	return left
 }

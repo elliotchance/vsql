@@ -64,14 +64,18 @@ fn require(mut sections []string, section string) {
 
 // The C runtime that the generated source file uses. It has sections, and the
 // source file includes a section only when a procedure needs it. If not, the C
-// compiler gives a warning for each static function that it does not use.
-const c_module_runtime = $embed_file('std_2_13_1_sql_client_module_definition.c').to_string() +
-	$embed_file('std_2_14_7_select_statement_single_row.c').to_string() +
-	$embed_file('std_2_14_1_declare_cursor.c').to_string() +
-	$embed_file('std_2_23_1_get_diagnostics_statement.c').to_string() +
-	$embed_file('std_2_20_1_description_of_sql_descriptor_areas.c').to_string() +
-	$embed_file('std_2_20_7_prepare_statement.c').to_string() +
-	$embed_file('std_2_21_2_embedded_exception_declaration.c').to_string()
+// compiler gives a warning for each static function that it does not use. vsql
+// changes the files into strings only when it uses them (see
+// sql_compliance_rst).
+const c_module_runtime_files = [
+	$embed_file('std_2_13_1_sql_client_module_definition.c'),
+	$embed_file('std_2_14_7_select_statement_single_row.c'),
+	$embed_file('std_2_14_1_declare_cursor.c'),
+	$embed_file('std_2_23_1_get_diagnostics_statement.c'),
+	$embed_file('std_2_20_1_description_of_sql_descriptor_areas.c'),
+	$embed_file('std_2_20_7_prepare_statement.c'),
+	$embed_file('std_2_21_2_embedded_exception_declaration.c'),
+]
 
 // The other sections that a section of the C runtime uses, which are also
 // included.
@@ -320,14 +324,14 @@ fn split_module(source string) ![]string {
 			i = skip_delimited_identifier(cs, i)
 		} else {
 			if cs[i] == `;` {
-				parts << cs[start..i].string()
+				parts << runes_string(cs[start..i])
 				start = i + 1
 			}
 			i++
 		}
 	}
 
-	if tokenize(cs[start..].string())!.len > 0 {
+	if tokenize(runes_string(cs[start..]))!.len > 0 {
 		return sqlstate_42601('a statement in a module must end with a semicolon')
 	}
 
@@ -404,7 +408,7 @@ fn (m SQLClientModule) c_source(name string, embedded bool, runtime []string) st
 		s += 'static const char *const vsql_m_cursor_statements[] = {${statements.join(', ')}};\n\n'
 	}
 	// On Windows, the runtime can have CRLF line endings after a Git checkout.
-	for section in c_module_runtime.replace('\r\n', '\n').split('/* section ')[1..] {
+	for section in join_strings(c_module_runtime_files.map(it.to_string()), '').replace('\r\n', '\n').split('/* section ')[1..] {
 		section_name := section.all_before(' ')
 		if section_name in sections {
 			s += section.all_after('*/\n') + '\n'
@@ -482,19 +486,19 @@ fn new_module_tokens(text string) !ModuleTokens {
 		} else if cs[i] == `"` {
 			i = skip_delimited_identifier(cs, i)
 			if i - start == 2 {
-				return sqlstate_42601('invalid delimited identifier: ${cs[start..].string()}')
+				return sqlstate_42601('invalid delimited identifier: ${runes_string(cs[start..])}')
 			}
-			tokens << ModuleToken{.delimited, cs[start + 1..i - 1].string().replace('""', '"'), start}
+			tokens << ModuleToken{.delimited, runes_string(cs[start + 1..i - 1]).replace('""', '"'), start}
 		} else if is_identifier_char(cs[i], false) {
 			for i < cs.len && is_identifier_char(cs[i], true) {
 				i++
 			}
-			tokens << ModuleToken{.word, cs[start..i].string(), start}
+			tokens << ModuleToken{.word, runes_string(cs[start..i]), start}
 		} else if cs[i] >= `0` && cs[i] <= `9` {
 			for i < cs.len && cs[i] >= `0` && cs[i] <= `9` {
 				i++
 			}
-			tokens << ModuleToken{.number, cs[start..i].string(), start}
+			tokens << ModuleToken{.number, runes_string(cs[start..i]), start}
 		} else {
 			if cs[i].str().trim_space() != '' {
 				tokens << ModuleToken{.other, cs[i].str(), start}

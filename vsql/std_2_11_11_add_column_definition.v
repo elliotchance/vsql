@@ -44,14 +44,20 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 		table_elements: elements
 	}
 	definition.check_limits(table.name)!
-	mut new_table := Table{
-		...definition.table(table.name, table.tid)!
-		id: table.id
-	}
-	new_table.name_constraints(catalog.storage.schema_constraint_names(table.name), catalog.storage.schema_index_names(table.name))!
+	// The id is set after, because -autofree does not free the rest of a
+	// call result that is a spread.
+	mut new_table := definition.table(table.name, table.tid)!
+	new_table.id = table.id
+	// Locals, because -autofree does not free a call result that is an
+	// argument of a call with "!".
+	constraint_names := catalog.storage.schema_constraint_names(table.name)
+	index_names := catalog.storage.schema_index_names(table.name)
+	new_table.name_constraints(constraint_names, index_names)!
 	resolve_generated_columns(mut conn, mut new_table, table.columns.len)!
 	resolve_foreign_keys(mut conn, mut new_table)!
-	column := new_table.columns.last()
+	// A pointer, because -autofree did not free a copy of the column when an
+	// error returned from the loop below.
+	column := unsafe { &new_table.columns[new_table.columns.len - 1] }
 	check_default_clause(mut conn, column)!
 	check_new_check_constraints(mut conn, new_table, table.check_constraints.len)!
 	check_constraints := new_check_constraints(mut conn, new_table)!
@@ -62,7 +68,7 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 	// (GR 2.b.i). vsql keeps the sequence only after it adds the column, so the
 	// values come from a copy of the sequence.
 	mut value := insert_value(mut conn, params, table, Column{
-		...column
+		...*column
 		not_null: false
 		identity: none
 	}, ContextuallyTypedValueSpecification(DefaultSpecification{}))!
@@ -87,11 +93,15 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 			mut after := row.for_storage()
 			after.data.set(column.name.sub_entity_name, value)
 			generated_columns.apply(mut conn, mut after)!
-			if column.not_null && after.data.value(column.name.sub_entity_name).is_null {
+			if column.not_null && after.data.is_null(column.name.sub_entity_name) {
 				return sqlstate_23502(new_table, column.name.sub_entity_name)
 			}
 			check_constraints.verify(mut conn, after)!
-			if before.object_key(table)! != after.object_key(new_table)! {
+			// Locals, because -autofree does not free a call result that is
+			// an operand.
+			before_key := before.object_key(table)!
+			after_key := after.object_key(new_table)!
+			if before_key != after_key {
 				catalog.storage.delete_row(table.name.storage_id(), mut before)!
 				moved << after
 			} else {

@@ -26,9 +26,22 @@ fn plan_compared_subquery(mut c Compiler, subquery Subquery, mut expr []BoundExp
 	plan := subquery.plan_row(mut c, expr.len)!
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxii and 5.a.xxiii
-	c.set_field_types(mut expr, plan.plan.columns().map(it.typ))
-	c.check_row_comparison(expr.map(it.typ), plan.plan.columns().map(it.typ), null_parameters(expr,
-		[]), equality)!
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	// -autofree thinks that the columns are a part of the plan, so the
+	// defer frees them.
+	mut columns := plan.plan.columns()
+	defer {
+		unsafe { columns.free() }
+	}
+	column_types := columns.types()
+	c.set_field_types(mut expr, column_types)
+	mut expr_types := []Type{cap: expr.len}
+	for i in 0 .. expr.len {
+		expr_types << expr[i].typ
+	}
+	nulls := null_parameters(expr, [])
+	c.check_row_comparison(expr_types, column_types, nulls, equality)!
 
 	return plan
 }
@@ -40,15 +53,29 @@ fn (e QuantifiedComparisonPredicate) compile(mut c Compiler) !BoundExpr {
 		.not_equal,
 	])!
 	mut types := compiled_expr.map(it.typ)
-	for column in plan.plan.columns() {
-		types << column.typ
+	// -autofree thinks that the columns are a part of the plan, so the
+	// defer frees them.
+	mut columns := plan.plan.columns()
+	defer {
+		unsafe { columns.free() }
+	}
+	// -autofree does not free a local that is only an argument.
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { types.free() }
+			}
+		}
+	}
+	for i in 0 .. columns.len {
+		types << columns[i].typ
 	}
 	e.op.check_ordering_operands(mut c.conn, types)!
 
 	// The args are the fields of the expression. The op is empty, because it
 	// has a subquery.
 	return BoundExpr{
-		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, QuantifiedComparisonData{e.op, e.all, &SubqueryPlan{ ...plan }},
+		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, QuantifiedComparisonData{e.op, e.all, box_subquery_plan(plan)},
 			eval_quantified_comparison)
 		contains_agg: compiled_expr.any(it.contains_agg) || plan.contains_agg
 	}

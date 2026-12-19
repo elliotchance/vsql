@@ -14,10 +14,14 @@ struct IdentifierChain {
 // identifier_chain is an <identifier chain>: identifiers separated by periods,
 // as one IdentifierChain.
 fn (mut p Parser) identifier_chain() !IdentifierChain {
+	// Locals, because -autofree does not free a call result whose field is
+	// appended (https://github.com/vlang/v/issues/34967).
 	mut parts := []string{}
-	parts << p.identifier()!.identifier
+	first := p.identifier_name()!
+	parts << first
 	for p.accept(token_operator_period) {
-		parts << p.identifier()!.identifier
+		name := p.identifier_name()!
+		parts << name
 	}
 
 	return IdentifierChain{parts.join('.')}

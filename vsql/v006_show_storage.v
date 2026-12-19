@@ -141,7 +141,7 @@ fn (mut p Parser) show_storage_statement() !Stmt {
 			p.flag(vsql_show_storage_like)
 			stmt = ShowStorageStatement{
 				...stmt
-				pattern: p.character_string_literal()!.string_value()
+				pattern: p.character_string_text()!
 			}
 		} else {
 			break
@@ -211,6 +211,13 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 	// are put back after it.
 	last_vacuum_analyze := conn.last_vacuum_analyze
 	defer {
+		// -autofree does not free the rows that an assignment to a field
+		// replaces. The free of a typed array also frees each element.
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { conn.last_vacuum_analyze.free() }
+			}
+		}
 		conn.last_vacuum_analyze = last_vacuum_analyze
 	}
 	is_catalog := ShowStorageKind.catalog in stmt.kinds
@@ -229,37 +236,70 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 		]
 		analyze: true
 	}
+	// -autofree does not free the list literal in the statement.
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { analyze.objects.free() }
+			}
+		}
+	}
 	analyze.analyze(mut conn, 0)!
 
 	// The columns of VSQL.LAST_VACUUM_ANALYZE (see register_vsql_schema).
-	types := if stmt.kinds.len == 0 {
-		['TABLE', 'INDEX', 'LARGE OBJECTS']
+	// A loop, because -autofree does not free a list literal in an if
+	// expression.
+	mut types := []string{cap: 3}
+	if stmt.kinds.len == 0 {
+		types << 'TABLE'
+		types << 'INDEX'
+		types << 'LARGE OBJECTS'
 	} else {
-		stmt.kinds.map(it.object_type())
+		for kind in stmt.kinds {
+			types << kind.object_type()
+		}
 	}
-	mut objects := conn.last_vacuum_analyze.filter(it[3].string_value() in types)
-	if stmt.pattern != none {
-		objects = objects.filter(like_matches(ilike_value(it[2].string_value()), pattern))
+	// The objects are found by index, because filter() and "for x in" copy
+	// each row with -autofree, and -autofree does not free the result of
+	// filter() in a variable (https://github.com/vlang/v/issues/33831).
+	mut found := []ShowStorageObject{}
+	for i in 0 .. conn.last_vacuum_analyze.len {
+		typ := conn.last_vacuum_analyze[i][3].string_value()
+		if typ !in types {
+			continue
+		}
+		name := conn.last_vacuum_analyze[i][2].string_value()
+		if stmt.pattern != none {
+			chars := ilike_value(name)
+			if !like_matches(chars, pattern) {
+				continue
+			}
+		}
+		found << ShowStorageObject{
+			name:  name
+			typ:   typ
+			index: i
+		}
 	}
 	// By OBJECT_NAME, then OBJECT_TYPE.
-	objects.sort_with_compare(fn (a &[]Value, b &[]Value) int {
-		name := (*a)[2].string_value().compare((*b)[2].string_value())
-		return if name != 0 {
-			name
-		} else {
-			(*a)[3].string_value().compare((*b)[3].string_value())
-		}
+	found.sort_with_compare(fn (a &ShowStorageObject, b &ShowStorageObject) int {
+		name := a.name.compare(b.name)
+		return if name != 0 { name } else { a.typ.compare(b.typ) }
 	})
 
-	mut rows := []Row{}
-	for object in objects {
+	mut rows := []Row{cap: found.len}
+	for f in 0 .. found.len {
+		object := conn.last_vacuum_analyze[found[f].index]
 		total := object[6].int_value()
 		utilization := if total == 0 {
 			new_null_value(.is_numeric)
 		} else {
 			// Rounded half away from zero, to 3 decimal places.
 			thousandths := (object[7].int_value() * 1000 + total / 2) / total
-			new_numeric_value('${thousandths / 1000}.${thousandths % 1000:03}')
+			// A local, because -autofree does not free a string literal that
+			// is an argument.
+			text := '${thousandths / 1000}.${thousandths % 1000:03}'
+			new_numeric_value(text)
 		}
 		rows << new_row({
 			'OBJECT_NAME':      if is_catalog { object[0] } else { object[2] }
@@ -271,7 +311,18 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 		})
 	}
 
-	return new_result(show_storage_columns(), rows, elapsed_parse, t.elapsed())
+	// A local, because -autofree does not free a call result that is an
+	// argument of a call in a return.
+	columns := show_storage_columns()
+	return new_result(columns, rows, elapsed_parse, t.elapsed())
+}
+
+// ShowStorageObject is a row of VSQL.LAST_VACUUM_ANALYZE that SHOW STORAGE
+// shows: its OBJECT_NAME, OBJECT_TYPE and index.
+struct ShowStorageObject {
+	name  string
+	typ   string
+	index int
 }
 
 // show_storage_size is a number of bytes, as FORMAT_SIZE makes it.

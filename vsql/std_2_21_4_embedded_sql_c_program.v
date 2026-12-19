@@ -54,14 +54,14 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 			for j < cs.len && is_identifier_char(cs[j], true) {
 				j++
 			}
-			word = cs[i..j].string()
+			word = runes_string(cs[i..j])
 
 			// Replace a <C BINARY variable>, <C VARBINARY variable>,
 			// <C CLOB variable>, <C NCLOB variable> or <C BLOB variable> up to
 			// its semicolon. Keep the same number of lines.
 			if word.to_upper() == 'SQL' && depth == 0 && !initial {
 				end := c_definition_end(cs, i)
-				definition := cs[i..end].string()
+				definition := runes_string(cs[i..end])
 				c += c_binary_definition(remove_c_comments(definition))! +
 					'\n'.repeat(definition.count('\n'))
 				i = end
@@ -79,7 +79,7 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 			c += if word.to_upper() in ['VARCHAR', 'NCHAR'] { 'char' } else { word }
 		} else if cs[i] == `[` && depth == 0 && !initial && word != 'SQLSTATE' {
 			j = i + cs[i..].index(`]`) + 1
-			c += '[${cs[i + 1..j - 1].string().trim_space().int() * max_utf8_octets}]'
+			c += '[${runes_string(cs[i + 1..j - 1]).trim_space().int() * max_utf8_octets}]'
 		} else {
 			j = skip_c_token(cs, i)
 			match cs[i] {
@@ -89,7 +89,7 @@ fn c_declare_section(text string, mut variables map[string]CHostVariable) !strin
 				`,`, `;` { initial = initial && depth > 0 }
 				else {}
 			}
-			c += cs[i..j].string()
+			c += runes_string(cs[i..j])
 		}
 		i = j
 	}
@@ -106,7 +106,7 @@ fn c_nchar_varying(cs []rune, i int) int {
 	for k < cs.len && is_identifier_char(cs[k], true) {
 		k++
 	}
-	if cs[j..k].string().to_upper() != 'VARYING' {
+	if runes_string(cs[j..k]).to_upper() != 'VARYING' {
 		return i
 	}
 	j = skip_c_space(cs, k)
@@ -361,11 +361,11 @@ fn split_c_declarators(text string) []string {
 		} else if c in [`)`, `]`, `}`] {
 			depth--
 		} else if c == `,` && depth == 0 {
-			parts << cs[start..i].string()
+			parts << runes_string(cs[start..i])
 			start = i + 1
 		}
 	}
-	parts << cs[start..].string()
+	parts << runes_string(cs[start..])
 
 	return parts
 }

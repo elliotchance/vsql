@@ -5,6 +5,8 @@
 
 module vsql
 
+import strings
+
 // ShowQuery is the query of a subcommand after SHOW (see show_statement). The
 // query returns column, sorted, from the view.
 struct ShowQuery {
@@ -153,7 +155,10 @@ fn (mut p Parser) show_statement() !Stmt {
 		}
 	}
 	if show.column == '' {
-		return sqlstate_42601('SHOW must be followed by one of: ${show_queries.keys().join(', ')}')
+		// A local, so that -autofree frees it.
+		names := show_queries.keys()
+		return sqlstate_42601(prefixed_join('SHOW must be followed by one of: ',
+			names, ', '))
 	}
 	p.flag(show.feature)
 
@@ -164,8 +169,12 @@ fn (mut p Parser) show_statement() !Stmt {
 			p.flag(show.in_feature)
 			schema = 'CURRENT_SCHEMA'
 			if !p.accept(token_current_schema) {
-				name := new_schema_identifier(p.identifier()!.identifier)!.schema_name
-				schema = "'" + name.replace("'", "''") + "'"
+				// Locals, because -autofree does not free a call result
+				// that is a receiver, or the operands of an operator.
+				ident := p.identifier()!
+				schema_id := new_schema_identifier(ident.identifier)!
+				escaped := schema_id.schema_name.replace("'", "''")
+				schema = "'${escaped}'"
 			}
 		} else if pattern == '' && p.accept(token_like) {
 			p.flag(show.like_feature)
@@ -180,37 +189,72 @@ fn (mut p Parser) show_statement() !Stmt {
 		}
 	}
 
-	mut conditions := []string{}
+	// A builder, because -autofree does not free an interpolation or a call
+	// result that is added to a string or an array.
+	mut b := strings.new_builder(128)
+	defer {
+		unsafe { b.free() }
+	}
+	b.write_string('SELECT ')
+	if show.distinct {
+		b.write_string('DISTINCT ')
+	}
+	b.write_string(show.column)
+	b.write_string(' FROM ')
+	b.write_string(show.view)
+	mut conditions := 0
 	if show.catalog_column != '' {
-		conditions << '${show.catalog_column} = CURRENT_CATALOG'
+		b.write_string(where_or_and(conditions))
+		b.write_string(show.catalog_column)
+		b.write_string(' = CURRENT_CATALOG')
+		conditions++
 	}
 	if show.schema_column != '' {
-		conditions << '${show.schema_column} = ${if schema == '' {
-			'CURRENT_SCHEMA'
+		b.write_string(where_or_and(conditions))
+		b.write_string(show.schema_column)
+		b.write_string(' = ')
+		if schema == '' {
+			b.write_string('CURRENT_SCHEMA')
 		} else {
-			schema
-		}}'
+			b.write_string(schema)
+		}
+		conditions++
 	}
 	if show.condition != '' {
-		conditions << show.condition
+		b.write_string(where_or_and(conditions))
+		b.write_string(show.condition)
+		conditions++
 	}
 	if pattern != '' {
-		name_column := if show.name_column == '' { show.column } else { show.name_column }
-		conditions << '${name_column} ILIKE ${pattern}'
+		b.write_string(where_or_and(conditions))
+		if show.name_column == '' {
+			b.write_string(show.column)
+		} else {
+			b.write_string(show.name_column)
+		}
+		b.write_string(' ILIKE ')
+		b.write_string(pattern)
+		conditions++
 	}
+	b.write_string(' ORDER BY ')
+	b.write_string(show.column)
+	text := b.str()
+	// The statement of SHOW owns the nodes of the query.
+	query := parse_text_boxes(text, p.ast_boxes)! as QueryExpression
 
-	distinct := if show.distinct { 'DISTINCT ' } else { '' }
-	mut text := 'SELECT ${distinct}${show.column} FROM ${show.view}'
-	if conditions.len > 0 {
-		text += ' WHERE ' + conditions.join(' AND ')
-	}
-	text += ' ORDER BY ${show.column}'
-	query := parse_tokens(tokenize(text)!, text)! as QueryExpression
-
-	return QueryExpression{
+	// A local, because -autofree frees query after a spread only when the
+	// spread is not returned.
+	retyped := QueryExpression{
 		...query
 		show: true
 	}
+	return retyped
+}
+
+// where_or_and is the text before a condition of the query of SHOW, when it
+// already has n conditions.
+fn where_or_and(n int) string {
+	return if n == 0 { ' WHERE ' } else { ' AND ' }
 }
 
 // show_explain_query is the query of SHOW EXPLAIN (V015-01). It has the steps
@@ -220,10 +264,14 @@ const show_explain_query = 'SELECT step, description, actual_rows, actual_loops,
 
 fn (mut p Parser) show_explain() !Stmt {
 	p.flag(vsql_show_explain)
-	query := parse_tokens(tokenize(show_explain_query)!, show_explain_query)! as QueryExpression
+	// The statement of SHOW EXPLAIN owns the nodes of the query.
+	query := parse_text_boxes(show_explain_query, p.ast_boxes)! as QueryExpression
 
-	return QueryExpression{
+	// A local, because -autofree frees query after a spread only when the
+	// spread is not returned.
+	retyped := QueryExpression{
 		...query
 		show: true
 	}
+	return retyped
 }

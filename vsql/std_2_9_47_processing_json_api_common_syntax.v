@@ -16,11 +16,13 @@ fn eval_json_path(mut conn Connection, path JsonPath, input JsonApiInput) ![][]u
 		return err
 	}
 
-	return path.eval(JsonPathEnv{
+	data := JsonPathData{
 		root:   jsonb_root(input.context.string_value())
 		vars:   input.vars
 		errors: input.errors
 		conn:   &conn
-		state:  &JsonPathState{}
+	}
+	return path.eval(JsonPathEnv{
+		data: &data
 	})!
 }

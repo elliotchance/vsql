@@ -33,8 +33,11 @@ fn set_result_key(mut columns []Column, body QuerySpecification, tables map[stri
 			// storage, it is a virtual table, which has no constraints.
 			if table_name := conn.resolve_table_identifier(name, true) {
 				if catalog := conn.catalogs[table_name.catalog_name] {
-					base = catalog.storage.table(table_name.storage_id())
+					base = catalog.storage.table_named(table_name)
 				}
+			} else {
+				// V never frees an error (https://github.com/vlang/v/issues/33843).
+				unsafe { free_error(err) }
 			}
 
 			// The columns of the range variable are the columns of the base
@@ -49,22 +52,31 @@ fn set_result_key(mut columns []Column, body QuerySpecification, tables map[stri
 	// sources has the position in the table of the counterpart of each column
 	// of the result. It is -1 for a column of the result that is not a
 	// counterpart.
+	// The loops push each position, because -autofree does not free an array
+	// that is pushed.
 	mut sources := []int{}
 	match body.exprs {
 		AsteriskExpr {
-			sources << []int{len: table.columns.len, init: index}
+			for j in 0 .. table.columns.len {
+				sources << j
+			}
 		}
 		[]SelectSublist {
 			for item in body.exprs {
 				match item {
 					QualifiedAsteriskExpr {
-						sources << []int{len: table.columns.len, init: index}
+						for j in 0 .. table.columns.len {
+							sources << j
+						}
 					}
 					DerivedColumn {
 						mut source := -1
 						if reference := item.column_reference() {
 							if reference.is_column_of_table(conn, table) {
-								source = table.column_names().index(reference.sub_entity_name)
+								// A local, because -autofree does not free a call
+								// result that is a part of an expression.
+								names := table.column_names()
+								source = names.index(reference.sub_entity_name)
 							}
 						}
 						sources << source
@@ -74,7 +86,10 @@ fn set_result_key(mut columns []Column, body QuerySpecification, tables map[stri
 		}
 	}
 
-	mut key := key_counterparts(base, base.key_columns(), sources)
+	// A local, because -autofree does not free a call result that is an
+	// argument of a call.
+	key_columns := base.key_columns()
+	mut key := key_counterparts(base, key_columns, sources)
 	mut key_type := 1
 	if key.len == 0 {
 		key_type = 2
@@ -92,10 +107,18 @@ fn set_result_key(mut columns []Column, body QuerySpecification, tables map[stri
 	}
 
 	for number in key {
-		columns[number - 1] = Column{
+		column := Column{
 			...columns[number - 1]
 			key_type: key_type
 		}
+		// -autofree does not free the element that an assignment through a
+		// reference replaces, so the function frees it first.
+		$if autofree {
+			$if !vsql_arena ? {
+				drop_column(unsafe { &columns[number - 1] })
+			}
+		}
+		columns[number - 1] = column
 	}
 }
 
@@ -104,8 +127,11 @@ fn set_result_key(mut columns []Column, body QuerySpecification, tables map[stri
 // named column does not have a counterpart, the result is empty.
 fn key_counterparts(table Table, names []string, sources []int) []int {
 	mut numbers := []int{}
+	// A local, because -autofree does not free a call result that is a part
+	// of an expression.
+	column_names := table.column_names()
 	for name in names {
-		number := sources.index(table.column_names().index(name)) + 1
+		number := sources.index(column_names.index(name)) + 1
 		if number == 0 {
 			return []int{}
 		}

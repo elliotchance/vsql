@@ -169,6 +169,8 @@ fn (mut f Storage) read_large_value(table_id u64, value_id u64, first int, last 
 // first large value increases the Read Version and the Write Version, because
 // older versions of vsql cannot read it.
 fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&LargeValue {
+	// The header's counters outlive the statement, but the value is made in
+	// the statement's arena, like the octets it has.
 	f.header.row_id++
 	if f.header.read_version < data_types_file_format_version {
 		f.header.read_version = data_types_file_format_version
@@ -188,11 +190,20 @@ fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&L
 		loaded:     true
 		data:       s
 	}
+
+	// What Btree.add keeps is allocated with the arena paused, so the rest
+	// can be released after each chunk, rather than with the statement (a
+	// value can have hundreds of thousands of chunks).
 	for chunk in 0 .. lv.chunks() {
 		start := chunk * chunk_size
 		end := math.min(s.len, start + chunk_size)
+		ch := f.chunk_arena_begin()
 		f.btree.add(new_page_object(large_value_key(table_id, lv.value_id, chunk),
-			f.transaction_id, 0, s[start..end].bytes()))!
+			f.transaction_id, 0, s[start..end].bytes())) or {
+			f.chunk_arena_end(ch, false)
+			return err
+		}
+		f.chunk_arena_end(ch, true)
 	}
 
 	return lv
@@ -260,7 +271,10 @@ fn (mut f Storage) store_large_values(r Row, t Table, old ?Row) !Row {
 
 		characters := if col.typ.typ.is_string() { s.len_utf8() } else { s.len }
 		lv := f.write_large_value(t.id, s, characters)!
-		new_row.data.set(name, new_large_value(v.typ, lv))
+		// A local, because -autofree does not free a call result that is an
+		// argument (set copies it).
+		large := new_large_value(v.typ, lv)
+		new_row.data.set(name, large)
 	}
 
 	if old_row := old {
@@ -283,19 +297,20 @@ fn (mut f Storage) expire_large_values(r Row, kept map[u64]bool) ! {
 // resolve_row makes the large values of a row (that vsql read from the
 // storage) ready to read. vsql reads a CHARACTER LARGE OBJECT or BINARY LARGE
 // OBJECT only when it needs it. But resolve_row reads each other string now,
-// like a value in the row.
-fn (mut f Storage) resolve_row(mut r Row) !Row {
-	for v in r.data.values {
-		if v.is_large && !v.is_null {
-			mut lv := v.large_value()
+// like a value in the row. It changes r, and does not return a copy, because
+// -autofree does not free a copy that is used as the receiver of a call.
+fn (mut f Storage) resolve_row(mut r Row) ! {
+	// The values are read by index, because the loop variable of "for v in"
+	// is a copy with -autofree (see Value.clone), with a LargeValue of its own.
+	for i in 0 .. r.data.values.len {
+		if r.data.values[i].is_large && !r.data.values[i].is_null {
+			mut lv := r.data.values[i].large_value()
 			lv.storage = unsafe { &f }
-			if v.typ.typ !in [.is_clob, .is_blob] {
+			if r.data.values[i].typ.typ !in [.is_clob, .is_blob] {
 				lv.load()!
 			}
 		}
 	}
-
-	return r
 }
 
 // octet_length is the length in octets of a character string or binary string.

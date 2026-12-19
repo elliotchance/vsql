@@ -17,7 +17,17 @@ fn (e GreatestOrLeastFunction) name() string {
 }
 
 fn (e GreatestOrLeastFunction) pstr(params map[string]Value) string {
-	return '${e.name()}(${e.exprs.map(it.pstr(params)).join(', ')})'
+	exprs := value_expressions_pstr(e.exprs, params)
+	s := '${e.name()}(${exprs})'
+	// -autofree does not free the result of value_expressions_pstr, because it
+	// is in a later file (https://github.com/vlang/v/issues/33647).
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { exprs.free() }
+		}
+	}
+
+	return s
 }
 
 // compile gives the result the combined type of the arguments (9.5), and each

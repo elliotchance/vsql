@@ -127,7 +127,15 @@ fn parse_datetime_template(text string) !DatetimeTemplate {
 
 	t := DatetimeTemplate{text, parts}
 	for kind, name in datetime_template_names {
-		if parts.filter(it.kind == kind).len > 1 {
+		// A count, because -autofree does not free the result of filter in
+		// an expression.
+		mut count := 0
+		for part in parts {
+			if part.kind == kind {
+				count++
+			}
+		}
+		if count > 1 {
 			return template_error(text, 'the ${name} field can only be used once')
 		}
 	}
@@ -186,29 +194,34 @@ fn (t DatetimeTemplate) features() []string {
 //
 // ISO/IEC 9075-2:2023, 9.52, Datetime templates, Syntax Rules, 12
 fn (t DatetimeTemplate) check_type(typ Type) ! {
-	date_fields := [TemplatePartKind.year, .rounded_year, .month, .day_of_month, .day_of_year]
-	time_fields := [TemplatePartKind.hour_12, .hour_24, .minute, .second_of_minute, .second_of_day,
-		.fraction, .am_pm]
-	time_zone_fields := [TemplatePartKind.time_zone_hour, .time_zone_minute]
-	not_allowed := match typ.typ {
-		.is_date { arrays_concat(time_fields, time_zone_fields) }
-		.is_time_without_time_zone { arrays_concat(date_fields, time_zone_fields) }
-		.is_time_with_time_zone { date_fields }
-		.is_timestamp_without_time_zone { time_zone_fields }
-		else { []TemplatePartKind{} }
-	}
 	for part in t.parts {
-		if part.kind in not_allowed {
+		if !template_part_allowed(part.kind, typ) {
 			return template_error(t.text, '${part.text} cannot be used with ${typ}')
 		}
 	}
 }
 
-fn arrays_concat(a []TemplatePartKind, b []TemplatePartKind) []TemplatePartKind {
-	mut result := a.clone()
-	result << b
+// The fields are constants, because -autofree does not free a local array
+// literal.
+const template_date_fields = [TemplatePartKind.year, .rounded_year, .month, .day_of_month,
+	.day_of_year]
+const template_time_fields = [TemplatePartKind.hour_12, .hour_24, .minute, .second_of_minute,
+	.second_of_day, .fraction, .am_pm]
+const template_time_zone_fields = [TemplatePartKind.time_zone_hour, .time_zone_minute]
 
-	return result
+// template_part_allowed is true if a part of a template can be used with a
+// value of the type (see check_type).
+fn template_part_allowed(kind TemplatePartKind, typ Type) bool {
+	return match typ.typ {
+		.is_date { kind !in template_time_fields && kind !in template_time_zone_fields }
+		.is_time_without_time_zone {
+			kind !in template_date_fields
+				&& kind !in template_time_zone_fields
+		}
+		.is_time_with_time_zone { kind !in template_date_fields }
+		.is_timestamp_without_time_zone { kind !in template_time_zone_fields }
+		else { true }
+	}
 }
 
 // is_left_delimited is true if part i is first, an am/pm or time zone hour, or

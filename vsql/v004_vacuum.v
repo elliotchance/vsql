@@ -247,19 +247,32 @@ mut:
 // packs). If owner is empty, it counts the page for the object of its first
 // key.
 fn (mut objects map[string]VacuumObjectCounts) count_read(owner string, key []u8) {
-	id := if owner != '' { owner } else { vacuum_object(key) }
+	// A clone of owner, so that id is always a new string, which -autofree
+	// frees.
+	id := if owner != '' { owner.clone() } else { vacuum_object(key) }
 	if id == '' {
 		return
 	}
-	mut object := objects[id] or { VacuumObjectCounts{} }
+	// The counts are changed in place, because -autofree does not free the
+	// old key of a copy.
+	if id !in objects {
+		objects[id] = VacuumObjectCounts{}
+	}
+	mut object := unsafe { &objects[id] }
 	object.pages_read++
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { object.last_key.free() }
+		}
+	}
 	object.last_key = key.clone()
-	objects[id] = object
 }
 
 // count_freed counts a leaf page that was freed, like count_read.
 fn (mut objects map[string]VacuumObjectCounts) count_freed(owner string, key []u8) {
-	id := if owner != '' { owner } else { vacuum_object(key) }
+	// A clone of owner, so that id is always a new string, which -autofree
+	// frees.
+	id := if owner != '' { owner.clone() } else { vacuum_object(key) }
 	if id == '' {
 		return
 	}
@@ -285,29 +298,50 @@ fn (mut target VacuumTarget) add_range(prefix u8, id u64, object string) {
 	if object !in target.ids {
 		target.ids << object
 	}
-	for parts in [[prefix], [u8(`B`), prefix], [u8(`F`), prefix]] {
+	// The keys start with prefix, or with B or F and then prefix. Locals and
+	// loops, because -autofree does not free an array literal in a for loop,
+	// or a call result in an expression.
+	for kind in [u8(0), `B`, `F`]! {
 		mut start := new_empty_bytes()
-		start.write_u8s(parts)
-		start.write_u64(id)
 		mut end := new_empty_bytes()
-		end.write_u8s(parts)
+		if kind != 0 {
+			start.write_u8(kind)
+			end.write_u8(kind)
+		}
+		start.write_u8(prefix)
+		start.write_u64(id)
+		end.write_u8(prefix)
 		end.write_u64(id + 1)
-		if !target.ranges.any(it.start == start.bytes()) {
-			target.ranges << VacuumRange{start.bytes(), end.bytes(), object}
+		start_key := start.bytes()
+		mut exists := false
+		for i in 0 .. target.ranges.len {
+			if target.ranges[i].start == start_key {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			end_key := end.bytes()
+			target.ranges << VacuumRange{start_key, end_key, object}
 		}
 	}
 }
 
 // add_table adds the rows of a table, and its indexes and large objects.
 fn (mut target VacuumTarget) add_table(storage Storage, table Table, indexes bool, large_objects bool) {
-	target.add_range(`R`, table.id, 'TABLE ${table.id}')
+	// Locals, because -autofree does not free an interpolation that is an
+	// argument.
+	table_object := 'TABLE ${table.id}'
+	target.add_range(`R`, table.id, table_object)
 	if large_objects {
-		target.add_range(`L`, table.id, 'LARGE OBJECTS ${table.id}')
+		large_objects_object := 'LARGE OBJECTS ${table.id}'
+		target.add_range(`L`, table.id, large_objects_object)
 	}
 	if indexes {
 		for _, index in storage.indexes {
 			if index.table_id == table.id {
-				target.add_range(`X`, index.id, 'INDEX ${index.id}')
+				index_object := 'INDEX ${index.id}'
+				target.add_range(`X`, index.id, index_object)
 			}
 		}
 	}
@@ -349,17 +383,20 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 				name := conn.resolve_table_identifier(object.name, false)!
 				catalog := conn.catalog_for(name)
 				mut target := vacuum_target(mut targets, name.catalog_name)
-				target.add_table(catalog.storage, catalog.storage.table(name.storage_id()),
+				target.add_table(catalog.storage, catalog.storage.table_named(name),
 					object.indexes, object.large_objects)
 			}
 			.index {
 				name := conn.resolve_schema_identifier(object.name)!
 				catalog := conn.catalog_for(name)
-				index := catalog.storage.indexes[name.storage_id()] or {
+				index := catalog.storage.find_index(name.storage_id()) or {
 					return sqlstate_42704('index', name.str())
 				}
+				// A local, because -autofree does not free an interpolation
+				// that is an argument.
+				index_object := 'INDEX ${index.id}'
 				vacuum_target(mut targets, name.catalog_name).add_range(`X`, index.id,
-					'INDEX ${index.id}')
+					index_object)
 			}
 		}
 	}
@@ -378,11 +415,32 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 	return sorted
 }
 
+// free_vacuum_targets frees the targets that VacuumStatement.targets made.
+// -autofree does not free what a pointer in an array points to.
+fn free_vacuum_targets(targets []&VacuumTarget) {
+	$if autofree {
+		$if !vsql_arena ? {
+			for target in targets {
+				free_vacuum_target(target)
+			}
+		}
+	}
+}
+
+// free_vacuum_target frees a target on the heap. owned is a copy that the
+// function owns, so -autofree frees its values at the end.
+fn free_vacuum_target(target &VacuumTarget) {
+	owned := unsafe { *target }
+	_ = owned
+	unsafe { free(target) }
+}
+
 fn vacuum_target(mut targets map[string]&VacuumTarget, catalog string) &VacuumTarget {
 	if catalog !in targets {
-		targets[catalog] = &VacuumTarget{
+		mut target := &VacuumTarget{
 			catalog: catalog
 		}
+		targets[catalog] = target
 	}
 
 	return targets[catalog] or { panic(catalog) }
@@ -437,13 +495,16 @@ fn (stmt VacuumStatement) execute(mut conn Connection, _ map[string]Value, elaps
 	if conn.in_transaction() {
 		return sqlstate_25001()
 	}
-	conn.last_vacuum = [][]Value{}
+	conn.set_last_vacuum([][]Value{}, false)
 
 	mut run := VacuumRun{
 		stmt:  stmt
 		timer: t
 	}
 	mut targets := stmt.targets(mut conn)!
+	defer {
+		free_vacuum_targets(targets)
+	}
 
 	for mut target in targets {
 		match stmt.mode {
@@ -465,9 +526,12 @@ fn (stmt VacuumStatement) execute(mut conn Connection, _ map[string]Value, elaps
 	mut rows := [][]Value{}
 	for target in targets {
 		removed += target.pages_removed()
-		rows << target.rows(vacuum_names(mut conn, target.catalog)!)
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		names := vacuum_names(mut conn, target.catalog)!
+		rows << target.rows(names)
 	}
-	conn.last_vacuum = rows
+	conn.set_last_vacuum(rows, false)
 
 	return new_result_msg('VACUUM ${run.scanned} ${removed}', elapsed_parse, t.elapsed())
 }
@@ -510,6 +574,12 @@ fn (mut run VacuumRun) pack(mut conn Connection, mut target VacuumTarget) ! {
 				return
 			}
 			start = next.clone()
+			// -autofree does not free a value of a multi-return.
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { next.free() }
+				}
+			}
 		}
 		target.pack_stop = start
 		return
@@ -536,6 +606,12 @@ fn (mut run VacuumRun) pack(mut conn Connection, mut target VacuumTarget) ! {
 				break
 			}
 			start = next.clone()
+			// -autofree does not free a value of a multi-return.
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { next.free() }
+				}
+			}
 		}
 	}
 	target.packed = true
@@ -640,7 +716,11 @@ fn (mut run VacuumRun) shrink_batch(mut conn Connection, mut target VacuumTarget
 // them closer.
 fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 	mut pager := new_memory_pager()
+	// drop also frees the pager. replace_pages copies the pages it keeps.
 	mut btree := new_btree(pager, f.btree.page_size)
+	defer {
+		unsafe { btree.drop() }
+	}
 	mut iter := f.btree.new_range_iterator([u8(0)], [u8(255)])
 	for {
 		if run.timed_out() {
@@ -652,11 +732,9 @@ fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 			continue
 		}
 
-		btree.add(PageObject{
-			...object
-			key:   object.key.clone()
-			value: object.value.clone()
-		})!
+		// add copies the object. -autofree does not free a struct literal
+		// that is an argument.
+		btree.add(object)!
 	}
 	if err := iter.err {
 		return err
@@ -696,12 +774,17 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 	mut read := 0
 	mut key := start.clone()
 	for read < max_pages {
-		path, positions := p.search_page(key)!
+		mut path := []int{}
+		mut positions := []int{}
+		p.search_page(key, mut path, mut positions)!
 		if path.len < 2 {
 			// The root is the only page.
 			root := p.pager.read_page(path.last())!
 			if root.used > page_header_size {
-				objects.count_read(owner, root.object_key(0))
+				// A local, because -autofree does not free a call result that is an
+				// argument.
+				first_key := root.object_key(0)
+				objects.count_read(owner, first_key)
 			}
 			return read + 1, true, []u8{}
 		}
@@ -725,7 +808,10 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 			p.free_path(path)!
 			continue
 		}
-		objects.count_read(owner, left.object_key(0))
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		first_key := left.object_key(0)
+		objects.count_read(owner, first_key)
 		for i in positions.last() + 1 .. parent.len {
 			if read >= max_pages {
 				stopped = true
@@ -755,7 +841,7 @@ fn (mut p Btree) pack_leaves(start []u8, end []u8, max_pages int, owner string, 
 				p.store_page(left_number, left)!
 			}
 			left_number = right_number
-			left = new_page(kind_leaf, p.page_size)
+			left = new_page_value(kind_leaf, p.page_size)
 			for object in right[moved..] {
 				left.add(object)!
 			}
@@ -912,11 +998,14 @@ fn (mut p Btree) move_page(from int, to int) ! {
 	if page.used == page_header_size {
 		parent_number = p.parent_of(from)!
 	} else {
-		path, _ := p.search_page(page.object_key(0))!
+		path := p.search_path(page.object_key(0))!
 		parent_number = path[path.index(from) - 1]
 	}
 	mut parent := p.pager.fetch_page(parent_number)!
-	for object in parent.objects() {
+	// A local, because -autofree does not free a call result that is a
+	// loop container.
+	parent_objects := parent.objects()
+	for object in parent_objects {
 		if page_pointer(object) == from {
 			mut pointer := new_empty_bytes()
 			pointer.write_i32(to)
@@ -937,12 +1026,20 @@ fn (mut p Btree) parent_of(page_number int) !int {
 	mut pages := [p.pager.root_page()]
 	for pages.len > 0 {
 		number := pages.pop()
-		pointers := (p.pager.read_page(number)!).objects().map(page_pointer(it))
+		// Locals, because -autofree does not free a call result that is a
+		// receiver.
+		page := p.pager.read_page(number)!
+		pointers := page.pointers()
 		if page_number in pointers {
 			return number
 		}
-		if (p.pager.read_page(pointers[0])!).kind != kind_leaf {
-			pages << pointers
+		first := p.pager.read_page(pointers[0])!
+		if first.kind != kind_leaf {
+			// A loop, because -autofree does not free a local that only one
+			// branch moves (https://github.com/vlang/v/issues/33765).
+			for pointer in pointers {
+				pages << pointer
+			}
 		}
 	}
 
@@ -958,16 +1055,23 @@ fn vacuum_names(mut conn Connection, catalog_name string) !map[string][]string {
 		catalog.release_read_connection()
 	}
 
+	// The names are copies, because the map owns them. The loops borrow each
+	// table and index ("mut"), because -autofree copies a value of a map that
+	// a loop reads, and does not free all of the copy of an index.
 	mut names := map[string][]string{}
-	for _, table in catalog.storage.tables {
+	for _, mut table in catalog.storage.tables {
 		schema_name := table.name.schema_name
 		name := table.name.entity_name
-		names['TABLE ${table.id}'] = [schema_name, name, name, '1 TABLE']
-		names['LARGE OBJECTS ${table.id}'] = [schema_name, name, name, '3 LARGE OBJECTS']
+		names['TABLE ${table.id}'] = copy_strings([schema_name, name, name, '1 TABLE'])
+		names['LARGE OBJECTS ${table.id}'] = copy_strings([schema_name, name, name, '3 LARGE OBJECTS'])
 	}
-	for _, index in catalog.storage.indexes {
-		names['INDEX ${index.id}'] = [index.name.schema_name, index.name.entity_name,
-			index.table_name.entity_name, '2 INDEX']
+	for _, mut index in catalog.storage.indexes {
+		// Locals, because an array literal copies the fields, and only the
+		// array is freed after copy_strings.
+		schema_name := index.name.schema_name
+		name := index.name.entity_name
+		table_name := index.table_name.entity_name
+		names['INDEX ${index.id}'] = copy_strings([schema_name, name, table_name, '2 INDEX'])
 	}
 
 	return names
@@ -1114,7 +1218,7 @@ fn (mut p Parser) vacuum_object() !VacuumObject {
 			}
 		}
 		token_catalog {
-			return new_vacuum_catalog(p.identifier()!.identifier)!
+			return new_vacuum_catalog(p.identifier_name()!)!
 		}
 		token_schema {
 			return VacuumObject{
@@ -1144,9 +1248,12 @@ fn (mut p Parser) vacuum_object() !VacuumObject {
 			return new_vacuum_table(name, clauses)!
 		}
 		token_index {
+			// A local, because -autofree does not free the argument of
+			// new_*_identifier.
+			qualified := p.local_or_schema_qualified_name()!
 			return VacuumObject{
 				kind: .index
-				name: new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+				name: new_table_identifier(qualified.identifier)!
 			}
 		}
 		else {

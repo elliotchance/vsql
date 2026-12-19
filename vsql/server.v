@@ -7,6 +7,7 @@ import encoding.binary
 import math
 import net
 import sync
+import time
 
 // ConnectFn opens the database for a client of a Server. database is the
 // database name that the client connected with, which may be empty.
@@ -58,6 +59,10 @@ mut:
 	mutex    &sync.Mutex = sync.new_mutex()
 	stopping bool
 	serving  bool
+	// clients is the number of clients that the server handles now (each client
+	// has its own thread, see wait_for_clients). Change it only when you hold
+	// the mutex.
+	clients int
 }
 
 // new_server creates a server. Start it with start(), or with listen() and
@@ -141,7 +146,7 @@ pub fn (mut s Server) serve() ! {
 
 	for {
 		mut conn := s.accept() or {
-			s.log('${err}')
+			if s.options.verbose { s.log('${err}') }
 			continue
 		}
 
@@ -152,9 +157,13 @@ pub fn (mut s Server) serve() ! {
 		s.mutex.unlock()
 		if stopping {
 			conn.close() or {}
+			unsafe { free(conn) }
 			break
 		}
 
+		s.mutex.lock()
+		s.clients++
+		s.mutex.unlock()
 		spawn s.handle_client(mut conn)
 	}
 
@@ -176,6 +185,7 @@ fn (mut s Server) accept() !&net.TcpConn {
 
 	fault_point('accept') or {
 		conn.close() or {}
+		unsafe { free(conn) }
 		return err
 	}
 
@@ -208,38 +218,107 @@ pub fn (mut s Server) stop() ! {
 	// mutex until it connects. If not, serve can wake up for a different
 	// client, find that the server stops, and close the listener first. On
 	// Windows, a connection to a closed port fails only after about 2 seconds.
-	mut wake := net.dial_tcp(address.replace('0.0.0.0:', '127.0.0.1:').replace('[::]:', '[::1]:'))!
+	// Locals, because -autofree does not free a call result that is the
+	// receiver of a call, or a local that is only an argument.
+	ipv4 := address.replace('0.0.0.0:', '127.0.0.1:')
+	target := ipv4.replace('[::]:', '[::1]:')
+	defer {
+		$if autofree {
+			unsafe { target.free() }
+		}
+	}
+	mut wake := net.dial_tcp(target)!
 	wake.close()!
+	unsafe { free(wake) }
 }
 
 // handle_client runs in its own thread for each client. An error only
 // disconnects that client.
 fn (s &Server) handle_client(mut c net.TcpConn) {
+	s.serve_client(mut c)
+	// accept made the connection.
+	unsafe { free(&c) }
+	// After this, the thread does not use the server (see wait_for_clients).
+	mut server := unsafe { s }
+	server.mutex.lock()
+	server.clients--
+	server.mutex.unlock()
+}
+
+// wait_for_clients waits until all of the clients that the server accepted
+// disconnect, and their threads stop using the server. Then, after the server
+// stops, it is safe to free the server (see stop).
+fn (mut s Server) wait_for_clients() {
+	for {
+		s.mutex.lock()
+		clients := s.clients
+		s.mutex.unlock()
+		if clients == 0 {
+			return
+		}
+		time.sleep(time.millisecond)
+	}
+}
+
+@[manualfree]
+fn (s &Server) serve_client(mut c net.TcpConn) {
 	mut conn := new_pg_conn(c)
+	defer {
+		conn.release()
+		unsafe { free(conn) }
+	}
 	conn.lower_case_names = s.options.lower_case_names
+	// The server reads the startup message in an arena (with -d vsql_arena).
+	// The arena stays until the client disconnects, because the startup
+	// message has the name of the database.
+	h, paused := kept_arena_begin()
+	defer {
+		arena_free_handle(h)
+	}
 	database := conn.accept() or {
-		s.log('error: ${err}')
+		kept_arena_end(h, paused)
+		if s.options.verbose { s.log('error: ${err}') }
 		c.close() or {}
 		return
 	}
+	kept_arena_end(h, paused)
+	// The function is manualfree, so it frees the name. With -d vsql_arena,
+	// the arena frees it.
+	defer {
+		$if autofree {
+			$if !vsql_arena ? {
+				unsafe { database.free() }
+			}
+		}
+	}
 
 	mut db := s.connect(database) or {
-		s.log('cannot open database: ${err}')
+		if s.options.verbose { s.log('cannot open database: ${err}') }
 		conn.write_error_result(err) or {}
 		conn.flush() or {}
 		c.close() or {}
 		return
 	}
 
-	s.handle_conn(mut db, mut conn, database) or { s.log('error: ${err}') }
+	s.handle_conn(mut db, mut conn, database) or {
+		if s.options.verbose {
+			s.log('error: ${err}')
+		}
+		unsafe { free_error(err) }
+	}
 
 	// If a client disconnects in the middle of a transaction, the server rolls
 	// back the transaction.
-	db.rollback_after_error() or { s.log('error: ${err}') }
+	db.rollback_after_error() or {
+		if s.options.verbose {
+			s.log('error: ${err}')
+		}
+		unsafe { free_error(err) }
+	}
 	db.close()
 
 	c.close() or {}
-	s.log('disconnected')
+	if s.options.verbose { s.log('disconnected') }
 }
 
 fn (s &Server) log(message string) {
@@ -252,7 +331,10 @@ fn (s &Server) log(message string) {
 // semicolons. A query that the lexer cannot tokenize is not empty, so the
 // client gets its error.
 fn is_empty_query(query string) bool {
-	tokens := tokenize(query) or { return false }
+	tokens := tokenize(query) or {
+		unsafe { free_error(err) }
+		return false
+	}
 
 	return tokens.all(it.token == token_operator_semicolon)
 }
@@ -261,7 +343,10 @@ fn is_empty_query(query string) bool {
 // SET [ SESSION | LOCAL ] <name> { TO | = } ... The name is an identifier and
 // not a key word, so the query is never a SET statement of the SQL standard.
 fn is_pg_set(query string) bool {
-	tokens := tokenize(query) or { return false }
+	tokens := tokenize(query) or {
+		unsafe { free_error(err) }
+		return false
+	}
 	mut i := 0
 	if tokens.len == 0 || tokens[i].token != token_set {
 		return false
@@ -415,39 +500,43 @@ enum PGQueryKind {
 	ignored_set
 }
 
+// PGQuery is the result of rewrite_query. It is a struct, because -autofree
+// does not free the values of a multiple return. text is a copy.
+struct PGQuery {
+	kind PGQueryKind
+	text string
+}
+
 // rewrite_query returns what to do with a query from a client, and the
 // statement to run, with the changes that the ServerOptions make. It is the
 // same for the simple and the extended query protocol.
-fn (s &Server) rewrite_query(query string) (PGQueryKind, string) {
+fn (s &Server) rewrite_query(query string) PGQuery {
 	// Only the reply of the server is different. The standard has no empty
 	// statement, so it is still an error for Connection.query.
 	if is_empty_query(query) {
-		return .empty, query
+		return PGQuery{.empty, query.clone()}
 	}
 
 	if s.options.ignore_pg_set && is_pg_set(query) {
-		return .ignored_set, query
+		return PGQuery{.ignored_set, query.clone()}
 	}
 
 	if s.options.rewrite_pg_syntax {
-		return .statement, rewrite_pg_syntax(query)
+		return PGQuery{.statement, rewrite_pg_syntax(query)}
 	}
 
-	return .statement, query
+	return PGQuery{.statement, query.clone()}
 }
 
-// pg_begin is the result of a query, but the tag of a BEGIN is BEGIN, like
+// is_pg_begin returns true if the result of the query needs the tag BEGIN, like
 // PostgreSQL. vsql runs BEGIN as START TRANSACTION (V114-01). JDBC starts a
 // transaction with BEGIN, and fails if the tag is not BEGIN.
-fn pg_begin(query string, result Result) Result {
-	if result.msg == 'START TRANSACTION'
-		&& query.trim_left(' \t\r\n').to_upper().starts_with('BEGIN') {
-		return Result{
-			msg: 'BEGIN'
-		}
-	}
-
-	return result
+//
+// The caller makes the BEGIN result. A function that returns either a new
+// result or its parameter makes -autofree free the result twice.
+fn is_pg_begin(query string, result Result) bool {
+	return result.msg == 'START TRANSACTION'
+		&& query.trim_left(' \t\r\n').to_upper().starts_with('BEGIN')
 }
 
 fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) ! {
@@ -455,58 +544,108 @@ fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) 
 	// connect (see Connection.register_postgresql).
 	db.register_postgresql(database)!
 
+	h, paused := kept_arena_begin()
 	conn.write_ready()!
-	s.log('connected')
+	kept_arena_end(h, paused)
+	arena_free_handle(h)
+	if s.options.verbose { s.log('connected') }
 
-	mut extended := PGExtendedState{}
+	// The server handles each message in an arena of its own (with
+	// -d vsql_arena), and frees the arena after the message. The data that
+	// stays for later messages is not in that arena. This data is the buffers
+	// of conn, and the prepared statements and portals of the extended query
+	// protocol. A statement runs in an arena of its own.
+	mut extended := &PGExtendedState{}
+	defer {
+		extended.release()
+		unsafe { free(extended) }
+	}
 	for {
-		msg_type := conn.read_byte()!
-		match msg_type {
-			`Q` { // Query
-				kind, query := s.rewrite_query(conn.read_query()!)
-				match kind {
-					.empty {
-						s.log('query: ${query}')
-						conn.write_empty_query_response()!
-					}
-					.ignored_set {
-						s.log('ignored: ${query}')
-						conn.write_command_complete('SET')!
-					}
-					.statement {
-						s.log('query: ${query}')
-
-						db.clear_warnings()
-						if result := db.query(query) {
-							for warning in db.warnings {
-								conn.write_notice(warning)!
-							}
-
-							s.log('response: ${result}')
-							conn.write_result(pg_begin(query, result))!
-						} else {
-							s.log('error: ${err}')
-							conn.write_error_result(err)!
-						}
-					}
-				}
-
-				conn.write_ready_for_query()!
-			}
-			`P`, `B`, `D`, `E`, `C`, `H`, `S` {
-				mut msg := conn.read_message()!
-				s.handle_extended(mut db, mut conn, mut extended, msg_type, mut msg)!
-			}
-			`X` { // Terminate
-				// Do not read the rest of the message, because the server
-				// disconnects.
-				break
-			}
-			else {
-				return error('unknown message: ${msg_type.str()}')
-			}
+		mh, mpaused := kept_arena_begin()
+		more := s.handle_message(mut db, mut conn, mut extended) or {
+			if s.options.verbose { s.log('error: ${err}') }
+			false
+		}
+		kept_arena_end(mh, mpaused)
+		arena_free_handle(mh)
+		if !more {
+			break
 		}
 	}
+}
+
+// handle_message handles the next message from the client. It returns false
+// when the client disconnects.
+fn (s &Server) handle_message(mut db Connection, mut conn PGConn, mut extended PGExtendedState) !bool {
+	msg_type := conn.read_byte()!
+	match msg_type {
+		`Q` { // Query
+			text := conn.read_query()!
+			rewritten := s.rewrite_query(text)
+			kind := rewritten.kind
+			query := rewritten.text
+			match kind {
+				.empty {
+					if s.options.verbose { s.log('query: ${query}') }
+					conn.write_empty_query_response()!
+				}
+				.ignored_set {
+					if s.options.verbose { s.log('ignored: ${query}') }
+					conn.write_command_complete('SET')!
+				}
+				.statement {
+					if s.options.verbose { s.log('query: ${query}') }
+
+					if result := pg_query(mut db, query) {
+						for warning in db.warnings {
+							conn.write_notice(warning)!
+						}
+
+						if s.options.verbose { s.log('response: ${result}') }
+						if is_pg_begin(query, result) {
+							begin := Result{
+								msg: 'BEGIN'
+							}
+							conn.write_result(begin)!
+						} else {
+							conn.write_result(result)!
+						}
+					} else {
+						if s.options.verbose { s.log('error: ${err}') }
+						conn.write_error_result(err)!
+					}
+				}
+			}
+
+			conn.write_ready_for_query()!
+		}
+		`P`, `B`, `D`, `E`, `C`, `H`, `S` {
+			mut msg := conn.read_message()!
+			s.handle_extended(mut db, mut conn, mut extended, msg_type, mut msg)!
+		}
+		`X` { // Terminate
+			// Do not read the rest of the message, because the server
+			// disconnects.
+			return false
+		}
+		else {
+			return error('unknown message: ${msg_type.str()}')
+		}
+	}
+
+	return true
+}
+
+// pg_query runs a statement for the client. It pauses the arena of the
+// message, because the statement runs in an arena of its own. The result is in
+// an arena of its own, and you must free it (see Result.free).
+fn pg_query(mut db Connection, query string) !Result {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	db.clear_warnings()
+	return db.query(query)
 }
 
 // PGExtendedState is the state of a client that uses the extended query
@@ -516,17 +655,47 @@ struct PGExtendedState {
 mut:
 	// statements are the prepared statements that Parse made, by name. The
 	// unnamed statement has an empty name.
-	statements map[string]PGStatement
+	statements map[string]&PGStatement
 	// portals are the prepared statements that Bind gave values to, by name.
 	// The unnamed portal has an empty name.
-	portals map[string]PGPortal
+	portals map[string]&PGPortal
 	// failed is true after an error, until the next Sync. Like PostgreSQL, the
 	// server ignores all of the other messages until then, because they can
 	// depend on the message that failed.
 	failed bool
 }
 
-// PGStatement is a prepared statement of the extended query protocol.
+// release frees the prepared statements and portals, after the client
+// disconnects.
+fn (mut state PGExtendedState) release() {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	state.clear_portals()
+	for _, mut statement in state.statements {
+		statement.unref()
+	}
+	// Do not use map.free(), because it makes a new map (with -autofree).
+	unsafe {
+		free_map(&state.statements)
+		free_map(&state.portals)
+	}
+}
+
+// clear_portals frees all of the portals.
+fn (mut state PGExtendedState) clear_portals() {
+	for _, mut portal in state.portals {
+		portal.release()
+	}
+	state.portals.clear()
+}
+
+// PGStatement is a prepared statement of the extended query protocol. Its
+// memory is not in the arena of a message (see Server.handle_conn), because it
+// stays for later messages. It stays until the client closes (or replaces) it
+// and no portal uses it.
+@[heap]
 struct PGStatement {
 	// query is the statement after the changes of Server.rewrite_query.
 	query string
@@ -537,15 +706,41 @@ struct PGStatement {
 	// the Parse message, where 0 is no type. There can be fewer of them than
 	// there are parameters.
 	parameter_oids []int
+mut:
+	// refs is the number of portals that use the statement, plus one while
+	// PGExtendedState.statements contains it.
+	refs int
+}
+
+// unref removes a reference to the statement. After it removes the last
+// reference, it frees the statement.
+@[manualfree]
+fn (mut s PGStatement) unref() {
+	s.refs--
+	if s.refs > 0 {
+		return
+	}
+	if stmt := s.stmt {
+		mut prepared := stmt
+		prepared.free()
+	}
+	unsafe {
+		s.query.free()
+		s.parameter_oids.free()
+		free(s)
+	}
 }
 
 // PGPortal is a prepared statement that has values for its parameters. An
-// Execute runs it.
+// Execute runs it. Its params and formats are in an arena of its own (with
+// -d vsql_arena), and its result is in the arena of the result.
+@[heap]
 struct PGPortal {
-	statement PGStatement
+	statement &PGStatement
 	params    map[string]Value
 	// formats are the format codes of the columns of its result, see pg_format.
 	formats []int
+	arena   voidptr
 mut:
 	// executed is true after the statement runs, and result is its result. An
 	// Execute with a maximum number of rows sends up to that many rows, from
@@ -555,6 +750,16 @@ mut:
 	next     int
 }
 
+// release frees the portal, and removes its reference to the statement.
+@[manualfree]
+fn (mut p PGPortal) release() {
+	p.result.free()
+	mut statement := p.statement
+	statement.unref()
+	arena_free_handle(p.arena)
+	unsafe { free(p) }
+}
+
 // handle_extended handles a message of the extended query protocol. An error
 // is sent to the client, after which every message is ignored until a Sync.
 fn (s &Server) handle_extended(mut db Connection, mut conn PGConn, mut state PGExtendedState, msg_type u8, mut msg PGMessage) ! {
@@ -562,22 +767,24 @@ fn (s &Server) handle_extended(mut db Connection, mut conn PGConn, mut state PGE
 	// implicit transaction of the statements since the last Sync. Like
 	// PostgreSQL, the portals of that transaction are then gone.
 	if msg_type == `S` {
-		s.log('sync')
+		if s.options.verbose { s.log('sync') }
 		state.failed = false
 		if !db.in_transaction() {
-			state.portals.clear()
+			paused := arena_pause()
+			state.clear_portals()
+			arena_resume(paused)
 		}
 		conn.write_ready_for_query()!
 		return
 	}
 
 	if state.failed {
-		s.log('ignored: ${msg_type.ascii_str()}')
+		if s.options.verbose { s.log('ignored: ${msg_type.ascii_str()}') }
 		return
 	}
 
 	s.handle_extended_message(mut db, mut conn, mut state, msg_type, mut msg) or {
-		s.log('error: ${err}')
+		if s.options.verbose { s.log('error: ${err}') }
 		conn.write_error_result(err)!
 		state.failed = true
 	}
@@ -587,7 +794,10 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 	match msg_type {
 		`P` { // Parse
 			name := msg.read_string()!
-			kind, query := s.rewrite_query(msg.read_string()!)
+			text := msg.read_string()!
+			rewritten := s.rewrite_query(text)
+			kind := rewritten.kind
+			query := rewritten.text
 			mut oids := []int{}
 			for _ in 0 .. msg.read_int16()! {
 				oids << msg.read_int32()!
@@ -596,57 +806,62 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 				return pg_error('42P05', 'prepared statement "${name}" already exists')
 			}
 
-			s.log('parse ${pg_name(name)}: ${query}')
-			state.statements[name] = PGStatement{
-				query:          query
-				kind:           kind
-				stmt:           if kind == .statement {
-					pg_prepare(mut db, query, oids)!
-				} else {
-					none
-				}
-				parameter_oids: oids
+			if s.options.verbose { s.log('parse ${pg_name(name)}: ${query}') }
+			stmt := if kind == .statement {
+				?PreparedStmt(pg_prepare(mut db, query, oids)!)
+			} else {
+				?PreparedStmt(none)
 			}
+			paused := arena_pause()
+			if mut old := state.statements[name] {
+				old.unref()
+			}
+			state.statements[name] = &PGStatement{
+				query:          query.clone()
+				kind:           kind
+				stmt:           stmt
+				parameter_oids: oids.clone()
+				refs:           1
+			}
+			arena_resume(paused)
 			conn.write_empty_message(`1`)! // ParseComplete
 		}
 		`B` { // Bind
 			portal_name := msg.read_string()!
-			statement := state.find_statement(msg.read_string()!)!
-			mut parameter_formats := []int{}
-			for _ in 0 .. msg.read_int16()! {
-				parameter_formats << msg.read_int16()!
+			statement_name := msg.read_string()!
+			mut statement := state.find_statement(statement_name)!
+			h, paused := kept_arena_begin()
+			params, formats := pg_bind(mut msg, statement) or {
+				kept_arena_end(h, paused)
+				e := db.error_copy(err)
+				arena_free_handle(h)
+				return e
 			}
-			mut params := map[string]Value{}
-			for i in 0 .. msg.read_int16()! {
-				len := msg.read_int32()!
-				format := if parameter_formats.len == 1 {
-					parameter_formats[0]
-				} else {
-					parameter_formats[i] or { 0 }
-				}
-				oid := statement.parameter_oids[i] or { 0 }
-				params['?${i + 1}'] = if len < 0 {
-					new_null_value(.is_varchar)
-				} else {
-					pg_parameter(msg.read_bytes(len)!, format, oid)!
-				}
-			}
-			mut formats := []int{}
-			for _ in 0 .. msg.read_int16()! {
-				formats << msg.read_int16()!
-			}
+			kept_arena_end(h, paused)
 
-			s.log('bind ${pg_name(portal_name)}: ${params}')
-			state.portals[portal_name] = PGPortal{
+			if s.options.verbose {
+				name := pg_name(portal_name)
+				values := pg_params_str(params)
+				s.log('bind ${name}: ${values}')
+			}
+			heap := arena_pause()
+			if mut old := state.portals[portal_name] {
+				old.release()
+			}
+			statement.refs++
+			state.portals[portal_name] = &PGPortal{
 				statement: statement
 				params:    params
 				formats:   formats
+				arena:     h
 			}
+			arena_resume(heap)
 			conn.write_empty_message(`2`)! // BindComplete
 		}
 		`D` { // Describe
 			if msg.read_byte()! == `S` {
-				statement := state.find_statement(msg.read_string()!)!
+				statement_name := msg.read_string()!
+				statement := state.find_statement(statement_name)!
 				oids := statement.parameter_types()
 				conn.write_parameter_description(oids)!
 
@@ -658,7 +873,8 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 				}
 				conn.write_columns(statement.columns(params)!, [])!
 			} else {
-				portal := state.find_portal(msg.read_string()!)!
+				portal_name := msg.read_string()!
+				portal := state.find_portal(portal_name)!
 				conn.write_columns(portal.statement.columns(portal.params)!, portal.formats)!
 			}
 		}
@@ -667,20 +883,36 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 			max_rows := msg.read_int32()!
 			mut portal := state.find_portal(name)!
 			s.execute_portal(mut db, mut conn, mut portal, max_rows)!
-			state.portals[name] = portal
 		}
 		`C` { // Close
-			if msg.read_byte()! == `S` {
-				state.statements.delete(msg.read_string()!)
+			is_statement := msg.read_byte()! == `S`
+			name := msg.read_string()!
+			paused := arena_pause()
+			if is_statement {
+				if mut statement := state.statements[name] {
+					statement.unref()
+					state.statements.delete(name)
+				}
 			} else {
-				state.portals.delete(msg.read_string()!)
+				if mut portal := state.portals[name] {
+					portal.release()
+					state.portals.delete(name)
+				}
 			}
+			arena_resume(paused)
 			conn.write_empty_message(`3`)! // CloseComplete
 		}
 		else { // Flush
 			conn.flush()!
 		}
 	}
+}
+
+// pg_params_str is the text of the parameters of a Bind message for the log.
+// It is a function, because -autofree gives the wrong drops after the text of
+// a map in a function (https://github.com/vlang/v/issues/35107).
+fn pg_params_str(params map[string]Value) string {
+	return params.str()
 }
 
 // pg_name is the name of a prepared statement or portal for the log, where an
@@ -698,13 +930,43 @@ fn pg_error(code string, msg string) IError {
 	}
 }
 
-fn (state PGExtendedState) find_statement(name string) !PGStatement {
+// pg_bind reads the values of the parameters of a Bind message, and the format
+// codes of the columns of the result.
+fn pg_bind(mut msg PGMessage, statement &PGStatement) !(map[string]Value, []int) {
+	mut parameter_formats := []int{}
+	for _ in 0 .. msg.read_int16()! {
+		parameter_formats << msg.read_int16()!
+	}
+	mut params := map[string]Value{}
+	for i in 0 .. msg.read_int16()! {
+		len := msg.read_int32()!
+		format := if parameter_formats.len == 1 {
+			parameter_formats[0]
+		} else {
+			parameter_formats[i] or { 0 }
+		}
+		oid := statement.parameter_oids[i] or { 0 }
+		params['?${i + 1}'] = if len < 0 {
+			new_null_value(.is_varchar)
+		} else {
+			pg_parameter(msg.read_bytes(len)!, format, oid)!
+		}
+	}
+	mut formats := []int{}
+	for _ in 0 .. msg.read_int16()! {
+		formats << msg.read_int16()!
+	}
+
+	return params, formats
+}
+
+fn (state PGExtendedState) find_statement(name string) !&PGStatement {
 	return state.statements[name] or {
 		return pg_error('26000', 'prepared statement ${pg_name(name)} does not exist')
 	}
 }
 
-fn (state PGExtendedState) find_portal(name string) !PGPortal {
+fn (state PGExtendedState) find_portal(name string) !&PGPortal {
 	return state.portals[name] or { return pg_error('34000', 'portal ${pg_name(name)} does not exist') }
 }
 
@@ -713,6 +975,12 @@ fn (state PGExtendedState) find_portal(name string) !PGPortal {
 // But if the client gave the parameter a type, pg_prepare casts it to that type
 // (see pg_cast_parameters).
 fn pg_prepare(mut db Connection, query string, oids []int) !PreparedStmt {
+	// The statement stays for later messages, thus it is not in the arena of
+	// the message (see Server.handle_conn).
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
 	if stmt := db.prepare(query) {
 		return stmt
 	} else {
@@ -758,8 +1026,16 @@ fn pg_parameter(data []u8, format int, oid int) !Value {
 		return new_varchar_value(data.bytestr())
 	}
 
-	pg_type := pg_types.filter(it.oid == oid)
-	if pg_type.len == 0 || pg_type[0].len != data.len {
+	// A loop, because -autofree does not free the result of filter() in a
+	// variable (https://github.com/vlang/v/issues/33831).
+	mut supported := false
+	for i in 0 .. pg_types.len {
+		if pg_types[i].oid == oid {
+			supported = pg_types[i].len == data.len
+			break
+		}
+	}
+	if !supported {
 		return sqlstate_0a000('binary format of parameter type ${oid} is not supported')
 	}
 
@@ -846,23 +1122,39 @@ fn (s &Server) execute_portal(mut db Connection, mut conn PGConn, mut portal PGP
 	conn.write_command_complete('SELECT ${end - start}')!
 }
 
+// pg_execute runs a prepared statement outside of the arena of the message,
+// because the portal keeps its result. The statement runs in an arena of its
+// own.
+fn pg_execute(mut db Connection, mut prepared PreparedStmt, params map[string]Value) !Result {
+	paused := arena_pause()
+	defer {
+		arena_resume(paused)
+	}
+	db.clear_warnings()
+	return prepared.query(params)
+}
+
 // run_portal executes the statement of a portal with its values.
 fn (s &Server) run_portal(mut db Connection, mut conn PGConn, portal PGPortal) !Result {
 	if stmt := portal.statement.stmt {
 		mut prepared := stmt
-		s.log('execute: ${portal.statement.query}')
-		db.clear_warnings()
-		result := prepared.query(portal.params)!
+		if s.options.verbose { s.log('execute: ${portal.statement.query}') }
+		result := pg_execute(mut db, mut prepared, portal.params)!
 		for warning in db.warnings {
 			conn.write_notice(warning)!
 		}
-		s.log('response: ${result}')
+		if s.options.verbose { s.log('response: ${result}') }
 
-		return pg_begin(portal.statement.query, result)
+		if is_pg_begin(portal.statement.query, result) {
+			return Result{
+				msg: 'BEGIN'
+			}
+		}
+		return result
 	}
 
 	// An ignored SET is the only other statement that an Execute can get.
-	s.log('ignored: ${portal.statement.query}')
+	if s.options.verbose { s.log('ignored: ${portal.statement.query}') }
 
 	return Result{
 		msg: 'SET'

@@ -55,7 +55,11 @@ fn (mut f AnalyzeFill) add(level int, key []u8, length int) bool {
 		f.levels << AnalyzeLevel{}
 	}
 
-	mut l := f.levels[level]
+	// The level is changed in place, and not copied, because -autofree does
+	// not free the keys of a copy, or a key that an assignment through a
+	// reference replaces. The recursive add can grow levels, so it reads the
+	// level again by index.
+	mut l := unsafe { &f.levels[level] }
 	mut new_page := l.count == 0
 	if !new_page && l.consumed + length > f.max {
 		new_page = true
@@ -75,13 +79,19 @@ fn (mut f AnalyzeFill) add(level int, key []u8, length int) bool {
 	}
 	l.consumed += length
 	l.count++
+	$if autofree {
+		$if !vsql_arena ? {
+			unsafe { l.last_key.free() }
+		}
+	}
 	l.last_key = key.clone()
 	l.last_len = length
-	f.levels[level] = l
+	pages := l.pages
 
-	if new_page && l.pages > 1 {
-		if l.pages == 2 {
-			f.add(level + 1, l.first_key, analyze_pointer_length(l.first_key))
+	if new_page && pages > 1 {
+		if pages == 2 {
+			first_key := f.levels[level].first_key.clone()
+			f.add(level + 1, first_key, analyze_pointer_length(first_key))
 		}
 		f.add(level + 1, key, analyze_pointer_length(key))
 	}
@@ -158,6 +168,13 @@ fn (mut a VacuumAnalysis) leaf(number int, first_key []u8, objects []PageObject)
 		if a.counts(id) {
 			mut c := a.objects[id] or { AnalyzeCounts{} }
 			c.pages++
+			// c is a copy of the counts with its own last_key, and -autofree
+			// does not free the key that an assignment to a field replaces.
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { c.last_key.free() }
+				}
+			}
 			c.last_key = first_key.clone()
 			a.objects[id] = c
 		}
@@ -215,13 +232,16 @@ fn (mut a VacuumAnalysis) freed(key []u8) {
 // Connection.last_vacuum_analyze) first, so they are empty if it fails.
 fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Duration) !Result {
 	t := start_timer()
-	conn.last_vacuum_analyze = [][]Value{}
+	conn.set_last_vacuum([][]Value{}, true)
 
 	run := VacuumRun{
 		stmt:  stmt
 		timer: t
 	}
 	targets := stmt.targets(mut conn)!
+	defer {
+		free_vacuum_targets(targets)
+	}
 
 	mut read := 0
 	mut rows := [][]Value{}
@@ -233,9 +253,12 @@ fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Durati
 		a.file_pages(mut conn, target.catalog)!
 		a.read(mut conn, run, target)!
 		read += a.pages_read
-		rows << a.rows(target.catalog, vacuum_names(mut conn, target.catalog)!)
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		names := vacuum_names(mut conn, target.catalog)!
+		rows << a.rows(target.catalog, names)
 	}
-	conn.last_vacuum_analyze = rows
+	conn.set_last_vacuum(rows, true)
 
 	return new_result_msg('VACUUM ANALYZE ${read}', elapsed_parse, t.elapsed())
 }
@@ -263,11 +286,23 @@ fn (mut a VacuumAnalysis) read(mut conn Connection, run VacuumRun, target Vacuum
 		for !run.timed_out() {
 			done, next := a.batch(mut conn, target.catalog, start, []u8{})!
 			if done {
-				a.file.pages_freed += a.internal.values().filter(!it).len
+				// A loop, because -autofree does not free the arrays of
+				// values() and filter() in a chain.
+				for _, used in a.internal {
+					if !used {
+						a.file.pages_freed++
+					}
+				}
 				a.finished = true
 				return
 			}
 			start = next.clone()
+			// -autofree does not free a value of a multi-return.
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { next.free() }
+				}
+			}
 		}
 		a.stop = start
 		return
@@ -288,6 +323,12 @@ fn (mut a VacuumAnalysis) read(mut conn Connection, run VacuumRun, target Vacuum
 				break
 			}
 			start = next.clone()
+			// -autofree does not free a value of a multi-return.
+			$if autofree {
+				$if !vsql_arena ? {
+					unsafe { next.free() }
+				}
+			}
 		}
 	}
 	a.finished = true
@@ -342,7 +383,9 @@ fn (mut p Btree) analyze_leaves(start []u8, end []u8, max_pages int, mut a Vacuu
 	mut read := 0
 	mut key := start.clone()
 	for read < max_pages {
-		path, positions := p.search_page(key)!
+		mut path := []int{}
+		mut positions := []int{}
+		p.search_page(key, mut path, mut positions)!
 		if path.len < 2 {
 			// The root is the only page.
 			root := p.pager.read_page(path.last())!

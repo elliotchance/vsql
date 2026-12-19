@@ -44,7 +44,7 @@ fn (e DynamicParameterSpecification) pstr(params map[string]Value) string {
 fn (e DynamicParameterSpecification) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1
 	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 1
-	if c.restricted != '' {
+	if c.is_restricted() {
 		return sqlstate_42601('parameter ${e.name} cannot be used in ${c.restricted}')
 	}
 
@@ -196,7 +196,7 @@ fn (mut p Parser) unsigned_literal() !Value {
 		}
 		token_literal_string {
 			p.pos++
-			return new_character_value(p.tokens[p.pos - 1].str.clone())
+			return new_character_value(p.tokens[p.pos - 1].str)
 		}
 		token_literal_binary {
 			p.flag('T021')

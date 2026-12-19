@@ -43,7 +43,9 @@ fn register_make_interval_funcs(mut conn Connection) ! {
 		], [], false})!
 	}
 	for secs in [numeric, double_precision] {
-		mut arg_types := []Type{len: make_interval_names.len - 1, init: bigint}
+		// The capacity has room for secs, because -autofree does not free the
+		// memory that an array outgrows: https://github.com/vlang/v/issues/32977
+		mut arg_types := []Type{len: make_interval_names.len - 1, cap: make_interval_names.len, init: bigint}
 		arg_types << secs
 		conn.register_func(Func{'MAKE_INTERVAL', arg_types, false, func_make_interval, make_interval_day_time, false, true, [
 			vsql_make_interval,
@@ -96,18 +98,20 @@ fn make_interval_type(mut c Compiler, args []BoundExpr) !Type {
 // the result, and makes sure that the other arguments are 0 (so the value is
 // always a whole number of the end field).
 fn func_make_interval(_ FunctionContext, args []Value) !Value {
-	mut fields := []big.Integer{}
+	// Each step of the arithmetic is a local, because -autofree does not free
+	// a call result that is an operand. The array has space for all of the
+	// fields, because -autofree does not free the old memory of an array that
+	// grows (https://github.com/vlang/v/issues/32977).
+	mut fields := []big.Integer{cap: make_interval_names.len}
 	for i, arg in args {
-		fields << if i == 6 {
+		if i == 6 {
 			// The seconds, in microseconds.
-			n := if arg.typ.typ == .is_double_precision {
-				new_numeric_from_f64(arg.f64_value())
-			} else {
-				arg.numeric_value()
-			}
-			n.numerator * big.integer_from_int(1000000) / n.denominator
+			n := make_interval_seconds(arg)
+			million := big.integer_from_int(1000000)
+			scaled := n.numerator * million
+			fields << scaled / n.denominator
 		} else {
-			big.integer_from_i64(arg.int_value())
+			fields << big.integer_from_i64(arg.int_value())
 		}
 	}
 	for fields.len < make_interval_names.len {
@@ -115,14 +119,36 @@ fn func_make_interval(_ FunctionContext, args []Value) !Value {
 	}
 
 	if fields[0].signum != 0 || fields[1].signum != 0 {
-		return make_interval_value(make_interval_year_month, fields[0] * big.integer_from_int(12) +
-			fields[1])
+		twelve := big.integer_from_int(12)
+		years := fields[0] * twelve
+		months := years + fields[1]
+		return make_interval_value(make_interval_year_month, months)
 	}
 
-	days := fields[2] * big.integer_from_int(7) + fields[3]
-	minutes := (days * big.integer_from_int(24) + fields[4]) * big.integer_from_int(60) + fields[5]
-	return make_interval_value(make_interval_day_time, minutes * big.integer_from_i64(60000000) +
-		fields[6])
+	seven := big.integer_from_int(7)
+	weeks := fields[2] * seven
+	days := weeks + fields[3]
+	twenty_four := big.integer_from_int(24)
+	day_hours := days * twenty_four
+	hours := day_hours + fields[4]
+	sixty := big.integer_from_int(60)
+	hour_minutes := hours * sixty
+	minutes := hour_minutes + fields[5]
+	minute_micros := big.integer_from_i64(60000000)
+	micros := minutes * minute_micros
+	total := micros + fields[6]
+	return make_interval_value(make_interval_day_time, total)
+}
+
+// make_interval_seconds is the seconds argument of MAKE_INTERVAL as a
+// number. It is a function, because -autofree does not free the result of an
+// if expression.
+fn make_interval_seconds(arg Value) Numeric {
+	if arg.typ.typ == .is_double_precision {
+		return new_numeric_from_f64(arg.f64_value())
+	}
+
+	return arg.numeric_value()
 }
 
 // make_interval_value is the interval x (in months or microseconds). The

@@ -19,7 +19,8 @@ fn (e JsonScalar) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.41, <JSON scalar>, Syntax Rules, 1 and 2
 fn (e JsonScalar) compile(mut c Compiler) !BoundExpr {
-	compiled := c.with_type(e.e.compile(mut c)!, Type{
+	mut compiled := e.e.compile(mut c)!
+	c.set_type(mut compiled, Type{
 		typ:  .is_varchar
 		size: max_character_length
 	})
@@ -29,10 +30,15 @@ fn (e JsonScalar) compile(mut c Compiler) !BoundExpr {
 			compiled.typ.str())
 	}
 
-	return BoundExpr{
-		...bound_expr('JSON_SCALAR', json_type, [compiled], NoData{}, eval_json_scalar)
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	mut unfolded := BoundExpr{
+		...bound_expr('JSON_SCALAR', json_type, literal_args, NoData{}, eval_json_scalar)
 		constant: compiled.constant
-	}.fold()
+	}
+	unfolded.fold()
+	return unfolded
 }
 
 fn eval_json_scalar(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -65,5 +71,5 @@ fn (mut p Parser) json_scalar() !JsonScalar {
 	e := p.value_expression()!
 	p.expect(token_operator_right_paren)!
 
-	return JsonScalar{new_ref[ValueExpression](e)}
+	return JsonScalar{p.box[ValueExpression](e)}
 }

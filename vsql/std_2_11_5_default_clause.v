@@ -60,7 +60,10 @@ fn check_default_clause(mut conn Connection, column Column) ! {
 		params:    map[string]Value{}
 		null_type: column.typ
 	}
-	typ := default_value.compile(mut c)!.typ
+	// A local, because -autofree does not free the result of a call with "!"
+	// when it reads a field of it.
+	compiled := default_value.compile(mut c)!
+	typ := compiled.typ
 
 	is_valid := match default_value {
 		CurrentCatalog, CurrentSchema {

@@ -98,8 +98,14 @@ fn func_random_range(_ FunctionContext, args []Value) !Value {
 
 		// The range of a BIGINT can be too large for an i64, so it is a
 		// big.Integer.
-		n := random_big_integer(big.integer_from_i64(max) - big.integer_from_i64(min))
-		x := big_integer_to_i64(big.integer_from_i64(min) + n)
+		// Locals, because -autofree does not free a call result that is an
+		// argument or an operand.
+		big_min := big.integer_from_i64(min)
+		big_max := big.integer_from_i64(max)
+		span := big_max - big_min
+		n := random_big_integer(span)
+		sum := big_min + n
+		x := big_integer_to_i64(sum)
 		return match typ.typ {
 			.is_smallint { new_smallint_value(i16(x)) }
 			.is_integer { new_integer_value(int(x)) }

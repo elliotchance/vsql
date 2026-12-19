@@ -30,12 +30,11 @@ fn (e JsonObjectAggregate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 4.a and 4.d
 fn (e JsonObjectAggregate) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
+	aggregated_start := c.begin_aggregated_columns()
 	c.in_aggregate = true
-	c.aggregated_columns = []
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregated_columns(aggregated_start)
 	}
 
 	name := e.pstr(c.params)
@@ -128,13 +127,17 @@ struct JsonArrayAggregate {
 
 fn (e JsonArrayAggregate) pstr(params map[string]Value) string {
 	returning := if r := e.returning { r.str() } else { '' }
-	order := if e.order.len > 0 {
-		' ORDER BY ${e.order.map(it.pstr(params)).join(', ')}'
-	} else {
-		''
+	// Locals, because -autofree does not free a call result in an
+	// interpolation.
+	mut order := ''
+	if e.order.len > 0 {
+		specifications := sort_specifications_pstr(e.order, params)
+		order = ' ORDER BY ${specifications}'
 	}
+	value := e.value.pstr(params)
+	filter := filter_pstr(e.filter, params)
 
-	return 'JSON_ARRAYAGG(${e.value.pstr(params)}${order}${e.null_clause}${returning})${filter_pstr(e.filter, params)}'
+	return 'JSON_ARRAYAGG(${value}${order}${e.null_clause}${returning})${filter}'
 }
 
 // compile compiles the value and the sort keys, which cannot contain an
@@ -145,12 +148,11 @@ fn (e JsonArrayAggregate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 5.a and 5.b
 fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
+	aggregated_start := c.begin_aggregated_columns()
 	c.in_aggregate = true
-	c.aggregated_columns = []
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregated_columns(aggregated_start)
 	}
 
 	name := e.pstr(c.params)
@@ -202,6 +204,14 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 	if e.order.len > 0 {
 		mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
 			map[string][]ValueExpression{})
+		// -autofree does not free a reference, so the defer frees it.
+		defer {
+			$if autofree {
+				$if !vsql_arena ? {
+					free_order_operation(order)
+				}
+			}
+		}
 		sorted = order.execute(rows)!
 	}
 

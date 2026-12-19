@@ -1,8 +1,10 @@
+.. vernacular: checked
+
 VALUES
 ======
 
-A ``VALUES`` statement is used to create one or more rows that can be used as a
-virtual table.
+A ``VALUES`` statement makes one or more rows. You can use them as a virtual
+table.
 
 .. contents::
 
@@ -14,40 +16,45 @@ Syntax
   VALUES <expression>, ...
   VALUES ( <expression> , <expression>, ... ), ...
   VALUES ROW(<expression>, ...), ...
+  [ ORDER BY <expr> [ ASC | DESC ] [ NULLS { FIRST | LAST } ] , ... ]
   [ OFFSET <integer> { ROW | ROWS } ]
   [ FETCH { FIRST | NEXT } [ <integer> | <number> PERCENT ] { ROW | ROWS } { ONLY | WITH TIES } ]
 
-``VALUES 1, 2`` is two rows of one column. Use parentheses or ``ROW`` for more
-than one column in a row: ``VALUES (1, 2)`` and ``VALUES ROW(1, 2)`` are the
-same, and the rows of a ``VALUES`` can use either. ``(1)`` is only an expression
-in parentheses, so ``VALUES (1)`` is one column.
+``VALUES 1, 2`` is two rows of one column. For more than one column in a row,
+use parentheses or ``ROW``. ``VALUES (1, 2)`` and ``VALUES ROW(1, 2)`` are the
+same, and the rows of a ``VALUES`` can use the two forms. ``(1)`` is only an
+expression in parentheses. Thus, ``VALUES (1)`` is one column.
 
-Unlike in :doc:`insert`, ``NULL`` and ``DEFAULT`` can't be a value in a row
-because there's no column to get a type from, which is an error ``42601``. Use
-``CAST(NULL AS INT)`` instead.
+``ORDER BY``, ``OFFSET`` and ``FETCH`` are the same as for :doc:`select`.
+
+In :doc:`insert`, a value can be ``NULL`` or ``DEFAULT``. But in a ``VALUES``
+query, these values cause a ``42601`` error, because there is no column to get a
+type from. Use ``CAST(NULL AS INT)`` instead.
 
 Columns
 -------
 
-For each *expression*, the names ``COL1``, ``COL2``, etc. will be used. The
-names of the columns cannot be overridden directly in the ``VALUES`` statement,
-but rather need to be wrapped in a ``SELECT``:
+The names of the columns are ``COL1``, ``COL2``, and so on. You cannot change
+the names in the ``VALUES`` statement. To change them, put the ``VALUES`` in a
+``SELECT``:
 
 .. code-block:: sql
 
   SELECT * FROM (VALUES ROW(1, 2, 3)) AS t1 (foo, bar, baz);
 
-Every row must have the same number of columns, and the values in each column
-must have compatible types (all character strings, all numbers, all ``BOOLEAN``
-or the same kind of date or time). The column has a type that can hold all of
-them, such as ``INTEGER`` for ``VALUES 1, 200000`` (see
-:ref:`type-conversion:Combined Types`).
+Each row must have the same number of columns (otherwise, the result is a
+``42601`` error). The values in each column must have compatible types
+(otherwise, the result is a ``42804`` error). Compatible types are all
+character strings, all numbers, all ``BOOLEAN``, or the same type of date or
+time. The column has a type that can hold all of the values, such as
+``INTEGER`` for ``VALUES 1, 200000``
+(see :ref:`type-conversion:Combined Types`).
 
 EXPLAIN
 -------
 
-The query planner uses a plan operation for the ``VALUES`` and it can be
-explained:
+The query planner uses a plan step for the ``VALUES``, and ``EXPLAIN`` shows
+it (see :doc:`explain`):
 
 .. code-block:: sql
 

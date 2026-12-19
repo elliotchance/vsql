@@ -1,7 +1,9 @@
+.. vernacular: checked
+
 SELECT
 ======
 
-A ``SELECT`` statement is used to retrieve rows from one or more tables.
+A ``SELECT`` statement gets rows from one or more tables.
 
 .. contents::
 
@@ -38,7 +40,7 @@ Syntax
   [ OFFSET <integer> { ROW | ROWS } ]
   [ FETCH { FIRST | NEXT } [ <integer> | <number> PERCENT ] { ROW | ROWS } { ONLY | WITH TIES } ]
 
-``LIMIT`` can be used instead of ``FETCH`` in either of these (see `LIMIT`_):
+In each of these, you can use ``LIMIT`` instead of ``FETCH`` (see `LIMIT`_):
 
 .. code-block:: text
 
@@ -47,7 +49,7 @@ Syntax
   | OFFSET <integer> [ ROW | ROWS ] LIMIT <integer>
   | LIMIT <offset>, <count> }
 
-Any of these can start with a ``WITH`` (see `WITH`_):
+Each of these can start with a ``WITH`` (see `WITH`_):
 
 .. code-block:: text
 
@@ -59,12 +61,12 @@ A ``<query>`` is a ``SELECT``, ``TABLE``, ``VALUES``, ``UNION``, ``EXCEPT`` or
 ``INTERSECT``. It can be in parentheses, such as
 ``(SELECT ... FETCH FIRST 1 ROW ONLY)``.
 
-``AS <name>`` gives the table a *correlation name*. The table must then be
-referred to by that name instead (such as ``p.price``). The optional list of
-column names renames each of the table's columns, in order.
+``AS <name>`` gives the table a *correlation name*. You must then use that name
+for the table (such as ``p.price``). The optional list of column names gives a
+new name to each column of the table, in sequence.
 
-More than one item in ``FROM``, separated by commas, produces every combination
-of their rows. ``WHERE`` can be used as the join condition:
+More than one item in ``FROM``, with commas between them, gives each
+combination of their rows. You can use ``WHERE`` as the join condition:
 
 .. code-block:: sql
 
@@ -72,11 +74,12 @@ of their rows. ``WHERE`` can be used as the join condition:
   FROM products, categories
   WHERE products.category_id = categories.id;
 
-The columns of ``*`` are in the order of the items. A ``JOIN`` belongs to the
-item it's written in, so its ``ON`` can't refer to the other items (``t1`` in
-``FROM t1, t2 JOIN t3 ON ...``), and neither can a subquery in ``FROM``.
+The columns of ``*`` are in the sequence of the items. A ``JOIN`` is part of
+the item that contains it. Thus, its ``ON`` cannot refer to the other items
+(``t1`` in ``FROM t1, t2 JOIN t3 ON ...``). A subquery in ``FROM`` also cannot
+refer to them.
 
-A ``SELECT`` without a ``FROM`` produces exactly one row, so it can calculate
+A ``SELECT`` without a ``FROM`` gives exactly one row. Thus, it can calculate
 expressions without a table:
 
 .. code-block:: sql
@@ -85,15 +88,15 @@ expressions without a table:
   -- X: 3 COL2: a
 
 This is a vsql extension and not standard SQL, where a ``SELECT`` must have a
-``FROM``. It's flagged as ``V201-01`` (see :doc:`sql-flagging`). The standard
-form is ``VALUES`` (see :doc:`values`), such as ``VALUES 1 + 2``.
+``FROM``. Its flag is ``V201-01`` (see :doc:`sql-flagging`). The standard form
+is ``VALUES`` (see :doc:`values`), such as ``VALUES 1 + 2``.
 
-It can be used anywhere that a query can, and aggregate functions see the one
-row, so ``SELECT COUNT(*)`` is 1. There are no columns, so ``*`` and a column
-reference are errors, unless it's a subquery that refers to a column of the query
+You can use it in all places where a query can be. Aggregate functions see the
+one row, thus ``SELECT COUNT(*)`` is 1. There are no columns. Thus, ``*`` and a
+column reference are errors, but a subquery can refer to a column of the query
 that contains it. ``WHERE``, ``GROUP BY`` and ``HAVING`` need a ``FROM``.
 
-A subquery can also be used in an expression, such as ``EXISTS``, ``IN``,
+You can also use a subquery in an expression, such as ``EXISTS``, ``IN``,
 ``ALL`` and ``SOME``, or as a value. See :doc:`expressions`.
 
 A subquery can refer to the columns of the query that contains it (a correlated
@@ -102,24 +105,24 @@ subquery).
 Columns
 -------
 
-For each *expression*, the naming convention follows:
+The name of the column for each *expression* is:
 
-1. If ``name`` is provided, that will be used.
-2. If ``expression`` referred to a column, the column name will be used.
-3. Otherwise, the name ``COL<number>`` will be used where *number* is the
-   position of the column (starting at 1).
+1. The ``name`` after ``AS``, if there is one.
+2. Otherwise, the name of the column, if the expression is a column reference.
+3. Otherwise, ``COL<number>``, where *number* is the position of the column
+   (the first column is 1).
 
-``*`` selects every column of every table in the ``FROM`` clause.
-``<table_name>.*`` selects every column of one table, and can be used along with
-other expressions:
+``*`` selects each column of each table in the ``FROM`` clause.
+``<table_name>.*`` selects each column of one table. You can use it together
+with other expressions:
 
 .. code-block:: sql
 
   SELECT products.*, price * (1 + tax) AS total
   FROM products;
 
-``*`` can also be used with other items, anywhere in the list and more than once.
-Its columns are in the place of the ``*``:
+You can also use ``*`` with other items, in all positions of the list and more
+than one time. Its columns are in the position of the ``*``:
 
 .. code-block:: sql
 
@@ -127,37 +130,50 @@ Its columns are in the place of the ``*``:
   FROM products;
 
 This is a vsql extension and not standard SQL, where ``*`` must be the only item
-in the list. It's flagged as ``V204-01`` (see :doc:`sql-flagging`). The standard
-form is ``<table_name>.*`` for each table in ``FROM``. Two columns with the same
-name, such as a column of ``*`` and an expression ``AS`` that name, follow the
-same rules as any other two columns with the same name.
+in the list. Its flag is ``V204-01`` (see :doc:`sql-flagging`). The standard
+form is ``<table_name>.*`` for each table in ``FROM``. Two columns can have the
+same name, such as a column of ``*`` and an expression ``AS`` that name. The
+rules for them are the same as for all other columns with the same name.
 
 JOIN
 ----
 
-vsql supports four types of JOIN operations:
+vsql has four types of join:
 
-1. ``INNER JOIN`` (or, more simply: ``JOIN``).
-2. ``LEFT OUTER JOIN`` (or, more simply: ``LEFT JOIN``).
-3. ``RIGHT OUTER JOIN`` (or, more simply: ``RIGHT JOIN``).
-4. ``FULL OUTER JOIN`` (or, more simply: ``FULL JOIN``).
+.. list-table::
+  :header-rows: 1
 
-For an ``INNER JOIN``, only records that satisfy the ``<condition>`` in *both*
-tables will be included.
+  * - Join
+    - Short form
+    - Rows in the result
 
-Whereas ``LEFT OUTER JOIN`` and ``RIGHT OUTER JOIN`` will always include all
-records from the *left* or *right* table respectively. Any record that does not
-match the other side will be given all ``NULL`` values. The *left* table is that
-defined by the ``FROM`` expressions and the *right* table is that used in the
-``JOIN`` clause.
+  * - ``INNER JOIN``
+    - ``JOIN``
+    - Only the rows of the two tables that make the ``<condition>`` true.
 
-A ``FULL OUTER JOIN`` includes all records from *both* tables: the ones that
-match, then each record of the *left* table that doesn't match (with ``NULL``
-values for the *right* table), then each record of the *right* table that
-doesn't match (with ``NULL`` values for the *left* table).
+  * - ``LEFT OUTER JOIN``
+    - ``LEFT JOIN``
+    - All rows of the *left* table.
 
-Any number of tables can be joined. Each ``JOIN`` uses the result of the joins
-before it as its *left* table, unless parentheses are used to change the order:
+  * - ``RIGHT OUTER JOIN``
+    - ``RIGHT JOIN``
+    - All rows of the *right* table.
+
+  * - ``FULL OUTER JOIN``
+    - ``FULL JOIN``
+    - All rows of the two tables.
+
+In an outer join, a row that does not match the other side gets ``NULL`` values
+for the other side. The *left* table is the one in the ``FROM`` expressions.
+The *right* table is the one in the ``JOIN`` clause.
+
+A ``FULL OUTER JOIN`` first gives the rows that match. Then, it gives each row
+of the *left* table that does not match, with ``NULL`` values for the *right*
+table. Then, it gives each row of the *right* table that does not match, with
+``NULL`` values for the *left* table.
+
+You can join any number of tables. Each ``JOIN`` uses the result of the joins
+before it as its *left* table. Use parentheses to change the sequence:
 
 .. code-block:: sql
 
@@ -168,10 +184,10 @@ before it as its *left* table, unless parentheses are used to change the order:
   SELECT * FROM t1
   LEFT JOIN (t2 JOIN t3 ON t2.b = t3.c) ON t1.a = t2.b;
 
-``CROSS JOIN`` pairs every row of the left side with every row of the right
-side, the same as a comma in ``FROM``. It has no ``ON`` or ``USING``, so use
+``CROSS JOIN`` puts each row of the left side with each row of the right side,
+the same as a comma in ``FROM``. It has no ``ON`` or ``USING``, thus use
 ``WHERE`` to keep only some of the pairs. The right side of a ``CROSS JOIN``
-can only be a join when it's in parentheses:
+can be a join only in parentheses:
 
 .. code-block:: sql
 
@@ -179,9 +195,9 @@ can only be a join when it's in parentheses:
 
   SELECT * FROM t1 CROSS JOIN (t2 JOIN t3 ON t2.b = t3.c);
 
-``USING`` joins on the equality of each named column, which must be the name of
-exactly one column on each side, and those columns must be comparable. Each
-named column is only in the result once:
+``USING`` joins on the equality of each named column. Each name must be the
+name of exactly one column on each side, and you must be able to compare these
+columns. Each named column is in the result only one time:
 
 .. code-block:: sql
 
@@ -191,16 +207,17 @@ named column is only in the result once:
   SELECT * FROM t LEFT JOIN u USING (x);
   -- X, A, B
 
-The named columns are first (in the order of the left side), then the other
-columns of the left side, then the other columns of the right side. Each named
-column has the value of the left side if that isn't ``NULL``, otherwise the
-right side, so it's only ``NULL`` when both are.
+The named columns are first (in the sequence of the left side). Then, the other
+columns of the left side. Then, the other columns of the right side. Each named
+column has the value of the left side if that value is not ``NULL``, otherwise
+the value of the right side. Thus, it is ``NULL`` only when the two values are
+``NULL``.
 
-Refer to a named column without a table (``x``). ``t.x`` and ``u.x`` no longer
-exist, and ``t.*`` doesn't include ``x``.
+Refer to a named column without a table (``x``). ``t.x`` and ``u.x`` do not
+exist, and ``t.*`` does not include ``x``.
 
-``NATURAL`` is a ``USING`` of every column name that's on both sides, so
-these are the same:
+``NATURAL`` is a ``USING`` of each column name that is on the two sides. Thus,
+these two queries are the same:
 
 .. code-block:: sql
 
@@ -208,22 +225,40 @@ these are the same:
   SELECT * FROM t LEFT JOIN u USING (x);
 
 Each of those column names must be the name of only one column on each side.
-When there aren't any, every row of the left side is paired with every row of
-the right side. The right side of a ``NATURAL`` join can only be a join when
-it's in parentheses.
+When there are no such names, each row of the left side goes with each row of
+the right side. The right side of a ``NATURAL`` join can be a join only in
+parentheses.
 
-A ``NOT NULL`` column stays ``NOT NULL`` after an ``INNER JOIN``, and after a
-``LEFT JOIN`` (or ``RIGHT JOIN``) if it's on the left (or right) side, which
-keeps all of its rows. Every column of the other side of an outer join can be
-``NULL``, since it is for a row without a match. A named column of ``USING`` (or
-``NATURAL``) is ``NOT NULL`` after an ``INNER JOIN``, and after an outer join
-it's ``NOT NULL`` only if the column of the side that keeps its rows is. The
-SQL standard leaves this choice to each database. It's what a client sees as
-the nullability of a result column, such as the ``NULLABLE`` of ``DESCRIBE``
-(see :ref:`sql-client-modules:Dynamic SQL`).
+The nullability of each column after a join is:
 
-The same table name cannot be used more than once in a ``FROM`` clause. Use
-correlation names to join a table to itself:
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - ``NOT NULL`` after the join if
+
+  * - A column of an ``INNER JOIN``
+    - The column is ``NOT NULL``.
+
+  * - A column of the side that an outer join keeps all rows of (the left side
+      of a ``LEFT JOIN``, or the right side of a ``RIGHT JOIN``)
+    - The column is ``NOT NULL``.
+
+  * - A column of the other side of an outer join
+    - Never, because the column is ``NULL`` for a row without a match.
+
+  * - A named column of ``USING`` or ``NATURAL``, after an ``INNER JOIN``
+    - Always.
+
+  * - A named column of ``USING`` or ``NATURAL``, after an outer join
+    - The column of the side that keeps all rows is ``NOT NULL``.
+
+The SQL standard lets each database make this decision. A client sees it as the
+nullability of a result column, such as the ``NULLABLE`` of ``DESCRIBE`` (see
+:ref:`sql-client-modules:Dynamic SQL`).
+
+You cannot use the same table name more than one time in a ``FROM`` clause. To
+join a table to itself, use correlation names:
 
 .. code-block:: sql
 
@@ -234,35 +269,36 @@ correlation names to join a table to itself:
 WHERE
 -----
 
-If ``WHERE`` is not provided all rows are returned.
+If there is no ``WHERE``, the result has all rows.
 
 GROUP BY
 --------
 
-The ``GROUP BY`` clause is used to group rows such that aggregation functions
-such as ``COUNT``, ``MIN``, ``MAX``, etc can be performed against them.
+The ``GROUP BY`` clause puts rows into groups. Then, aggregate functions such as
+``COUNT``, ``MIN`` and ``MAX`` calculate a value for each group.
 
-If an aggregate function is used in the ``SELECT`` expressions it will cause
-*all* rows to be included in a single set. For example:
+If you use an aggregate function in the ``SELECT`` expressions, *all* rows go
+into one group. For example:
 
 .. code-block:: sql
 
   SELECT min(price) FROM products;
 
-Otherwise, aggregation expressions are calculated from each set defined by the
-``GROUP BY`` columns. For example, to find the average price in each city:
+Otherwise, the ``GROUP BY`` columns make the groups, and an aggregate
+expression has a value for each group. For example, to find the average price
+in each city:
 
 .. code-block:: sql
 
   SELECT city, AVG(price) FROM products GROUP BY city;
 
 Each column in the ``SELECT`` expressions must be one of the ``GROUP BY``
-columns, or only be used in an aggregate function. Otherwise, a ``42803``
-error is returned because there could be more than one value for the column in
-each set. ``*`` counts as every column, so it can only be used when all of the
-columns are grouped.
+columns, or only be in an aggregate function. Otherwise, the result is a
+``42803`` error, because the column can have more than one value in each group.
+``*`` is the same as each column. Thus, you can use it only when all of the
+columns are in the ``GROUP BY``.
 
-The ``ORDER BY`` of a grouped query can use a ``GROUP BY`` column that isn't in
+The ``ORDER BY`` of a grouped query can use a ``GROUP BY`` column that is not in
 the ``SELECT`` expressions, such as
 ``SELECT AVG(price) FROM products GROUP BY city ORDER BY city``.
 
@@ -272,7 +308,7 @@ DISTINCT
 --------
 
 ``SELECT DISTINCT`` removes duplicate rows from the result. Rows are duplicates
-when every column is equal, and ``NULL`` is equal to ``NULL`` for this:
+when each column is equal, and for this, ``NULL`` is equal to ``NULL``:
 
 .. code-block:: sql
 
@@ -282,26 +318,26 @@ when every column is equal, and ``NULL`` is equal to ``NULL`` for this:
 
 With ``DISTINCT``, the ``ORDER BY`` can only use the columns in the ``SELECT``
 expressions, or an expression that is also in the ``SELECT`` expressions. For
-example, ``SELECT DISTINCT city FROM products ORDER BY price`` returns a
-``42P10`` error because each city could have more than one price.
+example, ``SELECT DISTINCT city FROM products ORDER BY price`` gives a
+``42P10`` error, because each city can have more than one price.
 
 HAVING
 ------
 
 The ``HAVING`` clause removes groups, in the same way that ``WHERE`` removes
-rows. Only the groups where the condition is ``TRUE`` are kept. For example, to
+rows. It keeps only the groups where the condition is ``TRUE``. For example, to
 find the cities with more than 10 products:
 
 .. code-block:: sql
 
   SELECT city, COUNT(*) FROM products GROUP BY city HAVING COUNT(*) > 10;
 
-The condition can use aggregate functions, even if they are not in the
-``SELECT`` expressions. Like the ``SELECT`` expressions, any other column must
-be one of the ``GROUP BY`` columns (or a ``42803`` error is returned).
+The condition can use aggregate functions, also if they are not in the
+``SELECT`` expressions. All other columns must be ``GROUP BY`` columns, the same
+as in the ``SELECT`` expressions (otherwise, the result is a ``42803`` error).
 
-Without a ``GROUP BY``, the whole table is a single group. So the result has at
-most one row, even when the table is empty:
+Without a ``GROUP BY``, the full table is one group. Thus, the result has a
+maximum of one row, also when the table is empty:
 
 .. code-block:: sql
 
@@ -310,8 +346,8 @@ most one row, even when the table is empty:
 WITH
 ----
 
-``WITH`` names queries that the rest of the query can read like tables, so a
-query can be written in steps:
+``WITH`` gives names to queries. The rest of the query can read them as
+tables. Thus, you can write a query in steps:
 
 .. code-block:: sql
 
@@ -322,28 +358,31 @@ query can be written in steps:
   )
   SELECT * FROM products WHERE city IN (SELECT city FROM big_cities);
 
-Each query can read the ones before it, and the query after the ``WITH`` can
-read any of them, any number of times (including in its subqueries). A name
-hides a table with the same name, unless the table is qualified by its schema
-(such as ``public.products``). The columns have the names of the query's
-columns, unless a list of column names is given, which is needed when two
-columns have the same name.
+Each query can read the queries before it. The query after the ``WITH`` can read
+all of them, any number of times (also in its subqueries). A name hides a table
+with the same name. To use the table, put the schema before its name (such as
+``public.products``).
+
+The columns have the names of the columns of the query. If you give a list of column names, the columns have those names. You must give
+the list when two columns have the same name.
 
 A ``WITH`` can start the query of a statement, such as a ``SELECT``, a
-:doc:`create-view` or an :doc:`insert`, and any query in parentheses, such as a
-subquery. A ``WITH`` in a subquery can read the names of the ``WITH`` around it,
-and its own names hide them. Each query is only run once, so every read of its
-name has the same rows, even with a function that has a different value each
-time, such as ``RANDOM()``. A ``WITH`` in a subquery is run again each time the
-subquery is.
+:doc:`create-view` or an :doc:`insert`. It can also start a query in
+parentheses, such as a subquery. A ``WITH`` in a subquery can read the names of
+the ``WITH`` around it, and its own names hide them.
+
+Each query runs only one time. Thus, each read of its name gets the same rows.
+This is also true for a function that has a different value each time, such as
+``RANDOM()``. A ``WITH`` in a subquery runs again each time the subquery runs.
 
 WITH RECURSIVE
 --------------
 
-A query of a ``WITH RECURSIVE`` can read itself, such as to follow a hierarchy
-or a graph. It's a ``UNION`` (or ``UNION ALL``) where one side (usually the
-first) doesn't read it, which gives the first rows. The other side reads the
-rows that were added last time to find more rows, until it doesn't add any:
+A query of a ``WITH RECURSIVE`` can read itself, for example to follow a
+hierarchy or a graph. It is a ``UNION`` (or ``UNION ALL``) with one side
+(usually the first) that does not read itself, which gives the first rows. The
+other side reads the rows that the last step added, to find more rows. This
+continues until a step adds no rows:
 
 .. code-block:: sql
 
@@ -357,17 +396,17 @@ rows that were added last time to find more rows, until it doesn't add any:
   )
   SELECT * FROM reports;
 
-``UNION`` doesn't add a row that's already there, so it stops even when the
-rows have a cycle. ``UNION ALL`` keeps every row, so a cycle never stops, and
-nor does a query that always adds a row (such as ``SELECT n + 1 FROM n``)
+``UNION`` does not add a row that is already there. Thus, it stops also when the
+rows have a cycle. ``UNION ALL`` keeps each row. Thus, a cycle never stops. A
+query that always adds a row (such as ``SELECT n + 1 FROM n``) also never stops,
 unless it has a ``WHERE`` to stop it.
 
-Every query of a ``WITH RECURSIVE`` must have a list of column names, which
-have the types of the side of the ``UNION`` that doesn't read it. Every name can
-be read by all of its queries, including the ones before it, so queries can
-also read each other. They're run together, and each one reads the rows that
-were added last time to the others. Only one query of each cycle needs to be a
-``UNION`` with a side that doesn't read any of them:
+Each query of a ``WITH RECURSIVE`` must have a list of column names. Their
+types are the types of the side of the ``UNION`` that does not read the query.
+All of the queries can read each name, also the queries before it. Thus,
+queries can also read each other. They run together, and each one reads the
+rows that the last step added to the others. Only one query of each cycle must
+be a ``UNION`` with a side that does not read any of them:
 
 .. code-block:: sql
 
@@ -380,24 +419,24 @@ were added last time to the others. Only one query of each cycle needs to be a
   )
   SELECT * FROM odd;  -- 1, 3 and 5
 
-In the queries that it reads itself through (its own query, or one that reads
-each other with it), a name can only be read once by each ``SELECT`` (even
-reading a different one of them), and only in ``FROM`` (including in a
-subquery in ``FROM``), but not:
+A query reads itself through its own query, or through a query that it reads
+each other with. In these queries, each ``SELECT`` can read a name only one
+time (also a different one of them). It can read it only in ``FROM`` (also in
+a subquery in ``FROM``), but not:
 
 - In a ``SELECT`` with an aggregate function, such as ``COUNT(*)``.
-- On the side of a ``LEFT``, ``RIGHT`` or ``FULL`` join that has ``NULL``\ s
-  added for rows that don't match.
+- On the side of a ``LEFT``, ``RIGHT`` or ``FULL`` join that gets ``NULL``
+  values for rows that do not match.
 - On the right side of ``EXCEPT``, or in ``INTERSECT ALL`` or ``EXCEPT ALL``.
 - In a query with ``FETCH FIRST``.
 
-``SEARCH`` and ``CYCLE`` aren't supported yet.
+vsql does not support ``SEARCH`` and ``CYCLE`` at this time.
 
 TABLE
 -----
 
-``TABLE <table_name>`` is a shorter way to write ``SELECT * FROM
-<table_name>``. It can be used anywhere a query can, such as in a subquery:
+``TABLE <table_name>`` is a shorter form of ``SELECT * FROM <table_name>``.
+You can use it in all places where a query can be, such as in a subquery:
 
 .. code-block:: sql
 
@@ -410,19 +449,34 @@ UNION, EXCEPT and INTERSECT
 
 ``UNION``, ``EXCEPT`` and ``INTERSECT`` combine the rows of two queries:
 
-- ``UNION ALL`` returns the rows of both queries.
-- ``UNION`` (or ``UNION DISTINCT``) returns each distinct row of both queries.
-- ``EXCEPT ALL`` returns the rows of the left query, with one fewer of each
-  row for every time that row is in the right query.
-- ``EXCEPT`` (or ``EXCEPT DISTINCT``) returns each distinct row of the left
-  query that is not in the right query.
-- ``INTERSECT ALL`` returns each row that is in both queries, as many times as
-  it is in the query that has fewer of it.
-- ``INTERSECT`` (or ``INTERSECT DISTINCT``) returns each distinct row that is in
-  both queries.
+.. list-table::
+  :header-rows: 1
+
+  * - Operator
+    - Result
+
+  * - ``UNION ALL``
+    - The rows of the two queries.
+
+  * - ``UNION`` (or ``UNION DISTINCT``)
+    - Each distinct row of the two queries.
+
+  * - ``EXCEPT ALL``
+    - The rows of the left query. For each time that a row is in the right
+      query, there is one less of that row.
+
+  * - ``EXCEPT`` (or ``EXCEPT DISTINCT``)
+    - Each distinct row of the left query that is not in the right query.
+
+  * - ``INTERSECT ALL``
+    - Each row that is in the two queries. The number of each row is the
+      number in the query that has less of it.
+
+  * - ``INTERSECT`` (or ``INTERSECT DISTINCT``)
+    - Each distinct row that is in the two queries.
 
 Rows are the same when each of their values are equal, and two ``NULL`` values
-are considered the same. For example:
+are the same. For example:
 
 .. code-block:: sql
 
@@ -438,19 +492,19 @@ are considered the same. For example:
   INTERSECT
   SELECT city FROM suppliers;
 
-Both queries must have the same number of columns, and each column must have
-compatible types (such as ``INTEGER`` and ``BIGINT``, or ``CHAR`` and
-``VARCHAR``). Each column of the result has a type that fits the values of
-both queries (see :ref:`type-conversion:Combined Types`), and the name of that
-column in the left query.
+The two queries must have the same number of columns. The types of each column
+must be compatible (such as ``INTEGER`` and ``BIGINT``, or ``CHAR`` and
+``VARCHAR``). Each column of the result has a type that holds the values of the
+two queries (see :ref:`type-conversion:Combined Types`). It has the name of
+that column in the left query.
 
-``INTERSECT`` is evaluated before ``UNION`` and ``EXCEPT``, so ``a UNION b
-INTERSECT c`` is ``a UNION (b INTERSECT c)``. Otherwise, the operators are
-evaluated left to right. Use parentheses to change the order.
+``INTERSECT`` runs before ``UNION`` and ``EXCEPT``. Thus,
+``a UNION b INTERSECT c`` is ``a UNION (b INTERSECT c)``. Otherwise, the
+operators run from left to right. Use parentheses to change the sequence.
 
-The ``ORDER BY``, ``OFFSET`` and ``FETCH FIRST`` at the end apply to the whole
-result, so the ``ORDER BY`` can only use the columns of the result. A query in
-parentheses can have its own:
+The ``ORDER BY``, ``OFFSET`` and ``FETCH FIRST`` at the end apply to the full
+result. Thus, the ``ORDER BY`` can only use the columns of the result. A query
+in parentheses can have its own:
 
 .. code-block:: sql
 
@@ -462,23 +516,23 @@ parentheses can have its own:
 ORDER BY
 --------
 
-The ``ORDER BY`` clause can be used to sort records.
+The ``ORDER BY`` clause sorts the rows.
 
-Without an ``ORDER BY`` clause the rows might come out in a predictable order,
-such as the order of insertion or the order of the ``PRIMARY KEY``. However, you
-should never depend on this since it's subject to change either through
-deliberate or emergent behavior. If you need the rows to be returned in a
-specific order you should always specify an appropriate ``ORDER BY`` clause.
+Without an ``ORDER BY`` clause, the rows can come in a predictable sequence,
+such as the sequence of insertion or of the ``PRIMARY KEY``. But do not
+depend on this sequence, because it can change in a new version or for a
+different plan. If the rows must be in a specified sequence, always use an
+``ORDER BY`` clause.
 
-The ``ORDER BY`` contains one or more expressions. Each specifying an ``ASC`` or
-``DESC`` for ascending or descending respectively. If no qualifier is specified
-then ``ASC`` is used.
+The ``ORDER BY`` contains one or more expressions. Each expression can have
+``ASC`` (from low to high) or ``DESC`` (from high to low). If it has neither,
+it is ``ASC``.
 
-A name in an expression of the ``ORDER BY`` is a column of the result if there
-is one with that name, otherwise it's a column of a table. So the alias of a
-``SELECT`` expression can be used, including as part of a larger expression, and
-it hides a column of a table with the same name. Use a qualified name for the
-column of the table:
+A name in an expression of the ``ORDER BY`` is a column of the result, if the
+result has a column with that name. Otherwise, it is a column of a table. Thus,
+you can use the alias of a ``SELECT`` expression, also in a larger expression.
+The alias hides a column of a table with the same name. For the column of the
+table, use a qualified name:
 
 .. code-block:: sql
 
@@ -488,103 +542,117 @@ column of the table:
   -- Ordered by the original price (lowest first).
   SELECT -price AS price FROM products ORDER BY products.price;
 
-If the result has more than one column with that name, it's a ``42702``
-(ambiguous column) error. An alias can't be used by a subquery or the argument of
-an aggregate function in the ``ORDER BY``.
+If the result has more than one column with that name, the result is a
+``42702`` (ambiguous column) error. A subquery or the argument of an aggregate
+function in the ``ORDER BY`` cannot use an alias.
 
-An expression can only contain an aggregate function if the query is grouped (it
-has a ``GROUP BY``, a ``HAVING`` or an aggregate function in the ``SELECT``
-expressions). The aggregate function doesn't need to be in the ``SELECT``
-expressions, for example:
+An expression can contain an aggregate function only if the query is grouped.
+A query is grouped if it has a ``GROUP BY``, a ``HAVING`` or an aggregate
+function in the ``SELECT`` expressions. The aggregate function does not have to
+be in the ``SELECT`` expressions. For example:
 
 .. code-block:: sql
 
   SELECT city FROM products GROUP BY city ORDER BY MAX(price);
 
-Each sort key can be followed by ``NULLS FIRST`` or ``NULLS LAST`` to put the
-``NULL`` values before or after all of the other values. This doesn't depend on
-the direction, so ``NULLS FIRST`` puts them first for ``DESC`` too:
+After each sort key, ``NULLS FIRST`` or ``NULLS LAST`` puts the ``NULL`` values
+before or after all of the other values. This does not change with the
+direction. Thus, ``NULLS FIRST`` also puts them first for ``DESC``:
 
 .. code-block:: sql
 
   SELECT name, price FROM products ORDER BY price DESC NULLS LAST, name;
 
-Without ``NULLS FIRST`` or ``NULLS LAST``, ``NULL`` is less than any other value
-in vsql (the SQL standard leaves that up to the database), so it's first for
-``ASC`` and last for ``DESC``. The same goes for the ``ORDER BY`` of a cursor or
-of an aggregate function's ``WITHIN GROUP``.
+Without ``NULLS FIRST`` or ``NULLS LAST``, ``NULL`` is less than all other
+values in vsql (the SQL standard lets the database decide). Thus, it is first
+for ``ASC`` and last for ``DESC``. This is also true for the ``ORDER BY`` of a
+cursor, and of the ``WITHIN GROUP`` of an aggregate function.
 
 OFFSET
 ------
 
-If ``OFFSET`` is provided, that number of rows will be skipped. If the
-``OFFSET`` is greater than the number of rows, no rows are returned.
+``OFFSET`` skips that number of rows. If the ``OFFSET`` is more than the number
+of rows, the result has no rows.
 
-The ``OFFSET`` must be an integer that is zero or more, otherwise a ``2201X``
-(invalid row count in result offset clause) error is raised.
+``ROW`` and ``ROWS`` are the same, and you can use each with any value. The two
+words are only for grammar.
 
-Using ``ROW`` or ``ROWS`` has no functional difference and either can be used
-with any value. Both words are provided solely for grammatical benefit.
+For the rules and errors of the row count, see `FETCH`_.
 
 FETCH
 -----
 
-``FETCH`` can be used to limit the number of rows returned. ``FETCH`` can be
-used in combination with ``OFFSET`` for further control.
+``FETCH`` sets the maximum number of rows in the result. You can use it
+together with ``OFFSET``.
 
-If the ``FETCH`` rows is greater than the total set, all rows will be returned.
+If the ``FETCH`` row count is more than the number of rows, the result has all
+rows.
 
-The ``FETCH`` rows must be an integer that is one or more, otherwise a ``2201W``
-(invalid row count in fetch first clause) error is raised.
+If there is no ``<integer>`` (for example ``FETCH FIRST ROW ONLY``), the row
+count is ``1``. Thus, the result has only the first row.
 
-When either value is a parameter it may be any numeric value that is a whole
-number, such as ``2.0``.
+The row counts of ``OFFSET`` and ``FETCH`` must be exact numerics with a scale of
+0, such as ``INTEGER``. This is also true for a parameter. The errors are:
 
-When the ``<integer>`` is omitted (for example ``FETCH FIRST ROW ONLY``) it
-defaults to ``1``, so only the first row is returned.
+.. list-table::
+  :header-rows: 1
 
-``<number> PERCENT`` returns that percentage of the rows instead, rounded up to
-a whole row. It can be any number, such as ``12.5``. The percentage is of all
-the rows of the query, before any are skipped by ``OFFSET``:
+  * - SQLSTATE
+    - Cause
+
+  * - ``42601``
+    - A row count is not an exact numeric with a scale of 0, such as ``1.5``,
+      ``2.0`` or ``'1'``.
+
+  * - ``2201X``
+    - The ``OFFSET`` is less than zero (invalid row count in result offset
+      clause).
+
+  * - ``2201W``
+    - The ``FETCH`` row count is less than one (invalid row count in fetch first
+      clause).
+
+``<number> PERCENT`` gives that percentage of the rows. The number of rows
+rounds up to a whole row. It can be any number, such as ``12.5``. The
+percentage is of all of the rows of the query, before ``OFFSET`` skips rows:
 
 .. code-block:: sql
 
   SELECT * FROM products ORDER BY price DESC FETCH FIRST 10 PERCENT ROWS ONLY;
 
-Like any other count, it must come to at least one row, otherwise a ``2201W``
-error is raised. That includes a query that has no rows at all, since any
-percentage of no rows is zero rows.
+The same as for all other counts, the result must be one or more rows.
+Otherwise, the result is a ``2201W`` error. This is also true for a query with
+no rows, because a percentage of no rows is zero rows.
 
-``WITH TIES`` instead of ``ONLY`` also returns any rows after the last one that
-have the same values for every ``ORDER BY`` expression, so a tie for the last
-place isn't cut off. This returns the three highest prices, and every other
-product that costs the same as the third:
+``WITH TIES`` instead of ``ONLY`` also gives the rows after the last row that
+have the same values for each ``ORDER BY`` expression. Thus, the result does not
+lose a tie for the last position. This query gives the three highest prices,
+and each other product with the same price as the third:
 
 .. code-block:: sql
 
   SELECT * FROM products ORDER BY price DESC FETCH FIRST 3 ROWS WITH TIES;
 
-``WITH TIES`` needs an ``ORDER BY`` in the same query (or the same
-parentheses), otherwise a ``42601`` syntax error is raised.
+``WITH TIES`` needs an ``ORDER BY`` in the same query (or in the same
+parentheses). Otherwise, the result is a ``42601`` syntax error.
 
-``PERCENT`` and ``WITH TIES`` can be used together. The percentage decides how
-many rows are fetched, and then the rows that tie with the last one are added:
+You can use ``PERCENT`` and ``WITH TIES`` together. The percentage gives the
+number of rows, and then the rows that tie with the last row are added:
 
 .. code-block:: sql
 
   SELECT * FROM products ORDER BY price DESC FETCH FIRST 10 PERCENT ROWS WITH TIES;
 
-Like ``OFFSET``, ``ROW`` and ``ROWS`` are the same.
+The same as for ``OFFSET``, ``ROW`` and ``ROWS`` are the same.
 
 LIMIT
 -----
 
-``LIMIT <integer>`` is the same as ``FETCH FIRST <integer> ROWS ONLY``. This is a
-vsql extension, not standard SQL, and it's flagged by ``V203-01`` (see
-:doc:`sql-flagging`). ``FETCH FIRST`` should be used if the SQL needs to be
-portable. It's accepted anywhere that ``FETCH FIRST`` is and has the same rules
-for the row count, including the same ``2201W`` error, and it produces the same
-plan.
+``LIMIT <integer>`` is the same as ``FETCH FIRST <integer> ROWS ONLY``. This is
+a vsql extension, not standard SQL, and its flag is ``V203-01`` (see
+:doc:`sql-flagging`). If the SQL must be portable, use ``FETCH FIRST``. You can
+use ``LIMIT`` in all places where ``FETCH FIRST`` can be. It has the same rules
+for the row count (also the same ``2201W`` error), and it gives the same plan.
 
 An ``OFFSET`` can be before or after the ``LIMIT``:
 
@@ -596,34 +664,37 @@ An ``OFFSET`` can be before or after the ``LIMIT``:
 
   SELECT * FROM products ORDER BY price OFFSET 20 LIMIT 10;
 
-The ``ROW`` or ``ROWS`` of any ``OFFSET`` can be left out, with or without a
-``LIMIT`` or ``FETCH``. This is flagged by ``V203-02``:
+You can omit the ``ROW`` or ``ROWS`` of an ``OFFSET``, with or without a
+``LIMIT`` or ``FETCH``. The flag for this is ``V203-02``:
 
 .. code-block:: sql
 
   SELECT * FROM products ORDER BY price OFFSET 20;
 
-``LIMIT <offset>, <count>`` is the same as ``LIMIT <count> OFFSET <offset>``, the
-offset is first. This is flagged by ``V203-03``, and it can't be used with
-another ``OFFSET``:
+``LIMIT <offset>, <count>`` is the same as ``LIMIT <count> OFFSET <offset>``.
+The offset is first. The flag for this is ``V203-03``, and you cannot use it
+with another ``OFFSET``:
 
 .. code-block:: sql
 
   SELECT * FROM products ORDER BY price LIMIT 20, 10;
 
-A query can't have both ``LIMIT`` and ``FETCH``. There's no ``LIMIT ALL``.
+A query cannot have both ``LIMIT`` and ``FETCH``. There is no ``LIMIT ALL``.
 
-``LIMIT`` isn't a reserved word, so it can still be the name of a table or a
-column, or an alias with or without ``AS``. It only starts the clause when it's
-followed by a row count: in ``SELECT * FROM t LIMIT 5`` it's the clause and in
-``SELECT * FROM t limit`` it's an alias. ``SELECT limit - 1 FROM t`` subtracts
-from a column named ``LIMIT``, but ``SELECT * FROM t LIMIT -1`` is the clause.
+``LIMIT`` is not a reserved word. Thus, it can be the name of a table or a
+column, or an alias with or without ``AS``. It starts the clause only when a
+row count follows it:
+
+- In ``SELECT * FROM t LIMIT 5``, it is the clause.
+- In ``SELECT * FROM t limit``, it is an alias.
+- ``SELECT limit - 1 FROM t`` subtracts from a column with the name ``LIMIT``.
+- In ``SELECT * FROM t LIMIT -1``, it is the clause.
 
 EXPLAIN
 -------
 
-The query planner will decide the best strategy to execute the ``SELECT``. You
-can see this plan by using the ``EXPLAIN`` prefix. See :doc:`explain`.
+The query planner finds the best plan to run the ``SELECT``. To see this plan,
+put ``EXPLAIN`` before the statement. See :doc:`explain`.
 
 Examples
 --------

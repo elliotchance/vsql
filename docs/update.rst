@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 UPDATE
 ======
 
@@ -16,23 +18,23 @@ Syntax
   SET <column_name> = <value> , ...
   WHERE CURRENT OF <cursor_name>
 
-Changes the rows of a table that match the ``WHERE`` condition. If ``WHERE`` is
-not provided, all rows will be updated.
+``UPDATE`` changes the rows of a table that match the ``WHERE`` condition. If
+there is no ``WHERE``, it changes all rows.
 
-``AS <correlation_name>`` gives the table a *correlation name*. The table must
-then be referred to by that name instead (such as ``p.price``), which is useful
-when a subquery reads the same table.
+``AS <correlation_name>`` gives the table a *correlation name*. You must then
+use that name for the table (such as ``p.price``). This helps when a subquery
+reads the same table.
 
 A value can be ``DEFAULT``, which is the default value of the column (see
 :doc:`create-table`).
 
-A changed row that violates a ``CHECK`` constraint is an error ``23514``, and
-none of the rows are updated.
+If a changed row does not agree with a ``CHECK`` constraint, the result is a
+``23514`` error, and the ``UPDATE`` changes no rows.
 
-The result (such as ``UPDATE 8``) contains the number of rows matched,
-including rows that already had the new values. If no rows are matched,
-the result is ``UPDATE 0`` with the completion condition ``02000`` (no data),
-see :doc:`sqlstate`.
+The result (such as ``UPDATE 8``) contains the number of rows that match. This
+includes rows that already had the new values. If no rows match, the result is
+``UPDATE 0`` with the completion condition ``02000`` (no data). See
+:doc:`sqlstate`.
 
 Examples
 --------
@@ -52,29 +54,30 @@ Examples
 Positioned UPDATE
 -----------------
 
-``UPDATE ... WHERE CURRENT OF`` updates the row that a cursor is on (see
-:doc:`cursors`), and the cursor stays on it.
+``UPDATE ... WHERE CURRENT OF`` changes the row that a cursor is on (see
+:doc:`cursors`), and the cursor stays on that row.
 
-The SQL standard only allows a positioned ``UPDATE`` in an SQL-client module
-(see :doc:`sql-client-modules`). Running it directly is a vsql
-extension, flagged by ``V113-01`` (see :doc:`sql-flagging`).
+The SQL standard lets you use a positioned ``UPDATE`` only in an SQL-client
+module (see :doc:`sql-client-modules`). To run it directly is a vsql extension,
+with the flag ``V113-01`` (see :doc:`sql-flagging`).
 
-The cursor must be updatable (see :ref:`declare-cursor:Updatable Cursors`).
-``FOR UPDATE OF`` limits the columns that a positioned ``UPDATE`` can change. A
-positioned ``UPDATE`` also can't change a column that's used by a sort key of
-the ``ORDER BY`` (``42601``).
+The cursor must be updatable. The columns that a positioned ``UPDATE`` can
+change are in :ref:`declare-cursor:Updatable Cursors`.
 
-The rows of a cursor are found when it's opened, so a ``FETCH`` returns the row
-as it was then, even if it has been changed since. A ``WITH HOLD`` cursor must
-be fetched in the current transaction before its row can be changed.
+The rows of a cursor are the rows when it opened (see :doc:`open`). A
+``WITH HOLD`` cursor must fetch a row in the current transaction before you can
+change that row (see :doc:`fetch`).
 
-A positioned ``UPDATE`` raises the warning ``01001`` (see :doc:`sqlstate`) if the
-current row has been changed by another statement since the cursor was opened.
-A row that has been updated is still changed. A row that has been deleted can't
-be, so the statement changes no rows. The warning is also raised by a searched
-``DELETE`` or ``UPDATE`` (or a referential action) that changes a row that a
-positioned ``UPDATE`` of a cursor that's still open has already changed. That's
-only for the cursors of the same connection.
+A positioned ``UPDATE`` gives the warning ``01001`` (see :doc:`sqlstate`) if
+another statement changed the current row after the cursor opened:
+
+- If the other statement updated the row, the positioned ``UPDATE`` changes it.
+- If the other statement deleted the row, the positioned ``UPDATE`` changes no
+  rows.
+
+A searched ``DELETE`` or ``UPDATE`` (or a referential action) also gives the
+warning ``01001``, if it changes a row that a positioned ``UPDATE`` of an open
+cursor changed. This is only for the cursors of the same connection.
 
 .. code-block:: sql
 
@@ -105,15 +108,15 @@ only for the cursors of the same connection.
 EXPLAIN
 -------
 
-The query planner will decide the best strategy to execute the ``UPDATE``. You
-can see this plan by using the ``EXPLAIN`` prefix. See :doc:`explain`.
+The query planner finds the best plan to run the ``UPDATE``. To see this plan,
+put ``EXPLAIN`` before the statement. See :doc:`explain`.
 
 Errors
 ------
 
-A row that has been changed or deleted by another transaction that hasn't been
-committed yet can't be updated. This returns a ``40001`` serialization failure,
-and the transaction is rolled back so that it can be retried, see
+An ``UPDATE`` cannot change a row that another transaction changed or deleted
+and did not commit. The result is a ``40001`` serialization failure, and vsql
+rolls back the transaction, thus you can try it again. See
 :doc:`transactions`.
 
 See Also

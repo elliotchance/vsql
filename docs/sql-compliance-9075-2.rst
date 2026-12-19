@@ -957,7 +957,7 @@ Optional Features
        connection is also used by a ``CHECK`` constraint, a view and a
        generated column.
 
-   * - ❌ **F695**
+   * - ✅ **F695**
      - **Translation support**
 
    * - ✅ **F701**

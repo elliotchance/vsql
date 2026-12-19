@@ -35,10 +35,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	}
 
 	// Find all dependencies. A schema can only contain tables, views,
-	// sequences, collations and character sets. RESTRICT checks only for these
-	// objects.
+	// sequences, collations, character sets and translations. RESTRICT checks
+	// only for these objects.
 	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d, 4.g and 4.n
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d, 4.g, 4.i and 4.n
 	mut table_names := []string{}
 	for table_name, table in catalog.storage.tables {
 		if table.name.schema_name == schema_name {
@@ -68,9 +68,11 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	}
 
 	character_sets := catalog.storage.character_sets()!.filter(it.name.schema_name == schema_name)
+	translations := catalog.storage.translations()!.filter(it.name.schema_name == schema_name)
 
 	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
-		|| views.len > 0 || collations.len > 0 || character_sets.len > 0) {
+		|| views.len > 0 || collations.len > 0 || character_sets.len > 0
+		|| translations.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -111,8 +113,14 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		drop_collation(mut conn, mut catalog, collation, 'CASCADE')!
 	}
 
-	// Each character set is dropped like a DROP CHARACTER SET, which fails if
-	// an object in another schema uses it.
+	// Each translation, and then each character set, is dropped like a DROP
+	// TRANSLATION and a DROP CHARACTER SET, which fail if an object in another
+	// schema uses it.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 6, 6.a and 6.b
+	for translation in translations {
+		drop_translation(mut catalog, translation)!
+	}
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 7, 7.a and 7.b
 	for character_set in character_sets {

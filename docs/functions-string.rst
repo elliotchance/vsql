@@ -189,6 +189,43 @@ The type of the result, and the arguments it accepts, are the same as
   - Snowflake: the result is ``NULL`` if any argument is.
   - Oracle, Db2 and BigQuery: no ``CONCAT_WS``.
 
+CONVERT
+^^^^^^^
+
+.. code-block:: sql
+
+   CONVERT(string CHARACTER VARYING USING transcoding) CHARACTER VARYING
+
+``CONVERT(STRING USING TRANSCODING)`` converts the encoding (form of use) of
+``STRING``. Every character set has the UTF-8 encoding (see
+:doc:`create-character-set`), so ``UTF8`` is the only transcoding, and it
+doesn't change the string. A transcoding is in the ``INFORMATION_SCHEMA``, so
+``INFORMATION_SCHEMA.UTF8`` is the same, and any other schema is an error.
+
+The result is a ``CHARACTER VARYING`` of the maximum length (a ``CHARACTER
+LARGE OBJECT`` for one) in ``UTF8``. A ``NULL`` is ``NULL``.
+
+``CONVERT`` is flagged by ``F695`` (see :doc:`sql-flagging`). The SQL standard
+only permits it in the select list of a query, but vsql permits it in any
+expression.
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES CONVERT('héllo' USING utf8);
+  -- COL1: héllo
+
+**Compatibility**
+
+- **SQL standard:** ``F695``.
+- **Other databases:**
+
+  - MySQL and MariaDB: ``CONVERT(x USING utf8mb4)``, and also ``CONVERT(x, type)``
+    (see :doc:`compatibility-mysql`).
+  - PostgreSQL: ``CONVERT(bytes, from, to)`` converts a ``BYTEA``.
+  - SQL Server: ``CONVERT(type, x)`` is a ``CAST``.
+
 ENDS_WITH
 ^^^^^^^^^
 
@@ -1420,6 +1457,7 @@ TRANSLATE
 .. code-block:: sql
 
    TRANSLATE(string CHARACTER VARYING, from CHARACTER VARYING, to CHARACTER VARYING) CHARACTER VARYING
+   TRANSLATE(string CHARACTER VARYING USING transliteration) CHARACTER VARYING
 
 ``TRANSLATE(STRING, FROM, TO)`` replaces each character of ``STRING`` that's in
 ``FROM`` with the character at the same position in ``TO``. A character of
@@ -1433,10 +1471,21 @@ is replaced as one character. The result is a ``CHARACTER VARYING`` with the
 length of ``STRING``, because it can't be longer. If any argument is ``NULL``,
 the result is ``NULL``.
 
+``TRANSLATE(STRING USING TRANSLITERATION)`` is the standard's transliteration
+(F695). It calls the function of the transliteration with ``STRING``. A name
+without a schema is in the ``INFORMATION_SCHEMA``, which has:
+
+- ``UPPERCASE`` and ``LOWERCASE``, the same as ``UPPER`` and ``LOWER``.
+- ``NFC``, the same as ``NORMALIZE(STRING, NFC)``.
+
+Others can be created with :doc:`create-translation`, and must be used with
+their schema (such as ``PUBLIC.MY_TRANSLATION``). The result is a ``CHARACTER
+VARYING`` of the maximum length (a ``CHARACTER LARGE OBJECT`` for one) in the
+target character set of the transliteration. A ``NULL`` is ``NULL``, and the
+function isn't called.
+
 ``TRANSLATE`` with three arguments is a vsql extension flagged by ``V404-18``
-(see :doc:`sql-flagging`). It's a different function from the standard's
-``TRANSLATE(string USING transliteration)`` (F695), which vsql doesn't support
-yet. They're told apart by the comma.
+(see :doc:`sql-flagging`). The two are told apart by ``USING``.
 
 **Examples**
 
@@ -1448,9 +1497,13 @@ yet. They're told apart by the comma.
   VALUES TRANSLATE('a-b_c', '-_', '  ');
   -- COL1: a b c
 
+  VALUES TRANSLATE('héllo' USING uppercase);
+  -- COL1: HÉLLO
+
 **Compatibility**
 
-- **SQL standard:** not standard.
+- **SQL standard:** ``TRANSLATE`` with ``USING`` is ``F695``. With three
+  arguments, not standard.
 - **Other databases:**
 
   - PostgreSQL, Oracle and DuckDB: ``TRANSLATE``, the same as vsql.

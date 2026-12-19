@@ -172,7 +172,7 @@
 5.4/SR/8.b.iii           n/a          - - user-defined types (S023)
 5.4/SR/9                 n/a          - - user-defined types (S023)
 5.4/SR/10                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_definition_schema.sql
-5.4/SR/11                n/a          - - transcodings (F695)
+5.4/SR/11                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 5.4/SR/12                container    - -
 5.4/SR/12.a              implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql there is no CREATE or DROP CHARACTER SET (F451), so it is always INFORMATION_SCHEMA
 5.4/SR/12.a.i            definition   - -
@@ -184,7 +184,7 @@
 5.4/SR/13                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql
 5.4/SR/13.a              container    - -
 5.4/SR/13.a.i            implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
-5.4/SR/13.a.ii           n/a          - - transliterations (F695)
+5.4/SR/13.a.ii           implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_6_33_character_transliteration.sql
 5.4/SR/13.b              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql
 5.4/SR/13.c              n/a          - - domains (F251)
 5.4/SR/13.d              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_19_6_set_schema.sql
@@ -233,8 +233,8 @@
 5.4/GR/18                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_1_create_schema.sql
 5.4/GR/19                implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 5.4/GR/20                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql
-5.4/GR/21                n/a          - - transliterations (F695)
-5.4/GR/22                n/a          - - transcodings (F695)
+5.4/GR/21                implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_6_33_character_transliteration.sql
+5.4/GR/22                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql UTF8 is the only transcoding
 5.4/GR/23                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_18_1_connections.sql
 5.4/GR/24                n/a          - - user-defined types (S023)
 5.4/GR/25                n/a          - - user-defined types (S023)
@@ -265,8 +265,8 @@
 5.4/CR/7                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_1_9_6_flagging.sql
 5.4/CR/8                 implemented  vsql/parser.v tests/std_2_18_1_connections.sql
 5.4/CR/9                 implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
-5.4/CR/10                n/a          - - transliterations (F695)
-5.4/CR/11                n/a          - - transcodings (F695)
+5.4/CR/10                implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_6_33_character_transliteration.sql
+5.4/CR/11                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 5.4/CR/12                n/a          - - local table references (F821)
 5.4/CR/13                n/a          - - domains (F251)
 5.4/CR/14                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_1_9_6_flagging.sql

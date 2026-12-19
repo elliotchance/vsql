@@ -25,6 +25,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| DropSchemaStatement
 	| DropSequenceGeneratorStatement
 	| DropTableStatement
+	| DropTransliterationStatement
 	| DropViewStatement
 	| FetchStatement
 	| InsertStatement
@@ -50,6 +51,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| ShowCreateStatement
 	| ShowStorageStatement
 	| StartTransactionStatement
+	| TransliterationDefinition
 	| TableDefinition
 	| UpdateStatementPositioned
 	| UpdateStatementSearched
@@ -313,6 +315,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DropSchemaStatement { 'DROP SCHEMA', 31 }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE', 135 }
 		DropTableStatement { 'DROP TABLE', 32 }
+		DropTransliterationStatement { 'DROP TRANSLATION', 33 }
 		DropViewStatement { 'DROP VIEW', 36 }
 		FetchStatement { 'FETCH', 45 }
 		InsertStatement { 'INSERT', 50 }
@@ -338,6 +341,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		ShowCreateStatement { 'SHOW CREATE', -6 }
 		ShowStorageStatement { 'SHOW STORAGE', -7 }
 		StartTransactionStatement { 'START TRANSACTION', 111 }
+		TransliterationDefinition { 'CREATE TRANSLATION', 79 }
 		TableDefinition { 'CREATE TABLE', 77 }
 		UpdateStatementPositioned { 'UPDATE CURSOR', 81 }
 		UpdateStatementSearched { 'UPDATE WHERE', 82 }
@@ -724,6 +728,20 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		DropCharacterSetStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropTransliterationStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		TransliterationDefinition {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

@@ -20,6 +20,7 @@ type SchemaElement = CharacterSetDefinition
 	| CollationDefinition
 	| SequenceGeneratorDefinition
 	| TableDefinition
+	| TransliterationDefinition
 	| ViewDefinition
 
 fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -63,11 +64,10 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 //
 // In the standard, the elements are not in an order: the schema has the
 // descriptor that each element creates. Thus, vsql creates the character sets
-// first, so that a column can use one that comes after it. vsql creates the
-// tables without their foreign keys, and adds the foreign keys after all of
-// the elements. A
-// FOREIGN KEY can then reference a table that comes after it, and two tables
-// can reference each other.
+// first, and then the translations, so that a column can use one that comes
+// after it. vsql creates the tables without their foreign keys, and adds the
+// foreign keys after all of the elements. A FOREIGN KEY can then reference a
+// table that comes after it, and two tables can reference each other.
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4.b, 13.d.ii and 14.c
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
@@ -94,8 +94,15 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 	}
 	conn.check_character_sets(stmt.character_sets)!
 	for element in stmt.elements {
+		if element is TransliterationDefinition {
+			// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 1
+			check_schema_element_name(conn, element.name)!
+			element.create(mut conn)!
+		}
+	}
+	for element in stmt.elements {
 		match element {
-			CharacterSetDefinition {}
+			CharacterSetDefinition, TransliterationDefinition {}
 			CollationDefinition {
 				// ISO/IEC 9075-2:2023, 11.43, <collation definition>, Syntax Rules, 2
 				check_schema_element_name(conn, element.name)!
@@ -151,7 +158,7 @@ fn (stmt SchemaDefinition) explain(mut _ Connection, _ map[string]Value, _ time.
 
 // schema_definition is a <schema definition>, which is flagged with F171. IF
 // NOT EXISTS is not in the standard (V101-01). Its elements are tables, views,
-// sequences, collations and character sets.
+// sequences, collations, character sets and translations.
 fn (mut p Parser) schema_definition() !Stmt {
 	p.expect(token_create)!
 	p.expect(token_schema)!
@@ -198,6 +205,9 @@ fn (mut p Parser) schema_definition() !Stmt {
 			}
 			token_collation {
 				elements << SchemaElement(p.collation_definition()!)
+			}
+			token_translation {
+				elements << SchemaElement(p.transliteration_definition()!)
 			}
 			else {
 				return unhandled()

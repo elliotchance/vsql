@@ -344,6 +344,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	catalog.register_routines_view()!
 	catalog.register_schemata_view()!
 	catalog.register_sequences_view()!
+	catalog.register_translations_view()!
 	catalog.register_views_view()!
 	catalog.register_view_usage_views()!
 
@@ -455,6 +456,18 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	})!
 	catalog.add_short_name_view('SEQUENCES_S', 'SEQUENCES', {
 		'NUMERIC_PRECISION_RADIX': 'NUMERIC_PREC_RADIX'
+	})!
+	catalog.add_short_name_view('TRANSLATIONS_S', 'TRANSLATIONS', {
+		'TRANSLATION_CATALOG':          'TRANS_CATALOG'
+		'SOURCE_CHARACTER_SET_CATALOG': 'SRC_CHAR_SET_CAT'
+		'SOURCE_CHARACTER_SET_SCHEMA':  'SRC_CHAR_SET_SCH'
+		'SOURCE_CHARACTER_SET_NAME':    'SRC_CHAR_SET_NAME'
+		'TARGET_CHARACTER_SET_CATALOG': 'TGT_CHAR_SET_CAT'
+		'TARGET_CHARACTER_SET_SCHEMA':  'TGT_CHAR_SET_SCH'
+		'TARGET_CHARACTER_SET_NAME':    'TGT_CHAR_SET_NAME'
+		'TRANSLATION_SOURCE_CATALOG':   'TRANS_SRC_CATALOG'
+		'TRANSLATION_SOURCE_SCHEMA':    'TRANS_SRC_SCHEMA'
+		'TRANSLATION_SOURCE_NAME':      'TRANS_SRC_NAME'
 	})!
 	catalog.add_short_name_view('TABLES_S', 'TABLES', {
 		'SELF_REFERENCING_COLUMN_NAME': 'SELF_REF_COL_NAME'

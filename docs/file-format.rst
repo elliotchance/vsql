@@ -162,7 +162,7 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 10. Every version
+The version of the file format that vsql reads and writes is 11. Every version
 of vsql can open a file created by an older version, and most features don't
 need to change the file format at all. The *Read Version* and *Write Version*
 in the `Header`_ work the same way as the read and write versions of SQLite:
@@ -254,6 +254,13 @@ the feature is no longer used.
       character sets. The first table or view that uses one (in a column
       type, a ``CHECK``, a ``DEFAULT`` or a query) also raises the *Read
       Version* to 10, because an older version can't parse its definition.
+
+  * - 11
+    - Translations (see `Translation Object`_). The first ``CREATE
+      TRANSLATION`` raises the *Write Version* to 11, because an older version
+      would ignore the translation, and a ``DROP SCHEMA`` would leave it
+      behind. The *Read Version* isn't raised: an older version ignores the
+      new objects, and it can't parse a view that uses one.
 
 `Free Page`_\ s don't need a newer version. An older version of vsql never
 reaches them from the B-tree, and it writes the *First Free Page* back as it
@@ -566,6 +573,9 @@ are ignored, so that new types of objects can be added (see
 
   * - ``T``
     - `Table Object`_
+
+  * - ``U``
+    - `Translation Object`_
 
   * - ``V``
     - `Sequence Value Object`_
@@ -1012,8 +1022,8 @@ than one column can be put one after another and still be in order.
 Schema Objects
 --------------
 
-The definition of each schema, sequence, table, view and character set is
-stored as the SQL
+The definition of each schema, sequence, table, view, character set and
+translation is stored as the SQL
 statement that would create it, like SQLite does. When the file is opened, the
 statements are parsed to rebuild the schema in memory.
 
@@ -1075,6 +1085,24 @@ predefined character set:
 A character string type in a table has the character set that it was created
 with, if it has one. A character set that was created has its schema, such as
 ``VARCHAR(10) CHARACTER SET "PUBLIC".LATIN``.
+
+Translation Object
+------------------
+
+A Translation Object (has the ``U`` prefix) contains the definition of a
+translation, as a ``CREATE TRANSLATION`` statement. Every name is in full. The
+source is a function with its argument types, or a translation of the
+``INFORMATION_SCHEMA``, because a copy of a translation has the source of the
+translation that it was copied from:
+
+.. code-block:: sql
+
+  CREATE TRANSLATION "PUBLIC"."UP" FOR "INFORMATION_SCHEMA".UTF8
+    TO "PUBLIC".LATIN FROM "INFORMATION_SCHEMA"."UPPERCASE"
+  CREATE TRANSLATION "PUBLIC"."T" FOR "INFORMATION_SCHEMA".UTF8
+    TO "INFORMATION_SCHEMA".UTF8 FROM FUNCTION "VSQL"."F"(CHARACTER VARYING(10))
+
+Each one is on one line.
 
 Sequence Object
 ---------------

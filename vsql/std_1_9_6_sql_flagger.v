@@ -1711,10 +1711,11 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 // ISO/IEC 9075-11:2006, 5.55, SQL_PARTS view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.57, SQL_SIZING_PROFILES view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.61, TABLES view, Conformance Rules, 1
+// ISO/IEC 9075-11:2006, 5.63, TRANSLATIONS view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.73, VIEW_COLUMN_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.74, VIEW_ROUTINE_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.75, VIEW_TABLE_USAGE view, Conformance Rules, 1
-// ISO/IEC 9075-11:2006, 5.77, Short name views, Conformance Rules, 7, 8, 9, 18, 19, 20, 21, 33, 34, 37, 38, 39, 40, 42 and 50
+// ISO/IEC 9075-11:2006, 5.77, Short name views, Conformance Rules, 7, 8, 9, 18, 19, 20, 21, 22, 33, 34, 37, 38, 39, 40, 42 and 50
 const information_schema_features = {
 	'CHARACTER_SETS':                        ['F391']
 	'COLLATION_CHARACTER_SET_APPLICABILITY': ['F391', 'F690']
@@ -1755,6 +1756,8 @@ const information_schema_features = {
 	'SQL_SIZING_PROFILES':                   ['F391', 'F502']
 	'SQL_SIZING_PROFS':                      ['F502']
 	'TABLES':                                ['F391']
+	'TRANSLATIONS':                          ['F391', 'F695']
+	'TRANSLATIONS_S':                        ['F695']
 	'VIEW_COLUMN_USAGE':                     ['F341']
 	'VIEW_ROUTINE_USAGE':                    ['F341']
 	'VIEW_TABLE_USAGE':                      ['F341']

@@ -16,7 +16,8 @@ have a schema. The predefined character sets in the ``INFORMATION_SCHEMA`` can't
 be dropped.
 
 The character set can't be dropped (the error is ``2BP01``) while a column, a
-``CHECK`` constraint, a ``DEFAULT`` or a view uses it. It also can't be dropped
+``CHECK`` constraint, a ``DEFAULT``, a view or a translation (see
+:doc:`create-translation`) uses it. It also can't be dropped
 (the error is ``2C000``) while it's the character set of ``SET NAMES`` (see
 :doc:`set-names`).
 

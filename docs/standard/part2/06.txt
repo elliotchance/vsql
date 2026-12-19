@@ -1385,19 +1385,19 @@
 6.33/SR/8.f.i.2          implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/SR/8.f.ii           implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_substring_regex.sql
 6.33/SR/9                implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_6_33_fold.sql
-6.33/SR/10               n/a          - - transcoding (F695)
-6.33/SR/10.a             n/a          - - transcoding (F695)
-6.33/SR/10.b             n/a          - - transcoding (F695)
+6.33/SR/10               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/SR/10.a             partial      vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql CONVERT is permitted in any value expression
+6.33/SR/10.b             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 6.33/SR/10.c             container    - -
-6.33/SR/10.c.i           n/a          - - transcoding (F695)
-6.33/SR/10.c.ii          n/a          - - transcoding (F695)
-6.33/SR/10.d             n/a          - - transcoding (F695)
-6.33/SR/11               n/a          - - transliteration (F695)
-6.33/SR/11.a             n/a          - - transliteration (F695)
+6.33/SR/10.c.i           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/SR/10.c.ii          implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/SR/10.d             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/SR/11               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/SR/11.a             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 6.33/SR/11.b             container    - -
-6.33/SR/11.b.i           n/a          - - transliteration (F695)
-6.33/SR/11.b.ii          n/a          - - transliteration (F695)
-6.33/SR/11.c             n/a          - - transliteration (F695)
+6.33/SR/11.b.i           implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/SR/11.b.ii          implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/SR/11.c             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 6.33/SR/12               implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/SR/12.a             implemented  vsql/std_2_6_31_numeric_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/SR/12.b             container    - -
@@ -1494,8 +1494,8 @@
 6.33/SR/24.c             n/a          - - row pattern recognition (R010)
 6.33/SR/24.d             n/a          - - row pattern recognition (R010)
 6.33/AR/1                container    - -
-6.33/AR/1.a              n/a          - - transliteration (F695)
-6.33/AR/1.b              n/a          - - transliteration (F695)
+6.33/AR/1.a              n/a          - - privileges (E081, #732)
+6.33/AR/1.b              n/a          - - privileges (E081, #732)
 6.33/GR/1                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
 6.33/GR/2                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
 6.33/GR/3                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_substring.sql
@@ -1555,10 +1555,10 @@
 6.33/GR/7.g              container    - -
 6.33/GR/7.g.i            implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_6_33_fold.sql,tests/std_2_6_33_fold_case_mappings.sql
 6.33/GR/7.g.ii           implemented  vsql/std_2_10_4_routine_invocation.v tests/std_2_6_33_fold_case_mappings.sql
-6.33/GR/8                n/a          - - transliteration (F695)
-6.33/GR/8.a              n/a          - - transliteration (F695)
-6.33/GR/8.b              n/a          - - transliteration (F695)
-6.33/GR/8.c              n/a          - - transliteration (F695)
+6.33/GR/8                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/GR/8.a              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/GR/8.b              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/GR/8.c              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 6.33/GR/9                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/GR/9.a              implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/GR/9.b              container    - -
@@ -1575,9 +1575,9 @@
 6.33/GR/9.b.iv.2.B       implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
 6.33/GR/9.b.iv.2.B.I     implemented  vsql/std_2_9_29_xquery_regular_expression_replacement.v tests/std_2_6_33_translate_regex.sql replaced from the first to the last match, which gives the same result
 6.33/GR/9.b.iv.2.B.II    implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_translate_regex.sql
-6.33/GR/10               n/a          - - transcoding (F695)
-6.33/GR/10.a             n/a          - - transcoding (F695)
-6.33/GR/10.b             n/a          - - transcoding (F695)
+6.33/GR/10               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/GR/10.a             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/GR/10.b             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 6.33/GR/11               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/GR/12               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
 6.33/GR/12.a             implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_trim.sql
@@ -1682,8 +1682,8 @@
 6.33/CR/3                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_overlay.sql
 6.33/CR/4                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_overlay.sql
 6.33/CR/5                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_binary_substring.sql,tests/std_2_6_33_binary_trim.sql,tests/std_2_6_33_binary_overlay.sql
-6.33/CR/6                n/a          - - transliteration (F695)
-6.33/CR/7                n/a          - - transcoding (F695)
+6.33/CR/6                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
+6.33/CR/7                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 6.33/CR/8                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql
 6.33/CR/9                n/a          - - specific type method (S261)
 6.33/CR/10               implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_normalize.sql

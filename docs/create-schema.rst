@@ -17,6 +17,7 @@ Syntax
     | <create_view>
     | <create_sequence>
     | <create_character_set>
+    | <create_translation>
 
 A schema is a container for other objects such as tables.
 
@@ -26,10 +27,11 @@ nothing (Feature F461 "Named character sets"). Any other name is a ``2C000``
 error (invalid character set name).
 
 Each ``CREATE TABLE`` (see :doc:`create-table`), ``CREATE VIEW`` (see
-:doc:`create-view`), ``CREATE SEQUENCE`` (see :doc:`create-sequence`) and
-``CREATE CHARACTER SET`` (see :doc:`create-character-set`) is created in the
-new schema, in order. The character sets are created first, so a column can
-use one that's after it. The foreign keys are added
+:doc:`create-view`), ``CREATE SEQUENCE`` (see :doc:`create-sequence`),
+``CREATE CHARACTER SET`` (see :doc:`create-character-set`) and ``CREATE
+TRANSLATION`` (see :doc:`create-translation`) is created in the new schema, in
+order. The character sets are created first, and then the translations, so a
+column or a ``CHECK`` can use one that's after it. The foreign keys are added
 after all of the tables are created, so a ``FOREIGN KEY`` can reference a table
 that's after it, and two tables can reference each other. An unqualified name in
 them is in the new schema, whatever the current schema is. If one of them fails,

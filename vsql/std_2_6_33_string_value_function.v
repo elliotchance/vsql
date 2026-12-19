@@ -12,6 +12,7 @@ import strconv
 // ISO/IEC 9075-2:2023, 4.3.3, Operations involving character strings
 
 type CharacterValueFunction = CharacterSubstringFunction
+	| CharacterTransliteration
 	| MultiCharacterTrimFunction
 	| NormalizeFunction
 	| OverlayFunction
@@ -19,13 +20,14 @@ type CharacterValueFunction = CharacterSubstringFunction
 	| RegexFunction
 	| RegularExpressionSubstringFunction
 	| RoutineInvocation // <fold>
+	| Transcoding
 	| TrimFunction
 
 fn (e CharacterValueFunction) pstr(params map[string]Value) string {
 	return match e {
 		RoutineInvocation, CharacterSubstringFunction, NormalizeFunction, OverlayFunction,
 		RegularExpressionSubstringFunction, TrimFunction, MultiCharacterTrimFunction, PadFunction,
-		RegexFunction {
+		RegexFunction, CharacterTransliteration, Transcoding {
 			e.pstr(params)
 		}
 	}
@@ -35,7 +37,8 @@ fn (e CharacterValueFunction) compile(mut c Compiler) !BoundExpr {
 	compiled := match e {
 		CharacterSubstringFunction, NormalizeFunction, OverlayFunction,
 		RegularExpressionSubstringFunction, TrimFunction, RoutineInvocation,
-		MultiCharacterTrimFunction, PadFunction, RegexFunction {
+		MultiCharacterTrimFunction, PadFunction, RegexFunction,
+		CharacterTransliteration, Transcoding {
 			e.compile(mut c)!
 		}
 	}
@@ -1303,7 +1306,7 @@ fn register_string_value_funcs(mut conn Connection) ! {
 fn is_string_value_function(token int) bool {
 	return token in [token_substring, token_upper, token_lower, token_overlay, token_trim, token_btrim,
 		token_ltrim, token_rtrim, token_lpad, token_rpad, token_translate, token_substring_regex,
-		token_translate_regex, token_normalize]
+		token_translate_regex, token_normalize, token_convert]
 }
 
 // substring_arguments are the start position, the optional string length and
@@ -1432,9 +1435,29 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 			p.flag('T055')
 			return CharacterValueFunction(new_pad_function(name, source, length, padding))
 		}
+		token_convert {
+			// transcoding_name flags F695.
+			//
+			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 7
+			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			p.expect(token_using)!
+			transcoding := p.transcoding_name()!
+			p.expect(token_operator_right_paren)!
+			return CharacterValueFunction(Transcoding{value, transcoding})
+		}
 		else {
 			mut args := []ValueExpression{}
-			args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
+			first := p.character_value_expression()!
+			// TRANSLATE with USING is a <character transliteration>, which
+			// transliteration_name flags with F695.
+			//
+			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 6
+			if p.accept(token_using) {
+				transliteration := p.transliteration_name(false)!
+				p.expect(token_operator_right_paren)!
+				return CharacterValueFunction(CharacterTransliteration{new_ref[CharacterValueExpression](first), transliteration})
+			}
+			args << ValueExpression(CommonValueExpression(first))
 			for _ in 0 .. 2 {
 				p.expect(token_operator_comma)!
 				args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
@@ -1595,4 +1618,168 @@ fn eval_translate_regex(mut conn Connection, e &BoundExpr, data Row, params map[
 
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 9.b.iv.2.A.III and 9.b.iv.2.B
 	return new_varchar_value(o.regex.replace(o.chars, matches, replacement.string_value())!.string()).with_type(d.typ)
+}
+
+// A CharacterTransliteration is TRANSLATE(value USING name). value is a
+// reference because V stores a sum type's value inline.
+struct CharacterTransliteration {
+	value &CharacterValueExpression
+	name  Identifier
+}
+
+fn (e CharacterTransliteration) pstr(params map[string]Value) string {
+	return 'TRANSLATE(${e.value.pstr(params)} USING ${e.name})'
+}
+
+// compile finds the transliteration, and its function. The result is a
+// CHARACTER VARYING of the maximum length (or a CHARACTER LARGE OBJECT, for
+// one), with the target character set of the transliteration. A function that
+// create_function registered can have a different value each time, so it
+// cannot be in a CHECK constraint.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 11, 11.a, 11.b.i, 11.b.ii and 11.c
+fn (e CharacterTransliteration) compile(mut c Compiler) !BoundExpr {
+	compiled := e.value.compile(mut c)!
+	name := c.conn.resolve_catalog_identifier(e.name)!
+	translation := c.conn.translation(name)!
+	mut func := builtin_transliteration_func(translation.function_name)
+	is_external := translation.function_schema == vsql_schema_name
+	if is_external {
+		func = c.conn.designated_function(SpecificRoutineDesignator{
+			name:      Identifier{
+				schema_name: vsql_schema_name
+				entity_name: translation.function_name
+			}
+			arg_types: translation.arg_types
+		})!
+		c.check_deterministic('TRANSLATE with ${routine_designator_sql(func)}')!
+	}
+	if !compiled.typ.typ.is_string() {
+		return sqlstate_42883('function does not exist: TRANSLATE(${compiled.typ} USING ${e.name})')
+	}
+
+	// UTF8 is the character set of a type without one.
+	typ := Type{
+		typ:           if compiled.typ.typ == .is_clob { SQLType.is_clob } else { .is_varchar }
+		size:          if compiled.typ.typ == .is_clob { 0 } else { max_character_length }
+		character_set: if translation.target == utf8_character_set_name {
+			''
+		} else {
+			translation.target
+		}
+	}
+
+	return BoundExpr{
+		eval_fn:      eval_transliteration
+		op:           if is_external { '' } else { 'TRANSLATE USING ${translation.function_name}' }
+		args:         [compiled]
+		data:         TransliterationData{&Func{
+			...func
+		}, is_external, typ}
+		typ:          typ
+		contains_agg: compiled.contains_agg
+	}
+}
+
+// TransliterationData is the function of a TRANSLATE, see
+// CharacterTransliteration.compile.
+struct TransliterationData {
+	func        &Func
+	is_external bool
+	typ         Type
+}
+
+// eval_transliteration calls the function of the transliteration with the
+// value. vsql assigns the value to the parameter of a function that
+// create_function registered.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 8, 8.a, 8.b and 8.c
+fn eval_transliteration(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	d := &(e.data as TransliterationData)
+	value := e.args[0].eval(mut conn, data, params)!
+	if value.is_null {
+		return Value{
+			typ:     d.typ
+			is_null: true
+		}
+	}
+	arg := if d.is_external {
+		cast(mut conn, 'argument 1 in TRANSLATE', value, d.func.arg_types[0])!
+	} else {
+		value
+	}
+
+	result := d.func.func(FunctionContext{ conn: conn }, [arg])!
+
+	return result.with_type(d.typ)
+}
+
+// builtin_transcodings are the names of the transcodings, which are in the
+// INFORMATION_SCHEMA. Every character set has the UTF8 form of use, so UTF8 is
+// the only transcoding. It does not change the value.
+//
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, General Rules, 22
+const builtin_transcodings = ['UTF8']
+
+// A Transcoding is CONVERT(value USING name).
+struct Transcoding {
+	value &CharacterValueExpression
+	name  string
+}
+
+fn (e Transcoding) pstr(params map[string]Value) string {
+	return 'CONVERT(${e.value.pstr(params)} USING ${e.name})'
+}
+
+// transcoding_name is a <transcoding name>, which is flagged with F695. It is
+// in the INFORMATION_SCHEMA, so its schema can only be INFORMATION_SCHEMA.
+//
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 11
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 11
+fn (mut p Parser) transcoding_name() !string {
+	name := new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+	p.flag('F695')
+	if name.schema_name !in ['', information_schema_name] {
+		return sqlstate_42601('transcoding ${name} must be in INFORMATION_SCHEMA')
+	}
+	if name.entity_name !in builtin_transcodings {
+		return sqlstate_42704('transcoding', '${information_schema_name}.${name.entity_name}')
+	}
+
+	return name.entity_name
+}
+
+// compile gives the result a CHARACTER VARYING of the maximum length (or a
+// CHARACTER LARGE OBJECT, for one) in UTF8. vsql permits a CONVERT in any
+// value expression, not only in a select list.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 10, 10.b, 10.c.i, 10.c.ii and 10.d
+fn (e Transcoding) compile(mut c Compiler) !BoundExpr {
+	compiled := e.value.compile(mut c)!
+	if !compiled.typ.typ.is_string() {
+		return sqlstate_42883('function does not exist: CONVERT(${compiled.typ} USING ${e.name})')
+	}
+	typ := Type{
+		typ:  if compiled.typ.typ == .is_clob { SQLType.is_clob } else { .is_varchar }
+		size: if compiled.typ.typ == .is_clob { 0 } else { max_character_length }
+	}
+
+	return BoundExpr{
+		eval_fn:      eval_transcoding
+		op:           'CONVERT USING ${e.name}'
+		args:         [compiled]
+		data:         typ
+		typ:          typ
+		contains_agg: compiled.contains_agg
+	}
+}
+
+// eval_transcoding returns the value with the type of the result, because
+// the UTF8 transcoding does not change it.
+//
+// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 10, 10.a and 10.b
+fn eval_transcoding(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	value := e.args[0].eval(mut conn, data, params)!
+
+	return value.with_type(e.typ)
 }

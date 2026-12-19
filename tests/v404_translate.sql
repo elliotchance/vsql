@@ -56,9 +56,10 @@ VALUES TRANSLATE(123, '1', '2');
 VALUES TRANSLATE('abc', 'b');
 -- error 42601: syntax error: unexpected ")" at line 1, column 28 near "'abc', 'b')"
 
--- # The standard's TRANSLATE(s USING name) (F695) isn't supported.
+-- # TRANSLATE(s USING name) is the standard's transliteration (F695, see
+-- # std_2_6_33_character_transliteration.sql).
 VALUES TRANSLATE('abc' USING x);
--- error 42601: syntax error: unexpected USING at line 1, column 24 near "TRANSLATE('abc' USING x"
+-- error 42704: no such translation: ":memory:".INFORMATION_SCHEMA.X
 
 -- # The flagger.
 /* flags */

@@ -323,6 +323,8 @@ fn (p PreparedStmt) changes_database_name() string {
 		DeleteStatementPositioned, DeleteStatementSearched { 'DELETE' }
 		DropCharacterSetStatement { 'DROP CHARACTER SET' }
 		DropCollationStatement { 'DROP COLLATION' }
+		DropTransliterationStatement { 'DROP TRANSLATION' }
+		TransliterationDefinition { 'CREATE TRANSLATION' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }

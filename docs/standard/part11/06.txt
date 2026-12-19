@@ -418,11 +418,11 @@
 6.51/DE/2                n/a          - - transforms (S241)
 6.51/DE/3                n/a          - - transforms (S241)
 # 6.52, TRANSLATIONS base table
-6.52                     n/a          - - translations (F695)
-6.52/DE/1                n/a          - - translations (F695)
-6.52/DE/2                n/a          - - translations (F695)
-6.52/DE/3                n/a          - - translations (F695)
-6.52/DE/4                n/a          - - translations (F695)
+6.52                     implemented  vsql/std_11_5_63_translations.v tests/std_11_5_63_translations.sql
+6.52/DE/1                implemented  vsql/std_11_5_63_translations.v tests/std_11_5_63_translations.sql
+6.52/DE/2                implemented  vsql/std_11_5_63_translations.v tests/std_11_5_63_translations.sql
+6.52/DE/3                implemented  vsql/std_11_5_63_translations.v tests/std_11_5_63_translations.sql
+6.52/DE/4                implemented  vsql/std_11_5_63_translations.v tests/std_11_5_63_translations.sql
 # 6.53, TRIGGERED_UPDATE_COLUMNS base table
 6.53                     n/a          - - triggers (T211)
 6.53/DE/1                n/a          - - triggers (T211)

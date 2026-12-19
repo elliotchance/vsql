@@ -2356,8 +2356,9 @@ Converts a value to another type, or a string to another character set.
   VALUES CAST('2024-03-15' AS DATE);
   -- COL1: 2024-03-15
 
-The types are named as for `CAST`_. There's no equivalent of
-``CONVERT(expr USING transcoding_name)``, since all text in vsql is UTF-8.
+The types are named as for `CAST`_. ``CONVERT(expr USING utf8)`` is the
+same in vsql, which has only the ``UTF8`` transcoding, since all text in vsql
+is UTF-8.
 
 XML Functions
 -------------

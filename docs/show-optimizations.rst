@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SHOW OPTIMIZATIONS
 ==================
 
@@ -5,13 +7,12 @@ SHOW OPTIMIZATIONS
 
   SHOW OPTIMIZATIONS
 
-``SHOW OPTIMIZATIONS`` returns the code and description of each query
+``SHOW OPTIMIZATIONS`` gives the code and description of each query
 optimization that the ``OPTIMIZATIONS`` column of ``EXPLAIN()`` and
 ``VSQL.LAST_EXPLAIN`` can show (see :doc:`explain` and
-:doc:`query-optimizations`). A code without ``-YY`` is a group.
-``IS_ENABLED`` is ``YES`` or ``NO`` for a code (see :doc:`set-optimizations`),
-and ``NULL`` for a group. It's a query of
-``VSQL.OPTIMIZATIONS`` (see :doc:`vsql-schema`):
+:doc:`query-optimizations`). A code without ``-YY`` is a group. ``IS_ENABLED``
+is ``YES`` or ``NO`` for a code (see :doc:`set-optimizations`), and ``NULL`` for
+a group. It is a query of ``VSQL.OPTIMIZATIONS`` (see :doc:`vsql-schema`):
 
 .. code-block:: sql
 
@@ -19,7 +20,7 @@ and ``NULL`` for a group. It's a query of
    FROM vsql.optimizations
    ORDER BY code
 
-It can't have ``IN`` or ``LIKE``. It's flagged as ``V016-01``.
+It cannot have ``IN`` or ``LIKE``. Its flag is ``V016-01``.
 
 .. code-block:: sql
 

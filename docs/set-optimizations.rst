@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SET OPTIMIZATIONS
 =================
 
@@ -15,55 +17,84 @@ Syntax
 
 ``SET OPTIMIZATIONS`` turns query optimizations off (``DISABLE``) and on again
 (``ENABLE``) for the connection (see :doc:`query-optimizations`). All of them
-are on when the connection opens. vsql then makes its plans as if it can't use
+are on when the connection opens. vsql then makes its plans as if it cannot use
 the optimizations that are off. Use it to:
 
-- Find if an optimization causes a wrong result or an error. If the result is
-  correct when it's off, the optimization has a bug.
-- Stop vsql from using an optimization that has a bug, until a new version
-  fixes it.
+- Find if an optimization causes an incorrect result or an error. If the result
+  is correct when the optimization is off, the optimization has a bug.
+- Stop the use of an optimization that has a bug, until a new version of vsql
+  repairs it.
 - See how much faster a query is with an optimization.
 
-``<codes>`` is a character string, which can be a parameter. It's a list of
-codes, separated by ``,``. Each one can be:
+``<codes>`` is a character string, and it can be a parameter. It is a list of
+codes, with ``,`` between them. Each item can be:
 
-- A code, such as ``Q301-01``.
-- A group, such as ``Q301``, which is each code in the group.
-- An area, such as ``Q3``, which is each code of the joins.
-- ``ALL``, which is each code.
+.. list-table::
+  :header-rows: 1
 
-The case of the letters and the spaces don't matter. A code that isn't known is
-a ``22023`` error, and no optimization changes. ``NULL`` is a ``22004`` error.
-``ALL`` without quotes is the same as ``'ALL'``.
+  * - Item
+    - Example
+    - Codes
+
+  * - A code
+    - ``Q301-01``
+    - That code.
+
+  * - A group
+    - ``Q301``
+    - Each code in the group.
+
+  * - An area
+    - ``Q3``
+    - Each code of the area (``Q3`` is the joins).
+
+  * - ``ALL``
+    - ``ALL``
+    - Each code.
+
+Uppercase and lowercase letters are the same, and vsql ignores spaces.
+``ALL`` without quotes is the same as ``'ALL'``. The errors are:
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``22023``
+    - A code that vsql does not know. No optimization changes.
+
+  * - ``22004``
+    - ``NULL``.
 
 ``DISABLE`` turns off the codes, and ``ENABLE`` turns them on. The other codes
-don't change. So these statements turn off all of the joins except Q302:
+do not change. Thus, these statements turn off all of the joins, but not Q302:
 
 .. code-block:: sql
 
   SET OPTIMIZATIONS DISABLE 'Q3';
   SET OPTIMIZATIONS ENABLE 'Q302';
 
-``SET OPTIMIZATIONS`` doesn't start a transaction, and it can be used in one.
-``ROLLBACK`` doesn't undo it. After it, a query that ran before is planned
-again (Q501-01), so a plan that vsql kept doesn't use an optimization that is
-off.
+``SET OPTIMIZATIONS`` does not start a transaction, and you can use it in a
+transaction. ``ROLLBACK`` does not remove its change. After it, vsql plans a
+query that ran before again (Q501-01). Thus, a plan that vsql kept does not use
+an optimization that is off.
 
 The ``IS_ENABLED`` column of ``SHOW OPTIMIZATIONS`` (see
 :doc:`show-optimizations`) and ``VSQL.OPTIMIZATIONS`` (see
 :doc:`vsql-schema`) is ``NO`` for each code that is off.
 
 The ``disabled_optimizations`` field of ``ConnectionOptions`` turns the codes
-off when the connection opens, in the same way as ``SET OPTIMIZATIONS
-DISABLE`` (see :doc:`v-api`). A code that isn't known is an error when the
-connection opens.
+off when the connection opens, in the same way as ``SET OPTIMIZATIONS DISABLE``
+(see :doc:`v-api`). If vsql does not know a code, the connection does not open,
+and it gives an error.
 
-The result of a query is the same with or without an optimization, except for
-what the rules of its code say (see :doc:`query-optimizations`). For example,
-without Q102-01 a view calculates each column, so an error in a column that the
-query doesn't use is raised.
+The result of a query is the same with or without an optimization, but the
+rules of its code can give exceptions (see :doc:`query-optimizations`). For
+example, without Q102-01, a view calculates each column. Thus, a column that
+the query does not use can cause an error.
 
-``SET OPTIMIZATIONS`` is a vsql extension, flagged as ``V017-01`` (see
+``SET OPTIMIZATIONS`` is a vsql extension, with the flag ``V017-01`` (see
 :doc:`sql-flagging-v0xx`).
 
 Examples

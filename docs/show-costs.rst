@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SHOW COSTS
 ==========
 
@@ -5,8 +7,9 @@ SHOW COSTS
 
   SHOW COSTS
 
-``SHOW COSTS`` returns the weights of the costs of the current catalog, which
-``SET COSTS`` changes (see :doc:`set-costs`). It's a query of ``VSQL.COSTS``:
+``SHOW COSTS`` gives the weights of the costs of the current catalog.
+``SET COSTS`` changes these weights (see :doc:`set-costs`). ``SHOW COSTS`` is a
+query of ``VSQL.COSTS``:
 
 .. code-block:: sql
 
@@ -14,7 +17,7 @@ SHOW COSTS
    FROM vsql.costs
    ORDER BY name
 
-It can't have ``IN`` or ``LIKE``. It's flagged as ``V019-01``.
+It cannot have ``IN`` or ``LIKE``. Its flag is ``V019-01``.
 
 .. code-block:: sql
 

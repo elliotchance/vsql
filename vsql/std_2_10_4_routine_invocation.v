@@ -432,10 +432,11 @@ fn using_function(f Func, using string, arg_types []Type) !Func {
 // It has some of the characteristics of an SQL-invoked routine (ISO/IEC
 // 9075-2:2023, 4.35, SQL-invoked routines).
 struct Func {
-	name        string
-	arg_types   []Type
-	is_agg      bool
-	func        fn (FunctionContext, []Value) !Value // not used by aggregates, see eval_set_function
+	name      string
+	arg_types []Type
+	is_agg    bool
+	// func is nil for an aggregate function, see eval_set_function.
+	func        fn (FunctionContext, []Value) !Value = unsafe { nil }
 	return_type Type
 	// called_on_null_input means that vsql calls the function also when an
 	// argument is NULL. If not, the result is NULL, and vsql does not call the

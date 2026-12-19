@@ -23,13 +23,14 @@ fn register_bench_command(mut cmd cli.Command) {
 	bench_cmd.add_flag(cli.Flag{
 		flag:        .int
 		name:        'size'
-		description: 'Multiplies the number of rows (and other actions) of the benchmark:\ntpc-b: such as 10 for 1,000,000 accounts (default 1)\nspeedtest1: most tables have 500 rows for each size (default 10)\nbig: the MiB of values to insert, at least 10 (default 100)'
+		description: 'Multiplies the number of rows (and other actions) of the benchmark:\ntpc-b: such as 10 for 1,000,000 accounts (default 1)\nestimates: 1,000 customers and 10,000 orders for each size (default 1)\nspeedtest1: most tables have 500 rows for each size (default 10)\nbig: the MiB of values to insert, at least 10 (default 100)'
 	})
 	bench_cmd.add_flag(cli.Flag{
 		flag:        .string
 		name:        'suite'
 		description: 'The suite to run:\n' +
 			'big: insert values of 1 to 10 MiB until they add up to -size MiB, and read them back\n' +
+			'estimates: how close the estimates of the query planner are to the real rows\n' +
 			'speedtest1: the tests of speedtest1 from SQLite\n' +
 			'tpc-b: tpc-b-setup, tpc-b-oltp and tpc-b-check, in that order (the default)\n' +
 			'tpc-b-check: check the rows of a -file from tpc-b-setup\n' +
@@ -65,8 +66,9 @@ fn bench_command(cmd cli.Command) ! {
 	}
 
 	suite := cmd.flags.get_string('suite') or { '' }
-	if suite !in ['', 'tpc-b', 'tpc-b-setup', 'tpc-b-oltp', 'tpc-b-check', 'big', 'speedtest1'] {
-		return error('unknown suite: ${suite} (expected tpc-b, tpc-b-setup, tpc-b-oltp, tpc-b-check, big or speedtest1)')
+	if suite !in ['', 'tpc-b', 'tpc-b-setup', 'tpc-b-oltp', 'tpc-b-check', 'big', 'speedtest1',
+		'estimates'] {
+		return error('unknown suite: ${suite} (expected tpc-b, tpc-b-setup, tpc-b-oltp, tpc-b-check, big, speedtest1 or estimates)')
 	}
 	big := suite == 'big'
 	all := suite in ['', 'tpc-b']
@@ -92,6 +94,12 @@ fn bench_command(cmd cli.Command) ! {
 			return error('-duration can not be used with -suite speedtest1, which runs each test once')
 		}
 		return speedtest1(file, if size > 0 { size } else { 10 }, isolation)
+	}
+	if suite == 'estimates' {
+		if (cmd.flags.get_int('duration') or { 0 }) != 0 || isolation != '' {
+			return error('-duration and -isolation can not be used with -suite estimates, which has no transactions')
+		}
+		return bench_estimates(file, if size > 0 { size } else { 1 })
 	}
 
 	// tpc-b-oltp and tpc-b-check need the rows that tpc-b-setup inserted. A new
@@ -126,15 +134,7 @@ fn bench_command(cmd cli.Command) ! {
 	// The output is one "name=value" line for each setting and result, so
 	// people can read it, and a shell can read it (with source). The "#" lines
 	// are headings (and comments to a shell).
-	println('# vsql bench')
-	print_value('build_version', vsql.build_version())
-	print_value('build_commit', vsql.build_commit())
-	print_value('build_date', vsql.build_date())
-	print_value('build_v_version', vsql.build_v_version())
-	print_value('build_v_commit', vsql.build_v_commit())
-	print_value('build_c_compiler', vsql.build_c_compiler())
-	print_value('suite', if suite == '' { 'tpc-b' } else { suite })
-	print_value('file', file)
+	print_heading(if suite == '' { 'tpc-b' } else { suite }, file)
 	big_mib := if size > 0 { size } else { big_default_mib }
 	print_value('size', if big { big_mib.str() } else { benchmark.branch_rows.str() })
 	if oltp {
@@ -157,11 +157,18 @@ fn bench_command(cmd cli.Command) ! {
 	benchmark.print_peak_memory()
 }
 
-// speedtest1 runs -suite speedtest1, with the same "name=value" heading as the
-// other suites. Its results are one line for each test, like SQLite's.
-fn speedtest1(file string, size int, isolation string) ! {
+// bench_estimates runs -suite estimates, with the same "name=value" heading as
+// the other suites.
+fn bench_estimates(file string, size int) ! {
 	mut conn := vsql.open(file)!
+	print_heading('estimates', file)
+	print_value('size', size.str())
+	estimates(mut conn, size)!
+}
 
+// print_heading prints the "name=value" lines of the build, the suite and the
+// file, which each suite starts with.
+fn print_heading(suite string, file string) {
 	println('# vsql bench')
 	print_value('build_version', vsql.build_version())
 	print_value('build_commit', vsql.build_commit())
@@ -169,8 +176,16 @@ fn speedtest1(file string, size int, isolation string) ! {
 	print_value('build_v_version', vsql.build_v_version())
 	print_value('build_v_commit', vsql.build_v_commit())
 	print_value('build_c_compiler', vsql.build_c_compiler())
-	print_value('suite', 'speedtest1')
+	print_value('suite', suite)
 	print_value('file', file)
+}
+
+// speedtest1 runs -suite speedtest1, with the same "name=value" heading as the
+// other suites. Its results are one line for each test, like SQLite's.
+fn speedtest1(file string, size int, isolation string) ! {
+	mut conn := vsql.open(file)!
+
+	print_heading('speedtest1', file)
 	print_value('size', size.str())
 	print_value('isolation', if isolation == '' { 'serializable' } else { isolation })
 

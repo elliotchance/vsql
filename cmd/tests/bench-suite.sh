@@ -24,3 +24,17 @@ expect_error 'unknown suite: foo' -suite foo
 expect_error '-duration can not be used with -suite speedtest1' -suite speedtest1 -duration 1
 expect_error '-size must be at least 1' -suite speedtest1 -size -1
 expect_error 'unknown isolation level: foo' -suite speedtest1 -isolation foo
+expect_error '-duration and -isolation can not be used with -suite estimates' -suite estimates -duration 1
+
+# The estimates suite takes a few seconds at -size 1.
+output=$($VSQL bench -suite estimates)
+for name in full_q1_error full_median_error full_max_error sample_10_cost_max_error; do
+  case "$output" in
+    *"$name="*) ;;
+    *)
+      echo "$output"
+      echo "missing $name"
+      exit 1
+      ;;
+  esac
+done

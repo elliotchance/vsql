@@ -50,6 +50,8 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q402 DESCRIPTION: Ends of a key. IS_ENABLED: NULL
 -- CODE: Q402-01 DESCRIPTION: MIN and MAX of the first column of the PRIMARY KEY read only its first and last rows. IS_ENABLED: YES
 -- CODE: Q402-02 DESCRIPTION: MIN and MAX of the first column of an index read only its first and last entries that are not NULL. IS_ENABLED: YES
+-- CODE: Q403 DESCRIPTION: Count without rows. IS_ENABLED: NULL
+-- CODE: Q403-01 DESCRIPTION: COUNT(*) of a table counts its rows without reading them. IS_ENABLED: YES
 -- CODE: Q501 DESCRIPTION: Kept plans. IS_ENABLED: NULL
 -- CODE: Q501-01 DESCRIPTION: A query that runs again uses the plan that vsql kept. IS_ENABLED: YES
 

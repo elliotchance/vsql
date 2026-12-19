@@ -377,6 +377,13 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 					description: 'Use the rows of step ${from} as ${short_name(operation.table_name)}'
 				}
 			}
+			if operation.count_only {
+				return PlanStep{
+					operator:    'SCAN'
+					object_name: operation.table_name.str()
+					description: 'Count the rows of ${short_name(operation.table_name)}'
+				}
+			}
 			reverse := if operation.reverse { ' in reverse order' } else { '' }
 			return PlanStep{
 				operator:    'SCAN'

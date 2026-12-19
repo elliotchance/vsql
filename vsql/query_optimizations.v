@@ -74,6 +74,8 @@ const query_optimizations = [
 	QueryOptimization{'Q402', 'Ends of a key.'},
 	QueryOptimization{optimization_primary_key_ends, 'MIN and MAX of the first column of the PRIMARY KEY read only its first and last rows.'},
 	QueryOptimization{optimization_index_ends, 'MIN and MAX of the first column of an index read only its first and last entries that are not NULL.'},
+	QueryOptimization{'Q403', 'Count without rows.'},
+	QueryOptimization{optimization_count_rows, 'COUNT(*) of a table counts its rows without reading them.'},
 	QueryOptimization{'Q501', 'Kept plans.'},
 	QueryOptimization{optimization_kept_plan, 'A query that runs again uses the plan that vsql kept.'},
 ]
@@ -109,6 +111,7 @@ const optimization_primary_key_order = 'Q401-01'
 const optimization_index_order = 'Q401-02'
 const optimization_primary_key_ends = 'Q402-01'
 const optimization_index_ends = 'Q402-02'
+const optimization_count_rows = 'Q403-01'
 const optimization_kept_plan = 'Q501-01'
 
 // add_optimization adds the code of an optimization to operation i of the
@@ -168,6 +171,11 @@ fn operation_optimizations(operation PlanOperation) []string {
 		WhereOperation {
 			for compiled in operation.compiled {
 				compiled.add_optimizations(mut codes)
+			}
+		}
+		TableOperation {
+			if operation.count_only {
+				codes << optimization_count_rows
 			}
 		}
 		ExprOperation {

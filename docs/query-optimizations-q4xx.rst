@@ -35,6 +35,12 @@ of the examples.
      - ``MIN`` and ``MAX`` of the first column of an index read only its first
        and last entries that are not ``NULL``.
 
+   * - ``Q403``
+     - Count without rows.
+
+   * - ``Q403-01``
+     - ``COUNT(*)`` of a table counts its rows without reading them.
+
 Q401: Key Order
 ---------------
 
@@ -167,4 +173,32 @@ first and last entries that are not ``NULL``.
    SELECT step, description, optimizations FROM EXPLAIN('SELECT MAX(x) FROM t');
    -- STEP: 1 DESCRIPTION: Read T by index T_X, only the first and last rows OPTIMIZATIONS: Q402-02
    -- STEP: 2 DESCRIPTION: Calculate MAX(X) for all of the rows of step 1 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2 OPTIMIZATIONS: NULL
+
+Q403: Count Without Rows
+------------------------
+
+``COUNT(*)`` needs only the number of rows, not their values. Thus, vsql can
+count the rows of a table without reading their columns, and without making a
+row for each.
+
+**Q403-01**: ``COUNT(*)`` of a table counts its rows without reading them.
+
+1. The query reads all of one table, without a correlation name, ``WHERE`` or
+   ``GROUP BY``.
+2. Each aggregate function of the query (in the select list, ``HAVING`` and
+   ``ORDER BY``) is ``COUNT(*)``, without a ``FILTER``. It can be more than one
+   time, and in an expression, such as ``COUNT(*) + 1``.
+3. The query uses no column of the table. A subquery that uses no column of the
+   table is permitted.
+4. vsql counts each row that the transaction can see, the same rows that a read
+   of the table gives. The step that counts shows the number of rows that it
+   counted.
+5. When the code is off, vsql reads all of the rows of the table.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT COUNT(*) FROM t');
+   -- STEP: 1 DESCRIPTION: Count the rows of T OPTIMIZATIONS: Q403-01
+   -- STEP: 2 DESCRIPTION: Calculate COUNT(*) for all of the rows of step 1 OPTIMIZATIONS: NULL
    -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2 OPTIMIZATIONS: NULL

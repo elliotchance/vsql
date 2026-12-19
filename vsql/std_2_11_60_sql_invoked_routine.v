@@ -20,7 +20,7 @@ import time
 //       CONTAINS SQL RETURN amount * 1.1
 //
 //   The file has the function (see SqlFunction), so it is a part of the schema
-//   like a view. A function can only be CONTAINS SQL, so its body cannot have
+//   like a view. A function is CONTAINS SQL or NO SQL, so its body cannot have
 //   a subquery. A schema cannot have two functions with the same name, because
 //   vsql does not support overloading (Feature T321-01 is "User-defined
 //   functions with no overloading").
@@ -47,6 +47,9 @@ mut:
 	// result is NULL when an argument is NULL, and vsql does not call the
 	// function.
 	called_on_null_input bool = true
+	// sql_data_access is the <SQL-data access indication> of an SQL routine:
+	// CONTAINS SQL or NO SQL. It is empty for an external routine.
+	sql_data_access string
 }
 
 // A ReturnStatement is the <return statement> that is the <SQL routine body>
@@ -245,9 +248,9 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 		return sqlstate_42601('a function with RETURN cannot have a <parameter style clause>')
 	}
 
-	// The body of an SQL function is an SQL statement, so it cannot be NO SQL.
-	// It is implementation-defined if a CONTAINS SQL body can read SQL-data.
-	// vsql does not permit it: a body cannot have a subquery (see
+	// The body of an SQL function is an SQL statement, so it is CONTAINS SQL
+	// or NO SQL. It is implementation-defined if a CONTAINS SQL body can read
+	// SQL-data. vsql does not permit it: a body cannot have a subquery (see
 	// Clause.routine_body). Thus, a function cannot read or change SQL-data
 	// yet.
 	//
@@ -255,12 +258,10 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 	access := characteristics[.sql_data_access] or {
 		return sqlstate_42601('CREATE FUNCTION must have an <SQL-data access indication>, such as CONTAINS SQL')
 	}
-	if access == 'NO SQL' {
-		return sqlstate_42601('a function with RETURN cannot be NO SQL')
+	if access !in ['CONTAINS SQL', 'NO SQL'] {
+		return sqlstate_0a000('${access} is not supported for a function with RETURN, only CONTAINS SQL or NO SQL')
 	}
-	if access != 'CONTAINS SQL' {
-		return sqlstate_0a000('${access} is not supported for a function with RETURN, only CONTAINS SQL')
-	}
+	f.sql_data_access = access
 
 	if _ := characteristics[.specific] {
 		return sqlstate_0a000('SPECIFIC is not supported for CREATE FUNCTION')
@@ -319,6 +320,7 @@ fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) Sql
 		parameters:           stmt.parameters
 		return_type:          stmt.return_type
 		called_on_null_input: stmt.called_on_null_input
+		sql_data_access:      stmt.sql_data_access
 		body:                 body.text
 	}
 }

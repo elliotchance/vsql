@@ -1389,11 +1389,12 @@ as it is in a key, such as ``PUBLIC.ADD_TAX``) contains an SQL function (see
 
   CREATE FUNCTION "PUBLIC"."ADD_TAX"("AMOUNT" NUMERIC(10, 2)) RETURNS NUMERIC(10, 2) CONTAINS SQL RETURN amount * 1.1
 
-It always has the names and types of the parameters, and the type of the
-result. It has ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the
-function has it. vsql keeps the ``RETURN`` as it was written, the same as the
-query of a `View Object`_. Thus, vsql finds its names again each time that it
-reads the function, in the schema of the function.
+It always has the names and types of the parameters, the type of the result and
+the SQL-data access indication (``CONTAINS SQL`` or ``NO SQL``). It has
+``RETURNS NULL ON NULL INPUT`` (after it) when the function has it. vsql keeps
+the ``RETURN`` as it was written, the same as the query of a `View Object`_.
+Thus, vsql finds its names again each time that it reads the function, in the
+schema of the function.
 
 Index Object
 ------------

@@ -79,8 +79,8 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 //   11.a).
 // - EXTERNAL_NAME, EXTERNAL_LANGUAGE and PARAMETER_STYLE are NULL (Description,
 //   12.b).
-// - SQL_DATA_ACCESS is CONTAINS SQL, the only SQL-data access that it can have
-//   (see new_sql_function).
+// - SQL_DATA_ACCESS is the SQL-data access indication of the function,
+//   CONTAINS SQL or NO SQL (see new_sql_function).
 // - SQL_PATH is the SQL-path that the body uses: the schema of the function,
 //   then VSQL (Description, 13.a, see find_function_in).
 // - SECURITY_TYPE is NULL, because vsql does not support Feature T324,
@@ -96,7 +96,7 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 		'EXTERNAL_NAME':      null_varchar
 		'EXTERNAL_LANGUAGE':  null_varchar
 		'PARAMETER_STYLE':    null_varchar
-		'SQL_DATA_ACCESS':    new_varchar_value('CONTAINS SQL')
+		'SQL_DATA_ACCESS':    new_varchar_value(function.sql_data_access)
 		'SQL_PATH':           new_varchar_value('${delimit_identifier(function.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
 		'SECURITY_TYPE':      null_varchar
 	}

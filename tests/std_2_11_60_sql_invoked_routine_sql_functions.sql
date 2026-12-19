@@ -7,6 +7,22 @@ VALUES ROW(add_tax(10), add_one(1), public.add_one(2), "PUBLIC"."ADD_ONE"(3));
 -- msg: CREATE FUNCTION 1
 -- COL1: 11.00 COL2: 2 COL3: 3 COL4: 4
 
+-- # The SQL-data access indication is CONTAINS SQL or NO SQL. The ROUTINES
+-- # view has the indication of each function.
+CREATE FUNCTION no_sql(x INTEGER) RETURNS INTEGER NO SQL RETURN x + 1;
+CREATE FUNCTION no_sql_twice(x INTEGER) RETURNS INTEGER NO SQL RETURN x + x;
+CREATE FUNCTION has_sql(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x - 1;
+VALUES ROW(no_sql(1), no_sql_twice(3), has_sql(4));
+SELECT routine_name, sql_data_access FROM information_schema.routines
+  WHERE routine_name IN ('HAS_SQL', 'NO_SQL', 'NO_SQL_TWICE') ORDER BY routine_name;
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- COL1: 2 COL2: 6 COL3: 3
+-- ROUTINE_NAME: HAS_SQL SQL_DATA_ACCESS: CONTAINS SQL
+-- ROUTINE_NAME: NO_SQL SQL_DATA_ACCESS: NO SQL
+-- ROUTINE_NAME: NO_SQL_TWICE SQL_DATA_ACCESS: NO SQL
+
 -- # The arguments are assigned to the types of the parameters, and the value of
 -- # the body is assigned to the type of the result.
 CREATE FUNCTION pad(s CHARACTER(5)) RETURNS CHARACTER VARYING(10) CONTAINS SQL RETURN s || '|';
@@ -160,13 +176,12 @@ CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN NEXT VALUE FOR 
 -- error 42804: data type mismatch in RETURN of ":memory:".PUBLIC.F: expected BOOLEAN but got INTEGER
 -- error 42883: function does not exist: F(INTEGER)
 -- error 42601: syntax error: an aggregate function cannot be used in a function
--- error 0A000: a subquery cannot be used in a function, because it can only be CONTAINS SQL
+-- error 0A000: a subquery cannot be used in a function, because a function cannot read SQL-data
 -- error 42601: syntax error: a function can't contain a parameter
 -- error 42601: syntax error: NEXT VALUE FOR cannot be used in a function
 
 -- # The characteristics of a function with RETURN.
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER RETURN x;
-CREATE FUNCTION f(x INTEGER) RETURNS INTEGER NO SQL RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER READS SQL DATA RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER MODIFIES SQL DATA RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE C CONTAINS SQL RETURN x;
@@ -177,9 +192,8 @@ CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL CONTAINS SQL RETURN x;
 CREATE FUNCTION f(INTEGER) RETURNS INTEGER CONTAINS SQL RETURN 1;
 CREATE FUNCTION f(x INTEGER, x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x;
 -- error 42601: syntax error: CREATE FUNCTION must have an <SQL-data access indication>, such as CONTAINS SQL
--- error 42601: syntax error: a function with RETURN cannot be NO SQL
--- error 0A000: READS SQL DATA is not supported for a function with RETURN, only CONTAINS SQL
--- error 0A000: MODIFIES SQL DATA is not supported for a function with RETURN, only CONTAINS SQL
+-- error 0A000: READS SQL DATA is not supported for a function with RETURN, only CONTAINS SQL or NO SQL
+-- error 0A000: MODIFIES SQL DATA is not supported for a function with RETURN, only CONTAINS SQL or NO SQL
 -- error 42601: syntax error: a function with RETURN must be LANGUAGE SQL, not LANGUAGE C
 -- error 42601: syntax error: a function with RETURN cannot have a <parameter style clause>
 -- error 0A000: DETERMINISTIC is not supported for CREATE FUNCTION

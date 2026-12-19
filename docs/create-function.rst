@@ -17,12 +17,12 @@ Syntax
     RETURNS <type>
     [ LANGUAGE SQL ]
     [ NOT DETERMINISTIC ]
-    CONTAINS SQL
+    { CONTAINS SQL | NO SQL }
     [ CALLED ON NULL INPUT | RETURNS NULL ON NULL INPUT ]
     RETURN <expression>
 
 The characteristics (the lines from ``RETURNS`` to ``RETURN``) can be in any
-order, but ``CONTAINS SQL`` is necessary.
+order, but ``CONTAINS SQL`` or ``NO SQL`` must be given.
 
 .. code-block:: sql
 
@@ -31,6 +31,12 @@ order, but ``CONTAINS SQL`` is necessary.
   VALUES add_tax(10);
   -- msg: CREATE FUNCTION 1
   -- COL1: 11.00
+
+  CREATE FUNCTION twice(x INTEGER) RETURNS INTEGER
+    NO SQL RETURN x * 2;
+  VALUES twice(3);
+  -- msg: CREATE FUNCTION 1
+  -- COL1: 6
 
 vsql creates the function in the current schema, unless its name has a schema.
 Each function in a schema must have its own name: there is no overloading.
@@ -43,10 +49,10 @@ parameter, or a type that vsql can cast to it implicitly.
 
 The expression can use a parameter with its name, or with the name of the
 function before it (such as ``add_tax.amount``). It can call other functions.
-A function can only be ``CONTAINS SQL``: it does not read or change tables.
-Thus, the expression cannot have a subquery, an aggregate function,
-``NEXT VALUE FOR`` or a dynamic parameter (``?``). ``RETURN NULL`` returns a
-``NULL`` of the type of the result.
+A function can only be ``CONTAINS SQL`` or ``NO SQL``: it does not read or
+change tables. Thus, the expression cannot have a subquery, an aggregate
+function, ``NEXT VALUE FOR`` or a dynamic parameter (``?``). ``RETURN NULL``
+returns a ``NULL`` of the type of the result.
 
 vsql finds the names in the expression in the schema of the function. It does
 this when it creates the function and when you call the function. Thus, the
@@ -120,8 +126,8 @@ vsql finds a function without a schema with the SQL path:
 A view or a different function that calls a function depends on it. Thus, you
 cannot drop the function with ``RESTRICT`` (see :doc:`drop-function`). The
 routines and their parameters are in the ``ROUTINES`` and ``PARAMETERS``
-views. The views that call them are in ``VIEW_ROUTINE_USAGE`` (see
-:doc:`information-schema`).
+views (``SQL_DATA_ACCESS`` is the indication of the function). The views that
+call them are in ``VIEW_ROUTINE_USAGE`` (see :doc:`information-schema`).
 
 ``CREATE FUNCTION`` with ``LANGUAGE C`` and ``EXTERNAL`` registers a function
 in the ``VSQL`` schema. The function is written in a different language (see

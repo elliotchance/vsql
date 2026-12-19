@@ -31,19 +31,21 @@ struct SqlFunction {
 	parameters           []SqlParameterDeclaration
 	return_type          Type
 	called_on_null_input bool
+	// sql_data_access is the <SQL-data access indication>, CONTAINS SQL or
+	// NO SQL.
+	sql_data_access string
 	// body is the <return value> of the RETURN, as it was written.
 	body string
 	tid  u64
 }
 
-// bytes is the SQL of the function, which the file has. It is always CONTAINS
-// SQL, because that is the only SQL-data access that a function with RETURN
-// can have (see new_sql_function).
+// bytes is the SQL of the function, which the file has. It has the SQL-data
+// access indication that the function was created with (see new_sql_function).
 fn (f SqlFunction) bytes() []u8 {
 	parameters := f.parameters.map('${delimit_identifier(it.name)} ${it.typ}').join(', ')
 	null_call := if f.called_on_null_input { '' } else { ' RETURNS NULL ON NULL INPUT' }
 
-	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} CONTAINS SQL${null_call} RETURN ${escape_definition_strings(f.body)}'.bytes()
+	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} ${f.sql_data_access}${null_call} RETURN ${escape_definition_strings(f.body)}'.bytes()
 }
 
 // new_sql_function_from_bytes reads a Function Object, which is only ever a
@@ -63,6 +65,7 @@ fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunc
 		parameters:           stmt.parameters
 		return_type:          stmt.return_type
 		called_on_null_input: stmt.called_on_null_input
+		sql_data_access:      stmt.sql_data_access
 		body:                 body.text
 		tid:                  tid
 	}
@@ -140,7 +143,8 @@ fn (f SqlFunction) return_statement() !ReturnStatement {
 // compile compiles the body of the function, for CREATE FUNCTION and for each
 // call. The name of the function must have its catalog. The body cannot have:
 //
-// - A subquery, because the function is CONTAINS SQL (see new_sql_function).
+// - A subquery, because the function cannot read SQL-data (see
+//   new_sql_function).
 // - A parameter (see SchemaFunction.create).
 // - An aggregate function, because the body has no group of rows.
 // - A NEXT VALUE FOR. vsql does not support it in a function yet.

@@ -845,3 +845,180 @@ fn (e StepEstimate) value() Value {
 
 	return new_bigint_value(math.max(i64(math.round(rows)), 1))
 }
+
+// EstimatedWork is the work that a step is expected to do each time that it
+// runs, for the ESTIMATED_ columns of EXPLAIN() and VSQL.LAST_EXPLAIN. Each
+// count is the same kind of work as in StepWork, so that it can be compared
+// with the ACTUAL_ columns.
+struct EstimatedWork {
+	rows_read   f64
+	pages_read  f64
+	evaluations f64
+	hash_probes f64
+}
+
+// estimate_work is the work that a step is expected to do each time that it
+// runs. It uses the estimate of the step and of the steps before it (see
+// estimate_step). It is none when vsql does not know the rows of the step or
+// of its inputs. A step that only passes on its rows (such as LIMIT) does no
+// work. hash_outer is the outer step of a HASH_BUILD (see operation_steps).
+fn estimate_work(operation PlanOperation, step PlanStep, steps []PlanStep, hash_outer int) ?EstimatedWork {
+	rows := step.estimate.rows?
+	mut e := Estimator{
+		conn:  operation.connection()
+		steps: steps
+	}
+	input := e.input(step.input_1).rows
+	match step.operator {
+		'SCAN' {
+			if operation is TableOperation {
+				s := e.table_statistics(operation.table)?
+				layout := s.layout?
+				return EstimatedWork{
+					rows_read:  rows
+					pages_read: f64(layout.depth + layout.pages)
+				}
+			}
+		}
+		'PK_RANGE', 'INDEX_RANGE' {
+			if operation is KeyOperation {
+				return e.key_work(operation, rows)
+			}
+		}
+		'KEY_UNION' {
+			// Each key reads its rows, also a row that a key before it read.
+			if operation is KeyUnionOperation {
+				mut rows_read := 0.0
+				mut pages_read := 0.0
+				for key in operation.keys {
+					key_rows := e.key_estimate(*key, key.table.column_ids()).rows?
+					work := e.key_work(*key, key_rows)?
+					rows_read += work.rows_read
+					pages_read += work.pages_read
+				}
+				return EstimatedWork{
+					rows_read:  rows_read
+					pages_read: pages_read
+				}
+			}
+		}
+		'FILTER' {
+			// The whole condition is one evaluation (see StepWork).
+			return EstimatedWork{
+				evaluations: input?
+			}
+		}
+		'PROJECT' {
+			if operation is ExprOperation {
+				used := operation.exprs.len - operation.unused.filter(it).len
+				return EstimatedWork{
+					evaluations: input? * used
+				}
+			}
+		}
+		'SORT' {
+			if operation is OrderOperation {
+				return EstimatedWork{
+					evaluations: input? * operation.order.len
+				}
+			}
+		}
+		'DISTINCT' {
+			if operation is DistinctOperation {
+				return EstimatedWork{
+					evaluations: input? * operation.exprs.len
+					hash_probes: input?
+				}
+			}
+		}
+		'HASH_AGGREGATE' {
+			if operation is GroupOperation {
+				return EstimatedWork{
+					evaluations: input? * operation.group_exprs.len
+					hash_probes: input?
+				}
+			}
+		}
+		'NL_JOIN' {
+			// The condition is evaluated for each pair of rows.
+			return EstimatedWork{
+				evaluations: input? * e.input(step.input_2).rows?
+			}
+		}
+		'INDEX_NL_JOIN' {
+			// The condition is evaluated for each pair of rows that the lookup
+			// finds.
+			return EstimatedWork{
+				evaluations: rows
+			}
+		}
+		'HASH_BUILD' {
+			// The hash table is of the side with fewer rows (see join_rows).
+			// When that is the outer side, this step also calculates the keys
+			// of each inner row, and looks for them in the hash table.
+			if operation is JoinOperation {
+				keys := hash_table_keys(operation).len
+				inner := input?
+				outer := e.input(hash_outer).rows?
+				if outer < inner {
+					return EstimatedWork{
+						evaluations: (outer + inner) * keys
+						hash_probes: inner
+					}
+				}
+				return EstimatedWork{
+					evaluations: inner * keys
+				}
+			}
+		}
+		'HASH_JOIN' {
+			// When the hash table is of the inner side, each outer row
+			// calculates its keys and looks for them in the hash table. The
+			// condition is evaluated for each pair of rows with the same hash
+			// value.
+			if operation is JoinOperation {
+				outer := input?
+				if outer < e.input(step.input_2).rows? {
+					return EstimatedWork{
+						evaluations: rows
+					}
+				}
+				return EstimatedWork{
+					evaluations: outer * hash_table_keys(operation).len + rows
+					hash_probes: outer
+				}
+			}
+		}
+		else {}
+	}
+
+	return EstimatedWork{}
+}
+
+// hash_table_keys are the keys of the hash table of a hash join (see
+// operation_steps).
+fn hash_table_keys(operation JoinOperation) []JoinHashKey {
+	return if operation.lookup == none { operation.hash_keys } else { operation.scan_hash_keys }
+}
+
+// key_work is the work of reading rows by a range of the PRIMARY KEY or an
+// index. The read goes from the root of the B-tree to the first leaf page, and
+// then reads the leaf pages that the rows are in. An index reads its entry of
+// each row, and then the row by its primary key. Thus, it reads each row two
+// times, and it goes from the root again for each row.
+fn (mut e Estimator) key_work(operation KeyOperation, rows f64) ?EstimatedWork {
+	s := e.table_statistics(operation.table)?
+	layout := s.layout?
+	depth := f64(layout.depth)
+	if operation.index != none {
+		return EstimatedWork{
+			rows_read:  2 * rows
+			pages_read: depth * (1 + rows)
+		}
+	}
+
+	return EstimatedWork{
+		rows_read:  rows
+		pages_read: depth + math.ceil(rows * f64(layout.pages) / f64(math.max(s.rows, 1)))
+	}
+}

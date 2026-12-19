@@ -1441,12 +1441,24 @@ version, so a ``ROLLBACK`` undoes it, and ``DROP TABLE`` expires it.
       range (bool), and the smallest and largest values (f64 each). The
       smallest and largest values are 0 when the column has no range.
 
+  * - *Leaf Pages*
+    - i64 (8 bytes)
+    - The number of leaf pages of the rows of the table.
+
+  * - *Depth*
+    - i32 (4 bytes)
+    - The number of pages from the root of the B-tree to a leaf page.
+
 The columns have their names, rather than their positions, so the statistics of
 a column are still found after another column is dropped. It doesn't need a
 newer version (see `Compatibility`_): an older version of vsql ignores it, and
 it doesn't change how rows are written. A Statistics Object of a table that an
 older version dropped is never used, because the table ID is never used
 again.
+
+*Leaf Pages* and *Depth* were added later, so the statistics that an older
+version of vsql collected don't have them. An older version doesn't read past
+the columns, and a newer version reads them only when the object has them.
 
 Write-Ahead Log
 ---------------

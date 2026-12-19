@@ -17,8 +17,20 @@ struct TableStatistics {
 mut:
 	// rows is the number of rows (the versions that are not expired).
 	rows i64
+	// layout is the pages of the table. It is none in the statistics that an
+	// older version of vsql saved, because it did not save it.
+	layout ?TableLayout
 	// columns are the statistics of each column, by the name of the column.
 	columns map[string]ColumnStatistics
+}
+
+// TableLayout is how a table is kept in the B-tree of its file. pages is the
+// number of leaf pages of the table. depth is the number of pages from the
+// root of the B-tree to a leaf page. The planner uses them to estimate the
+// pages that a step reads (see estimate_work).
+struct TableLayout {
+	pages i64
+	depth int
 }
 
 // ColumnStatistics are the statistics of a column. has_range is true when the
@@ -193,6 +205,9 @@ fn (s TableStatistics) bytes() []u8 {
 		b.write_f64(column.min)
 		b.write_f64(column.max)
 	}
+	layout := s.layout or { TableLayout{} }
+	b.write_i64(layout.pages)
+	b.write_i32(layout.depth)
 
 	return b.bytes()
 }
@@ -211,6 +226,13 @@ fn new_table_statistics_from_bytes(data []u8) TableStatistics {
 			has_range: b.read_bool()
 			min:       b.read_f64()
 			max:       b.read_f64()
+		}
+	}
+	// The statistics of an older version of vsql end after the columns.
+	if b.has_more() {
+		s.layout = TableLayout{
+			pages: b.read_i64()
+			depth: b.read_i32()
 		}
 	}
 

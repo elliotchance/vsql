@@ -1,3 +1,6 @@
+.. vernacular: checked
+
+
 VACUUM
 ======
 
@@ -25,117 +28,159 @@ Syntax
     | FREE PAGES
     | TIMEOUT <seconds>
 
-Make the database files of the catalogs smaller.
+``VACUUM`` makes the database files of the catalogs smaller.
 
-A database file never gets smaller on its own. The pages that are no longer
-needed (such as after a ``DELETE`` or ``DROP TABLE``) are kept for the rows that
-are added next (see :doc:`file-format`), and the pages that are left are often
-only partly full. ``VACUUM`` puts the rows, index entries and large values into
-fewer pages, and makes the file shorter. ``VACUUM ANALYZE`` doesn't change
-the pages, it finds out how much space each table and index takes, and what
-``VACUUM`` would make it (see `ANALYZE`_). It also collects the statistics of
-the tables that the query planner uses (see `Statistics`_).
+A database file never gets smaller automatically. vsql keeps the pages that it
+does not use now (such as after a ``DELETE`` or ``DROP TABLE``) for the next
+rows (see :doc:`file-format`). The other pages are frequently only partly full.
+``VACUUM`` puts the rows, index entries and large values into fewer pages, and
+makes the file shorter.
 
-Nothing that can be seen changes: the rows, tables, indexes and sequences are
-the same. Reading the database can be faster afterwards, because there are
+``VACUUM ANALYZE`` does not change the pages. It finds how much space each table
+and index uses, and what ``VACUUM`` can make it (see `ANALYZE`_). It also collects the statistics of the tables that the query
+planner uses (see `Statistics`_).
+
+The data does not change: the rows, tables, indexes and sequences are the same.
+After the ``VACUUM``, vsql can read the database faster, because there are
 fewer pages to read.
 
-The options can be in any order, but each can only be given once, and only one
-of ``COMPACT``, ``FULL`` and ``FREE PAGES`` (otherwise it's a ``42601``
-error).
+The options can be in any sequence, but each option only one time. Only one of
+``COMPACT``, ``FULL`` and ``FREE PAGES`` is permitted. Otherwise, the result is
+a ``42601`` error.
 
 Objects
 ^^^^^^^
 
 The objects come after ``ON``, such as ``VACUUM ON TABLE foo TABLE bar``.
-Without any objects, it's ``ALL``: every catalog of the connection (each one is
-its own file, see :doc:`set-catalog`). Otherwise, only the pages of the objects
-are packed, but the file of each of their catalogs is always shrunk (see
-`COMPACT`_):
+Without objects, it is ``ALL``: each catalog of the connection (each catalog is
+its own file, see :doc:`set-catalog`). Otherwise, ``VACUUM`` packs only the
+pages of the objects. But it always makes the file of each of their catalogs
+shorter (see `COMPACT`_):
 
-- ``CATALOG`` is every object of a catalog. The name is an identifier, so it
-  must be delimited if it isn't upper case (such as ``CATALOG ":memory:"``).
-- ``SCHEMA`` is every table of a schema, with their indexes and large objects.
-- ``TABLE`` is the rows of a table, and its indexes and large values, unless
-  they're ``WITHOUT INDEXES`` or ``WITHOUT LARGE OBJECTS`` (in either order).
-- ``INDEX`` is only the entries of an index.
+.. list-table::
+  :header-rows: 1
 
-The names are found the same way as any other name, so a table or index without
-a schema is in the current schema of the current catalog. It's an error if the
-table (``42P01``), index (``42704``), schema (``3F000``) or catalog (``3D000``)
-doesn't exist, which is checked before anything is changed. The objects can
-overlap (such as ``ON TABLE a INDEX a_v``), but ``ALL`` must be on its own, and
-``WITH`` or ``WITHOUT`` can only be given once for each of ``INDEXES`` and
-``LARGE OBJECTS`` (otherwise it's a ``42601`` error).
+  * - Object
+    - What ``VACUUM`` packs
 
-Packing only some of the objects is quicker than packing every object, such as
-for a table that has a lot of rows replaced while the others don't change. The
-pages at the start and end of an object may also have the objects of another
-table or index, which are packed as well.
+  * - ``CATALOG``
+    - Each object of a catalog. The name is an identifier. Thus, it must be
+      delimited if it is not uppercase (such as ``CATALOG ":memory:"``).
+
+  * - ``SCHEMA``
+    - Each table of a schema, with their indexes and large objects.
+
+  * - ``TABLE``
+    - The rows of a table, and its indexes and large values. ``WITHOUT
+      INDEXES`` and ``WITHOUT LARGE OBJECTS`` (in any sequence) remove them.
+
+  * - ``INDEX``
+    - Only the entries of an index.
+
+vsql finds the names in the same way as all other names. Thus, a table or index
+without a schema is in the current schema of the current catalog. The objects
+can overlap (such as ``ON TABLE a INDEX a_v``). vsql examines the objects before
+it changes a page. The errors are:
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``42P01``
+    - The table does not exist.
+
+  * - ``42704``
+    - The index does not exist.
+
+  * - ``3F000``
+    - The schema does not exist.
+
+  * - ``3D000``
+    - The catalog does not exist.
+
+  * - ``42601``
+    - ``ALL`` is not alone.
+
+  * - ``42601``
+    - ``WITH`` or ``WITHOUT`` is in the statement more than one time for
+      ``INDEXES`` or for ``LARGE OBJECTS``.
+
+To pack only some objects is faster than to pack all objects. For example, use
+it for a table that gets many new rows while the other tables do not change.
+The pages at the start and end of an object can also have the objects of
+another table or index. ``VACUUM`` also packs these objects.
 
 COMPACT
 ^^^^^^^
 
-``COMPACT`` is the default. It does two things:
+``COMPACT`` is the default. It does two steps:
 
-1. The objects of each page of the B-tree are moved into the page before it
-   while they fit, and a page that's left empty is freed. Only the pages that
-   have the same parent page are packed together, so the pages aren't always
-   as full as ``FULL`` makes them. A file from vsql before v1.7.18 can have
-   pages that were left empty when their rows were deleted, which are freed as
-   well.
+1. It moves the objects of each page of the B-tree into the page before it,
+   while they fit, and frees a page that becomes empty. It packs only the pages
+   that have the same parent page together. Thus, the pages are not always as
+   full as ``FULL`` makes them. A file from vsql before v1.7.18 can have pages
+   that became empty when their rows were deleted. ``COMPACT`` also frees these
+   pages.
 
-2. The pages at the end of the file are moved into the free pages, and the file
-   is cut after the last page that's used. Afterwards, there are no free pages.
+2. It moves the pages at the end of the file into the free pages, and cuts the
+   file after the last page that it uses. After this step, there are no free
+   pages.
 
-Both are done in batches of about 1,000 pages, each of which is committed on its
-own, so other connections can read and change the database in between, and it
-doesn't need much memory.
+It does the two steps in batches of approximately 1,000 pages, and commits each
+batch. Thus, other connections can read and change the database between the
+batches, and it does not need much memory.
 
 FULL
 ^^^^
 
-``FULL`` can only be used for ``ALL`` or a ``CATALOG``. It copies every row,
-index entry and large value into new pages that are as full as possible, in
-order, which replace every page of the file. The file is
-as small as it can be, but it's done in one go: the other connections wait for
-it, and it needs about as much memory as the size of the rebuilt file (and as
-much disk space again for the log). The file isn't changed when it wouldn't have
-fewer pages, which can happen when there's nothing to remove, because a large
-value is split into pieces of half a page that can't be packed any closer.
+You can use ``FULL`` only for ``ALL`` or a ``CATALOG`` (otherwise, the result
+is a ``42601`` error). It copies each row, index entry and large value into new
+pages that are as full as possible, in sequence. These pages replace all pages
+of the file. The file is as small as possible, but ``FULL`` does all of the
+work in one operation:
+
+- The other connections wait for it.
+- It needs approximately as much memory as the size of the new file, and as
+  much disk space again for the log.
+
+If the file does not get fewer pages, ``FULL`` does not change it. This can
+occur when there is nothing to remove. For example, vsql divides a large value
+into pieces of half a page, and it cannot pack them closer.
 
 FREE PAGES
 ^^^^^^^^^^
 
-``FREE PAGES`` only does the second step of ``COMPACT``: the free pages are
-removed from the file, but the pages that are only partly full aren't packed. It
-reads very little of the file, so it's the quickest way to give back the space
-of rows that were deleted.
+``FREE PAGES`` does only the second step of ``COMPACT``. It removes the free
+pages from the file, but it does not pack the pages that are only partly full.
+It reads very little of the file. Thus, it is the fastest procedure to get back
+the space of deleted rows.
 
 Result
 ^^^^^^
 
-The result is ``VACUUM`` followed by the number of pages that were read (and
-moved), and the number of pages that were removed from the files, such as
-``VACUUM 2400 2150``. What was done to each object is in ``VSQL.LAST_VACUUM``
-(see `LAST_VACUUM`_).
+The result is ``VACUUM``, the number of pages that it read (and moved), and the
+number of pages that it removed from the files. For example,
+``VACUUM 2400 2150``.
+``VSQL.LAST_VACUUM`` shows what it did to each object (see `LAST_VACUUM`_).
 
 TIMEOUT
 ^^^^^^^
 
-``TIMEOUT`` is the most seconds (such as ``30`` or ``0.5``) that it should take.
-Once the time is up, it stops after the batch that it's in, and keeps what it
-has done. That isn't an error, the result counts only what was done (and
-``LAST_VACUUM`` shows what wasn't finished). ``FULL`` isn't done in batches, so
-it's either finished or doesn't change anything.
+``TIMEOUT`` is the maximum number of seconds (such as ``30`` or ``0.5``) for the
+statement. When the time is up, it stops after the batch that it is in, and
+keeps what it did. This is not an error. The result counts only what it did
+(and ``LAST_VACUUM`` shows what it did not complete). ``FULL`` does not use
+batches. Thus, it completes all of its work or it changes nothing.
 
 ANALYZE
 -------
 
-``VACUUM ANALYZE`` finds out how much of the file each table, index and the
-large values of each table take, and what each of ``COMPACT``, ``FULL`` and
-``FREE PAGES`` would leave, without changing the pages. It's in
-``VSQL.LAST_VACUUM_ANALYZE`` (see `LAST_VACUUM_ANALYZE`_):
+``VACUUM ANALYZE`` finds how much of the file each table, each index and the
+large values of each table use. It also finds what each of ``COMPACT``,
+``FULL`` and ``FREE PAGES`` would leave, but it does not change the pages. The
+result is in ``VSQL.LAST_VACUUM_ANALYZE`` (see `LAST_VACUUM_ANALYZE`_):
 
 .. code-block:: sql
 
@@ -144,55 +189,57 @@ large values of each table take, and what each of ``COMPACT``, ``FULL`` and
   FROM vsql.last_vacuum_analyze;
 
 The objects are the same as for ``VACUUM`` (see `Objects`_), and the
-``TIMEOUT`` stops it after the batch that it's in, but it can't have
-``COMPACT``, ``FULL`` or ``FREE PAGES`` (that's a ``42601`` error).
+``TIMEOUT`` stops it after the batch that it is in. It cannot have ``COMPACT``,
+``FULL`` or ``FREE PAGES`` (otherwise, the result is a ``42601`` error).
 
-It reads every leaf page of the objects (or of the B-tree, without any), and
-the free pages. It only writes the statistics of the tables (see
-`Statistics`_). It's read in batches of about
-1,000 pages, like ``COMPACT``, and other connections can change the database in
-between, so the numbers might not add up exactly when the database is being
-changed. It doesn't wait for a transaction of another connection while it
-reads, and it can be in a transaction.
+It reads each leaf page of the objects (or of the B-tree, without objects), and
+the free pages. It writes only the statistics of the tables (see
+`Statistics`_). It reads in batches of approximately 1,000 pages, the same as
+``COMPACT``. Other connections can change the database between the batches.
+Thus, the numbers can be a little incorrect when the database changes. It does
+not wait for a transaction of another connection while it reads, and it can be
+in a transaction.
 
-The result is ``VACUUM ANALYZE`` followed by the number of pages that were
-read, such as ``VACUUM ANALYZE 2400``.
+The result is ``VACUUM ANALYZE`` and the number of pages that it read, such as
+``VACUUM ANALYZE 2400``.
 
 Statistics
 ^^^^^^^^^^
 
 While it reads the rows of a table, ``VACUUM ANALYZE`` also collects the
-statistics of the table, which the query planner uses to estimate the number
-of rows of each step of a plan (see :ref:`explain:Estimated Rows`), and to
-choose between an index and a scan (see Q202-02 in
-:doc:`query-optimizations-q2xx`):
+statistics of the table. The query planner uses them to estimate the number of
+rows of each step of a plan (see :ref:`explain:Estimated Rows`). It also uses
+them to select an index or a scan (see Q202-02 in
+:doc:`query-optimizations-q2xx`). The statistics are:
 
 - The number of rows, the number of leaf pages of the table, and the depth of
   the B-tree (the pages from its top to a leaf page).
 - For each column, the number of ``NULL`` values and of distinct values (an
   estimate, when there are more than 256).
-- For each column that's a number, its smallest and largest values.
+- For each column that is a number, its smallest and largest values.
 
-The statistics are kept in the file (see :doc:`file-format`), so every
-connection uses them, and they're replaced by the next ``VACUUM ANALYZE`` of the
-table. ``VACUUM ANALYZE ON TABLE`` collects them for only that table, and
-``ON INDEX`` doesn't collect any. They're saved only for a table that it read
-all of the rows of, so a ``TIMEOUT`` that stops it first leaves the statistics
-that the table had. They aren't changed by an ``INSERT``, ``UPDATE`` or
-``DELETE``, so run ``VACUUM ANALYZE`` again after the rows have changed a lot.
-``DROP TABLE`` removes them.
+The file keeps the statistics (see :doc:`file-format`). Thus, each connection
+uses them. The next ``VACUUM ANALYZE`` of the table replaces them:
 
-Saving them is a change to the database, so at the end it waits for a
-``SERIALIZABLE`` transaction of another connection that has changed the
-database, like any other statement that changes the database (see
-`Transactions`_). In a transaction, a ``ROLLBACK`` undoes them.
+- ``VACUUM ANALYZE ON TABLE`` collects them for only that table.
+- ``ON INDEX`` does not collect statistics.
+- vsql keeps them only for a table that it read all of the rows of. Thus, if a
+  ``TIMEOUT`` stops it first, the table keeps its old statistics.
+- An ``INSERT``, ``UPDATE`` or ``DELETE`` does not change them. Thus, run
+  ``VACUUM ANALYZE`` again after the rows change much.
+- ``DROP TABLE`` removes them.
+
+To save them is a change to the database. Thus, at the end, ``VACUUM ANALYZE``
+waits for a ``SERIALIZABLE`` transaction of another connection that changed
+the database. All other statements that change the database also do this (see
+`Transactions`_). In a transaction, a ``ROLLBACK`` removes them.
 
 LAST_VACUUM
 -----------
 
 ``VSQL.LAST_VACUUM`` is a view of what the last ``VACUUM`` of the connection
-did (see :doc:`vsql-schema`). It can be read like any other view, such as to
-filter it, or to copy it into a table, including in a transaction:
+did (see :doc:`vsql-schema`). You can read it the same as all other views. For
+example, you can filter it, or copy it into a table, also in a transaction:
 
 .. code-block:: sql
 
@@ -203,18 +250,24 @@ filter it, or to copy it into a table, including in a transaction:
   WHERE object_schema = 'PUBLIC' GROUP BY object_name;
   COMMIT;
 
-The rows belong to the connection, and are only kept in memory: another
-connection (such as another client of a :doc:`server <server>`) has its own, and
-they're gone when the connection is closed. The next ``VACUUM`` replaces them.
-They're empty before the first ``VACUUM`` of the connection, and after a
-``VACUUM`` that fails, and they aren't changed by a ``COMMIT`` or ``ROLLBACK``.
-``LAST_VACUUM`` is the same in every catalog, with the rows of every catalog
-that the ``VACUUM`` was of. It's read-only.
+The rows are part of the connection, and vsql keeps them only in memory:
 
-There's a row for each table, each index and the large values of each table that
-had pages packed (or that weren't finished), in order of their names, and then a
-row for the file, for each catalog. The columns are named and typed like the
-views of the ``INFORMATION_SCHEMA`` (see :doc:`information-schema`):
+- Another connection (such as another client of a :doc:`server <server>`) has
+  its own rows.
+- The rows are gone when the connection closes.
+- The next ``VACUUM`` replaces them.
+- They are empty before the first ``VACUUM`` of the connection, and after a
+  ``VACUUM`` that fails.
+- A ``COMMIT`` or ``ROLLBACK`` does not change them.
+- ``LAST_VACUUM`` is the same in each catalog, with the rows of each catalog of
+  the ``VACUUM``.
+- It is read only.
+
+There is a row for each table, each index and the large values of each table
+that had pages packed (or that the ``VACUUM`` did not complete). The rows are
+in the sequence of their names. Then, there is a row for the file, for each
+catalog. The names and types of the columns are the same as for the views of
+the ``INFORMATION_SCHEMA`` (see :doc:`information-schema`):
 
 .. list-table::
   :header-rows: 1
@@ -231,44 +284,43 @@ views of the ``INFORMATION_SCHEMA`` (see :doc:`information-schema`):
       table) or ``FILE``.
 
   * - ``PAGES_READ``
-    - The pages that were read to pack the object. For the file, the pages that
-      were moved into free pages (or read by ``FULL``).
+    - The pages that ``VACUUM`` read to pack the object. For the file, the
+      pages that it moved into free pages (or that ``FULL`` read).
 
   * - ``PAGES_FREED``
-    - The pages of the object that were left empty, and freed. For the file,
-      the pages that were removed from the file.
+    - The pages of the object that became empty, and that ``VACUUM`` freed.
+      For the file, the pages that it removed from the file.
 
   * - ``IS_FINISHED``
-    - ``NO`` if the ``TIMEOUT`` ran out before the object was packed (for the
-      file, before every free page was removed), otherwise ``YES``.
+    - ``NO`` if the ``TIMEOUT`` ran out before ``VACUUM`` packed the object
+      (for the file, before it removed all free pages). Otherwise, ``YES``.
 
-The numbers are counted while the pages are packed, so ``VACUUM`` doesn't read
-any more pages for them. ``FULL`` and ``FREE PAGES`` don't pack the objects, so
-there's only the row for the file.
+``VACUUM`` counts the numbers while it packs the pages. Thus, it does not read
+more pages for them. ``FULL`` and ``FREE PAGES`` do not pack the objects. Thus,
+there is only the row for the file.
 
-For ``ALL`` or a ``CATALOG``, a page is counted for the table or index of its
-first row or entry. A page that only has the definitions of the schema isn't
-counted for any object, so ``PAGES_READ`` can add up to less than the first
-number of the result. When the ``TIMEOUT`` runs out, an object that wasn't
-reached doesn't have a row. Otherwise, each page that's read for an object is
-counted for it, including the pages at its start and end that it shares with
-another table or index.
+For ``ALL`` or a ``CATALOG``, a page counts for the table or index of its first
+row or entry. A page that has only the definitions of the schema does not count
+for an object. Thus, the total of ``PAGES_READ`` can be less than the first
+number of the result. When the ``TIMEOUT`` runs out, an object that ``VACUUM``
+did not get to does not have a row. Otherwise, each page that ``VACUUM`` reads
+for an object counts for it. This includes the pages at its start and end that
+it shares with another table or index.
 
-Reading ``LAST_VACUUM`` is flagged as ``V602-01`` (see :doc:`sql-flagging`).
+The flag of a read of ``LAST_VACUUM`` is ``V602-01`` (see :doc:`sql-flagging`).
 
 LAST_VACUUM_ANALYZE
 -------------------
 
 ``VSQL.LAST_VACUUM_ANALYZE`` is what the last ``VACUUM ANALYZE`` of the
-connection found. Like ``LAST_VACUUM``, it belongs to the connection, is only
-kept in memory, is the same in every catalog, is replaced by the next ``VACUUM
-ANALYZE``, is empty before the first one and after one that fails, and is
-read-only. A ``VACUUM`` doesn't change it.
+connection found. Its rows have the same rules as the rows of ``LAST_VACUUM``,
+but the next ``VACUUM ANALYZE`` replaces them. A ``VACUUM`` does not change
+them.
 
-There's a row for each table and index (and the large values of each table that
-has any), in order of their names, and then a row for the file, for each
-catalog. Without objects, that's every table and index of the catalog, even
-the ones that are empty.
+There is a row for each table and index (and the large values of each table that
+has them), in the sequence of their names. Then, there is a row for the file,
+for each catalog. Without objects, that is each table and index of the catalog,
+also the empty ones.
 
 .. list-table::
   :header-rows: 1
@@ -284,87 +336,95 @@ the ones that are empty.
 
   * - ``PAGES``, ``TOTAL_BYTES``
     - The leaf pages of the object, and their size (``PAGES`` times
-      ``PAGE_SIZE``). For the file, every page, including the free pages and
-      the pages above the leaves, which is the size of the file.
+      ``PAGE_SIZE``). For the file, all pages, also the free pages and the
+      pages above the leaves. This is the size of the file.
 
   * - ``USED_BYTES``
     - The bytes of the rows, index entries or large values (and their
       versions), without the free space in the pages.
 
   * - ``VERSIONS``, ``EXPIRED_VERSIONS``
-    - The versions of the rows (or index entries) that are stored, and how
-      many of them were deleted or replaced by a transaction that has
-      committed. They're kept while another transaction can still see them.
+    - The versions of the rows (or index entries) that the file keeps, and how
+      many of them a committed transaction deleted or replaced. vsql keeps them
+      while another transaction can see them.
 
   * - ``INTERNAL_PAGES``, ``FREE_PAGES``
     - The pages of the file above the leaf pages, and the free pages. ``NULL``
       for an object.
 
   * - ``PAGES_AFTER_COMPACT``, ``PAGES_AFTER_FULL``, ``PAGES_AFTER_FREE_PAGES``
-    - The pages that would be left after ``VACUUM COMPACT``, ``FULL`` or
-      ``FREE PAGES`` (of the same objects).
+    - The pages that ``VACUUM COMPACT``, ``FULL`` or ``FREE PAGES`` (of the same
+      objects) would leave.
 
   * - ``TOTAL_BYTES_AFTER_COMPACT``, ``TOTAL_BYTES_AFTER_FULL``,
       ``TOTAL_BYTES_AFTER_FREE_PAGES``
     - The same, in bytes.
 
   * - ``IS_FINISHED``
-    - ``NO`` if the ``TIMEOUT`` ran out before every page of the object (or
-      the file) was read.
+    - ``NO`` if the ``TIMEOUT`` ran out before ``VACUUM ANALYZE`` read all pages
+      of the object (or the file).
 
-The number of pages and bytes are ``CARDINAL_NUMBER`` and ``BIGINT``
-(since a file can be larger than a ``CARDINAL_NUMBER``).
+The numbers of pages are ``CARDINAL_NUMBER``, and the numbers of bytes are
+``BIGINT`` (because a file can be larger than a ``CARDINAL_NUMBER``).
 
-A page is counted for the table or index of its first row or entry, so a small
-table that shares a page with another one can have ``USED_BYTES`` without any
-``PAGES``, and the ``PAGES`` of the objects add up to the leaf pages of the
-file (except the pages that only have the definitions of the schema).
+A page counts for the table or index of its first row or entry:
 
-``PAGES_AFTER_COMPACT`` is found by packing the pages the same way as
-``COMPACT``, without changing them, so it's what ``COMPACT`` would leave when
-nothing else changes the database in between. ``PAGES_AFTER_FULL`` is an
-estimate: the leaf pages of the rows and index entries are exact, but large
-values and the pages above the leaves can take a few more pages.
-``PAGES_AFTER_FREE_PAGES`` is the same as ``PAGES`` for an object, since
-``FREE PAGES`` only moves the pages.
+- A small table that shares a page with another table can have ``USED_BYTES``
+  without ``PAGES``.
+- The total of the ``PAGES`` of the objects is the number of leaf pages of the
+  file (but not the pages that have only the definitions of the schema).
 
-With objects, the columns of the file that need every leaf page (``USED_BYTES``,
-``VERSIONS``, ``EXPIRED_VERSIONS`` and ``INTERNAL_PAGES``) are ``NULL``, and so
-are ``PAGES_AFTER_FULL`` and ``TOTAL_BYTES_AFTER_FULL`` (``FULL`` can only be
-used for whole catalogs).
+``VACUUM ANALYZE`` packs the pages in the same way as ``COMPACT`` to find
+``PAGES_AFTER_COMPACT``, but it does not change them. Thus, it is what
+``COMPACT`` would leave, if nothing else changes the database before it.
+``PAGES_AFTER_FULL`` is an estimate. The leaf pages of the rows and index
+entries are exact, but large values and the pages above the leaves can use some
+more pages. ``PAGES_AFTER_FREE_PAGES`` is the same as ``PAGES`` for an object,
+because ``FREE PAGES`` only moves the pages.
 
-Reading ``LAST_VACUUM_ANALYZE`` is flagged as ``V602-02`` (see
+With objects, some columns of the file are ``NULL``:
+
+- ``USED_BYTES``, ``VERSIONS``, ``EXPIRED_VERSIONS`` and ``INTERNAL_PAGES``,
+  because they need each leaf page.
+- ``PAGES_AFTER_FULL`` and ``TOTAL_BYTES_AFTER_FULL``, because you can use
+  ``FULL`` only for full catalogs.
+
+The flag of a read of ``LAST_VACUUM_ANALYZE`` is ``V602-02`` (see
 :doc:`sql-flagging`).
 
 Transactions
 ------------
 
-``VACUUM`` doesn't need the database to be taken offline. It can run while
-other connections (such as the clients of a :doc:`server <server>`) are still
-connected and have transactions. Every version of every row is kept, including
-the rows that a transaction has added, changed or deleted and hasn't committed
-yet, so the transaction can still ``COMMIT`` or ``ROLLBACK`` afterwards, and a
-``REPEATABLE READ`` transaction still sees the rows it saw before. So the pages
-of the rows that a transaction is still using can't be removed until it ends.
+``VACUUM`` does not need the database to be offline. It can run while other
+connections (such as the clients of a :doc:`server <server>`) are connected and
+have transactions. vsql keeps each version of each row. This includes the rows
+that a transaction added, changed or deleted and did not commit. Thus:
 
-Like any other statement that changes the database, each batch waits for a
-``SERIALIZABLE`` transaction that has changed the database to end, since that
-transaction has the file to itself until then (it's a ``40001`` error after
-the lock timeout, see :doc:`transactions`). It doesn't wait for a ``READ
-COMMITTED`` or ``REPEATABLE READ`` transaction, or a transaction that has only
-read.
+- The transaction can ``COMMIT`` or ``ROLLBACK`` after the ``VACUUM``.
+- A ``REPEATABLE READ`` transaction sees the same rows as before.
+- ``VACUUM`` cannot remove the pages of the rows that a transaction uses until
+  the transaction ends.
 
-``VACUUM`` itself can't be in a transaction (that's a ``25001`` error, except
-``VACUUM ANALYZE``, which only changes the statistics), because it changes pages,
-rather than rows, which can't be undone by a ``ROLLBACK``.
-Like any other statement, each batch is written through the write-ahead log, so
-if the process stops, the file has every batch that was committed, and none of
-the batch that wasn't.
+Each batch waits for a ``SERIALIZABLE`` transaction that changed the database to
+end, the same as all other statements that change the database. This is because
+that transaction has the file only for itself until it ends. After the lock
+timeout, the result is a ``40001`` error (see :doc:`transactions`). A batch does
+not wait for a ``READ COMMITTED`` or ``REPEATABLE READ`` transaction, or for a
+transaction that only read.
 
-On ``:memory:`` it packs the pages in memory.
+``VACUUM`` cannot be in a transaction (otherwise, the result is a ``25001``
+error). This is because it changes pages, not rows, and a ``ROLLBACK`` cannot
+remove these changes. But ``VACUUM ANALYZE`` can be in a transaction, because it
+changes only the statistics.
 
-``VACUUM`` is a vsql extension, not standard SQL. It's flagged as ``V004-01``
-(see :doc:`sql-flagging`).
+The same as all other statements, vsql writes each batch through the write-ahead
+log. Thus, if the process stops, the file has each batch that vsql committed,
+and nothing of the batch that it did not commit.
+
+On ``:memory:``, it packs the pages in memory.
+
+``VACUUM`` is a vsql extension, not standard SQL. Its flag is ``V004-01`` (see
+:doc:`sql-flagging`).
 
 Examples
 --------

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SHOW TABLES
 ===========
 
@@ -5,22 +7,34 @@ SHOW TABLES
 
   SHOW TABLES [ IN <schema> ] [ LIKE <pattern> ]
 
-``SHOW TABLES`` returns the ``TABLE_NAME`` of each base table of a schema. A
-view isn't a base table (see :doc:`show-views`). It's a query of
+``SHOW TABLES`` gives the ``TABLE_NAME`` of each base table of a schema. A view
+is not a base table (see :doc:`show-views`). It is a query of
 ``INFORMATION_SCHEMA.TABLES`` (see :doc:`information-schema`).
 
-- ``IN <schema>`` returns the tables of a different schema. ``<schema>`` is a
-  schema name or ``CURRENT_SCHEMA``. Without ``IN``, they're the tables of the
-  current schema (see :doc:`set-schema`).
-- ``LIKE <pattern>`` only returns the names that match the pattern, which is a
-  string (see :ref:`expressions:LIKE`). It ignores the case of the letters,
-  like ``ILIKE``, so ``'artists%'`` matches a table named ``ARTISTS``.
+.. list-table::
+  :header-rows: 1
 
-``SHOW TABLES`` is a vsql extension, not standard SQL. It's a query, so it can
-be prepared, and :doc:`explain` shows the plan of its query. Its rows are
-sorted. The features of its query aren't flagged, because the statement doesn't
-have the query in it. The options can be in any order, but each one only one
-time.
+  * - Option
+    - Result
+
+  * - ``IN <schema>``
+    - The tables of a different schema. ``<schema>`` is a schema name or
+      ``CURRENT_SCHEMA``. Without ``IN``, the result is the tables of the
+      current schema (see :doc:`set-schema`).
+
+  * - ``LIKE <pattern>``
+    - Only the names that match the pattern, which is a string (see
+      :ref:`expressions:LIKE`). Uppercase and lowercase letters are the same,
+      as for ``ILIKE``. Thus, ``'artists%'`` matches a table with the name
+      ``ARTISTS``.
+
+``SHOW TABLES`` is a vsql extension, not standard SQL. It is a query. Thus, you
+can prepare it, and :doc:`explain` shows the plan of its query. Its rows are in
+sequence. vsql does not flag the features of its query, because the statement
+does not contain the query.
+
+The options can be in any sequence, but each option only one time. The other ``SHOW`` statements that are queries have the same
+rules.
 
 For example, ``SHOW TABLES IN s1 LIKE 'a%'`` is the same as this query:
 
@@ -34,7 +48,7 @@ For example, ``SHOW TABLES IN s1 LIKE 'a%'`` is the same as this query:
      AND table_name ILIKE 'a%'
    ORDER BY table_name
 
-It's flagged as ``V010-01``, ``LIKE`` as ``V010-02`` and ``IN`` as
+Its flag is ``V010-01``. The flag of ``LIKE`` is ``V010-02``, and of ``IN`` is
 ``V010-03``.
 
 .. code-block:: sql

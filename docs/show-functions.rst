@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SHOW FUNCTIONS
 ==============
 
@@ -5,28 +7,28 @@ SHOW FUNCTIONS
 
   SHOW FUNCTIONS [ LIKE <pattern> ]
 
-``SHOW FUNCTIONS`` returns a ``PROTOTYPE`` for each function, also the ones
+``SHOW FUNCTIONS`` gives a ``PROTOTYPE`` for each function, also the functions
 that are built in, such as ``GCD(A INTEGER, B INTEGER) RETURNS INTEGER``. Each
-overload of a function is a different row. A function that's part of the
-grammar (such as ``SUBSTRING``) is only its name. It's a query of
+overload of a function is a different row. A function that is part of the
+grammar (such as ``SUBSTRING``) is only its name. It is a query of
 ``VSQL.FUNCTIONS`` and ``VSQL.FUNCTION_PARAMETERS`` (see :doc:`vsql-schema`).
 
-Some functions are part of the grammar but also have parameters. Their
-prototype is written as you call them, with the optional parts in brackets:
-``POSITION`` has ``IN`` between its parameters, ``POSITION`` (of character
-strings), ``CHAR_LENGTH`` and ``CHARACTER_LENGTH`` can have ``USING``, and
-``COUNT(*)`` is its own row.
+Some functions are part of the grammar, but also have parameters. Their
+prototype is the same as their call, with the optional parts in brackets:
 
-``LIKE`` only returns the functions whose name matches the pattern (see
-:doc:`show-tables`), not the rest of the prototype. ``SHOW FUNCTIONS`` can't
-have ``IN``, because a function isn't in a schema.
+- ``POSITION`` has ``IN`` between its parameters.
+- ``POSITION`` (of character strings), ``CHAR_LENGTH`` and ``CHARACTER_LENGTH``
+  can have ``USING``.
+- ``COUNT(*)`` is its own row.
 
-``SHOW FUNCTIONS`` is a vsql extension, not standard SQL. It's a query, so it
-can be prepared, and :doc:`explain` shows the plan of its query. Its rows are
-sorted. The features of its query aren't flagged, because the statement doesn't
-have the query in it.
+``LIKE`` gives only the functions with a name that matches the pattern (see
+:doc:`show-tables`). It does not examine the rest of the prototype.
+``SHOW FUNCTIONS`` cannot have ``IN``, because a function is not in a schema.
 
-It's flagged as ``V007-01``, and ``LIKE`` as ``V007-02``.
+``SHOW FUNCTIONS`` is a vsql extension, not standard SQL. For the other rules,
+see :doc:`show-tables`.
+
+Its flag is ``V007-01``, and the flag of ``LIKE`` is ``V007-02``.
 
 .. code-block:: sql
 

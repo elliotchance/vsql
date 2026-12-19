@@ -188,7 +188,6 @@ pub fn (mut s Server) stop() ! {
 	if s.listener == unsafe { nil } {
 		return
 	}
-	address := s.address()!
 
 	s.mutex.lock()
 	defer {
@@ -208,6 +207,10 @@ pub fn (mut s Server) stop() ! {
 	// mutex until it connects. If not, serve can wake up for a different
 	// client, find that the server stops, and close the listener first. On
 	// Windows, a connection to a closed port fails only after about 2 seconds.
+	//
+	// The address is read only now, because a second stop has a closed
+	// listener, which has no address.
+	address := s.address()!
 	mut wake := net.dial_tcp(address.replace('0.0.0.0:', '127.0.0.1:').replace('[::]:', '[::1]:'))!
 	wake.close()!
 }

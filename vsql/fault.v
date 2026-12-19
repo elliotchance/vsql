@@ -1,6 +1,6 @@
 // fault.v lets the SQL tests make an operation fail (such as a write to the
 // disk), to test the code that handles the error. A test uses the "fault"
-// directive (see "Faults" in docs/testing.rst).
+// directive (see "Directive: fault" in docs/testing.rst).
 //
 // This is almost the same as crash_point() (see wal.v), but a fault returns an
 // error, and a crash point stops the process.

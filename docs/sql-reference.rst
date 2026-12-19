@@ -67,6 +67,7 @@ The statements that are only used in an SQL-client module, such as
    show-tables.rst
    show-views.rst
    start-transaction.rst
+   truncate-table.rst
    update.rst
    vacuum.rst
    values.rst

@@ -1,10 +1,13 @@
+.. vernacular: checked
+
 Limitations
 ===========
 
 .. contents::
 
 These limits come from the design of vsql and the :doc:`file-format`. Some of
-them (such as the maximum file size) are theoretical and have not been tested.
+them (such as the maximum file size) are theoretical, and we did not test
+them.
 
 File
 ----
@@ -15,33 +18,33 @@ File
   * - Description
     - Limit
 
-  * - The default page size (when creating a new file)
+  * - The default page size (for a new file)
     - 4096 bytes
 
-  * - The maximum page size (when creating a new file)
+  * - The maximum page size (for a new file)
     - 65535 bytes (64 KB)
 
   * - The maximum number of pages in a file
     - 2147483647 (~2.1 billion)
 
-  * - The maximum file size (using the default page size)
+  * - The maximum file size (with the default page size)
     - 8 TB
 
-  * - The maximum file size (using the maximum page size)
+  * - The maximum file size (with the maximum page size)
     - 128 TB
 
   * - The maximum size of a row
-    - 2147418089 bytes (~2 GB), including 4 bytes for each ``CHARACTER`` or
+    - 2147418089 bytes (~2 GB), with 4 bytes for each ``CHARACTER`` or
       ``CHARACTER VARYING`` value (otherwise a ``54000`` error)
 
   * - The maximum length of a schema or sequence name in the file
-    - Its key must fit in a page, which only matters for a small page size
-      (otherwise a ``54000`` error)
+    - Its key must fit in a page. This is important only for a small page
+      size (otherwise a ``54000`` error)
 
   * - The maximum size of the values of the columns of an index (see
       :doc:`create-index`), for each row
-    - About half a page (2000 bytes for the default page size), the same as a
-      ``PRIMARY KEY`` (otherwise a ``54000`` error)
+    - Approximately half a page (2000 bytes for the default page size), the
+      same as a ``PRIMARY KEY`` (otherwise a ``54000`` error)
 
 Database
 --------
@@ -60,8 +63,8 @@ Database
     - 256
 
   * - The number of uncommitted versions of a row
-    - 1 (another transaction that changes the same row gets a ``40001``
-      serialization failure)
+    - 1 (if a different transaction changes the same row, it gets a
+      ``40001`` serialization failure)
 
   * - The maximum length of a name (such as a table or column)
     - 128 characters
@@ -72,11 +75,13 @@ Database
 Types
 -----
 
-A declared type that's larger than its limit, such as ``VARCHAR(10485761)`` in
-``CREATE TABLE`` or ``CAST``, is a ``42601`` error. A value that doesn't fit in
-its type is a ``22001`` (for text) or ``22003`` (for numbers) error.
+A declared type that is larger than its limit, such as ``VARCHAR(10485761)`` in
+``CREATE TABLE`` or ``CAST``, is a ``42601`` error. A value that does not fit
+in its type is a ``22001`` (for text) or ``22003`` (for numbers) error. But a
+``CAST`` of a string that is too long cuts the string, with a ``01004``
+warning.
 
-Every type, with its parameters and their defaults, is listed in
+For all of the types, with their parameters and defaults, see
 :doc:`data-types`.
 
 .. list-table::
@@ -94,12 +99,12 @@ Every type, with its parameters and their defaults, is listed in
       :doc:`numbers`)
     - 1000 digits
 
-  * - The maximum scale of a ``NUMERIC`` or ``DECIMAL``, including the result of
+  * - The maximum scale of a ``NUMERIC`` or ``DECIMAL``, also the result of
       an expression such as a multiplication (see :doc:`numbers`)
     - 1000
 
-  * - The maximum number of digits in a numeric literal (not including leading
-      zeros)
+  * - The maximum number of digits in a numeric literal (without the zeros at
+      the start)
     - 1000
 
   * - The maximum precision of a ``FLOAT(p)``

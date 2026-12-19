@@ -184,7 +184,7 @@ fi
 check_error 'must be a query, not INSERT' -format csv -query 'INSERT INTO baz (x) VALUES (1)'
 check_error 'must be a query, not EXPLAIN' -format csv -query 'EXPLAIN SELECT * FROM baz'
 check_error 'must be a single query' -format csv -query 'SELECT * FROM baz; SELECT * FROM baz'
-check_error 'must be a single query' -format csv -query '-- nothing'
+check_error 'must be a single query' -format csv -query='-- nothing'
 
 # Flags can be after the file, but anything else after it is an error.
 if actual="$($VSQL out $VSQL_FILE -format json 2>&1)"; then exit 1; fi

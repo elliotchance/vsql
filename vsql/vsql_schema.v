@@ -114,8 +114,9 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 // - FUNCTIONS and FUNCTION_PARAMETERS have every function (see
 //   register_functions_views).
 // - COSTS has the weights of the costs of the catalog (see v018_set_costs.v).
-//   It is the only view that is different in each catalog. ACTUAL_COST of
-//   LAST_EXPLAIN also uses the weights of the catalog of the view.
+//   It is the only view that is different in each catalog. ACTUAL_COST and
+//   ESTIMATED_COST of LAST_EXPLAIN also use the weights of the catalog of
+//   the view.
 // - LAST_CALIBRATION has the steps of the last calibration of the connection
 //   (see CostCalibration.rows).
 //
@@ -180,6 +181,12 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		BLOCKING BOOLEAN NOT NULL,
 		DESCRIPTION ${information_schema_character_data} NOT NULL,
 		ESTIMATED_ROWS BIGINT,
+		ESTIMATED_LOOPS BIGINT,
+		ESTIMATED_ROWS_READ BIGINT,
+		ESTIMATED_PAGES_READ BIGINT,
+		ESTIMATED_EVALUATIONS BIGINT,
+		ESTIMATED_HASH_PROBES BIGINT,
+		ESTIMATED_COST DOUBLE PRECISION,
 		OPTIMIZATIONS ${information_schema_character_data},
 		ACTUAL_ROWS BIGINT,
 		ACTUAL_LOOPS BIGINT,

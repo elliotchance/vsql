@@ -33,6 +33,11 @@ mut:
 	// estimate is the rows that the planner expects the step to give, each
 	// time that it runs (see estimate_step).
 	estimate StepEstimate
+	// estimated_loops is the number of times that the step is expected to
+	// run. estimated_work is the work that it is expected to do each time (see
+	// estimate_work). They are none when vsql does not know them.
+	estimated_loops ?f64
+	estimated_work  ?EstimatedWork
 	// optimizations are the codes of the query optimizations of the step (see
 	// query_optimizations.v).
 	optimizations []string
@@ -133,10 +138,21 @@ fn (w CostWeights) values() []f64 {
 // because that is not the same each time.
 fn (w CostWeights) cost(operator string, stats StepStats) f64 {
 	work := stats.work
-	return w.rows * f64(stats.rows) + w.loops * f64(stats.loops) +
-		w.rows_read * f64(work.rows_read) + w.pages_read * f64(work.pages_read) +
-		w.evaluations * f64(work.evaluations) + w.hash_probes * f64(work.hash_probes) +
-		w.sort_comparisons * sort_comparisons(operator, stats.rows, stats.loops)
+	return w.work_cost(operator, f64(stats.rows), f64(stats.loops), EstimatedWork{
+		rows_read:   f64(work.rows_read)
+		pages_read:  f64(work.pages_read)
+		evaluations: f64(work.evaluations)
+		hash_probes: f64(work.hash_probes)
+	})
+}
+
+// work_cost is the cost of a step that gave rows in loops, and did the work.
+// It is the same for ACTUAL_COST (see cost) and ESTIMATED_COST.
+fn (w CostWeights) work_cost(operator string, rows f64, loops f64, work EstimatedWork) f64 {
+	return w.rows * rows + w.loops * loops + w.rows_read * work.rows_read +
+		w.pages_read * work.pages_read + w.evaluations * work.evaluations +
+		w.hash_probes * work.hash_probes +
+		w.sort_comparisons * sort_comparisons(operator, rows, loops)
 }
 
 // sort_comparisons is about the number of comparisons of a step that sorts its
@@ -144,14 +160,14 @@ fn (w CostWeights) cost(operator string, stats StepStats) f64 {
 // compares about n * log2(n) times. The comparisons are not counted as work,
 // because each kind of value takes a different time to compare. rows are the
 // rows of the step in all of its loops, so each loop sorts rows / loops rows.
-fn sort_comparisons(operator string, rows u64, loops u64) f64 {
+fn sort_comparisons(operator string, rows f64, loops f64) f64 {
 	// A sort of 0 or 1 rows does not compare.
 	if operator !in ['SORT', 'HASH_AGGREGATE'] || rows < 2 * loops {
 		return 0
 	}
-	n := f64(rows) / f64(loops)
+	n := rows / loops
 
-	return f64(loops) * n * math.log2(n)
+	return loops * n * math.log2(n)
 }
 
 // add adds a loop of a step, which gave rows in the time since start (from
@@ -267,7 +283,35 @@ fn (mut p Plan) execute_nested(mut stats StepStats) ![]Row {
 fn (p Plan) plan_steps() []PlanStep {
 	mut steps := []PlanStep{}
 	p.add_steps(mut steps)
+
+	// The inner side of an INDEX_NL_JOIN runs one time for each row of its
+	// outer side. The inputs of a step are before it. Thus, vsql sets the loops
+	// of a join before a join in its inner side. That join then sets the loops
+	// of its own inner side again.
+	for i := steps.len - 1; i >= 0; i-- {
+		if steps[i].operator == 'INDEX_NL_JOIN' {
+			set_estimated_loops(mut steps, steps[i].input_2, inner_loops(steps[i],
+				steps[steps[i].input_1 - 1]))
+		}
+	}
+
 	return steps
+}
+
+// inner_loops is the number of times that the inner side of a join runs. It
+// runs one time for each row of the outer step, each time that the join runs.
+fn inner_loops(join PlanStep, outer PlanStep) ?f64 {
+	return join.estimated_loops? * outer.estimate.rows?
+}
+
+// set_estimated_loops sets the loops of a step, and of the steps that it reads.
+fn set_estimated_loops(mut steps []PlanStep, step int, loops ?f64) {
+	if step == 0 {
+		return
+	}
+	steps[step - 1].estimated_loops = loops
+	set_estimated_loops(mut steps, steps[step - 1].input_1, loops)
+	set_estimated_loops(mut steps, steps[step - 1].input_2, loops)
 }
 
 // add_steps adds the steps of p after steps, and returns the number of its last
@@ -301,6 +345,8 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 		for mut step in operation_steps {
 			step.step = steps.len + 1
 			step.estimate = estimate_step(operation, step, steps)
+			step.estimated_loops = 1.0
+			step.estimated_work = estimate_work(operation, step, steps, operation_steps.last().input_1)
 			steps << step
 			last = step.step
 		}
@@ -614,6 +660,12 @@ const explain_columns = [
 	explain_column('BLOCKING', .is_boolean),
 	explain_column('DESCRIPTION', .is_varchar),
 	explain_column('ESTIMATED_ROWS', .is_bigint),
+	explain_column('ESTIMATED_LOOPS', .is_bigint),
+	explain_column('ESTIMATED_ROWS_READ', .is_bigint),
+	explain_column('ESTIMATED_PAGES_READ', .is_bigint),
+	explain_column('ESTIMATED_EVALUATIONS', .is_bigint),
+	explain_column('ESTIMATED_HASH_PROBES', .is_bigint),
+	explain_column('ESTIMATED_COST', .is_double_precision),
 	explain_column('OPTIMIZATIONS', .is_varchar),
 	explain_column('ACTUAL_ROWS', .is_bigint),
 	explain_column('ACTUAL_LOOPS', .is_bigint),
@@ -696,7 +748,10 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 	plan := create_plan(stmt, map[string]Value{}, mut o.conn)!
 	o.conn.set_last_explain(plan)
 
-	return plan.explain_rows(LastExplain{})
+	// ESTIMATED_COST uses the weights of the current catalog.
+	return plan.explain_rows(LastExplain{
+		weights: o.conn.catalog().storage.cost_weights()!.weights()
+	})
 }
 
 // A LastExplain is the plan of the rows of VSQL.LAST_EXPLAIN (see
@@ -704,8 +759,9 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 // because they are almost never read.
 struct LastExplain {
 	plan Plan
-	// weights are the weights of ACTUAL_COST. vsql reads them from the
-	// current catalog only when it makes the rows (see register_vsql_schema).
+	// weights are the weights of ACTUAL_COST and ESTIMATED_COST. vsql reads
+	// them from the current catalog only when it makes the rows (see
+	// register_vsql_schema).
 	weights CostWeights
 mut:
 	// error_code and error_message are the SQLSTATE and the message of the
@@ -954,10 +1010,53 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 		for name, value in work {
 			values[name] = value
 		}
+		for name, value in step.estimated_values(last.weights) {
+			values[name] = value
+		}
 		rows << new_row(values)
 	}
 
 	return rows
+}
+
+// estimated_values are the ESTIMATED_ columns of a step, other than
+// ESTIMATED_ROWS. The work and cost are for all of the loops of the step, like
+// the ACTUAL_ columns. Each is NULL when vsql does not know it (see
+// estimate_work).
+fn (step PlanStep) estimated_values(weights CostWeights) map[string]Value {
+	mut values := {
+		'ESTIMATED_LOOPS':       new_null_value(.is_bigint)
+		'ESTIMATED_ROWS_READ':   new_null_value(.is_bigint)
+		'ESTIMATED_PAGES_READ':  new_null_value(.is_bigint)
+		'ESTIMATED_EVALUATIONS': new_null_value(.is_bigint)
+		'ESTIMATED_HASH_PROBES': new_null_value(.is_bigint)
+		'ESTIMATED_COST':        new_null_value(.is_double_precision)
+	}
+	loops := step.estimated_loops or { return values }
+	values['ESTIMATED_LOOPS'] = rounded_bigint(loops)
+	// There is no work without an estimate of the rows (see estimate_work).
+	w := step.estimated_work or { return values }
+	work := EstimatedWork{
+		rows_read:   w.rows_read * loops
+		pages_read:  w.pages_read * loops
+		evaluations: w.evaluations * loops
+		hash_probes: w.hash_probes * loops
+	}
+	values['ESTIMATED_ROWS_READ'] = rounded_bigint(work.rows_read)
+	values['ESTIMATED_PAGES_READ'] = rounded_bigint(work.pages_read)
+	values['ESTIMATED_EVALUATIONS'] = rounded_bigint(work.evaluations)
+	values['ESTIMATED_HASH_PROBES'] = rounded_bigint(work.hash_probes)
+	if rows := step.estimate.rows {
+		values['ESTIMATED_COST'] = new_double_precision_value(weights.work_cost(step.operator,
+			rows * loops, loops, work))
+	}
+
+	return values
+}
+
+// rounded_bigint is an estimate rounded to a BIGINT.
+fn rounded_bigint(n f64) Value {
+	return new_bigint_value(i64(math.round(n)))
 }
 
 // step_optimizations are the codes of the optimizations of step, sorted and

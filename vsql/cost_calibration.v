@@ -211,7 +211,7 @@ fn calibration_samples(path string, options ConnectionOptions, size int, setting
 				work << f64(row.get_int(name)!)
 			}
 			operator := row.get_string('OPERATOR')!
-			work << sort_comparisons(operator, u64(row.get_int('ACTUAL_ROWS')!), u64(row.get_int('ACTUAL_LOOPS')!))
+			work << sort_comparisons(operator, work[0], work[1])
 			mut time_ms := median(times[i])
 			if settings.simulated {
 				time_ms = default_cost_weights.cost(operator, StepStats{

@@ -1,4 +1,4 @@
-.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test extension-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -113,12 +113,18 @@ ifeq ($(OS),Windows_NT)
 LIBVSQL = bin/libvsql.dll
 LIBVSQL_C = gcc
 LIBVSQL_CPP = g++
+EXTENSION_LIB = bin/greeting.dll
+EXTENSION_LDFLAGS = -Wl,--export-all-symbols
 else ifeq ($(shell uname),Darwin)
 LIBVSQL = bin/libvsql.dylib
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.dylib
+EXTENSION_PIC = -fPIC
 else
 LIBVSQL = bin/libvsql.so
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.so
+EXTENSION_PIC = -fPIC
 endif
 LIBVSQL_C ?= cc
 LIBVSQL_CPP ?= c++
@@ -157,7 +163,7 @@ endif
 # architecture is merged into amalgamation/, which is what's released.
 amalgamation-test: amalgamation $(VSQL_BIN) $(LIBVSQL)
 	.github/workflows/hello-test.sh $(VSQL_BIN)
-	$(MAKE) cli-test libvsql-c-test libvsql-example module-test embed-test
+	$(MAKE) cli-test libvsql-c-test extension-test libvsql-example module-test embed-test
 	$(MAKE) -C amalgamation example
 
 # The release is a zip of a folder named after the release (VERSION, such as
@@ -257,7 +263,7 @@ check-vernacular:
 # all-test runs the SQL, unit and B-tree tests (sql-test, unit-test and
 # btree-test) from one build, and examples-test builds all of the examples as
 # one program.
-test: all-test vorm-test big-test examples-test cli-test concurrency-test libvsql-test module-test embed-test
+test: all-test vorm-test big-test examples-test cli-test concurrency-test libvsql-test extension-test module-test embed-test
 
 # all-test runs all of the V tests in vsql/ (vsql/*_test.v: the SQL, unit and
 # B-tree tests) as one program, vsql/all_test.v (see scripts/all-tests.sh), so
@@ -535,13 +541,34 @@ embed-test: $(LIBVSQL) $(VSQL_BIN)
 libvsql-test: libvsql-c-test
 	v run scripts/check-libvsql-constants.vsh
 
+# EXTENSION_TESTS are the tests of extensions, which need the extension (see
+# extension-test).
+EXTENSION_TESTS = libvsql/extension_test.c libvsql/extension_loader_test.c
+LIBVSQL_TESTS = $(filter-out $(EXTENSION_TESTS),$(wildcard libvsql/*_test.c))
+
 libvsql-c-test: $(LIBVSQL)
-	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
+	$(LIBVSQL_CC) libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
 	bin/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-first-call
 	i=0; while [ $$i -lt 20 ]; do bin/libvsql-first-call || exit 1; i=$$((i+1)); done
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/libvsql-load-thread
 	bin/libvsql-load-thread $(LIBVSQL)
+
+# extension-test runs the tests of extensions: one program has the extension
+# compiled into it, and another one links it as a shared library. Both get the
+# extension on each connection when the program starts, without calling
+# anything (see libvsql.h).
+extension-test: $(LIBVSQL) $(EXTENSION_LIB)
+	$(LIBVSQL_CC) libvsql/test.c libvsql/extension.c libvsql/extension_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-extension-test
+	bin/libvsql-extension-test
+	$(LIBVSQL_CC) libvsql/test.c libvsql/extension_loader_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-extension-loader-test
+	EXTENSION_LIBRARY=$(CURDIR)/$(EXTENSION_LIB) bin/libvsql-extension-loader-test
+
+# The extension of the tests is a shared library, so a program loads it like
+# any shared library (see libvsql.h).
+$(EXTENSION_LIB): libvsql/extension.c libvsql/libvsql.h $(LIBVSQL)
+	mkdir -p bin
+	$(LIBVSQL_C) -shared $(EXTENSION_PIC) $(EXTENSION_LDFLAGS) libvsql/extension.c -Ilibvsql -Lbin -lvsql $(LIBVSQL_RPATH) -o $@
 
 examples/%:
 	v $(V3_OPTIONS) run examples/$*.v

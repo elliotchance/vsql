@@ -3878,10 +3878,10 @@ Custom function macros
 
 The macros keep a custom function short. :c:macro:`VSQL_FUNCTION`\ (Name) declares a
 function with the name Name, and with the parameters Call, ArgumentCount and
-UserData. They have the maybe unused attribute, so there are no
-``-Wunused-parameter`` warnings for the parameters that the function does not
-use. It can be static, or not static if a different file registers the
-function.
+UserData. They have the maybe unused attribute, so there are no warnings for
+the parameters that a function does not use. Thus, the function does not need
+``(void)`` casts. It can be static, or not static if a different file
+registers the function.
 
 :c:macro:`VSQL_CREATE_FUNCTION`\ (ConnectionHandle, CreateFunction, Function) is
 :c:func:`VSQLCreateFunction` with a CREATE FUNCTION as a null terminated string, and no
@@ -4318,6 +4318,7 @@ Virtual table macros
 
 :c:macro:`VSQL_TABLE`\ (Name) declares a function with the name Name, and with the
 parameters Table, Batch and UserData, which have the maybe unused attribute.
+Thus, the function does not need ``(void)`` casts for them.
 
 :c:macro:`VSQL_CREATE_VIRTUAL_TABLE`\ (ConnectionHandle, CreateTable, Function) is
 :c:func:`VSQLCreateVirtualTable` with a CREATE VIRTUAL TABLE as a null terminated
@@ -4530,6 +4531,62 @@ For a batch, the C function checks Batch::
 
 
 .. c:macro:: VSQL_TABLE_ERROR(Sqlstate, Message)
+
+
+Extensions
+~~~~~~~~~~
+
+An extension is native code that adds functions and virtual tables to the
+connections of a program with these routines (see :c:func:`VSQLCreateFunction` and
+:c:func:`VSQLCreateVirtualTable`). It is compiled into the program, or it is a shared
+library that the program links. Thus, the program loads the extension when
+it starts, and the program does not call anything.
+
+:c:macro:`VSQL_EXTENSION`\ (Name) declares the entry point of an extension and registers
+it when the program loads the extension. Name is the name of the entry
+point, which is Name_extension_init. For example::
+
+  VSQL_EXTENSION(greeting) {
+    if (VSQL_CREATE_FUNCTION(...) != SQL_SUCCESS) {
+      return 1;
+    }
+
+    return 0;
+  }
+
+vsql calls the entry point of each extension for each connection, after it
+connects, with the handle of the connection. The entry point registers the
+objects of the extension with the routines of this header, and returns 0.
+Any other result is an error 01000, and Connect fails.
+
+An extension is just more stuff that is loaded in: vsql does not know which
+extension provided an object. There is no ownership, no isolation, and no
+unload or reload (the library stays loaded while the process runs). The
+objects stay until the connection closes. The program that ships the code
+decides what it has, so there are no privileges on it.
+
+A program that does not link the extension loads it with
+:c:func:`VSQLLoadExtension`\ (dbc, path, length). It loads the shared library at path
+(which has length octets, or :c:macro:`SQL_NTS`), and calls its entry points for the
+connection. A program that links the extension does not need it.
+
+.. c:type:: VSQL_EXTENSION_INIT
+
+   .. code-block:: c
+
+      typedef int (*VSQL_EXTENSION_INIT)(SQLINTEGER ConnectionHandle);
+
+
+
+.. c:function:: void VSQLRegisterExtension(VSQL_EXTENSION_INIT Init)
+
+
+
+.. c:function:: SQLRETURN VSQLLoadExtension(SQLHDBC ConnectionHandle, SQLCHAR *Path, SQLSMALLINT PathLength)
+
+
+
+.. c:macro:: VSQL_EXTENSION(Name)
 
 
 .. c:function:: void **vsql_module_agent(void)

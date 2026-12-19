@@ -82,5 +82,18 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 	//   connection that was current becomes dormant.
 	set_current_connection(dbc.env, h)
 
+	// Extensions register their objects on each connection, like the code that
+	// is part of the program. If one fails, the connection is not established.
+	init_extensions(mut dbc, h) or {
+		if mut conn := dbc.conn {
+			db_close(mut conn)
+		}
+		dbc.conn = none
+		dbc.is_default = false
+		set_current_connection(dbc.env, 0)
+
+		return err
+	}
+
 	return sql_success
 }

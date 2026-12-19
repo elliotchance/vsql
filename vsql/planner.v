@@ -38,7 +38,12 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !Plan {
 			return create_update_plan(stmt, params, mut conn)
 		}
 		else {
-			return sqlstate_xx000('cannot create plan for ${stmt}')
+			// The error has the type of the statement, not the statement. V
+			// puts the code that makes the text of a Stmt into this function.
+			// That code has a variable for each type of statement. Without
+			// optimization, the stack frame of create_plan was 170 KB. Thus, a
+			// query on a thread with a 512 KB stack had a stack overflow.
+			return sqlstate_xx000('cannot create plan for ${stmt.type_name()}')
 		}
 	}
 }

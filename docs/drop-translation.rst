@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 DROP TRANSLATION
 ================
+
+``DROP TRANSLATION`` deletes a translation that ``CREATE TRANSLATION`` created
+(see :doc:`create-translation`).
 
 .. contents::
 
@@ -10,16 +15,32 @@ Syntax
 
   DROP TRANSLATION <translation_name>
 
-Delete a translation that ``CREATE TRANSLATION`` created (see
-:doc:`create-translation`). The name is in the current schema if it doesn't
-have a schema. The translations in the ``INFORMATION_SCHEMA`` can't be dropped.
+If the name has no schema, the translation is in the current schema. You
+cannot drop the translations in the ``INFORMATION_SCHEMA``.
 
-The translation can't be dropped (the error is ``2BP01``) while a ``CHECK``
-constraint or a view uses it. A translation that was copied from it doesn't
-use it.
+You cannot drop the translation while a ``CHECK`` constraint or a view uses it
+(``2BP01``). A copy of the translation does not use it.
 
 ``DROP SCHEMA ... CASCADE`` drops the translations of the schema in the same
 way (see :doc:`drop-schema`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2BP01``
+    - A ``CHECK`` constraint or a view uses the translation.
+
+  * - ``42501``
+    - The translation is in the ``INFORMATION_SCHEMA``.
+
+  * - ``42704``
+    - The translation does not exist.
 
 Examples
 --------

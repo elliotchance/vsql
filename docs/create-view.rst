@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 CREATE VIEW
 ===========
+
+``CREATE VIEW`` creates a view, which is a query with a name.
 
 .. contents::
 
@@ -13,35 +17,35 @@ Syntax
 
   CREATE RECURSIVE VIEW <view_name> ( <column_name> , ... ) AS <query>
 
-Create a view, which is a query with a name. A view can be read anywhere that
-a table can, such as in a ``SELECT``, a join or a subquery, and it can be read
-by another view. Its rows aren't stored: the query is run each time the view is
-read, so it always sees the rows of the tables as they are at that time.
+You can read a view in all of the places where you can read a table (such as
+a ``SELECT``, a join or a subquery). A view can also read a different view.
+vsql does not keep the rows of a view. It runs the query each time that you
+read the view, thus the view always has the rows of the tables at that time.
 
-The query can be any query, including one with a ``GROUP BY`` (a grouped view,
-which can be read like any other table) or one that combines queries with
-``UNION``, ``EXCEPT`` or ``INTERSECT``. It can end with an ``ORDER BY``, ``OFFSET`` and
-``FETCH FIRST`` (or ``LIMIT``) to pick which rows are in the view, such as the
-ten most recent. A query that reads the view needs its own ``ORDER BY`` if it
-needs the rows in order.
+The query can be any query. It can have a ``GROUP BY`` (a grouped view, which
+you can read like other tables). It can also join queries with ``UNION``,
+``EXCEPT`` or ``INTERSECT``. It can end with an ``ORDER BY``, ``OFFSET`` and
+``FETCH FIRST`` (or ``LIMIT``) to select the rows of the view, such as the ten
+newest rows. A query that reads the view must have its own ``ORDER BY`` if it
+must have the rows in order.
 
-The columns of the view have the names of the columns of the query, unless a
-list of column names is given. Each column must have its own name, and the list
-must have one name for each column of the query. The list is needed when a
-column of the query doesn't have a name, such as an expression without ``AS``
-or a column of ``VALUES``:
+The columns of the view have the names of the columns of the query, unless the
+statement has a list of column names. Each column must have its own name, and
+the list must have one name for each column of the query. A column of the query
+without a name (such as an expression without ``AS``, or a column of
+``VALUES``) makes the list necessary:
 
 .. code-block:: sql
 
   CREATE VIEW v (id, total) AS SELECT id, x * 10 FROM t;
 
-The names in the query are resolved in the schema of the view, both when the
-view is created and when it's read, so a view means the same thing whatever the
-current schema is. The query is kept exactly as it was written.
+vsql finds the names in the query in the schema of the view. It does this when
+it creates the view and when you read the view. Thus, the current schema does
+not change the result of a view. vsql keeps the query exactly as you wrote it.
 
-A ``RECURSIVE`` view can read itself. It's the same as a view of a
-``WITH RECURSIVE`` query (see :doc:`select`) with the same name and columns, so
-it must have a list of column names, and it's kept as that query:
+A ``RECURSIVE`` view can read itself. It is the same as a view of a
+``WITH RECURSIVE`` query (see :doc:`select`) with the same name and columns.
+Thus, it must have a list of column names, and vsql keeps it as that query:
 
 .. code-block:: sql
 
@@ -53,27 +57,28 @@ it must have a list of column names, and it's kept as that query:
     WITH RECURSIVE countdown (n) AS (VALUES 3 UNION ALL SELECT n - 1 FROM countdown WHERE n > 1)
     SELECT * FROM countdown;
 
-The columns of a view are fixed when it's created. If the query reads a table
-with ``*`` and the table has columns added later, the view still only has the
-columns that it was created with.
+The columns of a view do not change after vsql creates it. If the query reads a
+table with ``*`` and you add columns to the table, the view has only its
+initial columns.
 
-A view can also be created by a :doc:`create-schema`.
+A :doc:`create-schema` can also create a view.
 
 Updatable Views
 ^^^^^^^^^^^^^^^
 
-A view can be changed by :doc:`insert`, :doc:`update` and :doc:`delete` (and
-through a cursor, see :doc:`cursors`) when it's updatable, which is when
-its query:
+When a view is updatable, :doc:`insert`, :doc:`update` and :doc:`delete` (and
+a cursor, see :doc:`cursors`) can change it. A view is updatable when its
+query:
 
-- reads one table, which is a base table, another updatable view, or a derived
-  table (or ``WITH`` query) whose query is updatable in the same way,
-- has each column of the view as a different column of that table (not an
-  expression),
-- doesn't have ``DISTINCT``, ``GROUP BY``, ``HAVING``, an aggregate function,
-  ``UNION``, ``EXCEPT``, ``INTERSECT``, ``OFFSET`` or ``FETCH FIRST``, and
-- doesn't read the same table in a subquery of its ``WHERE`` (even through
-  another view). A subquery that reads other tables is fine, for example:
+- Reads one table. This is a base table, a different updatable view, or a
+  derived table (or ``WITH`` query) whose query is updatable in the same way.
+- Has each column of the view as a different column of that table (not an
+  expression).
+- Does not have ``DISTINCT``, ``GROUP BY``, ``HAVING``, an aggregate function,
+  ``UNION``, ``EXCEPT``, ``INTERSECT``, ``OFFSET`` or ``FETCH FIRST``.
+- Does not read the same table in a subquery of its ``WHERE`` (also through a
+  different view). A subquery that reads other tables is permitted, for
+  example:
 
 .. code-block:: sql
 
@@ -83,10 +88,10 @@ its query:
 
    UPDATE unpaid_orders SET status = 'overdue';
 
-The change is made to the base table that the view reads (through any other
-views). ``INSERT`` adds the rows to the table, and the columns of the table that
-aren't in the view get their default. ``UPDATE`` and ``DELETE`` only change the
-rows that are seen through the view:
+vsql makes the change to the base table that the view reads (through all of
+the other views). ``INSERT`` adds the rows to the table. The columns of the
+table that are not in the view get their default. ``UPDATE`` and ``DELETE``
+change only the rows that you can see through the view:
 
 .. code-block:: sql
 
@@ -105,16 +110,16 @@ rows that are seen through the view:
   -- NAME: Bread PRICE: 5.00 STOCK: 0
   -- NAME: Caviar PRICE: 99.00 STOCK: 0
 
-A new row doesn't have to be seen through the view (``Caviar`` above), unless
-the view has a ``WITH CHECK OPTION``.
+A new row does not have to be visible through the view (``Caviar`` above),
+unless the view has a ``WITH CHECK OPTION``.
 
 WITH CHECK OPTION
 ^^^^^^^^^^^^^^^^^
 
-A view ``WITH CHECK OPTION`` only lets ``INSERT`` and ``UPDATE`` make rows that
-can be seen through the view. Otherwise, the statement fails with a with check
-option violation (``44000``) and nothing is changed. ``DELETE`` isn't checked,
-and neither are the changes made to the table directly.
+With ``WITH CHECK OPTION``, an ``INSERT`` or ``UPDATE`` on the view can make
+only rows that are visible through the view. If not, the statement fails with a
+with check option violation (``44000``), and nothing changes. vsql does not
+check a ``DELETE``, or the changes that you make to the table directly.
 
 .. code-block:: sql
 
@@ -132,10 +137,11 @@ and neither are the changes made to the table directly.
   -- NAME: Bread PRICE: 2.50
 
 The view must be updatable. ``WITH CHECK OPTION`` is the same as
-``WITH CASCADED CHECK OPTION``: the rows must also be seen through every view
-that the view reads, even the views that don't have a ``WITH CHECK OPTION``.
-``WITH LOCAL CHECK OPTION`` only checks the ``WHERE`` of the view itself, as if
-the views that it reads (including in a subquery) had no ``WHERE``:
+``WITH CASCADED CHECK OPTION``. The rows must also be visible through all of the
+views that the view reads, also the views that do not have a
+``WITH CHECK OPTION``. ``WITH LOCAL CHECK OPTION`` checks only the ``WHERE`` of
+the view itself. It operates as if the views that it reads (also in a subquery)
+have no ``WHERE``:
 
 .. code-block:: sql
 
@@ -153,31 +159,56 @@ the views that it reads (including in a subquery) had no ``WHERE``:
   -- error 44000: with check option violation: ":memory:".PUBLIC.PRICED
   -- NAME: Caviar PRICE: 99.00
 
-A change through a view that reads a view with a ``WITH CHECK OPTION`` is
-checked by that view too, with its own ``CASCADED`` or ``LOCAL``.
+A change through a view that reads a view with a ``WITH CHECK OPTION`` also
+gets a check from that view, with its own ``CASCADED`` or ``LOCAL``.
 
-The query of a view with a ``CHECK OPTION`` can't use anything that could give a
-different result for the same rows, so that a row that's seen through the view
-when it's changed is still seen through it later. This includes the current
-date, time, user or schema, a comparison of a datetime with a time zone and one
-without, ``OFFSET`` and ``FETCH FIRST``, ``SELECT DISTINCT``, ``UNION``,
-``EXCEPT`` or ``INTERSECT`` of character strings or datetimes with a time zone
-(``UNION ALL`` is fine), and a select list or ``HAVING`` that uses a ``GROUP BY``
-column of those types. This also applies to a subquery and the
-views that it reads, except that the view in the ``FROM`` of a view
-``WITH LOCAL CHECK OPTION`` can use anything.
+A row that is visible through the view when it changes must also be visible
+later. Thus, the query of a view with a ``CHECK OPTION`` cannot use an item
+that can give a different result for the same rows. These items are:
+
+- The current date, time, user or schema.
+- A comparison of a datetime with a time zone and a datetime without a time
+  zone.
+- ``OFFSET`` and ``FETCH FIRST``.
+- ``SELECT DISTINCT``, ``UNION``, ``EXCEPT`` or ``INTERSECT`` of character
+  strings or of datetimes with a time zone (``UNION ALL`` is permitted).
+- A select list or ``HAVING`` that uses a ``GROUP BY`` column of those types.
+
+This also applies to a subquery and the views that it reads. But the view in
+the ``FROM`` of a view ``WITH LOCAL CHECK OPTION`` can use all of these items.
 
 Limitations
 -----------
 
-- A view of a join or a ``UNION`` isn't updatable (Feature T111).
-- The tables, views and columns that a view uses can only be dropped with
-  ``CASCADE``, which drops the view too, and a column that it uses can't change
-  its type. A view that can't be read (such as when a column it uses becomes
-  ambiguous because another table it reads has a column with the same name)
-  doesn't use anything, so they can be dropped. The view is then an error when
-  it's read.
-- The query can't have a ``?`` parameter or ``NEXT VALUE FOR``.
+- A view of a join or a ``UNION`` is not updatable (Feature T111).
+- You can drop the tables, views and columns that a view uses only with
+  ``CASCADE``, which also drops the view. A column that a view uses cannot
+  change its type.
+- A view that vsql cannot read does not use these objects, thus you can drop
+  them. An example is a view with a column that becomes ambiguous, because a
+  different table that it reads gets a column with the same name. Then the
+  view causes an error when you read it.
+- The query cannot have a ``?`` parameter or ``NEXT VALUE FOR``.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``42601``
+    - The column names are not correct, the query has an item that a view
+      cannot have, or a view ``WITH CHECK OPTION`` is not updatable.
+
+  * - ``42P07``
+    - A table or view with the same name is in the schema.
+
+  * - ``44000``
+    - An ``INSERT`` or ``UPDATE`` makes a row that is not visible through a view
+      ``WITH CHECK OPTION``.
 
 Examples
 --------

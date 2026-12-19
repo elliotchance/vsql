@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 CREATE COLLATION
 ================
+
+``CREATE COLLATION`` creates a collation in a schema. A collation tells how to
+compare and sort character strings (see :ref:`text:Collations`).
 
 .. contents::
 
@@ -13,35 +18,62 @@ Syntax
     FROM <existing_collation_name>
     [ NO PAD | PAD SPACE ]
 
-Create a collation in a schema. A collation is how character strings are
-compared and ordered (see :ref:`text:Collations`).
-
-The new collation is a copy of an existing collation. ``NO PAD`` or
+The new collation is a copy of a collation that exists. ``NO PAD`` or
 ``PAD SPACE`` changes how it compares the spaces at the end of a string.
-Without them, the new collation has the pad characteristic of the existing
-collation.
+Without them, the new collation has the pad characteristic of the collation
+that it copies.
 
-``<character_set_name>`` must be ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
-``SQL_IDENTIFIER``, with or without the ``INFORMATION_SCHEMA`` schema. Any
-other name is an error ``2C000``. Each collation is a collation of every
-character set, so the new collation is too, whichever character set you name.
+.. list-table::
+  :header-rows: 1
 
-``<collation_name>`` is in the current schema (see :doc:`set-schema`) when it
-doesn't have a schema. A collation with the same name in the same schema is an
-error ``42710``. ``INFORMATION_SCHEMA`` can't have a new collation.
+  * - Name
+    - Rule
 
-``<existing_collation_name>`` is in ``INFORMATION_SCHEMA`` when it doesn't
-have a schema, like the name in a ``COLLATE``. A collation that doesn't exist
-is an error ``42704``.
+  * - ``<collation_name>``
+    - If it has no schema, it is in the current schema (see
+      :doc:`set-schema`). It cannot be in ``INFORMATION_SCHEMA``.
+
+  * - ``<character_set_name>``
+    - ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or ``SQL_IDENTIFIER``, with or
+      without the ``INFORMATION_SCHEMA`` schema.
+
+  * - ``<existing_collation_name>``
+    - If it has no schema, it is in ``INFORMATION_SCHEMA``, like the name in a
+      ``COLLATE``.
+
+Each collation is a collation of all of the character sets. Thus, the new
+collation is also a collation of all of them, for all values of
+``<character_set_name>``.
 
 A column (see :doc:`create-table`) or a ``CAST`` can use the collation with
 its schema, such as ``COLLATE public.ci``. A ``COLLATE`` after an expression
 can also use it.
 
-The first collation of a database file raises its Write Version to 9 (see
+The first collation of a database file increases its Write Version to 9 (see
 :doc:`file-format`). An older version of vsql can still read the file.
 
-``CREATE COLLATION`` can't be explained, see :doc:`explain`.
+You cannot use ``CREATE COLLATION`` with :doc:`explain`.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2C000``
+    - The character set is not one of the four character sets.
+
+  * - ``42501``
+    - The new collation is in ``INFORMATION_SCHEMA``.
+
+  * - ``42704``
+    - The collation to copy does not exist.
+
+  * - ``42710``
+    - A collation with the same name is in the schema.
 
 Examples
 --------

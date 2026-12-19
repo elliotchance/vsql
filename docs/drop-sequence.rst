@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DROP SEQUENCE
 =============
+
+``DROP SEQUENCE`` deletes a sequence.
 
 .. contents::
 
@@ -10,23 +14,38 @@ Syntax
 
   DROP SEQUENCE [ IF EXISTS ] <sequence_name> [ CASCADE | RESTRICT ]
 
-Delete a sequence.
+With ``RESTRICT``, the statement causes an error (and does nothing) if a
+different object depends on the sequence. ``CASCADE`` also drops the objects
+that depend on the sequence. But no object can depend on a sequence yet (such
+as a column default), thus the two options are the same.
 
-``RESTRICT`` returns an error (and takes no action) if any other object depends
-on the sequence. ``CASCADE`` also drops the objects that depend on the sequence.
-Nothing can depend on a sequence yet (such as a column default), so they are
-currently the same.
+The SQL standard must have ``CASCADE`` or ``RESTRICT``. vsql also accepts a
+statement without them, which is the same as ``RESTRICT``. The SQL flagger
+flags this with ``V107-01``.
 
-The SQL standard requires one of ``CASCADE`` or ``RESTRICT``, but vsql also
-allows neither, which is the same as ``RESTRICT``.
+With ``IF EXISTS``, a sequence that does not exist does not cause an error.
+Nothing changes, and the result is ``DROP SEQUENCE 0``. This includes a
+sequence in a schema that does not exist. But a catalog that does not exist is
+still an error. If the sequence exists, the statement is the same as
+``DROP SEQUENCE``.
 
-With ``IF EXISTS``, a sequence that doesn't exist isn't an error. Nothing changes,
-and the result is ``DROP SEQUENCE 0``. That includes a sequence in a schema that
-doesn't exist, but a catalog that doesn't exist is still an error. If the sequence
-exists, it's the same as ``DROP SEQUENCE``.
+``IF EXISTS`` is a vsql extension, not standard SQL. The SQL flagger flags it
+with ``V107-02`` (see :doc:`sql-flagging`).
 
-``IF EXISTS`` is a vsql extension, not standard SQL. It's flagged as ``V107-02``
-(see :doc:`sql-flagging`).
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``3D000``
+    - The catalog does not exist.
+
+  * - ``42P01``
+    - The sequence does not exist (without ``IF EXISTS``).
 
 Examples
 --------

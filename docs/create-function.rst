@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 CREATE FUNCTION
 ===============
+
+``CREATE FUNCTION`` creates an SQL function, which is an expression with a
+name and parameters.
 
 .. contents::
 
@@ -16,9 +21,8 @@ Syntax
     [ CALLED ON NULL INPUT | RETURNS NULL ON NULL INPUT ]
     RETURN <expression>
 
-Create an SQL function, which is an expression with a name and parameters. The
-characteristics (the lines between ``RETURNS`` and ``RETURN``) can be in any
-order, but ``CONTAINS SQL`` must be given.
+The characteristics (the lines from ``RETURNS`` to ``RETURN``) can be in any
+order, but ``CONTAINS SQL`` is necessary.
 
 .. code-block:: sql
 
@@ -28,36 +32,48 @@ order, but ``CONTAINS SQL`` must be given.
   -- msg: CREATE FUNCTION 1
   -- COL1: 11.00
 
-The function is created in the current schema, unless its name is qualified
-with a schema. Each function in a schema must have its own name: there is no
-overloading.
+vsql creates the function in the current schema, unless its name has a schema.
+Each function in a schema must have its own name: there is no overloading.
 
 A call to the function (such as ``add_tax(10)`` or ``public.add_tax(10)``)
-assigns each argument to the type of its parameter, the same as storing it in a
-column of that type, and then the value of the expression is assigned to the
-type of the result. An argument must be the type of its parameter, or a type
-that can be cast to it implicitly.
+assigns each argument to the type of its parameter. This is the same as when
+you store the argument in a column of that type. Then vsql assigns the value of
+the expression to the type of the result. An argument must have the type of its
+parameter, or a type that vsql can cast to it implicitly.
 
-The expression can use a parameter by its name, or qualified by the name of the
-function (such as ``add_tax.amount``), and it can call other functions. It
-can't have a subquery, an aggregate function, ``NEXT VALUE FOR`` or a dynamic
-parameter (``?``), because a function can only be ``CONTAINS SQL``: it doesn't
-read or change any table. ``RETURN NULL`` returns a ``NULL`` of the type of the
-result.
+The expression can use a parameter with its name, or with the name of the
+function before it (such as ``add_tax.amount``). It can call other functions.
+A function can only be ``CONTAINS SQL``: it does not read or change tables.
+Thus, the expression cannot have a subquery, an aggregate function,
+``NEXT VALUE FOR`` or a dynamic parameter (``?``). ``RETURN NULL`` returns a
+``NULL`` of the type of the result.
 
-The names in the expression are resolved in the schema of the function, both
-when the function is created and when it's called, so a function means the same
-thing whatever the current schema is. The expression must be valid when the
-function is created, so a function can only call functions that already exist
-(and it can't call itself). The expression is kept exactly as it was written.
+vsql finds the names in the expression in the schema of the function. It does
+this when it creates the function and when you call the function. Thus, the
+current schema does not change the result of a function. The expression must be
+valid when vsql creates the function. Thus, a function can call only functions
+that exist (and it cannot call itself). vsql keeps the expression exactly as you
+wrote it.
 
-``RETURNS NULL ON NULL INPUT`` returns ``NULL`` without evaluating the
-expression when any argument is ``NULL``. ``CALLED ON NULL INPUT`` (the default)
-always evaluates it.
+.. list-table::
+  :header-rows: 1
 
-A function is ``NOT DETERMINISTIC``, so it can't be used in a ``CHECK``
-constraint or a generated column. ``DETERMINISTIC``, ``SPECIFIC``,
-``READS SQL DATA`` and ``MODIFIES SQL DATA`` aren't supported.
+  * - Characteristic
+    - What it does
+
+  * - ``CALLED ON NULL INPUT`` (the default)
+    - vsql always calculates the expression.
+
+  * - ``RETURNS NULL ON NULL INPUT``
+    - If an argument is ``NULL``, the function returns ``NULL``, and vsql does
+      not calculate the expression.
+
+  * - ``NOT DETERMINISTIC``
+    - A function is always ``NOT DETERMINISTIC``. Thus, you cannot use it in a
+      ``CHECK`` constraint or a generated column.
+
+``DETERMINISTIC``, ``SPECIFIC``, ``READS SQL DATA`` and ``MODIFIES SQL DATA``
+are not supported.
 
 Replacing a Function
 --------------------
@@ -78,35 +94,60 @@ like PostgreSQL (``V122-01``, see :doc:`sql-flagging`).
   -- msg: CREATE FUNCTION 1
   -- COL1: Hi Ada
 
-The views and functions that call the function aren't dropped. They call the new
-function instead, so its parameters must have the same types, and its result
-the same type, as the function that it replaces (``2BP01``). Anything else can
-change, such as the names of the parameters, the body and ``RETURNS NULL ON NULL
-INPUT``. If nothing calls the function, the types can change too.
+The views and functions that call the function are not dropped. They call the
+new function instead. Thus its parameters must have the same types as the
+function that it replaces, and its result must have the same type
+(``2BP01``). Anything else can change, such as the names of the parameters, the
+body and ``RETURNS NULL ON NULL INPUT``. If nothing calls the function, the
+types can change too.
 
-The new body can't call the function itself, or a function that calls it,
+The new body cannot call the function itself, or a function that calls it,
 because the function would then call itself (``0A000``).
 
-Only a function with ``RETURN`` can be replaced. A function that's written in
+You can replace only a function with ``RETURN``. A function that is written in
 another language is registered with the V API, not created by a statement.
 
 Finding a Function
 ------------------
 
-A function that isn't qualified is found by the SQL path:
+vsql finds a function without a schema with the SQL path:
 
-1. A function of the SQL standard (such as ``ABS``) always comes first. To call
-   a function that has the same name, qualify it with its schema.
-2. Then a function of the current schema.
-3. Then a routine of the ``VSQL`` schema (see :doc:`vsql-schema`).
+#. A function of the SQL standard (such as ``ABS``) always comes first. To call
+   a function that has the same name, put its schema before its name.
+#. Then a function of the current schema.
+#. Then a routine of the ``VSQL`` schema (see :doc:`vsql-schema`).
 
-A view or another function that calls a function depends on it, so the function
-can't be dropped with ``RESTRICT`` (see :doc:`drop-function`). The routines and
-their parameters are in the ``ROUTINES`` and ``PARAMETERS`` views, and the views
-that call them are in ``VIEW_ROUTINE_USAGE`` (see :doc:`information-schema`).
+A view or a different function that calls a function depends on it. Thus, you
+cannot drop the function with ``RESTRICT`` (see :doc:`drop-function`). The
+routines and their parameters are in the ``ROUTINES`` and ``PARAMETERS``
+views. The views that call them are in ``VIEW_ROUTINE_USAGE`` (see
+:doc:`information-schema`).
 
 ``CREATE FUNCTION`` with ``LANGUAGE C`` and ``EXTERNAL`` registers a function
-that's written in another language in the ``VSQL`` schema (see :doc:`v-api`).
+in the ``VSQL`` schema. The function is written in a different language (see
+:doc:`v-api`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``0A000``
+    - The function has a subquery, or a characteristic that is not supported.
+
+  * - ``42601``
+    - The function has no ``CONTAINS SQL``, or the expression has an item that
+      a function cannot have.
+
+  * - ``42723``
+    - A function with the same name is in the schema.
+
+  * - ``42883``
+    - The expression calls a function that does not exist.
 
 Examples
 --------

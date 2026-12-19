@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 CREATE CHARACTER SET
 ====================
+
+``CREATE CHARACTER SET`` creates a character set that is a copy of a different
+character set, with a new name.
 
 .. contents::
 
@@ -10,43 +15,72 @@ Syntax
 
   CREATE CHARACTER SET <character_set_name> [ AS ] GET <character_set_name>
 
-A character set is a set of characters (its repertoire) and how they are
-encoded (its form of use). ``CREATE CHARACTER SET`` creates a new character
-set that is a copy of another one, with a new name. The predefined character
-sets are in the ``INFORMATION_SCHEMA``:
+A character set is a set of characters (its repertoire) and their encoding
+(its form of use). The predefined character sets are in the
+``INFORMATION_SCHEMA``:
 
-- ``UTF8`` is the default character set. It has every Unicode character (the
-  ``UCS`` repertoire), encoded as UTF-8.
-- ``SQL_TEXT`` and ``SQL_IDENTIFIER`` are the same as ``UTF8``. The SQL standard
-  requires them, for the characters of SQL text and of identifiers.
-- ``SQL_CHARACTER`` has only the characters of the SQL language. A copy of it
-  isn't supported (``0A000``).
+.. list-table::
+  :header-rows: 1
 
-Thus, every character set that was created has the same characters and
-encoding as ``UTF8``, and values of different character sets can be compared
-and combined. A character set can be
-used in a data type (see :doc:`text`), in a ``CAST`` and in a literal (such as
-``_PUBLIC.LATIN'abc'``), and it's listed in the ``CHARACTER_SETS`` view (see
-:doc:`information-schema`).
+  * - Character set
+    - Characters and encoding
 
-A character set name is a letter followed by letters, digits and underscores,
-which isn't case sensitive. It can't be a delimited identifier (such as
+  * - ``UTF8``
+    - The default character set. It has all of the Unicode characters (the
+      ``UCS`` repertoire), with the UTF-8 encoding.
+
+  * - ``SQL_TEXT`` and ``SQL_IDENTIFIER``
+    - The same as ``UTF8``. The SQL standard has them for the characters of SQL
+      text and of identifiers.
+
+  * - ``SQL_CHARACTER``
+    - Only the characters of the SQL language. A copy of it is not supported
+      (``0A000``).
+
+Thus, each character set that you create has the same characters and encoding
+as ``UTF8``. You can compare and join values of different character sets. You
+can use a character set in a data type (see :doc:`text`), in a ``CAST`` and in
+a literal (such as ``_PUBLIC.LATIN'abc'``). The ``CHARACTER_SETS`` view shows
+the character sets (see :doc:`information-schema`).
+
+A character set name is a letter followed by letters, digits and underscores.
+It is not case sensitive. It cannot be a delimited identifier (such as
 ``"LATIN"``), but its schema can.
 
-The new character set is in the current schema if its name doesn't have a
-schema. However, the name after ``GET`` (and in any other place that a
-character set is used) is in the ``INFORMATION_SCHEMA`` if it doesn't have a
-schema. So a character set that was created must be used with its schema, such
-as ``PUBLIC.LATIN``. A name that isn't a character set is ``2C000``.
+If the name of the new character set has no schema, the character set is in
+the current schema. But the name after ``GET`` (and in all other places that
+use a character set) is in the ``INFORMATION_SCHEMA`` if it has no schema.
+Thus, you must use a character set that you created with its schema, such as
+``PUBLIC.LATIN``. A name that is not a character set causes ``2C000``.
 
-A copy of a copy is a copy of the predefined character set, so it doesn't
-depend on the character set that it was copied from.
+A copy of a copy is a copy of the predefined character set. Thus, it does not
+depend on the character set that it copied.
 
 A ``CREATE CHARACTER SET`` can also be an element of a ``CREATE SCHEMA`` (see
 :doc:`create-schema`).
 
-The ``COLLATE`` clause of the SQL standard isn't supported, because vsql has
-only one collation.
+The ``COLLATE`` clause of the SQL standard is not supported.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``0A000``
+    - The character set is a copy of ``SQL_CHARACTER``.
+
+  * - ``2C000``
+    - The name after ``GET`` is not a character set.
+
+  * - ``42601``
+    - The name is a delimited identifier.
+
+  * - ``42710``
+    - A character set with the same name is in the schema.
 
 Examples
 --------

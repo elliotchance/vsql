@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DROP VIEW
 =========
+
+``DROP VIEW`` deletes a view. The tables that the view reads do not change.
 
 .. contents::
 
@@ -10,20 +14,43 @@ Syntax
 
   DROP VIEW <view_name> [ CASCADE | RESTRICT ]
 
-Delete a view. The tables that it reads aren't changed.
+Only views can depend on a view: the views that read it (see
+``VIEW_TABLE_USAGE`` in :doc:`information-schema`).
 
-``RESTRICT`` returns an error ``2BP01`` (and takes no action) if any other
-object depends on the view. ``CASCADE`` also drops the objects that depend on
-the view. The only objects that can depend on a view are the views that read it
-(see ``VIEW_TABLE_USAGE`` in :doc:`information-schema`), so ``CASCADE`` drops
-those, and the views that read them.
+.. list-table::
+  :header-rows: 1
 
-The SQL standard requires one of ``CASCADE`` or ``RESTRICT``, but vsql also
-allows neither, which is the same as ``RESTRICT``. That's flagged as
-``V119-01`` (see :doc:`sql-flagging`).
+  * - Option
+    - When other views depend on the view
+
+  * - ``RESTRICT`` (the default)
+    - The error is ``2BP01``, and nothing changes.
+
+  * - ``CASCADE``
+    - vsql also drops those views, and the views that read them.
+
+The SQL standard must have ``CASCADE`` or ``RESTRICT``. vsql also accepts a
+statement without them, which is the same as ``RESTRICT``. The SQL flagger
+flags this with ``V119-01`` (see :doc:`sql-flagging`).
 
 Use :doc:`drop-table` for a table. ``DROP SCHEMA ... CASCADE`` (see
 :doc:`drop-schema`) also drops the views in the schema.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2BP01``
+    - A different view depends on the view, and the statement does not have
+      ``CASCADE``.
+
+  * - ``42P01``
+    - The view does not exist.
 
 Examples
 --------

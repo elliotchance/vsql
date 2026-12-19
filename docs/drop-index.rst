@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DROP INDEX
 ==========
+
+``DROP INDEX`` deletes an index.
 
 .. contents::
 
@@ -10,24 +14,44 @@ Syntax
 
   DROP INDEX [ IF EXISTS ] <index_name>
 
-Delete an index. The name can be qualified by the schema (and catalog) of the
-index, which is the schema of its table.
+The name can have the schema (and the catalog) of the index before it. The
+schema of an index is the schema of its table.
 
-An index is also dropped with its table (including by ``DROP SCHEMA ...
-CASCADE``). A column that's in an index can only be dropped with ``ALTER TABLE
-... DROP COLUMN ... CASCADE``, which drops the index.
+vsql also drops an index when it drops its table (also with
+``DROP SCHEMA ... CASCADE``). You can drop a column that is in an index only
+with ``ALTER TABLE ... DROP COLUMN ... CASCADE``, which drops the index.
 
-The index of a ``UNIQUE`` constraint can't be dropped (that's a ``2BP01``
-error), it's dropped with the constraint. An index that a ``FOREIGN KEY`` uses
-can be dropped, then the ``FOREIGN KEY`` reads every row of the table instead
-(see :doc:`create-index`).
+You cannot drop the index of a ``UNIQUE`` constraint (``2BP01``). vsql drops it
+when it drops the constraint. You can drop an index that a ``FOREIGN KEY``
+uses. Then the ``FOREIGN KEY`` reads all of the rows of the table (see
+:doc:`create-index`).
 
-With ``IF EXISTS``, an index that doesn't exist isn't an error. Nothing
-changes, and the result is ``DROP INDEX 0``. That includes an index in a schema
-that doesn't exist, but a catalog that doesn't exist is still an error.
+With ``IF EXISTS``, an index that does not exist does not cause an error.
+Nothing changes, and the result is ``DROP INDEX 0``. This includes an index in a
+schema that does not exist. But a catalog that does not exist is still an
+error.
 
-``DROP INDEX`` is a vsql extension, not standard SQL. It's flagged as
-``V003-01``, and ``IF EXISTS`` as ``V003-02`` (see :doc:`sql-flagging`).
+``DROP INDEX`` is a vsql extension, not standard SQL. The SQL flagger flags it
+with ``V003-01``, and ``IF EXISTS`` with ``V003-02`` (see
+:doc:`sql-flagging`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2BP01``
+    - The index is the index of a ``UNIQUE`` constraint.
+
+  * - ``3D000``
+    - The catalog does not exist.
+
+  * - ``42704``
+    - The index does not exist (without ``IF EXISTS``).
 
 Examples
 --------

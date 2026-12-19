@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DROP TABLE
 ==========
+
+``DROP TABLE`` deletes a table and all of its rows.
 
 .. contents::
 
@@ -10,27 +14,56 @@ Syntax
 
   DROP TABLE [ IF EXISTS ] <table_name> [ CASCADE | RESTRICT ]
 
-Deletes a table, including all of its rows.
+Some objects can depend on a table:
 
-``RESTRICT`` returns an error ``2BP01`` (and takes no action) if any other
-object depends on the table. ``CASCADE`` also drops the objects that depend on
-the table. The only objects that can depend on a table are the
-``FOREIGN KEY`` constraints of other tables that reference it (see
-:doc:`create-table`), and the views that read it (see :doc:`create-view`), so
-``CASCADE`` drops those constraints, but not the other tables or their rows,
-and those views, and the views that read them.
+- The ``FOREIGN KEY`` constraints of other tables that reference it (see
+  :doc:`create-table`).
+- The views that read it (see :doc:`create-view`).
 
-The SQL standard requires one of ``CASCADE`` or ``RESTRICT``, but vsql also
-allows neither, which is the same as ``RESTRICT``.
+.. list-table::
+  :header-rows: 1
 
-With ``IF EXISTS``, a table that doesn't exist isn't an error. Nothing changes,
-and the result is ``DROP TABLE 0``. That includes a table in a schema that doesn't
-exist, but a catalog that doesn't exist is still an error. If the table exists,
-it's the same as ``DROP TABLE``, including ``CASCADE``, ``RESTRICT`` and their
-errors.
+  * - Option
+    - When other objects depend on the table
 
-``IF EXISTS`` is a vsql extension, not standard SQL. It's flagged as ``V104-02``
-(see :doc:`sql-flagging`).
+  * - ``RESTRICT`` (the default)
+    - The error is ``2BP01``, and nothing changes.
+
+  * - ``CASCADE``
+    - vsql also drops the ``FOREIGN KEY`` constraints (but not the other
+      tables or their rows), the views, and the views that read those views.
+
+The SQL standard must have ``CASCADE`` or ``RESTRICT``. vsql also accepts a
+statement without them, which is the same as ``RESTRICT``. The SQL flagger
+flags this with ``V104-01``.
+
+With ``IF EXISTS``, a table that does not exist does not cause an error.
+Nothing changes, and the result is ``DROP TABLE 0``. This includes a table in a
+schema that does not exist. But a catalog that does not exist is still an
+error. If the table exists, the statement is the same as ``DROP TABLE``, with
+the same ``CASCADE``, ``RESTRICT`` and errors.
+
+``IF EXISTS`` is a vsql extension, not standard SQL. The SQL flagger flags it
+with ``V104-02`` (see :doc:`sql-flagging`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2BP01``
+    - A different object depends on the table, and the statement does not have
+      ``CASCADE``.
+
+  * - ``3D000``
+    - The catalog does not exist.
+
+  * - ``42P01``
+    - The table does not exist (without ``IF EXISTS``).
 
 Examples
 --------

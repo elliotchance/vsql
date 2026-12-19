@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 CREATE INDEX
 ============
+
+``CREATE INDEX`` creates an index on one or more columns of a table.
 
 .. contents::
 
@@ -10,100 +14,144 @@ Syntax
 
   CREATE [ UNIQUE ] INDEX [ IF NOT EXISTS ] <index_name> ON <table_name> ( <column> [ ASC | DESC ] , ... )
 
-Create an index on one or more columns of a table. An index keeps a copy of the
-values of the columns in order, with a reference to each row, and it's kept up
-to date as rows are inserted, updated and deleted.
+An index keeps a copy of the values of the columns in order, with a reference
+to each row. vsql updates the index when it inserts, updates and deletes rows.
 
-A ``SELECT``, ``UPDATE`` or ``DELETE`` uses an index to read only the rows that
-its ``WHERE`` clause can be true for, when the ``WHERE`` clause compares the
-first columns of the index with a value (such as ``=``, ``<``, ``>=`` or
-``BETWEEN``), joined by ``AND``. A join uses an index of a table in the same
-way to find the rows that match each row of the other side, with the join
-condition (such as ``ON t2.x = t1.y``). A query with an ``ORDER BY`` on the
-columns of an index can read the rows in the order of the index, instead of
-sorting them. See :doc:`explain` for how the index (or the ``PRIMARY KEY``) is
-chosen.
+vsql uses an index in these cases:
 
-The index is always in the schema of the table, so its name can't be qualified.
-The name must be unique among the indexes of the schema, but it can be the same
-as the name of a table, sequence or constraint. A column can only be in the
-index once. ``ASC`` (the default) or ``DESC`` is the order of the values of the
-column in the index. ``NULL`` is before any other value, like ``ORDER BY`` (or
-after them for ``DESC``).
+- A ``SELECT``, ``UPDATE`` or ``DELETE`` reads only the rows for which its
+  ``WHERE`` clause can be true. For this, the ``WHERE`` clause must compare the
+  first columns of the index with a value (such as ``=``, ``<``, ``>=`` or
+  ``BETWEEN``). ``AND`` must join the comparisons.
+- A join uses an index of a table in the same way, to find the rows that match
+  each row of the other side. It uses the join condition for this (such as
+  ``ON t2.x = t1.y``).
+- A query with an ``ORDER BY`` on the columns of an index can read the rows in
+  the order of the index. Then it does not sort them.
 
-``CREATE INDEX`` can't include the rows that another transaction has inserted,
-updated or deleted and not committed yet. So it waits for those transactions to
-finish, for up to 60 seconds (``create_index_timeout`` in the connection
-options), and then fails with a ``55P03`` error. Until a transaction that
-creates or drops an index commits, other transactions can't change the table
-(they get a ``40001`` serialization failure).
+See :doc:`explain` for how vsql selects the index (or the ``PRIMARY KEY``).
 
-With ``UNIQUE``, no two rows can have the same values for the columns of the
-index, unless any of them are ``NULL`` (like a ``UNIQUE`` constraint). The
-``INSERT`` or ``UPDATE`` that would make two rows the same fails with a
-``23505`` error. That's checked once all of the rows of the statement have been
-changed, so ``UPDATE t SET u = u + 1`` works. ``CREATE UNIQUE INDEX`` fails in
-the same way if two rows are already the same.
+The index is always in the schema of the table, thus its name cannot have a
+schema. The name must be unique among the indexes of the schema (``42P07``).
+But it can be the same as the name of a table, sequence or constraint. A column
+can be in the index only one time (``42601``). ``ASC`` (the default) or
+``DESC`` is the order of the values of the column in the index. ``NULL`` is
+before all other values, like ``ORDER BY`` (or after them for ``DESC``).
 
-``CREATE INDEX`` is a vsql extension, not standard SQL. It's flagged as
-``V002-01``, ``UNIQUE`` as ``V002-02`` and ``IF NOT EXISTS`` as ``V002-03`` (see
-:doc:`sql-flagging`).
+``CREATE INDEX`` cannot include the rows that a different transaction inserted,
+updated or deleted, but did not commit. Thus, it waits for those transactions
+to finish. It waits for a maximum of 60 seconds (``create_index_timeout`` in
+the connection options), and then fails with ``55P03``. Until a transaction
+that creates or drops an index commits, other transactions cannot change the
+table (``40001``).
+
+With ``UNIQUE``, no two rows can have the same values in the columns of the
+index, unless one of the values is ``NULL`` (like a ``UNIQUE`` constraint). An
+``INSERT`` or ``UPDATE`` that makes two rows the same fails with ``23505``.
+vsql checks this after it changes all of the rows of the statement, thus
+``UPDATE t SET u = u + 1`` works. ``CREATE UNIQUE INDEX`` fails in the same
+way if two rows are already the same.
+
+``CREATE INDEX`` is a vsql extension, not standard SQL. The SQL flagger flags
+it with ``V002-01``, ``UNIQUE`` with ``V002-02`` and ``IF NOT EXISTS`` with
+``V002-03`` (see :doc:`sql-flagging`).
 
 Constraints
 -----------
 
 A ``UNIQUE`` constraint (see :doc:`create-table` and :doc:`alter-table`) always
-has its own ``UNIQUE`` index, with the same name as the constraint, on the
-columns of the constraint. It's created and dropped with the constraint, and it
-can't be dropped with ``DROP INDEX``. The constraint is checked with the index,
-rather than by reading every row of the table. These indexes are used to find
-rows like any other index.
+has its own ``UNIQUE`` index on the columns of the constraint. The index has
+the same name as the constraint. vsql creates and drops it with the
+constraint, and you cannot drop it with ``DROP INDEX``. vsql checks the
+constraint with the index, and does not read all of the rows of the table.
+vsql also uses these indexes to find rows, like other indexes.
 
-So a new ``UNIQUE`` constraint can't have the same name as an index in the
-schema (that's a ``42P07`` error), and a constraint without a name gets a name
-that isn't the name of an index. A table from an older version of vsql gets the
-indexes of its constraints the first time they're needed, which raises the
+Thus, a new ``UNIQUE`` constraint cannot have the same name as an index in the
+schema (``42P07``). A constraint without a name gets a name that is not the
+name of an index. A table from an older version of vsql gets the indexes of its
+constraints the first time that vsql needs them. This increases the
 *Write Version* of the file (see `File Format`_).
 
-A ``FOREIGN KEY`` doesn't have its own index. To find the rows that reference a
-row (when the row is deleted, or its key is updated) it uses any index whose
-first columns are its columns, in any order. That can be an index with more
-columns, the index of a ``UNIQUE`` constraint, or an index created after the
-``FOREIGN KEY``, and it can be dropped like any other index. Without one, every
-row of the table is read instead. For example:
+A ``FOREIGN KEY`` does not have its own index. To find the rows that reference
+a row (when you delete the row, or update its key), it uses an index that has
+its columns as its first columns, in any order. This can be:
+
+- An index with more columns.
+- The index of a ``UNIQUE`` constraint.
+- An index that you created after the ``FOREIGN KEY``.
+
+You can drop this index, the same as other indexes. Without such an index, vsql
+reads all of the rows of the table. For example:
 
 .. code-block:: sql
 
    CREATE TABLE orders (id INT PRIMARY KEY, customer_id INT REFERENCES customers);
    CREATE INDEX orders_customer ON orders (customer_id, id);
 
-An index isn't needed to insert or update a row with a ``FOREIGN KEY``, the
-referenced row is found by its ``PRIMARY KEY``, or the index of its ``UNIQUE``
-constraint.
+An insert or update of a row with a ``FOREIGN KEY`` does not need an index.
+vsql finds the referenced row with its ``PRIMARY KEY``, or with the index of
+its ``UNIQUE`` constraint.
 
 Limits
 ------
 
 The values of the columns of each row must fit in half a page (see
-:doc:`limitations`), otherwise the statement that creates the index, or that
-inserts or updates the row, fails with a ``54000`` error.
+:doc:`limitations`). If not, the statement that creates the index, or that
+inserts or updates the row, fails with ``54000``.
 
 IF NOT EXISTS
 -------------
 
 With ``IF NOT EXISTS``, an index with the same name in the schema of the table
-isn't an error. Nothing changes, and the result is ``CREATE INDEX 0``. The
-existing index keeps its columns: the new definition (including ``UNIQUE``)
-isn't compared with it, or checked. The table must still exist. If the index
-doesn't exist, it's the same as ``CREATE INDEX``, including waiting for other
-transactions, so the result is ``CREATE INDEX 1``.
+does not cause an error. Nothing changes, and the result is
+``CREATE INDEX 0``. The index that exists keeps its columns. vsql does not
+compare or check the new definition (also ``UNIQUE``). The table must still
+exist.
+
+If the index does not exist, the statement is the same as
+``CREATE INDEX``, and it also waits for other transactions. Then the result is
+``CREATE INDEX 1``.
 
 File Format
 -----------
 
-The first index in a database file raises the *Write Version* of the file (see
-:doc:`file-format`), so older versions of vsql (that wouldn't update the index)
-can read the file, but not change it.
+The first index in a database file increases the *Write Version* of the file
+(see :doc:`file-format`). Older versions of vsql do not update the index. Thus,
+they can read the file, but they cannot change it.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``23505``
+    - Two rows have the same values in a ``UNIQUE`` index.
+
+  * - ``40001``
+    - A different transaction changes the table before the index commits.
+
+  * - ``42601``
+    - A column is in the index more than one time.
+
+  * - ``42703``
+    - A column does not exist.
+
+  * - ``42P01``
+    - The table does not exist.
+
+  * - ``42P07``
+    - An index with the same name is in the schema (without
+      ``IF NOT EXISTS``).
+
+  * - ``54000``
+    - The values of a row do not fit in half a page.
+
+  * - ``55P03``
+    - A different transaction that changed the table did not finish in time.
 
 Examples
 --------

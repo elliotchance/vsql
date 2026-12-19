@@ -123,9 +123,9 @@ VACUUM ANALYZE;
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x > 5');
 -- msg: CREATE INDEX 1
 -- msg: VACUUM ANALYZE 10
--- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: Q202-02
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 5 OPTIMIZATIONS: NULL
--- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- STEP: 1 DESCRIPTION: Read all of T (estimated 3 rows, cost 12.6) OPTIMIZATIONS: Q202-02
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > 5 (estimated 3 rows, cost 1.5) OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 (estimated 3 rows, cost 1.5) OPTIMIZATIONS: NULL
 
 -- # Q202-03: Each side of the OR reads the rows of its own index.
 /* extensions V002-01 */
@@ -217,10 +217,10 @@ VACUUM ANALYZE;
 SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.id');
 -- msg: DELETE 2
 -- msg: VACUUM ANALYZE 7
--- STEP: 1 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
--- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
--- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-02
--- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 OPTIMIZATIONS: NULL
+-- STEP: 1 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID (estimated 1 row, cost 10.2) OPTIMIZATIONS: Q201-01
+-- STEP: 2 DESCRIPTION: Read all of U (estimated 1 row, cost 7.9) OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID (estimated 1 row, cost 0.5) OPTIMIZATIONS: Q302-01, Q305-02
+-- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 (estimated 1 row, cost 0.8) OPTIMIZATIONS: NULL
 
 -- # Q306-01: The join reads T in the order of Y, and finds the rows of U for
 -- # each row of T, until it has 2 rows.

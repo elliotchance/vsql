@@ -188,6 +188,7 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		ESTIMATED_HASH_PROBES BIGINT,
 		ESTIMATED_COST DOUBLE PRECISION,
 		ESTIMATE_SOURCE ${information_schema_character_data},
+		ESTIMATE_ERROR DOUBLE PRECISION,
 		OPTIMIZATIONS ${information_schema_character_data},
 		ACTUAL_ROWS BIGINT,
 		ACTUAL_LOOPS BIGINT,

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 FAQ
 ===
 
@@ -12,19 +14,36 @@ What is vsql?
 ^^^^^^^^^^^^^
 
 An embedded SQL database that follows the SQL standard. A whole database lives
-in a single file (or in memory) and runs inside your program, so there's no
-server to install or manage. It's written in V, and the ``vsql`` command is a
-single binary with nothing else to install. See :doc:`quick-start`.
+in a single file (or in memory) and runs in your program, so there is no
+server to install or manage. It is written in V. The ``vsql`` command is one
+binary that does not need other software. See :doc:`quick-start`.
 
 How is vsql different from SQLite?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-It's used the same way (one file, no server), but it behaves like a
-client/server SQL database: types are strict, ``NUMERIC`` is exact, there are
-real ``DATE``, ``TIME`` and ``TIMESTAMP`` types, and the SQL is the standard
-rather than its own dialect. Many connections (including ones in other
-processes) can use a file at the same time (see :doc:`locking`).
-:doc:`compatibility-sqlite3` lists each SQLite function and what to use instead.
+You use it in the same way (one file, no server). But it operates like a
+client/server SQL database:
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLite
+    - vsql
+
+  * - A column can hold a value of a different type.
+    - Types are strict.
+
+  * - ``NUMERIC`` can be a floating-point number.
+    - ``NUMERIC`` is exact.
+
+  * - Dates and times are text or numbers.
+    - There are ``DATE``, ``TIME`` and ``TIMESTAMP`` types.
+
+  * - SQL is the dialect of SQLite.
+    - SQL is the SQL standard.
+
+:doc:`compatibility-sqlite3` lists each SQLite function and what to use
+instead.
 
 Is the file format stable? Will new versions open my database?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -33,8 +52,8 @@ Yes. Every version of vsql can open a file created by an older version. A file
 that uses a feature from a newer version may only be readable (or not open at
 all) in an older version. See :ref:`file-format:Compatibility`.
 
-What's the licence?
-^^^^^^^^^^^^^^^^^^^
+What is the license?
+^^^^^^^^^^^^^^^^^^^^
 
 MIT. You can use it in open source and commercial software.
 
@@ -52,7 +71,7 @@ How do I install or update vsql?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 On Linux or macOS, run the install script, or download a zip from the latest
-release. ``vsql up`` updates it to the latest release. There's also a Docker
+release. ``vsql up`` updates it to the latest release. There is also a Docker
 image, and ``v install elliotchance.vsql`` for V programs. See :doc:`install`.
 
 Which languages can use it?
@@ -71,8 +90,8 @@ TablePlus) connect to a database file (see :doc:`server` and
 :doc:`postgresql-clients`). ``vsql app`` lets you browse and query a database in
 your browser (see :doc:`app`).
 
-Can I use a database that's only in memory?
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Can I use a database that is only in memory?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Yes, open the file name ``:memory:``, such as ``vsql cli :memory:``. Nothing is
 written to disk, and the database is gone when the connection is closed. See
@@ -107,10 +126,11 @@ SQL
 Why are my table and column names in upper case?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The SQL standard converts a name that isn't quoted to upper case, so ``foo``,
+The SQL standard changes a name without quotes to upper case. Thus, ``foo``,
 ``Foo`` and ``FOO`` are all the name ``FOO``. A name in double quotes keeps its
-case, so ``"Foo"`` is a different name than ``FOO``, and must always be written
-as ``"Foo"``. This applies to every name, including the ``AS`` name of a column:
+case. Thus, ``"Foo"`` is a different name from ``FOO``, and you must always
+write it as ``"Foo"``. This is true for all names, also the ``AS`` name of a
+column:
 
 .. code-block:: sql
 
@@ -145,29 +165,31 @@ Use an identity column, which is the standard version of ``SERIAL`` or
    -- ID: 1 ITEM: Coffee
    -- ID: 2 ITEM: Bagel
 
-A sequence can also be shared by several tables (see :doc:`create-sequence`).
+Some tables can also use the same sequence (see :doc:`create-sequence`).
 
 Which parts of my SQL only work in vsql?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 vsql has some extensions to the standard, such as ``CREATE INDEX``, ``EXPLAIN``
-and ``LIMIT``. ``features()`` of a prepared statement in V lists the optional
-features of the standard (and the vsql extensions) that a statement uses, so you
-can find the SQL that won't work in another database. See :doc:`sql-flagging`.
+and ``LIMIT``. In V, ``features()`` of a prepared statement lists the optional
+features of the standard (and the vsql extensions) that the statement uses.
+Thus, you can find the SQL that possibly does not work in another database.
+See :doc:`sql-flagging`.
 
 Does vsql support JSON?
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-Not yet. There's no ``JSON`` type and none of the SQL/JSON functions, but JSON
-can be stored as text (see :ref:`compatibility-sqlite3:JSON Functions`). ``vsql
-in`` and ``vsql out`` can import and export JSON files (see :doc:`cli`).
+Yes. There is a ``JSON`` type, and the SQL/JSON functions, such as
+``JSON_VALUE``, ``JSON_QUERY``, ``JSON_EXISTS`` and ``JSON_OBJECT`` (see
+:doc:`json`). ``vsql in`` and ``vsql out`` can also import and export JSON
+files (see :doc:`cli`).
 
 How do dates and time zones work?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``TIME`` and ``TIMESTAMP`` can be ``WITH TIME ZONE`` or ``WITHOUT TIME ZONE``. A
-time zone is an offset from UTC, such as ``+05:30``. Names of time zones (such
-as ``Europe/London``) aren't supported. Each connection starts in the local time
+time zone is an offset from UTC, such as ``+05:30``. vsql does not support
+names of time zones (such as ``Europe/London``). Each connection starts in the local time
 zone of the computer, which :doc:`set-time-zone` changes. See
 :doc:`dates-times`.
 
@@ -190,8 +212,8 @@ locks the file while it runs, and a query outside of a transaction never waits
 for one that changes the database. Up to 256 transactions can be active at the
 same time. See :doc:`transactions`, :doc:`locking` and :doc:`mvcc`.
 
-What's the default isolation level?
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+What is the default isolation level?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``SERIALIZABLE``, the default of the SQL standard. Only one ``SERIALIZABLE``
 transaction that changes the database can be active at a time, and another one
@@ -201,17 +223,18 @@ waits for it to finish. All four standard levels are supported. See
 Why did my transaction fail with ``40001``?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A ``40001`` serialization failure means another transaction got in the way, such
-as by changing the same row, or by holding up a ``SERIALIZABLE`` transaction for
-longer than the lock timeout (5 seconds by default). The transaction has been
-rolled back, so it can be retried. See :doc:`transactions` and :doc:`sqlstate`.
+A ``40001`` serialization failure occurs when another transaction stops your
+transaction. For example, the other transaction changed the same row. Or it
+made a ``SERIALIZABLE`` transaction wait for longer than the lock timeout (5
+seconds by default). vsql rolled back your transaction, so you can try it
+again. See :doc:`transactions` and :doc:`sqlstate`.
 
 Is my data safe if the process crashes or the power fails?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Yes. A write-ahead log (the ``.wal`` file next to the database) is synced to the
-disk when each statement or transaction is committed, and a transaction that
-didn't finish is rolled back by the next connection. On macOS, a power failure
+Yes. When a statement or a transaction commits, vsql writes the write-ahead
+log (the ``.wal`` file next to the database) to the disk. The next connection
+rolls back a transaction that did not finish. On macOS, a power failure
 can still lose recent changes (or leave the file corrupt) unless the
 ``full_fsync`` connection option is used. See :doc:`durability`.
 
@@ -220,7 +243,7 @@ How do I back up a database?
 
 ``vsql out`` writes the whole database as SQL, which ``vsql in`` loads into a
 new database (see :doc:`cli-out`). You can also copy the file when no connection
-has it open. If there's a ``.wal`` file next to it, copy that too. See
+has it open. If there is a ``.wal`` file next to it, also copy that file. See
 :doc:`durability`.
 
 How big can a database be?
@@ -234,7 +257,7 @@ How fast is it?
 
 Run ``vsql bench`` to measure it on your own machine, with TPC-B transactions
 or SQLite's ``speedtest1`` (see :doc:`benchmark`).
-``EXPLAIN`` shows how a query will be run (see :doc:`explain`), and
+``EXPLAIN`` shows how vsql runs a query (see :doc:`explain`), and
 :doc:`create-index` speeds up a query that searches a large table.
 
 Getting Help

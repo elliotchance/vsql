@@ -1,15 +1,43 @@
+.. vernacular: checked
+
 Installing & Updating
 =====================
 
-There are lots of ways to install vsql depending on how you want to use it.
+There are different ways to install vsql. Use the one that agrees with how you
+use vsql:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Way
+    - Use it for
+    - What it needs
+
+  * - `Prebuilt Binaries`_
+    - The ``vsql`` command (see :doc:`cli`) on most platforms
+    - Nothing
+
+  * - `Amalgamation`_
+    - vsql or libvsql (see :doc:`language-c`) on a platform that does not have
+      a prebuilt binary, or with your own C compiler and options
+    - A C compiler
+
+  * - `Docker`_
+    - vsql in a container
+    - Docker
+
+  * - `V Package Manager`_
+    - :doc:`V applications <language-v>` that use vsql as a library
+    - V
+
+  * - `Compiling From Source`_
+    - Changes to vsql, or contributions to the project
+    - V and git
 
 .. contents::
 
 Prebuilt Binaries
 -----------------
-
-This is the best way to use the ``vsql`` command (see :doc:`cli`) on most
-platforms, without installing anything else.
 
 On Linux or macOS, this installs the latest ``vsql`` into ``~/.local/bin`` (or
 the directory in ``VSQL_INSTALL_DIR``):
@@ -18,27 +46,26 @@ the directory in ``VSQL_INSTALL_DIR``):
 
    curl -fsSL https://raw.githubusercontent.com/elliotchance/vsql/main/install.sh | sh
 
-It only needs ``curl`` and ``unzip``. It installs only the command, not the
-library (see :doc:`language-c`). A release's zips are added a while after it's
-published (when they've been built), so it installs the newest release that has
-a zip for your OS and architecture.
+It needs only ``curl`` and ``unzip``. It installs only the command, not the
+library (see :doc:`language-c`). The zips of a release are added some time
+after the release, when they are built. Thus, the script installs the newest
+release that has a zip for your OS and architecture.
 
-Otherwise, download the zip for your OS and architecture (such as
-``vsql-<version>-macos-arm64.zip`` for Apple silicon, or
-``vsql-<version>-linux-x86-64.zip``) from the
+You can also download the zip for your OS and architecture from the
 `latest release <https://github.com/elliotchance/vsql/releases/latest>`_ and
-unzip it. There are zips for Linux, macOS and Windows on x86-64 and ARM64. The
-``vsql`` command is in ``bin/``.
+unzip it. There are zips for Linux, macOS and Windows on x86-64 and ARM64, such
+as ``vsql-<version>-macos-arm64.zip`` for Apple silicon, or
+``vsql-<version>-linux-x86-64.zip``. The ``vsql`` command is in ``bin/``.
 
-Whether it was installed with the script or by hand, ``vsql up`` updates it to
-the latest release (see :doc:`cli`):
+To update to the latest release, use ``vsql up`` (see :doc:`cli`). It works
+for the two ways of installation:
 
 .. code-block:: sh
 
    vsql up
 
-The binaries aren't signed, so macOS may refuse to open one that was downloaded
-with a web browser. You can remove the quarantine flag with:
+The binaries do not have a signature. Thus, macOS can refuse to open a binary
+that you downloaded with a web browser. To remove the quarantine flag, use:
 
 .. code-block:: sh
 
@@ -47,15 +74,40 @@ with a web browser. You can remove the quarantine flag with:
 Amalgamation
 ------------
 
-This is the best way to build vsql (or libvsql, see :doc:`language-c`) for a
-platform that doesn't have a prebuilt binary, or to build it with your own C
-compiler and options, without installing V.
-
-Download ``vsql-<version>-amalgamation.zip`` from the
+The amalgamation lets you build vsql without V. Download
+``vsql-<version>-amalgamation.zip`` from the
 `latest release <https://github.com/elliotchance/vsql/releases/latest>`_. It
-has the C that V generates for vsql and libvsql on Linux, macOS and Windows, in
-one file for each (``vsql.c`` and ``libvsql.c``), ``libvsql.h`` and a
-``Makefile``:
+has the C that V generates for vsql and libvsql on Linux, macOS and Windows. It
+has these files:
+
+.. list-table::
+  :header-rows: 1
+
+  * - File
+    - What it is
+
+  * - ``vsql.c``
+    - All of the C for the ``vsql`` command
+
+  * - ``libvsql.c``
+    - All of the C for the library
+
+  * - ``libvsql.h``
+    - The header of the library
+
+  * - ``Makefile``
+    - The rules that build vsql and libvsql
+
+  * - ``vsql.mk``
+    - The libraries and linker options for each OS and architecture
+
+  * - ``example.c``
+    - A program that uses the library
+
+  * - ``VSQL_VERSION``
+    - The release version only, such as ``v1.8.43``, without a newline
+
+To build vsql and libvsql, use:
 
 .. code-block:: sh
 
@@ -63,27 +115,40 @@ one file for each (``vsql.c`` and ``libvsql.c``), ``libvsql.h`` and a
    cd vsql-<version>-amalgamation
    make
 
-``make`` builds ``bin/vsql`` and the library (``bin/libvsql.so``,
-``bin/libvsql.dylib`` or ``bin/libvsql.dll``). ``make vsql`` and
-``make libvsql`` build only one of them, and ``make example`` builds and runs
-``example.c`` with the library. ``CC``, ``CFLAGS`` and ``LDFLAGS`` can be set as
-usual. On Windows it needs MinGW (``gcc`` and ``make``).
+.. list-table::
+  :header-rows: 1
 
-The folder also has ``VSQL_VERSION``, which has only the release version, such
-as ``v1.8.43``, with no newline. It's next to the other files, so it stays with
-them when they're copied into another project.
+  * - Command
+    - What it builds
 
-``vsql.c`` and ``libvsql.c`` don't need any other C files, so they can also be
-built without the ``Makefile``, such as:
+  * - ``make``
+    - ``bin/vsql`` and the library (``bin/libvsql.so``, ``bin/libvsql.dylib``
+      or ``bin/libvsql.dll``)
+
+  * - ``make vsql``
+    - Only ``bin/vsql``
+
+  * - ``make libvsql``
+    - Only the library
+
+  * - ``make example``
+    - The library and ``example.c``, then it runs the example
+
+You can set ``CC``, ``CFLAGS`` and ``LDFLAGS`` as usual. On Windows, it needs
+MinGW (``gcc`` and ``make``).
+
+``VSQL_VERSION`` is in the same folder as the other files. Thus, it stays with
+them when you copy them into another project.
+
+``vsql.c`` and ``libvsql.c`` do not need other C files. Thus, you can also
+build them without the ``Makefile``, for example:
 
 .. code-block:: sh
 
    cc -std=gnu11 -fwrapv -w -O2 vsql.c -o vsql -lpthread -lm
 
-``vsql.mk`` has the libraries and linker options for each OS and architecture.
-
-The amalgamation is tested on Linux, macOS and Windows on x86-64 and ARM64, and
-the prebuilt binaries are built from it.
+The amalgamation is tested on Linux, macOS and Windows on x86-64 and ARM64. The
+prebuilt binaries are built from it.
 
 Docker
 ------
@@ -100,22 +165,21 @@ See :doc:`docker` for more information.
 V Package Manager
 -----------------
 
-This is the best method if you intend to build :doc:`V applications <language-v>` using it
-as a library:
+To use vsql as a library of a :doc:`V application <language-v>`, install it
+with:
 
 .. code-block:: sh
 
    v install elliotchance.vsql
 
-Run the same command to update it. vsql is built and tested with the latest V
-(V master), and older versions of V may not be able to compile it, so update V
-first with ``v up``.
+To update it, use the same command. vsql is built and tested with the latest V
+(V master). Older versions of V possibly cannot compile it, so update V first
+with ``v up``.
 
 Compiling From Source
 ---------------------
 
-This is the best choice if you want to modify vsql or contribute to the project
-(see :doc:`contributing`):
+To change vsql or to contribute to the project (see :doc:`contributing`), use:
 
 .. code-block:: sh
 

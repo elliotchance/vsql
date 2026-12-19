@@ -1,12 +1,14 @@
+.. vernacular: checked
+
 Benchmark
 =========
 
-The main focus of vsql is on compatibility and features of the SQL standard.
-Speed still matters, but less so, since there are already many mature databases
-that are tuned for it. The benchmark is useful to compare the relative performance of
-two versions, or of a change.
+The main focus of vsql is compatibility with the SQL standard, and its
+features. Speed is also important, but less important. Many mature databases
+are already tuned for speed. Use the benchmark to compare the relative
+performance of two versions, or of a change.
 
-Use the following command to run the on-disk and memory benchmarks:
+To run the on-disk and memory benchmarks, use this command:
 
 .. code-block:: sh
 
@@ -33,74 +35,99 @@ Usage
 
 The options are:
 
-- ``-memory``: Run the benchmark in memory. This is the default, so it's only
-  needed to be explicit. It can't be used with ``-file``.
+.. list-table::
+  :header-rows: 1
 
-- ``-file``: Run the benchmark on disk, in this file, which is created if it
-  doesn't exist. It can be an existing database, since the benchmark only uses
-  its own schema (see `Schema`_). It can't be used with ``-memory``.
+  * - Option
+    - Description
 
-- ``-suite``: What to run (see `Suites`_):
+  * - ``-memory``
+    - Run the benchmark in memory. This is the default, thus you use it only
+      to be explicit. You cannot use it with ``-file``.
 
-  - ``big``: Insert large values, and read them back.
-  - ``speedtest1``: The tests of speedtest1 from SQLite (see `speedtest1`_).
-  - ``tpc-b``: ``tpc-b-setup``, ``tpc-b-oltp`` and ``tpc-b-check``, in that
-    order (the default).
-  - ``tpc-b-check``: Check the rows and totals.
-  - ``tpc-b-oltp``: Run the transactions.
-  - ``tpc-b-setup``: Create the tables and insert the rows.
+  * - ``-file``
+    - Run the benchmark on disk, in this file. If the file does not exist, the
+      benchmark creates it. It can be a database that exists, because the
+      benchmark uses only its own schema (see `Schema`_). You cannot use it
+      with ``-memory``.
 
-- ``-size``: Multiplies the number of rows of each table (see `Process`_), like
-  the scale factor of pgbench. The default is 1, and ``-size 10`` creates
-  1,000,000 accounts, 100 tellers and 10 branches. It can't be used with the
-  ``tpc-b-oltp`` or ``tpc-b-check`` suites, which use the size of the tables in
-  the file. For the ``big`` suite, it's the total size of the values in MiB
-  instead, which must be at least 10 (the default is 100).
+  * - ``-suite``
+    - What to run (see `Suites`_). The default is ``tpc-b``.
 
-- ``-duration``: The number of seconds to run transactions for (default 60).
+  * - ``-size``
+    - Multiplies the number of rows of each table (see `Process`_), like the
+      scale factor of pgbench. The default is 1. ``-size 10`` creates
+      1,000,000 accounts, 100 tellers and 10 branches. You cannot use it with
+      ``tpc-b-oltp`` or ``tpc-b-check``, which use the size of the tables in
+      the file. For ``big``, it is the total size of the values in MiB (at
+      least 10, the default is 100). For ``speedtest1``, see `speedtest1`_.
 
-- ``-isolation``: The isolation level of each transaction: ``read-committed``,
-  ``repeatable-read`` or ``serializable`` (the default). Since there's only one
-  connection, this measures the cost of the isolation level itself (see
-  :doc:`transactions`). ``read-uncommitted`` can't be used, because it's always
-  ``READ ONLY`` (it runs the same way as ``read-committed`` anyway).
+  * - ``-duration``
+    - The number of seconds of transactions (default 60).
 
-- ``-full-fsync``: Use ``F_FULLFSYNC`` to sync the file on macOS (see
-  :ref:`durability:Power Failures on macOS`). It makes no difference on
-  other systems, or with ``-memory``.
+  * - ``-isolation``
+    - The isolation level of each transaction: ``read-committed``,
+      ``repeatable-read`` or ``serializable`` (the default). There is only one
+      connection. Thus, this measures the cost of the isolation level only
+      (see :doc:`transactions`). You cannot use ``read-uncommitted``, because
+      it is always ``READ ONLY``. (It operates the same as
+      ``read-committed``.)
+
+  * - ``-full-fsync``
+    - Use ``F_FULLFSYNC`` to sync the file on macOS (see
+      :ref:`durability:Power Failures on macOS`). It has no effect on other
+      systems, with ``-memory``, or with ``-suite speedtest1``.
 
 Suites
 ------
 
-``-suite`` chooses what the benchmark runs:
+``-suite`` selects what the benchmark runs:
 
-- ``tpc-b-setup`` creates the ``TPC_B`` schema and its tables, and inserts the
-  rows (steps 1 to 5 of `Process`_). The accounts are inserted 1,000 rows to a
-  transaction. It fails if the ``TPC_B`` schema already exists.
+.. list-table::
+  :header-rows: 1
 
-- ``tpc-b-oltp`` reads every account and then runs the transactions (step 6 of
-  `Process`_) on a file that ``tpc-b-setup`` created. It needs ``-file``, since a
-  new in-memory database wouldn't have any rows.
+  * - Suite
+    - What it does
 
-- ``tpc-b-check`` checks that ``ACCOUNTS``, ``TELLERS`` and ``BRANCHES`` have
-  the number of rows that ``tpc-b-setup`` inserted, and that the balances of
-  each table add up to the total of the deltas in ``HISTORY``. Every
-  transaction adds its delta to one row of each table, so the totals would only
-  be different if a transaction was lost, partly applied or applied more than
-  once. If a check fails, it stops with an error that says what's wrong. Like
-  ``tpc-b-oltp``, it needs ``-file``.
+  * - ``tpc-b-setup``
+    - Creates the ``TPC_B`` schema and its tables, and inserts the rows (steps
+      1 to 5 of `Process`_). It inserts 1,000 accounts in each transaction. It
+      fails if the ``TPC_B`` schema already exists.
 
-- ``tpc-b`` (the default) runs ``tpc-b-setup``, ``tpc-b-oltp`` and then
-  ``tpc-b-check``.
+  * - ``tpc-b-oltp``
+    - Reads all of the accounts, and then runs the transactions (step 6 of
+      `Process`_). It needs a ``-file`` that ``tpc-b-setup`` created.
 
-- ``big`` creates the ``BIG`` schema and its ``OBJECTS`` table, and inserts
-  values of 1 to 10 MiB, one at a time, until they add up to ``-size`` MiB.
-  Then it reads each value back by its ``ID``, and fails unless every byte, and
-  its ``CHAR_LENGTH``, is the same as the value that was inserted. See `Big
-  Values`_.
+  * - ``tpc-b-check``
+    - Checks the rows and totals (see below). It needs a ``-file`` that
+      ``tpc-b-setup`` created.
 
-Running the suites separately means the rows only need to be inserted once, and
-the transactions can then be run (and measured) as many times as needed:
+  * - ``tpc-b`` (the default)
+    - Runs ``tpc-b-setup``, ``tpc-b-oltp`` and then ``tpc-b-check``.
+
+  * - ``big``
+    - Inserts large values and reads them again (see `Big Values`_).
+
+  * - ``speedtest1``
+    - Runs the tests of speedtest1 from SQLite (see `speedtest1`_).
+
+``tpc-b-oltp`` and ``tpc-b-check`` need a ``-file``, because a new in-memory
+database does not have rows.
+
+``tpc-b-check`` makes sure that ``ACCOUNTS``, ``TELLERS`` and ``BRANCHES`` have
+the number of rows that ``tpc-b-setup`` inserted. It also makes sure that the
+balances of each table add up to the total of the deltas in ``HISTORY``. Each
+transaction adds its delta to one row of each table. Thus, the totals are
+different only if a transaction was lost, partly applied, or applied more than
+one time. If a check fails, it stops with an error that tells what is wrong.
+
+``big`` creates the ``BIG`` schema and its ``OBJECTS`` table. It inserts values
+of 1 to 10 MiB, one at a time, until their total is ``-size`` MiB. Then it
+reads each value by its ``ID``. It fails if a byte of the value, or its
+``CHAR_LENGTH``, is different from the value that it inserted.
+
+If you run the suites separately, you insert the rows only one time. Then you
+can run (and measure) the transactions as many times as necessary:
 
 .. code-block:: sh
 
@@ -110,46 +137,46 @@ the transactions can then be run (and measured) as many times as needed:
    vsql bench -file bench.vsql -suite tpc-b-check
 
 Each ``tpc-b-oltp`` adds rows to the ``HISTORY`` table and changes the
-balances, so the runs after the first one aren't on exactly the same data.
+balances. Thus, the data of each run after the first run is a little different.
 
 Schema
 ------
 
-The tables are created in their own ``TPC_B`` schema, so the benchmark can be
-run on an existing database without touching any of its other tables. The
-suites never delete a file or drop anything. When the benchmark tables aren't
-needed any more, drop them with:
+The tables are in their own ``TPC_B`` schema. Thus, you can run the benchmark
+on a database that exists, and it does not change its other tables. The suites
+never delete a file or drop an object. When you do not need the benchmark
+tables any more, drop them with:
 
 .. code-block:: sql
 
    DROP SCHEMA tpc_b CASCADE;
 
-``tpc-b-setup`` (and ``tpc-b``) fail if the ``TPC_B`` schema already exists,
-rather than adding to (or replacing) tables that are already there. To run the
-setup again on the same file, drop the schema first. ``make bench`` deletes its
+If the ``TPC_B`` schema already exists, ``tpc-b-setup`` (and ``tpc-b``) fail.
+They do not add to (or replace) the tables that are there. To run the setup
+again on the same file, drop the schema first. ``make bench`` deletes its
 ``bench.vsql`` file before each run.
 
-``big`` does the same with its ``BIG`` schema, which can be dropped with
+``big`` does the same with its ``BIG`` schema. To drop it, use
 ``DROP SCHEMA big CASCADE``.
 
 Process
 -------
 
-The ``tpc-b`` suite runs a TPC-B-like transactional test that is inspired by
-(copied from)
+The ``tpc-b`` suite runs a transactional test that is like TPC-B. It is a copy
+of the test of
 `PostgreSQL's pgbench tool <https://www.postgresql.org/docs/current/pgbench.html>`_.
-And executes the following (where *size* is ``-size``):
+It does these steps (*size* is ``-size``):
 
 1. Create the ``TPC_B`` schema.
 2. Create an ``ACCOUNTS`` table with 100,000 rows for each *size*.
 3. Create a ``TELLERS`` table with 10 rows for each *size*.
 4. Create a ``BRANCHES`` table with one row for each *size*.
 5. Create a ``HISTORY`` table that is empty.
-6. Will run as many transactions as it can within 60 seconds (``-duration``).
+6. Run as many transactions as possible in 60 seconds (``-duration``).
 
-A transaction consists of 7 statements (in order):
+A transaction has 7 statements (in this sequence):
 
-1. ``START TRANSACTION`` (with ``ISOLATION LEVEL`` if ``-isolation`` is used)
+1. ``START TRANSACTION`` (with ``ISOLATION LEVEL`` if you use ``-isolation``)
 2. ``UPDATE tpc_b.accounts SET abalance = abalance + <delta> WHERE aid = <aid>``
 3. ``SELECT abalance FROM tpc_b.accounts WHERE aid = <aid>``
 4. ``UPDATE tpc_b.tellers SET tbalance = tbalance + <delta> WHERE tid = <tid>``
@@ -157,30 +184,33 @@ A transaction consists of 7 statements (in order):
 6. ``INSERT INTO tpc_b.history (tid, bid, aid, delta, mtime) VALUES (<tid>, <bid>, <aid>, <delta>, CURRENT_TIMESTAMP)``
 7. ``COMMIT``
 
-Where ``<aid>``, ``<tid>`` and ``<bid>`` are random integers that are within
-their respective ranges and ``<delta>`` is a random value between -5000 and 5000.
+``<aid>``, ``<tid>`` and ``<bid>`` are random integers in the range of their
+table. ``<delta>`` is a random value from -5000 to 5000.
 
 Big Values
 ----------
 
-A value that's larger than half a page is split into blob and fragment objects
-(see :doc:`file-format`), so with the default page size of 4096 bytes, each
-value of the ``big`` suite is split into 512 to 5,120 of them. This measures
-how quickly large values are stored and put back together.
+vsql divides a value that is larger than half a page into blob and fragment
+objects (see :doc:`file-format`). The default page size is 4096 bytes. Thus,
+vsql divides each value of the ``big`` suite into 512 to 5,120 objects. This
+measures how quickly vsql stores large values and puts them together again.
 
-The size of each value is random, from 1 MiB to 10 MiB, except that the last one
-is cut to what's left of ``-size``. The sizes come from a fixed seed, so they
-are the same on every run, and runs can be compared. ``-size`` must be at least
-10, so that at least one value is never cut.
+The size of each value is random, from 1 MiB to 10 MiB. But the size of the
+last value is only the remaining part of ``-size``. The sizes come from a fixed
+seed. Thus, they are the same on each run, and you can compare the runs.
+``-size`` must be 10 or more, so that the size of one or more values is not
+cut.
 
-Each value is pseudo-random, and is different from every other value. Most of
-its characters are ASCII letters, but there are also characters of 2, 3 and 4
-bytes in UTF-8, so the length in characters is less than the length in bytes,
-and some characters are split between blob objects. A value that's put back
-together from the wrong blob objects, in the wrong order, or with a byte that
-changed, doesn't match, and the error says where the first different byte is.
+Each value is pseudo-random, and is different from all other values. Most of
+its characters are ASCII letters. But some characters have 2, 3 or 4 bytes in
+UTF-8. Thus, the length in characters is less than the length in bytes, and
+some characters are divided between two blob objects.
 
-``vsql bench -suite big`` reports something like:
+A value is incorrect if vsql puts it together from the wrong blob objects, in
+the wrong sequence, or with a changed byte. Then the error tells where the
+first different byte is.
+
+``vsql bench -suite big`` shows output like this:
 
 .. code-block:: text
 
@@ -193,17 +223,16 @@ changed, doesn't match, and the error says where the first different byte is.
    select_seconds=0.930
    select_mib_per_second=107.518
 
-``values`` is the number of values, and ``insert_*`` and ``select_*`` are how
-long it took to write and read them. Only the time of the ``INSERT`` and
-``SELECT`` statements is counted, not the time to make each value or to check
-it.
+``values`` is the number of values. ``insert_*`` and ``select_*`` are the times
+to write and read them. These times include only the ``INSERT`` and ``SELECT``
+statements, not the time to make each value or to check it.
 
 Output
 ------
 
-The output is one ``name=value`` line for each setting and result, with a
-``#`` heading for each suite that ran. For example, ``vsql bench`` reports
-something like:
+The output is one ``name=value`` line for each setting and result. Each suite
+that ran has a ``#`` heading. For example, ``vsql bench`` shows output like
+this:
 
 .. code-block:: text
 
@@ -241,93 +270,122 @@ something like:
 
    peak_memory_mib=253.4
 
-Where:
+.. list-table::
+  :header-rows: 1
 
-- ``build_*`` are how vsql was built, the same as ``vsql version -v`` (see
-  :doc:`cli-version`), and ``suite``, ``file`` and ``size`` are the options
-  (``size`` is read from the file for ``tpc-b-oltp`` and ``tpc-b-check``).
-  ``duration_seconds`` and ``isolation`` are only shown when the transactions
-  run.
-- ``insert_*`` is the raw INSERT rate into the largest table, ``ACCOUNTS``.
-- ``select_*`` is the raw SELECT read rate with a simple filter
-  (``abalance = 0``), which reads the entire table.
-- ``transactions*`` is the result from the transactions explained above, only
-  counting the ones that were committed.
-- ``serialization_failures`` is the number of transactions that failed with a
-  ``40001`` serialization failure, because of a transaction on another
-  connection (see :doc:`transactions`). Each one was rolled back, and the
-  benchmark carried on with the next one.
-- ``values``, ``insert_mib*`` and ``select_mib*`` are from the ``big`` suite
-  (see `Big Values`_).
-- ``check_history_rows`` is the number of rows in ``HISTORY`` (every
-  transaction that has ever run on the file) and ``check_total`` is the total
-  of their deltas, which all the balances added up to.
-- ``peak_memory_mib`` is the most memory (resident set size) that the process
-  used for the whole benchmark, in MiB. It's sampled while the benchmark runs,
-  so a short spike between samples may not be seen. It isn't shown on a
-  platform that can't report it.
+  * - Name
+    - Meaning
 
-Every name is only used once, and a value is quoted (like a shell would) if it
-has spaces or other special characters, so the output can be read by a script.
-For example, to get one value:
+  * - ``build_*``
+    - How vsql was built, the same as ``vsql version -v`` (see
+      :doc:`cli-version`).
+
+  * - ``suite``, ``file``, ``size``
+    - The options. For ``tpc-b-oltp`` and ``tpc-b-check``, ``size`` comes from
+      the file.
+
+  * - ``duration_seconds``, ``isolation``
+    - The options. They show only when the transactions run (and
+      ``isolation`` shows for ``speedtest1``).
+
+  * - ``insert_rows*``
+    - The speed of the ``INSERT`` statements into the largest table,
+      ``ACCOUNTS``.
+
+  * - ``select_rows*``
+    - The speed of one ``SELECT`` with a simple filter (``abalance = 0``),
+      which reads the full table.
+
+  * - ``transactions*``
+    - The result of the transactions (see `Process`_). It counts only the
+      transactions that were committed.
+
+  * - ``serialization_failures``
+    - The number of transactions that failed with a ``40001`` serialization
+      failure, because of a transaction on a different connection (see
+      :doc:`transactions`). The benchmark rolls back each one, and continues
+      with the next transaction.
+
+  * - ``values``, ``insert_mib*``, ``select_mib*``
+    - The results of the ``big`` suite (see `Big Values`_).
+
+  * - ``check_history_rows``
+    - The number of rows in ``HISTORY`` (all of the transactions that ran on
+      the file).
+
+  * - ``check_total``
+    - The total of the deltas in ``HISTORY``. The balances of each table add
+      up to this total.
+
+  * - ``peak_memory_mib``
+    - The most memory (resident set size) that the process used for the full
+      benchmark, in MiB. The benchmark samples it while it runs. Thus, it can
+      miss a short spike between samples. It does not show on a platform that
+      cannot give it.
+
+Each name shows only one time. If a value has spaces or other special
+characters, it has quotes (as a shell uses them). Thus, a script can read the
+output. For example, to get one value:
 
 .. code-block:: sh
 
    vsql bench -duration 5 | grep '^transactions_per_second=' | cut -d= -f2
 
-Or to load them all as shell variables (the ``#`` lines are comments):
+Or to load all of them as shell variables (the ``#`` lines are comments):
 
 .. code-block:: sh
 
    source <(vsql bench -duration 5)
    echo "$transactions_per_second"
 
-Errors (including a failed check) are written to stderr, and the exit code is
-not 0.
+Errors (and failed checks) go to stderr, and the exit code is not 0.
 
 Notes
 -----
 
-1. ``INSERT`` only inserts one row per statement (rather than inserting many
-   rows with a single statement).
+1. Each ``INSERT`` statement inserts only one row (not many rows in one
+   statement).
 
-2. The benchmark only uses one connection. Benchmarks with several connections
-   at the same time are run from separate processes, each with its own
-   ``tpc-b-oltp`` on the same ``-file``. ``make concurrency-test`` does that (see
-   :doc:`testing`).
+2. The benchmark uses only one connection. To benchmark many connections at
+   the same time, run separate processes. Each process runs its own
+   ``tpc-b-oltp`` on the same ``-file``. ``make concurrency-test`` does this
+   (see :doc:`testing`).
 
-3. As the pgbench documentation says, don't trust a benchmark that only runs for
-   a few seconds. Run it for at least a minute (the default), and run it more
-   than once to see how much the results change.
+3. The pgbench documentation tells you not to trust a benchmark that runs for
+   only a few seconds. Run it for one minute or more (the default). Run it
+   more than one time to see how much the results change.
 
 speedtest1
 ----------
 
 ``vsql bench -suite speedtest1`` runs the same numbered tests as
 `speedtest1 from SQLite <https://sqlite.org/src/file/test/speedtest1.c>`_, with
-the same random data. It runs each test once and prints how long it took, then
-the total. ``-size`` changes how many rows are used, such as
-``vsql bench -suite speedtest1 -size 1`` for a quicker test (the default is
-10). It runs in memory unless ``-file`` is used, and ``-isolation`` sets the
-isolation level of each transaction. ``-duration`` can't be used, since each
-test runs once.
+the same random data. It runs each test one time and shows its time, and then
+the total.
 
-The tables are created in the default schema, so a ``-file`` must not already
-have tables called ``Z1``, ``Z2``, ``T3``, ``T4``, ``T5`` or ``T6``.
+- ``-size`` changes the number of rows. Most tables have 500 rows for each
+  size (the default is 10). For a quicker test, use
+  ``vsql bench -suite speedtest1 -size 1``.
+- It runs in memory, unless you use ``-file``.
+- ``-isolation`` sets the isolation level of each transaction.
+- You cannot use ``-duration``, because each test runs one time.
 
-Some tests are skipped, and shown as skipped with the reason, because vsql
-doesn't have what they need yet:
+The tables are in the default schema. Thus, a ``-file`` must not have tables
+with the names ``Z1``, ``Z2``, ``T3``, ``T4``, ``T5`` or ``T6``.
+
+vsql does not have what some tests need yet. The benchmark skips these tests,
+and shows them as skipped with the reason:
 
 - 980: ``PRAGMA integrity_check``
 - 990: ``ANALYZE``
 
-The rest of the tests are the same as far as possible. The only difference is
-that ``REPLACE`` is an ``UPDATE`` followed by an ``INSERT`` if there was no row.
+The other tests are as similar as possible. The only difference is that
+``REPLACE`` is an ``UPDATE``, and then an ``INSERT`` if there was no row.
 
-Each test runs in one transaction (or none) where SQLite's does, and a table
-with a key has a ``PRIMARY KEY``. So, to compare it with SQLite on disk, run
-SQLite's speedtest1 with ``--primarykey`` (otherwise the keys are ``UNIQUE``)
-and ``--journal wal`` (vsql also commits through a log):
+Each test runs in one transaction (or none) where the SQLite test does. A table
+with a key has a ``PRIMARY KEY``. Thus, to compare with SQLite on disk, run
+the speedtest1 of SQLite with ``--primarykey`` (if not, the keys are
+``UNIQUE``). Also use ``--journal wal`` (vsql also commits through a log):
 
 .. code-block:: text
 
@@ -335,4 +393,4 @@ and ``--journal wal`` (vsql also commits through a log):
    speedtest1 --size 10 --primarykey --journal wal speedtest1.db
 
 To compare two versions of vsql, compare each test that ran in both, with the
-same ``-size``. Don't compare the total if the skipped tests aren't the same.
+same ``-size``. If the skipped tests are different, do not compare the total.

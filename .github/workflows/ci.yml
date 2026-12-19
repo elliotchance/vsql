@@ -229,6 +229,13 @@ jobs:
           touch amalgamation/stamp
           touch bin/*
 
+      # The extension is compiled into a test program, which uses the libvsql
+      # that the amalgamation above built. It proves that the extension works
+      # on each connection without the program calling anything (see
+      # libvsql.h).
+      - name: Run extension tests
+        run: make extension-test
+
       # psql is used by the server tests. It's already installed on the x86-64
       # runner.
       - name: Install psql
@@ -396,6 +403,13 @@ jobs:
           touch amalgamation/stamp
           touch bin/*
 
+      # The extension is compiled into a test program, which uses the libvsql
+      # that the amalgamation above built. It proves that the extension works
+      # on each connection without the program calling anything (see
+      # libvsql.h).
+      - name: Run extension tests
+        run: make extension-test
+
       # libpq is keg-only, so psql must be added to the PATH. It's used by the
       # server tests.
       - name: Install psql
@@ -492,6 +506,13 @@ jobs:
           git checkout vsql/version.v
           touch amalgamation/stamp
           touch bin/*
+
+      # The extension is compiled into a test program, which uses the libvsql
+      # that the amalgamation above built. It proves that the extension works
+      # on each connection without the program calling anything (see
+      # libvsql.h).
+      - name: Run extension tests
+        run: make extension-test
 
       - name: Zip binary
         shell: pwsh

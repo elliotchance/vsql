@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Spreadsheet Functions
 =====================
 
@@ -5,33 +7,48 @@ Spreadsheet Functions
    :local:
    :depth: 1
 
-How to write the formulas you know from Microsoft Excel and Google Sheets in
-vsql. Every function of both is here, in the same categories as Excel, and
-each one can be linked to by its name, such as
-``compatibility-spreadsheet.html#vlookup``. Functions that have no equivalent in
-vsql are listed too, so you can tell that they haven't been missed.
+This page shows how to write the formulas of Microsoft Excel and Google Sheets
+in vsql. It has each function of the two, in the same categories as Excel. Each
+function has a link with its name, such as
+``compatibility-spreadsheet.html#vlookup``. The functions that have no
+equivalent in vsql are on the page too, so you know that they are not missing
+by mistake.
 
-The first paragraph of each function starts with an emoji that says what
-vsql has for it:
+The first paragraph of each function starts with an emoji that tells what vsql
+has for it:
 
-- ✅ A vsql function (or value) that does the same thing.
-- 🔧 An expression or query that does the same thing.
-- ❌ No equivalent yet.
-- 🚫 No equivalent, and there won't be one, because it doesn't fit in a
-  database (such as calling an AI model, fetching from the web, or reading a
-  cell of the sheet).
+.. list-table::
+  :header-rows: 1
+
+  * - Emoji
+    - What vsql has
+
+  * - ✅
+    - A vsql function (or value) that does the same thing.
+
+  * - 🔧
+    - An expression or query that does the same thing.
+
+  * - ❌
+    - No equivalent yet.
+
+  * - 🚫
+    - No equivalent, and there will not be one, because it is not applicable to
+      a database. Examples are a call to an AI model, a download from the web,
+      or a read of a cell of the sheet.
 
 Formulas and Queries
 --------------------
 
 A formula on literal values becomes a ``VALUES``, so ``=ROUND(2.345, 2)`` is
 ``VALUES ROUND(2.345, 2);``. A range becomes a column of a table, so
-``=SUM(D2:D5)`` is ``SELECT SUM(qty) FROM products;``, and a condition such as
-the one in ``SUMIF`` becomes a ``WHERE`` or a ``FILTER (WHERE ...)``.
+``=SUM(D2:D5)`` is ``SELECT SUM(qty) FROM products;``. A condition, such as the
+one in ``SUMIF``, becomes a ``WHERE`` or a ``FILTER (WHERE ...)``.
 
-Each function shows the formula with the names of its arguments, and below
-it the same statement in vsql with each argument as a comment where its value
-goes. An example follows on the example tables, with its result:
+Each function shows the formula with the names of its arguments. Below it is
+the same statement in vsql, with a comment for each argument where its value
+goes. Then an example on the example tables shows the statement and its
+result:
 
 .. code-block:: sql
 
@@ -42,33 +59,36 @@ goes. An example follows on the example tables, with its result:
   -- COL1: ppl
 
 When an optional argument changes the statement, each form has its own
-statement and example. A comment that isn't the name of an argument says what
-goes there instead, such as ``/*table*/`` for the table that a range is a
-column of, or ``/*key*/`` for the column that puts the rows in the order of
-the sheet.
+statement and example.
 
-There are a few other differences to watch for:
+Some comments are not the name of an argument. They tell what goes there.
+For example, ``/*table*/`` is the table of the column of a range. ``/*key*/``
+is the column that puts the rows in the order of the sheet.
+
+These are the other differences:
 
 - Text is in single quotes (``'Apple'``). Double quotes are for names of
   tables and columns.
-- Dividing two integers gives an integer, so ``10 / 4`` is 2, and a decimal
-  keeps the decimal places of its operands, so ``1 / 3.0`` is 0.3. Write
-  ``10 / 4e0`` to divide as a spreadsheet does, which gives ``2.5e0``.
-- An average of an integer or decimal column has the same decimal places as
-  the column, so it's rounded down. Use ``AVG(CAST(qty AS DOUBLE PRECISION))``
-  for the exact average.
+- The division of two integers gives an integer, so ``10 / 4`` is 2. A
+  decimal result has a minimum of 16 decimal places, so ``1 / 3.0`` is
+  0.3333333333333333 (see :doc:`numbers`). Write ``10 / 4e0`` to divide as a
+  spreadsheet does, which gives ``2.5e0``.
+- An average of an integer or decimal column is a decimal with a minimum of 16
+  decimal places. The digits after them are removed. Use
+  ``AVG(CAST(qty AS DOUBLE PRECISION))`` for a ``DOUBLE PRECISION``, as in a
+  spreadsheet.
 - An empty cell is ``NULL``. Most functions return ``NULL`` when an argument is
-  ``NULL``, and aggregates such as ``SUM`` and ``AVG`` skip it, like a
-  spreadsheet skips empty cells.
+  ``NULL``. Aggregates such as ``SUM`` and ``AVG`` do not use it, as a
+  spreadsheet does not use empty cells.
 - There are no error values such as ``#N/A`` or ``#DIV/0!``. A statement that
-  fails returns an error instead (see :doc:`sqlstate`).
+  fails returns an error (see :doc:`sqlstate`).
 
 Example Tables
 --------------
 
 The examples use these three tables. Each one is a range of a sheet with a
-header row, so ``products`` is ``A1:D5``, with ``sku`` in column A, ``name``
-in B, ``price`` in C and ``qty`` in D. ``points`` and ``flows`` are both
+header row. Thus, ``products`` is ``A1:D5``. Its ``sku`` is in column A,
+``name`` in B, ``price`` in C and ``qty`` in D. ``points`` and ``flows`` are both
 ``A1:B5``.
 
 .. code-block:: sql
@@ -88,7 +108,7 @@ Add-in and Automation
 CALL
 ^^^^
 
-🚫 vsql won't have an equivalent, because it runs code from outside the spreadsheet.
+🚫 vsql will not have an equivalent, because it runs code from outside the spreadsheet.
 
 .. code-block:: text
 
@@ -99,7 +119,7 @@ Calls a procedure in a code library or resource. Only in Excel.
 COPILOT
 ^^^^^^^
 
-🚫 vsql won't have an equivalent, because it calls an AI model or a translation service.
+🚫 vsql will not have an equivalent, because it calls an AI model or a translation service.
 
 .. code-block:: text
 
@@ -127,7 +147,7 @@ The fixed rate (1.95583 Deutsche Mark to the euro) has to be written in.
 PY
 ^^
 
-🚫 vsql won't have an equivalent, because it runs code from outside the spreadsheet.
+🚫 vsql will not have an equivalent, because it runs code from outside the spreadsheet.
 
 .. code-block:: text
 
@@ -138,7 +158,7 @@ Runs Python code in the cell and returns its result. Only in Excel.
 REGISTER.ID
 ^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it runs code from outside the spreadsheet.
+🚫 vsql will not have an equivalent, because it runs code from outside the spreadsheet.
 
 .. code-block:: text
 
@@ -560,7 +580,7 @@ Returns the rank of a value as a fraction of the other values.
     / (COUNT(*) - 1e0), 3) FROM products;
   -- COL1: 0.666e0
 
-This is only right when x is one of the values; the spreadsheet interpolates between values otherwise.
+This is only correct when x is one of the values. If not, the spreadsheet interpolates between values.
 
 POISSON
 ^^^^^^^
@@ -758,7 +778,7 @@ Cube
 CUBEKPIMEMBER
 ^^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads an OLAP cube.
+🚫 vsql will not have an equivalent, because it reads an OLAP cube.
 
 .. code-block:: text
 
@@ -769,7 +789,7 @@ Returns a property of a key performance indicator from a cube. Only in Excel.
 CUBEMEMBER
 ^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads an OLAP cube.
+🚫 vsql will not have an equivalent, because it reads an OLAP cube.
 
 .. code-block:: text
 
@@ -780,7 +800,7 @@ Returns a member or tuple from a cube. Only in Excel.
 CUBEMEMBERPROPERTY
 ^^^^^^^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads an OLAP cube.
+🚫 vsql will not have an equivalent, because it reads an OLAP cube.
 
 .. code-block:: text
 
@@ -791,7 +811,7 @@ Returns the value of a property of a cube member. Only in Excel.
 CUBERANKEDMEMBER
 ^^^^^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads an OLAP cube.
+🚫 vsql will not have an equivalent, because it reads an OLAP cube.
 
 .. code-block:: text
 
@@ -802,7 +822,7 @@ Returns the member at a given rank in a cube set. Only in Excel.
 CUBESET
 ^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads an OLAP cube.
+🚫 vsql will not have an equivalent, because it reads an OLAP cube.
 
 .. code-block:: text
 
@@ -813,7 +833,7 @@ Defines a set of members or tuples on a cube server. Only in Excel.
 CUBESETCOUNT
 ^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads an OLAP cube.
+🚫 vsql will not have an equivalent, because it reads an OLAP cube.
 
 .. code-block:: text
 
@@ -824,7 +844,7 @@ Returns the number of items in a cube set. Only in Excel.
 CUBEVALUE
 ^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads an OLAP cube.
+🚫 vsql will not have an equivalent, because it reads an OLAP cube.
 
 .. code-block:: text
 
@@ -1057,7 +1077,7 @@ Builds a date from a year, a month and a day.
   VALUES MAKE_DATE(2024, 3, 5);
   -- COL1: 2024-03-05
 
-A month or day that's out of range is an error (``MAKE_DATE(2024, 13, 1)`` is
+A month or day that is out of range is an error (``MAKE_DATE(2024, 13, 1)`` is
 a ``22007``), where a spreadsheet rolls it over into the next month or year.
 With literal values, write ``DATE '2024-03-05'``.
 
@@ -1189,7 +1209,7 @@ Returns the hour of a time, from 0 to 23.
   VALUES EXTRACT(HOUR FROM TIME '14:30:15');
   -- COL1: 14
 
-It also works on a ``TIMESTAMP``. A ``DATE`` has no hour, so it's an error,
+It also works on a ``TIMESTAMP``. A ``DATE`` has no hour, so it is an error,
 where a spreadsheet returns 0.
 
 ISOWEEKNUM
@@ -1207,7 +1227,7 @@ Returns the ISO week number of the year for a date.
   VALUES EXTRACT(WEEK FROM DATE '2027-01-01');
   -- COL1: 53
 
-A week starts on a Monday and is in the year that has its Thursday, so January
+A week starts on a Monday. It is in the year that has its Thursday, so January
 1, 2027 is in the last week of 2026. ``EXTRACT(ISOYEAR FROM date)`` is that year.
 
 MINUTE
@@ -1301,7 +1321,7 @@ Returns the second of a time, from 0 to 59.
   -- COL1: 15
 
 It also works on a ``TIMESTAMP``. The fraction of a second is kept, so
-``EXTRACT(SECOND FROM TIME '14:30:15.75')`` is 15.75; use ``FLOOR`` for whole
+``EXTRACT(SECOND FROM TIME '14:30:15.75')`` is 15.75. Use ``FLOOR`` for whole
 seconds.
 
 TIME
@@ -1319,7 +1339,7 @@ Builds a time from an hour, a minute and a second.
   VALUES MAKE_TIME(14, 30, 5);
   -- COL1: 14:30:05.000000
 
-The result is a ``TIME(6)``, so the second can have a fraction. A value that's
+The result is a ``TIME(6)``, so the second can have a fraction. A value that is
 out of range is an error (``MAKE_TIME(24, 0, 0)`` is a ``22007``), where a
 spreadsheet rolls it over. With literal values, write ``TIME '14:30:05'``.
 
@@ -1385,7 +1405,7 @@ Returns the day of the week of a date as a number.
   VALUES EXTRACT(ISODOW FROM DATE '2026-11-15') - 1;
   -- COL1: 6
 
-2026-11-15 is a Sunday. ``DOW`` and ``ISODOW`` aren't in the SQL standard.
+2026-11-15 is a Sunday. ``DOW`` and ``ISODOW`` are not in the SQL standard.
 
 WEEKNUM
 ^^^^^^^
@@ -1409,7 +1429,7 @@ Returns the week number of the year for a date.
   -- COL1: 53
 
 The first week is the one with January 1, and a week starts on a Sunday. The
-``MOD`` is the day of the week of January 1. With 21, it's the ISO 8601 week,
+``MOD`` is the day of the week of January 1. With 21, it is the ISO 8601 week,
 which is ``WEEK``.
 
 WORKDAY
@@ -1475,7 +1495,7 @@ BESSELI
 
   =BESSELI(x, n)
 
-Returns the modified Bessel function In(x).
+Returns the Bessel function In(x) of the first kind, for an imaginary argument.
 
 BESSELJ
 ^^^^^^^
@@ -1497,7 +1517,7 @@ BESSELK
 
   =BESSELK(x, n)
 
-Returns the modified Bessel function Kn(x).
+Returns the Bessel function Kn(x) of the second kind, for an imaginary argument.
 
 BESSELY
 ^^^^^^^
@@ -1544,7 +1564,7 @@ Converts a binary number written as text to hexadecimal text.
   -- COL1: FB
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 BIN2OCT
@@ -1563,7 +1583,7 @@ Converts a binary number written as text to octal text.
   -- COL1: 11
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 BITAND
@@ -1592,7 +1612,7 @@ Shifts the bits of a number to the left, which multiplies it by a power of 2.
   VALUES CAST(13 * POWER(2, 2) AS BIGINT);
   -- COL1: 52
 
-A negative ``shift_amount`` shifts right in a spreadsheet; use the BITRSHIFT
+A negative ``shift_amount`` shifts right in a spreadsheet. Use the BITRSHIFT
 expression for that.
 
 BITOR
@@ -1687,7 +1707,7 @@ Converts a decimal number to binary text.
   -- COL1: 1001
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 DEC2HEX
@@ -1706,7 +1726,7 @@ Converts a decimal number to hexadecimal text.
   -- COL1: 64
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 DEC2OCT
@@ -1725,7 +1745,7 @@ Converts a decimal number to octal text.
   -- COL1: 72
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 DELTA
@@ -1852,7 +1872,7 @@ Converts a hexadecimal number written as text to binary text.
   -- COL1: 1111
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 HEX2DEC
@@ -1889,7 +1909,7 @@ Converts a hexadecimal number written as text to octal text.
   -- COL1: 17
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 IMABS
@@ -2260,7 +2280,7 @@ Converts an octal number written as text to binary text.
   -- COL1: 11
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 OCT2DEC
@@ -2297,7 +2317,7 @@ Converts an octal number written as text to hexadecimal text.
   -- COL1: 40
 
 Excel writes a negative number as 10 digits of two's complement (such as
-``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There's no
+``FFFFFFFFFF`` for -1), but vsql writes a ``-`` in front. There is no
 ``places`` to add leading zeros.
 
 Financial
@@ -2495,7 +2515,7 @@ Returns the depreciation of an asset for a period using the double-declining bal
   VALUES 10000 * POWER(1 - 1.5 / 5e0, 2 - 1) * 1.5 / 5e0;
   -- COL1: 2100e0
 
-DDB never takes the book value below salvage; the SQL doesn't check that, so late periods need a CASE.
+DDB never makes the book value less than salvage. The SQL does not examine that, so late periods need a CASE.
 
 DISC
 ^^^^
@@ -2670,14 +2690,14 @@ MDURATION
 
   =MDURATION(settlement, maturity, coupon, yld, frequency, [basis])
 
-Returns the modified duration of a security.
+Returns the Macaulay duration of a security, divided by 1 + yield / frequency.
 
 MIRR
 ^^^^
 
 🔧 vsql has no ``MIRR`` function, but a query does the same thing.
 
-Returns the modified internal rate of return of a series of cash flows.
+Returns the internal rate of return of a series of cash flows. It uses a finance rate for the payments and a reinvestment rate for the receipts.
 
 .. code-block:: sql
 
@@ -2944,7 +2964,7 @@ Returns the straight-line depreciation of an asset for one period.
 STOCKHISTORY
 ^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -3072,13 +3092,13 @@ Google
 AI
 ^^
 
-🚫 vsql won't have an equivalent, because it calls an AI model or a translation service.
+🚫 vsql will not have an equivalent, because it calls an AI model or a translation service.
 
 .. code-block:: text
 
   =AI(prompt, [range])
 
-Asks an AI model to generate or analyse text. Only in Google Sheets.
+Asks an AI model to make or analyze text. Only in Google Sheets.
 
 ARRAYFORMULA
 ^^^^^^^^^^^^
@@ -3103,7 +3123,7 @@ Every SQL expression already runs once per row. A blank cell counts as 0 in the 
 GOOGLEFINANCE
 ^^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -3114,7 +3134,7 @@ Returns current or historical market data for a security. Only in Google Sheets.
 GOOGLETRANSLATE
 ^^^^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it calls an AI model or a translation service.
+🚫 vsql will not have an equivalent, because it calls an AI model or a translation service.
 
 .. code-block:: text
 
@@ -3144,7 +3164,7 @@ Columns are named instead of lettered.
 SPARKLINE
 ^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it only changes how the sheet looks.
+🚫 vsql will not have an equivalent, because it only changes how the sheet looks.
 
 .. code-block:: text
 
@@ -3158,7 +3178,7 @@ Information
 CELL
 ^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3180,7 +3200,7 @@ Returns a number for the kind of error value.
 INFO
 ^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3261,7 +3281,7 @@ Checks whether a number is even.
 ISFORMULA
 ^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3348,7 +3368,7 @@ Checks whether an argument of a ``LAMBDA`` was left out. Only in Excel.
 ISREF
 ^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3418,12 +3438,12 @@ Returns the ``#N/A`` error value.
   -- COL1: NULL
 
 ``NULL`` takes the place of ``#N/A``, and it needs a ``CAST`` when its type
-can't be worked out.
+cannot be worked out.
 
 SHEET
 ^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3434,7 +3454,7 @@ Returns the number of a sheet.
 SHEETS
 ^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3526,7 +3546,7 @@ IF
 
 ✅ vsql has the same function: ``IF``.
 
-Returns one value when a condition is true and another when it's false.
+Returns one value when a condition is true and another when it is false.
 
 .. code-block:: sql
 
@@ -3536,7 +3556,7 @@ Returns one value when a condition is true and another when it's false.
   VALUES IF(2 > 1, 'yes', 'no');
   -- COL1: yes
 
-The value if false can't be left out.
+The value if false cannot be left out.
 
 IFERROR
 ^^^^^^^
@@ -3782,7 +3802,7 @@ Lookup and Reference
 ADDRESS
 ^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3793,7 +3813,7 @@ Returns a cell reference as text from row and column numbers.
 AREAS
 ^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -3966,7 +3986,7 @@ Puts the values of one or more ranges into a single column. Only in Google Sheet
 FORMULATEXT
 ^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -4009,7 +4029,7 @@ Groups rows by a field and aggregates the values of each group. Only in Excel.
   -- OVER_1: FALSE QTY: 40
   -- OVER_1: TRUE QTY: 15
 
-GROUPBY also adds a grand total row; a second query or UNION ALL gives that.
+GROUPBY also adds a grand total row. A second query or UNION ALL gives that row.
 
 HLOOKUP
 ^^^^^^^
@@ -4051,7 +4071,7 @@ Columns from different tables need a JOIN on a shared key instead.
 HYPERLINK
 ^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it only changes how the sheet looks.
+🚫 vsql will not have an equivalent, because it only changes how the sheet looks.
 
 .. code-block:: text
 
@@ -4062,7 +4082,7 @@ Makes a cell into a clickable link.
 IMAGE
 ^^^^^
 
-🚫 vsql won't have an equivalent, because it only changes how the sheet looks.
+🚫 vsql will not have an equivalent, because it only changes how the sheet looks.
 
 .. code-block:: text
 
@@ -4088,7 +4108,7 @@ Returns the value at a given row and column of an array.
 INDIRECT
 ^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -4133,7 +4153,7 @@ The position is counted in sku order.
 OFFSET
 ^^^^^^
 
-🚫 vsql won't have an equivalent, because it reads the cells or sheets of the spreadsheet.
+🚫 vsql will not have an equivalent, because it reads the cells or sheets of the spreadsheet.
 
 .. code-block:: text
 
@@ -4181,7 +4201,7 @@ Returns the number of rows in a range or array.
 RTD
 ^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -4653,7 +4673,7 @@ Converts a number to text in another base, such as binary or hexadecimal.
   VALUES INTEGER_TO_BASE(255, 16);
   -- COL1: FF
 
-There's no ``min_length`` to add leading zeros.
+There is no ``min_length`` to add leading zeros.
 
 CEILING.MATH
 ^^^^^^^^^^^^
@@ -5048,7 +5068,7 @@ Returns the logarithm of a number in a base, which is 10 when left out.
   VALUES LOG10(100e0);
   -- COL1: 2e0
 
-The base comes first in vsql. Use ``LOG10(x)`` when there's no base.
+The base comes first in vsql. Use ``LOG10(x)`` when there is no base.
 
 LOG10
 ^^^^^
@@ -5747,7 +5767,7 @@ Returns one number divided by another. Only in Google Sheets.
   VALUES 10 / 4.0;
   -- COL1: 2.5000000000000000
 
-Dividing two integers truncates (10 / 4 is 2), and a decimal result keeps the decimal places of its operands (1 / 3.0 is 0.3). Use 1 / 3e0 for full precision.
+The division of two integers truncates (10 / 4 is 2). A decimal result has a minimum of 16 decimal places (1 / 3.0 is 0.3333333333333333). Use 1 / 3e0 for a ``DOUBLE PRECISION``.
 
 EQ
 ^^
@@ -5817,7 +5837,7 @@ Returns TRUE if a value lies between two others. Only in Google Sheets.
   VALUES 10 > 1 AND 10 < 10;
   -- COL1: FALSE
 
-BETWEEN includes both ends; for exclusive ends write 5 > 1 AND 5 < 10.
+BETWEEN includes both ends. For exclusive ends, write 5 > 1 AND 5 < 10.
 
 LT
 ^^
@@ -6068,7 +6088,7 @@ Returns the arithmetic mean.
   SELECT AVG(CAST(price AS DOUBLE PRECISION)) FROM products;
   -- COL1: 2.1875e0
 
-AVG of a DECIMAL or INTEGER column keeps that type, so AVG(price) is 2.18; cast it to keep every digit.
+AVG of a DECIMAL or INTEGER column is a decimal with a minimum of 16 decimal places, so AVG(price) is 2.1875000000000000. The cast gives a ``DOUBLE PRECISION``, as in a spreadsheet.
 
 AVERAGE.WEIGHTED
 ^^^^^^^^^^^^^^^^
@@ -6102,7 +6122,7 @@ Returns the mean, counting text as 0 and logical values as 0 or 1.
   FROM products;
   -- COL1: 13.75e0
 
-A column holds only one type, so the nearest match to text counting as 0 is a NULL counting as 0; for truly empty cells, which are skipped, use AVERAGE.
+A column holds only one type. Thus, a NULL as 0 is the nearest match to text as 0. For empty cells, which the function does not use, use AVERAGE.
 
 AVERAGEIF
 ^^^^^^^^^
@@ -6314,7 +6334,7 @@ Counts the cells that contain numbers.
   SELECT COUNT(price) FROM products;
   -- COL1: 4
 
-COUNT counts every non-NULL value, whatever its type; a column holds only one type, so it matches when the column is numeric.
+COUNT counts each value that is not NULL, of all types. A column holds only one type, so it is the same when the column is numeric.
 
 COUNTA
 ^^^^^^
@@ -6346,7 +6366,7 @@ Counts the empty cells in a range.
   SELECT COUNT(*) FILTER (WHERE qty IS NULL) FROM products;
   -- COL1: 1
 
-The spreadsheet also counts cells holding an empty string; for text, add OR x = ''.
+The spreadsheet also counts cells that hold an empty string. For text, add OR x = ''.
 
 COUNTIF
 ^^^^^^^
@@ -6963,7 +6983,7 @@ Returns the largest value, counting text as 0 and logical values as 0 or 1.
   SELECT MAX(COALESCE(qty, 0)) FROM products;
   -- COL1: 40
 
-A column holds only one type, so the nearest match to text counting as 0 is a NULL counting as 0; for truly empty cells, which are skipped, use MAX.
+A column holds only one type. Thus, a NULL as 0 is the nearest match to text as 0. For empty cells, which the function does not use, use MAX.
 
 MAXIFS
 ^^^^^^
@@ -7025,7 +7045,7 @@ Returns the smallest value, counting text as 0 and logical values as 0 or 1.
   SELECT MIN(COALESCE(qty, 0)) FROM products;
   -- COL1: 0
 
-A column holds only one type, so the nearest match to text counting as 0 is a NULL counting as 0; for truly empty cells, which are skipped, use MIN.
+A column holds only one type. Thus, a NULL as 0 is the nearest match to text as 0. For empty cells, which the function does not use, use MIN.
 
 MINIFS
 ^^^^^^
@@ -7230,7 +7250,7 @@ Returns the rank of a value as a fraction strictly between 0 and 1.
     / (COUNT(*) + 1e0), 3) FROM products;
   -- COL1: 0.6e0
 
-This is only right when x is one of the values; the spreadsheet interpolates between values otherwise.
+This is only correct when x is one of the values. If not, the spreadsheet interpolates between values.
 
 PERCENTRANK.INC
 ^^^^^^^^^^^^^^^
@@ -7248,7 +7268,7 @@ Returns the rank of a value as a fraction from 0 to 1.
     / (COUNT(*) - 1e0), 3) FROM products;
   -- COL1: 0.666e0
 
-This is only right when x is one of the values; the spreadsheet interpolates between values otherwise.
+This is only correct when x is one of the values. If not, the spreadsheet interpolates between values.
 
 PERMUT
 ^^^^^^
@@ -7553,7 +7573,7 @@ Returns the standard deviation of a sample, counting text as 0 and logical value
   SELECT STDDEV_SAMP(COALESCE(qty, 0)) FROM products;
   -- COL1: 17.969882210707e0
 
-A column holds only one type, so the nearest match to text counting as 0 is a NULL counting as 0; for truly empty cells, which are skipped, use STDEV.S.
+A column holds only one type. Thus, a NULL as 0 is the nearest match to text as 0. For empty cells, which the function does not use, use STDEV.S.
 
 STDEVPA
 ^^^^^^^
@@ -7570,7 +7590,7 @@ Returns the standard deviation of a whole population, counting text as 0 and log
   SELECT STDDEV_POP(COALESCE(qty, 0)) FROM products;
   -- COL1: 15.562374497486e0
 
-A column holds only one type, so the nearest match to text counting as 0 is a NULL counting as 0; for truly empty cells, which are skipped, use STDEV.P.
+A column holds only one type. Thus, a NULL as 0 is the nearest match to text as 0. For empty cells, which the function does not use, use STDEV.P.
 
 STEYX
 ^^^^^
@@ -7736,7 +7756,7 @@ Returns the variance of a sample, counting text as 0 and logical values as 0 or 
   SELECT VAR_SAMP(COALESCE(qty, 0)) FROM products;
   -- COL1: 322.916666666667e0
 
-A column holds only one type, so the nearest match to text counting as 0 is a NULL counting as 0; for truly empty cells, which are skipped, use VAR.S.
+A column holds only one type. Thus, a NULL as 0 is the nearest match to text as 0. For empty cells, which the function does not use, use VAR.S.
 
 VARPA
 ^^^^^
@@ -7753,7 +7773,7 @@ Returns the variance of a whole population, counting text as 0 and logical value
   SELECT VAR_POP(COALESCE(qty, 0)) FROM products;
   -- COL1: 242.1875e0
 
-A column holds only one type, so the nearest match to text counting as 0 is a NULL counting as 0; for truly empty cells, which are skipped, use VAR.P.
+A column holds only one type. Thus, a NULL as 0 is the nearest match to text as 0. For empty cells, which the function does not use, use VAR.P.
 
 WEIBULL.DIST
 ^^^^^^^^^^^^
@@ -7862,7 +7882,7 @@ CLEAN
 
   =CLEAN(text)
 
-Removes the characters that can't be printed from text.
+Removes the characters that cannot be printed from text.
 
 CODE
 ^^^^
@@ -7932,7 +7952,7 @@ Changes half-width characters to full-width ones. Only in Excel.
 DETECTLANGUAGE
 ^^^^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it calls an AI model or a translation service.
+🚫 vsql will not have an equivalent, because it calls an AI model or a translation service.
 
 .. code-block:: text
 
@@ -7989,7 +8009,7 @@ Returns the position of text within other text, matching case.
   VALUES POSITION('p' IN 'Apple');
   -- COL1: 2
 
-When the text isn't found, the result is 0 rather than ``#VALUE!``.
+When the text is not found, the result is 0 rather than ``#VALUE!``.
 
 FINDB
 ^^^^^
@@ -8071,7 +8091,7 @@ Returns the first bytes of text. Only in Excel.
   VALUES SUBSTRING('Apple' FROM 1 FOR 3 USING OCTETS);
   -- COL1: App
 
-Bytes are counted in UTF-8, so text that isn't plain ASCII counts differently.
+Bytes are counted in UTF-8, so text that is not plain ASCII counts differently.
 
 LEN
 ^^^
@@ -8103,7 +8123,7 @@ Returns the number of bytes in text. Only in Excel.
   VALUES OCTET_LENGTH('Apple');
   -- COL1: 5
 
-Bytes are counted in UTF-8, so text that isn't plain ASCII counts differently.
+Bytes are counted in UTF-8, so text that is not plain ASCII counts differently.
 
 LOWER
 ^^^^^
@@ -8150,7 +8170,7 @@ Returns bytes from the middle of text. Only in Excel.
   VALUES SUBSTRING('Apple' FROM 2 FOR 3 USING OCTETS);
   -- COL1: ppl
 
-Bytes are counted in UTF-8, so text that isn't plain ASCII counts differently.
+Bytes are counted in UTF-8, so text that is not plain ASCII counts differently.
 
 NUMBERVALUE
 ^^^^^^^^^^^
@@ -8306,7 +8326,7 @@ Replaces bytes at a position in text with other text. Only in Excel.
   VALUES OVERLAY('Apple' PLACING 'xx' FROM 2 FOR 3 USING OCTETS);
   -- COL1: Axxe
 
-Bytes are counted in UTF-8, so text that isn't plain ASCII counts differently.
+Bytes are counted in UTF-8, so text that is not plain ASCII counts differently.
 
 REPT
 ^^^^
@@ -8361,7 +8381,7 @@ Returns the last bytes of text. Only in Excel.
   VALUES SUBSTRING('Apple' FROM OCTET_LENGTH('Apple') - 2 + 1 USING OCTETS);
   -- COL1: le
 
-Bytes are counted in UTF-8, so text that isn't plain ASCII counts differently.
+Bytes are counted in UTF-8, so text that is not plain ASCII counts differently.
 
 SEARCH
 ^^^^^^
@@ -8378,8 +8398,8 @@ Returns the position of text within other text, ignoring case.
   VALUES POSITION(UPPER('P') IN UPPER('Apple'));
   -- COL1: 2
 
-When the text isn't found, the result is 0 rather than ``#VALUE!``. The
-wildcards ``?`` and ``*`` aren't supported.
+When the text is not found, the result is 0 rather than ``#VALUE!``. The
+wildcards ``?`` and ``*`` are not supported.
 
 SEARCHB
 ^^^^^^^
@@ -8428,7 +8448,7 @@ Replaces occurrences of some text with other text.
   -- COL1: Abble
 
 To replace only one occurrence (``instance_num``), use ``TRANSLATE_REGEX`` with
-``FLAG 'q'``, so the text isn't a pattern:
+``FLAG 'q'``, so the text is not a pattern:
 ``TRANSLATE_REGEX('p' FLAG 'q' IN 'Apple' WITH 'b' OCCURRENCE 2)`` is
 ``Apble``.
 
@@ -8441,7 +8461,7 @@ T
 
   =T(value)
 
-Returns a value if it's text, and empty text otherwise.
+Returns a value if it is text, and empty text otherwise.
 
 TEXT
 ^^^^
@@ -8475,9 +8495,9 @@ Returns the text after a delimiter. Only in Excel.
   VALUES SPLIT_PART('www.example.com', '.', -1);
   -- COL1: com
 
-When the delimiter isn't found, the result is part of the text rather than
+When the delimiter is not found, the result is part of the text rather than
 ``#N/A``. The text after the last delimiter (``instance_num`` -1) is the last
-piece of ``SPLIT_PART``, which is the whole text when the delimiter isn't
+piece of ``SPLIT_PART``, which is the whole text when the delimiter is not
 found.
 
 TEXTBEFORE
@@ -8495,7 +8515,7 @@ Returns the text before a delimiter. Only in Excel.
   VALUES SPLIT_PART('user@example.com', '@', 1);
   -- COL1: user
 
-When the delimiter isn't found, the result is the whole text rather than
+When the delimiter is not found, the result is the whole text rather than
 ``#N/A``. This only works for the first delimiter, because the text before a
 later one also has the delimiters before it.
 
@@ -8535,13 +8555,13 @@ Splits text into rows and columns at delimiters. Only in Excel.
   -- COL1: b
 
 ``SPLIT_PART`` returns one piece at a time, rather than one in each cell, and it
-can't also split into rows. Empty pieces are kept, and matching is
+cannot also split into rows. Empty pieces are kept, and matching is
 case-sensitive.
 
 TRANSLATE
 ^^^^^^^^^
 
-❌ vsql has no equivalent yet.
+🚫 vsql will not have an equivalent, because it calls an AI model or a translation service.
 
 .. code-block:: text
 
@@ -8565,7 +8585,7 @@ Removes spaces from the start and end of text.
   -- COL1: Apple
 
 A spreadsheet also turns runs of spaces inside the text into one space, which
-``TRIM`` doesn't.
+``TRIM`` does not.
 
 UNICHAR
 ^^^^^^^
@@ -8675,7 +8695,7 @@ Returns the parts of an XML document that match an XPath expression. Only in Exc
 IMPORTCSV
 ^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -8686,7 +8706,7 @@ Imports data from a CSV file. Only in Excel.
 IMPORTDATA
 ^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -8697,7 +8717,7 @@ Imports a CSV or TSV file from a URL. Only in Google Sheets.
 IMPORTFEED
 ^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -8708,7 +8728,7 @@ Imports an RSS or Atom feed. Only in Google Sheets.
 IMPORTHTML
 ^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -8719,7 +8739,7 @@ Imports a table or list from a web page. Only in Google Sheets.
 IMPORTRANGE
 ^^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -8730,7 +8750,7 @@ Imports a range from another spreadsheet. Only in Google Sheets.
 IMPORTTEXT
 ^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -8741,7 +8761,7 @@ Imports data from a delimited text file. Only in Excel.
 IMPORTXML
 ^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 
@@ -8752,7 +8772,7 @@ Imports data from a web page or XML file using an XPath query. Only in Google Sh
 WEBSERVICE
 ^^^^^^^^^^
 
-🚫 vsql won't have an equivalent, because it fetches data from the web or a live service.
+🚫 vsql will not have an equivalent, because it fetches data from the web or a live service.
 
 .. code-block:: text
 

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 ISO/IEC 9075-2:2023 (Foundation)
 ================================
 
@@ -926,28 +928,32 @@ Optional Features
        ``COLLATE``, ``CREATE COLLATION`` and ``DROP COLLATION`` are
        supported, with the collations ``UCS_BASIC``, ``UCS_BASIC_NO_PAD`` and
        ``UCS_BASIC_CI`` (see :ref:`text:Collations`). These are not done yet:
-       a ``COLLATE`` in ``GROUP BY``, two different explicit collations in a
-       ``CASE`` or ``UNION`` are only an error when the result is compared, a
-       column of a derived table keeps an explicit collation, and
-       ``DROP COLLATION`` does not find a collation in a ``DEFAULT`` or a
-       generated column.
+
+       - A ``COLLATE`` in ``GROUP BY``.
+       - Two different explicit collations in a ``CASE`` or ``UNION`` are an
+         error only when the result is compared.
+       - A column of a derived table keeps an explicit collation.
+       - ``DROP COLLATION`` does not find a collation in a ``DEFAULT`` or a
+         generated column.
 
    * - ⭕ **F692**
      - **Enhanced collation support**
 
        A ``COLLATE`` after the constraints of a column (see
        :ref:`text:Collations`). vsql does not have domains (F251) or
-       user-defined types, so they cannot have a ``COLLATE``. F692 implies
-       F690, which is only partly supported, so F692 can't be claimed yet.
+       user-defined types, so they cannot have a ``COLLATE``. F692 includes
+       F690, and vsql supports only part of F690. Thus, vsql cannot claim F692
+       yet.
 
    * - ⭕ **F693**
      - **SQL-session and client module collations**
 
        ``SET COLLATION``, ``SET NO COLLATION`` (see :doc:`set-collation`) and
-       ``COLLATION FOR``. These are not done yet: the ``COLLATION`` of a
-       module (see :doc:`sql-client-modules`), and the collation of the
-       connection is also used by a ``CHECK`` constraint, a view and a
-       generated column.
+       ``COLLATION FOR``. These are not done yet:
+
+       - The ``COLLATION`` of a module (see :doc:`sql-client-modules`).
+       - A ``CHECK`` constraint, a view and a generated column also use the
+         collation of the connection.
 
    * - ✅ **F695**
      - **Translation support**
@@ -1307,7 +1313,7 @@ Optional Features
 
        Character length units are supported, but SQL:2023 (Table 42) says that
        T062 implies T061 (UCS support), which implies F690. Both are ⭕, so
-       T062 can't be claimed until they are done.
+       T062 cannot be claimed until they are done.
 
    * - ✅ **T071**
      - **BIGINT data type**

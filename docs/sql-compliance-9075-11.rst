@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 ISO/IEC 9075-11:2006 (Information and Definition Schemas)
 =========================================================
 
@@ -15,7 +17,7 @@ a database. The features
 below are the ones that Part 11 adds to, or extends from, Part 2.
 
 The short name views (5.77) of the views that vsql has (such as ``COLUMNS_S``,
-``REF_CONSTRAINTS`` and ``CONSTR_COL_USAGE``) are there too. They aren't a
+``REF_CONSTRAINTS`` and ``CONSTR_COL_USAGE``) are there too. They are not a
 feature of their own.
 
 Mandatory Features
@@ -79,7 +81,7 @@ Optional Features
 -----------------
 
 The optional features in Part 11 are the ``INFORMATION_SCHEMA`` parts of
-features in Part 2. A feature that's supported in Part 2 may not be supported
+features in Part 2. A feature that is supported in Part 2 may not be supported
 here.
 
 .. list-table:: Table 3 — Feature taxonomy for optional features

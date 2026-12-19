@@ -352,7 +352,7 @@ fn (stmt UpdateStatementSearched) explain(mut conn Connection, params map[string
 	mut plan := create_plan(stmt, params, mut conn)!
 	conn.set_last_explain(plan)
 
-	return plan.explain(elapsed_parse)
+	return plan.explain(elapsed_parse, conn.cost_weights()!)
 }
 
 // update_statement_searched is an <update statement: searched>, or an

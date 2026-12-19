@@ -28,11 +28,15 @@ struct StepEstimate {
 	rows ?f64
 	// guessed is true when the estimator used a default for the rows of the
 	// step, or of a step before it (see Estimator.guess).
-	guessed       bool
-	columns       []ColumnEstimate
-	range_columns []string
-	applied       []string
-	conditions    []AppliedCondition
+	guessed bool
+	// uses_statistics is true when the rows come from the statistics of a
+	// table, for the step or a step before it. Without them, only the rows of
+	// some steps are known, such as VALUES.
+	uses_statistics bool
+	columns         []ColumnEstimate
+	range_columns   []string
+	applied         []string
+	conditions      []AppliedCondition
 }
 
 // An AppliedCondition is "column op value" that a step already applied to its
@@ -65,8 +69,10 @@ mut:
 	seen   []AppliedCondition
 	nested int
 	// guessed is true after the estimator used a default, rather than the
-	// statistics (see guess).
-	guessed bool
+	// statistics (see guess). uses_statistics is true after it found the
+	// statistics of a table.
+	guessed         bool
+	uses_statistics bool
 }
 
 // guess is a default that the estimator uses without the statistics that it
@@ -86,9 +92,13 @@ fn estimate_step(operation PlanOperation, step PlanStep, steps []PlanStep) StepE
 	}
 	estimate := e.step_estimate(operation, step)
 	// A step that uses the rows of a guess is also a guess.
+	input_1 := e.input(step.input_1)
+	input_2 := e.input(step.input_2)
 	return StepEstimate{
 		...estimate
-		guessed: e.guessed || e.input(step.input_1).guessed || e.input(step.input_2).guessed
+		guessed:         e.guessed || input_1.guessed || input_2.guessed
+		uses_statistics: e.uses_statistics || input_1.uses_statistics
+			|| input_2.uses_statistics
 	}
 }
 
@@ -379,6 +389,7 @@ fn (mut e Estimator) table_statistics(table Table) ?TableStatistics {
 	if !found {
 		return none
 	}
+	e.uses_statistics = true
 
 	return statistics
 }

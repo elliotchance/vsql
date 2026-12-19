@@ -97,10 +97,11 @@ fn (f SqlFunction) func() Func {
 // parameter_table is a table with the name of the function, which has a column
 // for each parameter. The body is compiled with this table in scope. Thus, the
 // body can use a parameter by its name, or with the name of the function as
-// its qualifier. The values of a call are a row of this table (see
-// parameter_row).
+// its qualifier (Feature T325). The values of a call are a row of this table
+// (see parameter_row).
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 17 and 18
+// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Conformance Rules, 1
 fn (f SqlFunction) parameter_table() Table {
 	return Table{
 		name:    f.name

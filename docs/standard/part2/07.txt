@@ -1223,7 +1223,7 @@
 7.16/CR/1                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging.sql
 7.16/CR/2                n/a          - - row types (T051)
 7.16/CR/3                implemented  vsql/compiler.v tests/std_2_7_13_group_by.sql always enforced, there are no functional dependencies (T301)
-7.16/CR/4                n/a          - - SQL parameters (T325)
+7.16/CR/4                n/a          - - row types (T051)
 7.16/CR/5                n/a          - - row types (T053)
 7.16/CR/6                implemented  vsql/planner.v tests/std_2_7_3_values.sql
 # 7.17, <query expression>

@@ -67,9 +67,12 @@ SELECT operator FROM vsql.last_explain WHERE step = 1;
 -- C: 1
 -- OPERATOR: SCAN
 
--- # All rows are read when a side of the OR is not a key condition, has an
--- # AND, compares with an operator that is not =, or uses a different column
--- # of the key.
+-- # An OR is not one range of a key when a side of the OR is not a key
+-- # condition, has an AND, compares with an operator that is not =, or uses a
+-- # different column of the key. All rows are read when a side has no key
+-- # (c, and y is not the first column of the key). When each side has a key,
+-- # each side reads its own range (Q202-03, KEY_UNION). A side with an AND uses
+-- # the key of one of its parts.
 SELECT COUNT(*) AS c FROM big WHERE b = 42 OR c = 7;
 SELECT operator FROM vsql.last_explain WHERE step = 1;
 SELECT COUNT(*) AS c FROM big WHERE id = 5 OR id = 6 AND c = 1;
@@ -83,11 +86,11 @@ SELECT operator FROM vsql.last_explain WHERE step = 1;
 -- C: 214
 -- OPERATOR: SCAN
 -- C: 1
--- OPERATOR: SCAN
+-- OPERATOR: KEY_UNION
 -- C: 1
 -- OPERATOR: SCAN
 -- C: 11
--- OPERATOR: SCAN
+-- OPERATOR: KEY_UNION
 -- Z: 20
 -- Z: 40
 -- Z: 50

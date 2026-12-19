@@ -30,12 +30,12 @@ SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS 
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0
 
--- # An OR of two conditions that each can use a different index could read
--- # both ranges. Now, all rows are read.
+-- # An OR of two conditions that each can use a different index reads both
+-- # ranges, one after the other (Q202-03).
 SELECT COUNT(*) AS c FROM big WHERE b = 42 OR a = 77;
 SELECT step, operator, actual_rows AS r, actual_loops AS l, actual_rows_read AS rr FROM vsql.last_explain;
 -- C: 25
--- STEP: 1 OPERATOR: SCAN R: 2000 L: 1 RR: 2000
+-- STEP: 1 OPERATOR: KEY_UNION R: 25 L: 1 RR: 50
 -- STEP: 2 OPERATOR: FILTER R: 25 L: 1 RR: 0
 -- STEP: 3 OPERATOR: AGGREGATE R: 1 L: 1 RR: 0
 -- STEP: 4 OPERATOR: PROJECT R: 1 L: 1 RR: 0

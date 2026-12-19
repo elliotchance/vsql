@@ -142,3 +142,20 @@ SELECT CAST(x AS BIGINT) FROM foo;
 -- msg: INSERT 1
 -- X: 1.23456789123e+26
 -- error 22003: numeric value out of range
+
+-- # A whole number is shown without a fraction (#2256).
+VALUES 7200e0;
+VALUES 7200.0e0;
+VALUES CAST(7200 AS DOUBLE PRECISION);
+VALUES 2e0 * 3600e0;
+-- COL1: 7200e0
+-- COL1: 7200e0
+-- COL1: 7200e0
+-- COL1: 7200e0
+
+CREATE TABLE foo (x DOUBLE PRECISION);
+INSERT INTO foo (x) VALUES (7200e0);
+SELECT * FROM foo;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- X: 7200e0

@@ -107,13 +107,16 @@ fn estimate_step(operation PlanOperation, step PlanStep, steps []PlanStep) StepE
 				mut rows := f64(0)
 				mut table_rows := i64(0)
 				mut estimate := StepEstimate{}
+				mut applied := []string{}
 				for key in operation.keys {
 					estimate, table_rows = e.key_estimate_with_table_rows(*key, names)
 					rows += estimate.rows or { return StepEstimate{} }
+					applied << estimate.applied
 				}
 				return StepEstimate{
 					rows:    if rows < f64(table_rows) { rows } else { f64(table_rows) }
 					columns: estimate.columns
+					applied: applied
 				}
 			}
 		}

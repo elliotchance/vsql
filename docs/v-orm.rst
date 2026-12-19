@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V ORM
 =====
 
@@ -98,9 +100,9 @@ The V types are stored as:
   * - ``time.Time``
     - ``TIMESTAMP(6) WITHOUT TIME ZONE``
 
-Fields that are not options are ``NOT NULL``. Values are converted to the type
-of the column, so the V type of a field can be different to its SQL type, such
-as a ``string`` that is stored as ``NUMERIC(5,2)``.
+Fields that are not options are ``NOT NULL``. The driver converts each value to
+the type of the column. Thus, the V type of a field can be different from its
+SQL type, such as a ``string`` that is stored as ``NUMERIC(5,2)``.
 
 Attributes
 ----------
@@ -121,8 +123,8 @@ Attributes
     - Uses the SQL type of a different V type (``SMALLINT`` in this case).
 
   * - ``@[sql_type: 'NUMERIC(5,2)']``
-    - Sets the SQL type. Don't include ``NOT NULL``, it's added for fields that
-      are not options.
+    - Sets the SQL type. Do not include ``NOT NULL``. The driver adds it for
+      fields that are not options.
 
   * - ``@[primary]``
     - Makes the field the ``PRIMARY KEY``.
@@ -153,7 +155,7 @@ Attributes
 
   * - ``@[default: 7]``
     - Sets the column default. The value is SQL, so it must be a literal,
-      ``NULL``, or one of the values that vsql allows for a default, such as
+      ``NULL``, or one of the values that vsql permits for a default, such as
       ``CURRENT_TIMESTAMP``. Put a string in backticks (``@[default:
       '`none`']``).
 
@@ -163,21 +165,22 @@ Attributes
 Indexes
 -------
 
-The fields with ``@[index]``, and the columns named by ``@[index: 'a, b']`` on
-the struct, are put in one index called ``"idx_<table>"`` (see
-:doc:`create-index`) when the table is created. The columns are in the order
-they are named, the struct's columns first. This is the same index that V's ORM
+When the driver creates the table, it puts some columns in one index called
+``"idx_<table>"`` (see :doc:`create-index`). These are the fields with
+``@[index]``, and the columns of ``@[index: 'a, b']`` on the struct. The
+columns are in the order that you name them, with the columns of the struct
+first. This is the same index that V's ORM
 creates for PostgreSQL and SQLite. The index is dropped with the table.
 
 Serial Fields
 -------------
 
-Each ``@[sql: serial]`` field gets a sequence called ``"<table>_<field>_seq"``
-when the table is created. A row that is inserted with the field set to zero is
-given the next value of the sequence. The sequence is dropped with the table.
-The field isn't an identity column (see :ref:`create-table:Identity Columns`),
-because the ORM gets the next value itself, so that it knows the value of each
-row it inserts.
+When the driver creates the table, each ``@[sql: serial]`` field gets a
+sequence called ``"<table>_<field>_seq"``. If you insert a row with zero in the
+field, the row gets the next value of the sequence. The sequence is dropped
+with the table. The field is not an identity column (see
+:ref:`create-table:Identity Columns`). The ORM gets the next value itself, so
+that it knows the value of each row that it inserts.
 
 Where
 -----
@@ -197,7 +200,7 @@ A ``where`` can use ``==``, ``!=``, ``<``, ``<=``, ``>``, ``>=``, ``like``,
    	select from Product where name ilike 'ice%' && id !in ids
    }!
 
-``ilike`` is ``ILIKE``, which isn't standard SQL (see :ref:`expressions:ILIKE`).
+``ilike`` is ``ILIKE``, which is not standard SQL (see :ref:`expressions:ILIKE`).
 
 Transactions
 ------------

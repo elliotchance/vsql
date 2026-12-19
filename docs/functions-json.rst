@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 JSON Functions
 ==============
 
@@ -5,16 +7,16 @@ JSON Functions
    :local:
    :depth: 1
 
-JSON functions make a ``JSON`` value from JSON text or from SQL values, and
-find items in a ``JSON`` with an SQL/JSON path, such as
+JSON functions make a ``JSON`` value from JSON text or from SQL values. They
+also find items in a ``JSON`` with an SQL/JSON path, such as
 ``'lax $.items[0].price'``. See :doc:`json` for the ``JSON`` type and the
 SQL/JSON paths.
 
-Their arguments aren't only values, so they have the syntax of the SQL
-standard rather than the usual syntax of a function. The order of the members
-of an object is implementation-dependent, so ``JSON``, ``JSON_EXISTS``,
-``JSON_QUERY``, ``JSON_SERIALIZE`` and ``JSON_VALUE`` are ``NOT DETERMINISTIC``
-and can't be in a ``CHECK`` constraint or a generated column. The constructors
+Their arguments are not only values. Thus, they have the syntax of the SQL
+standard, not the usual syntax of a function. The sequence of the members of
+an object is implementation-dependent. Thus, ``JSON``, ``JSON_EXISTS``,
+``JSON_QUERY``, ``JSON_SERIALIZE`` and ``JSON_VALUE`` are ``NOT DETERMINISTIC``.
+A ``CHECK`` constraint or a generated column cannot use them. The constructors
 (``JSON_ARRAY``, ``JSON_ARRAYAGG``, ``JSON_OBJECT``, ``JSON_OBJECTAGG`` and
 ``JSON_SCALAR``) are deterministic.
 
@@ -30,13 +32,13 @@ JSON
    unique: WITH | WITHOUT
 
 Parses JSON text (RFC 8259) into a ``JSON`` value. The text must be one JSON
-value, with only white space around it. Otherwise it's a ``22032`` error, with
-the position of the first character that isn't valid. ``JSON(NULL)`` is
+value, with only white space around it. Otherwise, it is a ``22032`` error,
+with the position of the first character that is not correct. ``JSON(NULL)`` is
 ``NULL``, but ``JSON('null')`` is the JSON ``null``. With ``WITH UNIQUE KEYS``,
 an object with two members that have the same key is a ``22037`` error.
 
-A character string can't be cast or assigned to a ``JSON``, so this is the way
-to make a ``JSON`` from text. The text can also be a binary string in UTF8,
+You cannot cast or assign a character string to a ``JSON``. Thus, use this
+function to make a ``JSON`` from text. The text can also be a binary string in UTF8,
 UTF16 or UTF32. See :doc:`json` for the encodings, numbers, strings and
 limits.
 
@@ -78,17 +80,18 @@ JSON_ARRAY
    type: JSON, a character string type or a binary string type
    encoding: UTF8 | UTF16 | UTF32
 
-Makes a JSON array of the values, in order. A ``NULL`` is removed, unless
-there's ``NULL ON NULL``. A query with one column can be used instead of the
-values, and then its rows are the elements.
+Makes a JSON array of the values, in sequence. vsql removes a ``NULL``, but
+not with ``NULL ON NULL``. In place of the values, you can use a query with one
+column. Then, its rows are the elements.
 
-A character string, number or ``BOOLEAN`` is a string, number or boolean, and a
+A character string, number or ``BOOLEAN`` is a string, number or boolean. A
 ``JSON`` is its own value. With ``FORMAT JSON``, a character string or a binary
-string is JSON text, which is parsed. Other values are cast to a character
-string. The result is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the
-JSON text in a ``CHARACTER VARYING(10485760)``, unless there's a
-``RETURNING``. A binary string result is the JSON text in an encoding. See
-:doc:`json`.
+string is JSON text, which vsql parses. vsql casts other values to a character
+string.
+
+If a value is a ``JSON``, the result is a ``JSON``. Otherwise, it is the JSON
+text in a ``CHARACTER VARYING(10485760)``, or the ``RETURNING`` type. A binary
+string result is the JSON text in an encoding. See :doc:`json`.
 
 **Examples**
 
@@ -126,9 +129,9 @@ JSON_ARRAYAGG
    encoding: UTF8 | UTF16 | UTF32
 
 An aggregate function that makes a JSON array of the values of a group. The
-order of the elements is the order of the ``ORDER BY``, or the order of the
-rows without it. A ``NULL`` is removed, unless there's ``NULL ON NULL``. With no
-rows, the result is ``NULL``.
+sequence of the elements is the sequence of the ``ORDER BY``, or the sequence
+of the rows without it. vsql removes a ``NULL``, but not with ``NULL ON NULL``.
+With no rows, the result is ``NULL``.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
 :doc:`json`.
@@ -165,7 +168,7 @@ JSON_EXISTS
    JSON_EXISTS(context, path ... { TRUE | FALSE | UNKNOWN | ERROR } ON ERROR) BOOLEAN
 
 ``TRUE`` if the SQL/JSON path finds at least one item in the ``JSON``, and
-``FALSE`` if it finds none. It's ``UNKNOWN`` if the ``JSON`` is ``NULL``.
+``FALSE`` if it finds none. It is ``UNKNOWN`` if the ``JSON`` is ``NULL``.
 
 An error of the path (such as ``'lax $ * 2'`` of a string) is ``FALSE``, unless
 ``ON ERROR`` is ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR``. The path must be
@@ -209,9 +212,9 @@ JSON_OBJECT
    type: JSON, a character string type or a binary string type
    encoding: UTF8 | UTF16 | UTF32
 
-Makes a JSON object of the members, in order. Each member is a key, which is a
-character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
-``22004`` error. A member with a ``NULL`` value is kept, unless there's
+Makes a JSON object of the members, in sequence. Each member is a key, which is
+a character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
+``22004`` error. vsql keeps a member with a ``NULL`` value, but not with
 ``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two members with the same key
 are a ``22030`` error.
 
@@ -260,8 +263,8 @@ JSON_OBJECTAGG
    encoding: UTF8 | UTF16 | UTF32
 
 An aggregate function that makes a JSON object with a member for each row of a
-group. The order of the members is the order of the rows. A ``NULL`` key is a
-``22004`` error. A member with a ``NULL`` value is kept, unless there's
+group. The sequence of the members is the sequence of the rows. A ``NULL`` key
+is a ``22004`` error. vsql keeps a member with a ``NULL`` value, but not with
 ``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two rows with the same key are a
 ``22030`` error. With no rows, the result is ``NULL``.
 
@@ -310,18 +313,30 @@ JSON_QUERY
 The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
 be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
 ``RETURNING`` can be ``JSON``, or a character string or binary string type,
-which is the JSON text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
-than its JSON text.
+which is the JSON text of the value. ``OMIT QUOTES`` returns the characters of a
+string, not its JSON text.
 
-The path must find one item. A wrapper puts the items in an array, so the path
-can find any number of them. ``WITHOUT ARRAY WRAPPER`` (the default) doesn't
-use an array, ``WITH ARRAY WRAPPER`` (or ``WITH UNCONDITIONAL``) always does,
-and ``WITH CONDITIONAL ARRAY WRAPPER`` only does when there's more than one
-item.
+The path must find one item. A wrapper puts the items in an array. Thus, the
+path can find a different number of items:
 
-When the path finds nothing, the result is ``NULL``, even with a wrapper. When
-there's an error, the result is also ``NULL``. ``ON EMPTY`` and ``ON ERROR``
-change this, and each is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
+.. list-table::
+  :header-rows: 1
+
+  * - Wrapper
+    - Array
+
+  * - ``WITHOUT ARRAY WRAPPER`` (the default)
+    - Never.
+
+  * - ``WITH ARRAY WRAPPER`` or ``WITH UNCONDITIONAL ARRAY WRAPPER``
+    - Always.
+
+  * - ``WITH CONDITIONAL ARRAY WRAPPER``
+    - Only when there is more than one item.
+
+When the path finds nothing, the result is ``NULL``, also with a wrapper. When
+there is an error, the result is also ``NULL``. ``ON EMPTY`` and ``ON ERROR``
+change this. Each one is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
 ``EMPTY OBJECT``. The path must be a character string literal, and ``PASSING``
 gives the values of its variables. See :doc:`json` for the paths.
 
@@ -363,13 +378,15 @@ JSON_SCALAR
 
    value: a character string, number, BOOLEAN or datetime
 
-Makes a ``JSON`` that is one scalar. A character string is a JSON string, and
-isn't parsed as JSON text (use ``JSON`` for that). A number keeps its digits
-and its scale, and a ``REAL``, a ``DOUBLE PRECISION`` or a number with an
-exponent is approximate. A datetime is an SQL/JSON datetime, which is shown as
-a string with its ISO 8601 value, but is still a datetime in a path (in
-``JSON_ARRAY`` it is a string). It can't be serialized as JSON text.
-``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``.
+Makes a ``JSON`` that is one scalar. A character string is a JSON string. vsql
+does not parse it as JSON text (use ``JSON`` for that). A number keeps its
+digits and its scale. A ``REAL``, a ``DOUBLE PRECISION`` or a number with an
+exponent is approximate.
+
+A datetime is an SQL/JSON datetime. It shows as a string with its ISO 8601
+value, but it is a datetime in a path (in ``JSON_ARRAY``, it is a string). You
+cannot serialize it as JSON text. ``JSON_SCALAR(NULL)`` is ``NULL``, not the
+JSON ``null``.
 
 **Examples**
 
@@ -410,8 +427,8 @@ JSON_SERIALIZE
    type: a character string type or a binary string type
    encoding: UTF8 | UTF16 | UTF32
 
-The JSON text of a ``JSON``, without any white space. The members of an object
-are in the order of the text that made them. ``RETURNING`` is the type of
+The JSON text of a ``JSON``, without white space. The members of an object
+are in the sequence of the text that made them. ``RETURNING`` is the type of
 the text. A binary string has the text in the ``ENCODING``, or UTF8 without one
 (see :doc:`json`). Text that is longer than this type is a ``22001`` error.
 ``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
@@ -458,17 +475,20 @@ JSON_TABLE
          | NESTED [PATH] path [AS name] COLUMNS (column, ...)
 
 A table in ``FROM`` with a row for each item that the SQL/JSON path finds in
-the ``JSON``. ``COLUMNS`` has the columns of the table, and the path of each
-column starts at the item of the row. A ``FOR ORDINALITY`` column is the
-position of the item, from 1. Any other column is found like ``JSON_VALUE``,
-or like ``JSON_QUERY`` if its type is ``JSON`` or it has ``FORMAT JSON``.
-Without ``PATH``, the path of a column is its name, in lax mode. A
-``NESTED PATH`` has its own columns, with a row for each item that its path
-finds in the item of the row, and ``NULL`` columns if it finds none.
+the ``JSON``. ``COLUMNS`` has the columns of the table. The path of each column
+starts at the item of the row. A ``FOR ORDINALITY`` column is the position of
+the item, from 1.
 
-It needs a correlation name, and it's lateral: it can refer to the tables
-before it in ``FROM``. A ``NULL`` is no rows. When a path has an error, there
-are no rows, unless ``ERROR ON ERROR`` is after ``COLUMNS``. The path must be a
+vsql finds the other columns like ``JSON_VALUE``. If the type of a column is
+``JSON``, or it has ``FORMAT JSON``, vsql finds it like ``JSON_QUERY``. Without
+``PATH``, the path of a column is its name, in lax mode.
+
+A ``NESTED PATH`` has its own columns, with a row for each item that its path
+finds in the item of the row. If it finds no items, its columns are ``NULL``.
+
+It needs a correlation name, and it is lateral: it can refer to the tables
+before it in ``FROM``. A ``NULL`` gives no rows. When a path has an error, there
+are no rows, but not with ``ERROR ON ERROR`` after ``COLUMNS``. The path must be a
 character string literal, and ``PASSING`` gives the values of its variables.
 See :doc:`json` for the paths and the columns.
 
@@ -495,11 +515,11 @@ See :doc:`json` for the paths and the columns.
 **Compatibility**
 
 - **SQL standard:** T821 (Basic SQL/JSON query operators). ``PASSING`` is
-  T823, ``ON EMPTY`` and ``ON ERROR`` are T825, a ``DEFAULT`` that isn't a
-  literal is T826, a wrapper is T829, JSON text is T803 and an explicit
-  ``FORMAT JSON`` of a ``JSON`` is T851. vsql doesn't support more than one
-  ``NESTED PATH`` in a ``COLUMNS`` (T827) or the ``PLAN`` clause (T824 and
-  T838) yet.
+  T823, and ``ON EMPTY`` and ``ON ERROR`` are T825. A ``DEFAULT`` that is not a
+  literal is T826, and a wrapper is T829. JSON text is T803, and an explicit
+  ``FORMAT JSON`` of a ``JSON`` is T851. vsql does not have more than one
+  ``NESTED PATH`` in a ``COLUMNS`` (T827), or the ``PLAN`` clause (T824 and
+  T838).
 - **Other databases:**
 
   - PostgreSQL: ``JSON_TABLE`` (PostgreSQL 17), without ``PLAN``.
@@ -520,15 +540,15 @@ JSON_VALUE
    behavior: NULL | ERROR | DEFAULT value
 
 The SQL value of the one scalar (a string, number or boolean) that the SQL/JSON
-path finds in the ``JSON``. Without ``RETURNING``, it's a
-``CHARACTER VARYING(10485760)``. ``RETURNING`` can be another character string,
-number, ``BOOLEAN`` or datetime type, which the scalar is cast to. The JSON
-``null`` is ``NULL``.
+path finds in the ``JSON``. Without ``RETURNING``, it is a
+``CHARACTER VARYING(10485760)``. ``RETURNING`` can be a different character
+string, number, ``BOOLEAN`` or datetime type, and vsql casts the scalar to it.
+The JSON ``null`` is ``NULL``.
 
-When the path finds nothing, the result is ``NULL``, unless ``ON EMPTY`` is
-``ERROR`` or ``DEFAULT`` with a value. When there's an error (such as the path
-finding more than one item, or an array), the result is ``NULL``, unless
-``ON ERROR`` is ``ERROR`` or ``DEFAULT``. The path must be a character string
+When the path finds nothing, the result is ``NULL``, but not when ``ON EMPTY``
+is ``ERROR`` or ``DEFAULT`` with a value. When there is an error, the result is
+``NULL``, but not when ``ON ERROR`` is ``ERROR`` or ``DEFAULT``. For example,
+it is an error when the path finds more than one item, or an array. The path must be a character string
 literal, and ``PASSING`` gives the values of its variables. See :doc:`json` for
 the paths.
 
@@ -548,9 +568,9 @@ the paths.
 **Compatibility**
 
 - **SQL standard:** T821 (Basic SQL/JSON query operators). ``PASSING`` is T823,
-  ``ON EMPTY`` and ``ON ERROR`` are T825, a ``DEFAULT`` that isn't a literal is
-  T826, JSON text is T803 and an explicit ``FORMAT JSON`` of a ``JSON`` is
-  T851.
+  and ``ON EMPTY`` and ``ON ERROR`` are T825. A ``DEFAULT`` that is not a
+  literal is T826. JSON text is T803, and an explicit ``FORMAT JSON`` of a
+  ``JSON`` is T851.
 - **Other databases:**
 
   - PostgreSQL: ``JSON_VALUE`` (PostgreSQL 17).

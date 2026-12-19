@@ -66,7 +66,11 @@ fn json_text_of(v Value, encoding JsonEncoding) !string {
 		return v.string_value()
 	}
 
-	return decode_json_text(v.string_value().bytes(), encoding)!
+	// Locals, because -autofree does not free a call result that is an argument
+	// or a receiver.
+	text := v.string_value()
+	octets := text.bytes()
+	return decode_json_text(octets, encoding)!
 }
 
 // decode_json_text is the JSON text in the octets b, as UTF-8. Without an
@@ -150,10 +154,10 @@ fn decode_json_utf16(b []u8) !string {
 		if code >= 0xd800 && code <= 0xdfff {
 			return sqlstate_22032('not valid UTF16')
 		}
-		sb.write_string(utf32_to_str(code))
+		sb.write_rune(rune(code))
 	}
 
-	return sb.str()
+	return builder_string(mut sb)
 }
 
 // json_utf16_unit is the UTF16 code unit at position i of b.
@@ -192,10 +196,10 @@ fn decode_json_utf32(b []u8) !string {
 		if code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) {
 			return sqlstate_22032('not valid UTF32')
 		}
-		sb.write_string(utf32_to_str(code))
+		sb.write_rune(rune(code))
 	}
 
-	return sb.str()
+	return builder_string(mut sb)
 }
 
 // invalid is a 22032 error (invalid JSON text) at the current position.
@@ -370,7 +374,7 @@ fn (mut p JsonTextParser) string() !string {
 		c := p.text[p.pos]
 		if c == `"` {
 			p.pos++
-			return sb.str()
+			return builder_string(mut sb)
 		}
 		// A control character must be escaped.
 		if c < 0x20 {
@@ -438,7 +442,10 @@ fn (mut p JsonTextParser) hex4() !int {
 		return p.invalid('expected four hexadecimal digits')
 	}
 	mut n := 0
-	for c in p.text[p.pos..p.pos + 4] {
+	// An index loop, because -autofree does not free the copy of a substring
+	// that is the list of a for-in loop.
+	for i in p.pos .. p.pos + 4 {
+		c := p.text[i]
 		digit := if c.is_digit() {
 			int(c - `0`)
 		} else if c >= `a` && c <= `f` {

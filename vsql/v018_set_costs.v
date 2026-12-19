@@ -128,20 +128,33 @@ fn (stmt SetCostsStatement) execute(mut conn Connection, params map[string]Value
 	changed_at := now.unix_micro()
 	defaults := default_cost_weights.values()
 	mut changed := []string{}
-	for i, assignment in stmt.assignments {
-		for name in assignment.names {
-			j := cost_weight_names.index(name)
+	// Indexes and references, because -autofree copies each element of a
+	// for-in loop, and does not free the copy of a name.
+	for i in 0 .. stmt.assignments.len {
+		assignment := unsafe { &stmt.assignments[i] }
+		for k in 0 .. assignment.names.len {
+			name := unsafe { &assignment.names[k] }
+			j := cost_weight_names.index(*name)
+			// -autofree frees the old value of the element when it is
+			// assigned.
 			weights.weights[j] = match assignment.kind {
-				.number { CostWeight{name, numbers[i], .is_set, changed_at} }
-				.default_weight { CostWeight{name, defaults[j], .is_default, changed_at} }
-				.calibrated { CostWeight{name, calibrated[j], .is_calibrated, changed_at} }
+				.number { CostWeight{(*name).clone(), numbers[i], .is_set, changed_at} }
+				.default_weight {
+					CostWeight{(*name).clone(), defaults[j], .is_default, changed_at}
+				}
+				.calibrated {
+					CostWeight{(*name).clone(), calibrated[j], .is_calibrated, changed_at}
+				}
 			}
-			if name !in changed {
-				changed << name
+			if *name !in changed {
+				changed << (*name).clone()
 			}
 		}
 	}
-	for weight in weights.weights {
+	// An index, because -autofree copies each element of a for-in loop, and
+	// does not free the copy that is an argument.
+	for i in 0 .. weights.weights.len {
+		weight := unsafe { &weights.weights[i] }
 		if weight.name in changed {
 			catalog.storage.set_cost_weight(weight)!
 		}
@@ -161,7 +174,7 @@ fn cost_weight_value(mut conn Connection, params map[string]Value, value ValueSp
 		conn:   conn
 		params: params
 	}
-	compiled := c.with_type(value.compile(mut c)!, new_type('DOUBLE PRECISION', 0, 0))
+	compiled := c.compile_typed(value, new_type('DOUBLE PRECISION', 0, 0))!
 	if !compiled.typ.typ.is_number() {
 		return sqlstate_42804('for SET COSTS', 'number', compiled.typ.str())
 	}
@@ -186,7 +199,10 @@ mut:
 
 // weights are the values of the weights, for ACTUAL_COST.
 fn (c CatalogCosts) weights() CostWeights {
-	return new_cost_weights(c.weights.map(it.weight))
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	values := c.weights.map(it.weight)
+	return new_cost_weights(values)
 }
 
 // cost_weights returns the weights of the catalog that the current
@@ -194,9 +210,12 @@ fn (c CatalogCosts) weights() CostWeights {
 fn (mut f Storage) cost_weights() !CatalogCosts {
 	defaults := default_cost_weights.values()
 	mut costs := CatalogCosts{}
-	for i, name in cost_weight_names {
+	// Each weight has its own copy of its name, because the caller can free
+	// it (see SetCostsStatement.execute). An index loop, because -autofree
+	// frees the copy of a for-in loop.
+	for i in 0 .. cost_weight_names.len {
 		costs.weights << CostWeight{
-			name:   name
+			name:   cost_weight_names[i].clone()
 			weight: defaults[i]
 			source: .is_default
 		}
@@ -216,7 +235,7 @@ fn (mut f Storage) cost_weights() !CatalogCosts {
 
 // set_cost_weight replaces a weight of the catalog (its Cost Object) in the
 // current transaction.
-fn (mut f Storage) set_cost_weight(weight CostWeight) ! {
+fn (mut f Storage) set_cost_weight(weight &CostWeight) ! {
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -228,7 +247,9 @@ fn (mut f Storage) set_cost_weight(weight CostWeight) ! {
 	if f.has_concurrent_objects(key, key)! {
 		return sqlstate_40001('avoiding concurrent write on cost ${weight.name}')
 	}
-	f.btree.update(new_page_object(key, f.transaction_id, 0, weight.bytes()))!
+	value := weight.bytes()
+	object := new_page_object(key, f.transaction_id, 0, value)
+	f.btree.update(object)!
 }
 
 // set_costs_statement is SET COSTS, which is flagged with V018-01.
@@ -263,7 +284,10 @@ fn (mut p Parser) set_costs_statement() !Stmt {
 			if all || cost_unit_name in names {
 				return sqlstate_22023('${if all { 'ALL' } else { cost_unit_name }} can only be set to DEFAULT or CALIBRATED')
 			}
-			assignments << CostAssignment{names, .number, p.value_specification()!}
+			// A local, because -autofree does not free the fields of a struct
+			// when a later field fails.
+			weight := p.value_specification()!
+			assignments << CostAssignment{names, .number, weight}
 		}
 
 		if !p.accept(token_operator_comma) {
@@ -291,5 +315,7 @@ fn (mut p Parser) cost_weight_name() !string {
 		}
 	}
 
-	return sqlstate_22023('unknown cost: ${p.text[token.start..token.end]}')
+	// A local, because -autofree does not free a slice in an interpolation.
+	name := p.text[token.start..token.end]
+	return sqlstate_22023('unknown cost: ${name}')
 }

@@ -38,15 +38,20 @@ fn (e DistinctPredicate) compile(mut c Compiler) !BoundExpr {
 	// the other side, as it does in a comparison.
 	//
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
-	mut rows := [e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!]
+	// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+	left_fields := e.left.compile_fields(mut c)!
+	right_fields := e.right.compile_fields(mut c)!
+	mut rows := [left_fields, right_fields]
 	c.set_row_types(mut rows)
-	c.check_row_comparison(rows[0].map(it.typ), rows[1].map(it.typ), null_parameters(rows[0],
-		rows[1]), true)!
+	c.check_expr_comparison(rows[0], rows[1], true)!
 
 	// The args are the fields of the left side, then the right side.
 	args := flatten(mut rows)
 	not := if e.not { 'NOT ' } else { '' }
-	return bound_expr('IS ${not}DISTINCT FROM', new_type('BOOLEAN', 0, 0), args, DistinctData{e.not},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'IS ${not}DISTINCT FROM'
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), args, DistinctData{e.not},
 		eval_distinct)
 }
 
@@ -108,5 +113,7 @@ fn (mut p Parser) distinct_predicate_part_2(left RowValueConstructorPredicand) !
 	p.expect(token_distinct)!
 	p.expect(token_from)!
 
-	return DistinctPredicate{left, p.row_value_predicand(p.operand()!)!, not}
+	right_operand := p.operand()!
+	right := p.row_value_predicand(right_operand)!
+	return DistinctPredicate{left, right, not}
 }

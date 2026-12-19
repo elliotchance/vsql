@@ -74,16 +74,23 @@ fn key_union_operation(factors []BooleanTest, base_table Table, table Table, fro
 		return none
 	}
 
+	// A local, because -autofree does not free a map literal that is an
+	// argument.
+	no_tables := map[string]&Table{}
 	for factor in factors {
 		sides := or_sides(factor) or { continue }
 		mut operations := []&KeyOperation{}
 		for side in sides {
-			choice := best_key_operation(side, base_table, table, map[string]&Table{},
+			choice := best_key_operation(side, base_table, table, no_tables,
 				from_names, params, keys, mut conn)
 			operation := choice.operation or { break }
 			operations << operation
 		}
 		if operations.len != sides.len || key_union_reads_more_than_scan(operations) {
+			// No plan has the operations.
+			for operation in operations {
+				free_key_operation(operation)
+			}
 			continue
 		}
 
@@ -147,12 +154,21 @@ fn key_union_reads_more_than_scan(operations []&KeyOperation) bool {
 		mut e := Estimator{
 			conn: operation.conn
 		}
-		estimate, rows := e.key_estimate_with_table_rows(*operation, operation.table.column_ids())
-		table_rows = rows
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		column_keys := operation.table.column_keys()
+		result := e.key_estimate_with_table_rows(*operation, column_keys.names)
+		table_rows = result.table_rows
 		// The PRIMARY KEY is the row, so it reads each row one time.
 		cost := if operation.index == none { scan_read_cost } else { key_read_cost }
-		work += cost * (estimate.rows or { return false })
+		work += cost * (result.estimate.rows or { return false })
 	}
 
 	return work > scan_read_cost * f64(table_rows)
+}
+
+// free_key_operation frees a KeyOperation that no plan has.
+fn free_key_operation(operation &KeyOperation) {
+	owned := PlanOperation(operation)
+	free_operation(&owned)
 }

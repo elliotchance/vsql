@@ -170,10 +170,7 @@ fn resolve_file(conn &Connection, sql_path string) !ResolvedFile {
 		// that does not exist (yet), the closest directory before it that
 		// exists is checked.
 		if rest != '' {
-			mut existing := path
-			for !os.exists(existing) {
-				existing = os.dir(existing)
-			}
+			existing := closest_existing_path(path)
 			if !path_is_inside(os.real_path(existing), os.real_path(alias.path)) {
 				return ResolvedFile{name, '', .missing, .read_only}
 			}
@@ -190,6 +187,18 @@ fn resolve_file(conn &Connection, sql_path string) !ResolvedFile {
 	}
 
 	return ResolvedFile{name, '', if name == '/' { .virtual_directory } else { .missing }, .read_only}
+}
+
+// closest_existing_path is path, or the closest directory before it that
+// exists. It calls itself, because -autofree does not free the path that an
+// assignment in a loop replaces.
+fn closest_existing_path(path string) string {
+	if os.exists(path) {
+		return path.clone()
+	}
+	parent := os.dir(path)
+
+	return closest_existing_path(parent)
 }
 
 // path_is_inside is true if path is dir, or a path inside it.
@@ -241,7 +250,10 @@ fn (f ResolvedFile) must_be_writable() ! {
 // parent_must_exist is a 58P01 error if the directory of a new file does not
 // exist.
 fn (f ResolvedFile) parent_must_exist() ! {
-	if f.kind == .missing && !os.is_dir(os.dir(f.path)) {
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	dir := os.dir(f.path)
+	if f.kind == .missing && !os.is_dir(dir) {
 		return sqlstate_58p01(f.name)
 	}
 }
@@ -348,13 +360,15 @@ fn read_text(f ResolvedFile) !string {
 fn func_read_file(ctx FunctionContext, args []Value) !Value {
 	f := resolve_file(ctx.conn, args[0].string_value())!
 	f.file_must_exist()!
-	too_long := sqlstate_22001(Type{ typ: .is_varchar, size: max_character_length })
+	// The error is made only when it is returned, because -autofree does not
+	// free an error (https://github.com/vlang/v/issues/33843).
+	too_long := Type{ typ: .is_varchar, size: max_character_length }
 	if os.file_size(f.path) > u64(max_character_length) * 4 {
-		return too_long
+		return sqlstate_22001(too_long)
 	}
 	text := read_text(f)!
 	if text.len_utf8() > max_character_length {
-		return too_long
+		return sqlstate_22001(too_long)
 	}
 
 	return new_varchar_value(text)
@@ -460,14 +474,25 @@ fn func_make_dir(ctx FunctionContext, args []Value) !Value {
 		}
 		return new_boolean_value(false)
 	}
+	// Not os.mkdir_all, because -autofree does not free its paths.
+	mut missing := [f.path]
 	mut existing := os.dir(f.path)
 	for !os.exists(existing) {
-		existing = os.dir(existing)
+		missing << existing
+		// A local, because -autofree does not free the old value when the new
+		// one is made from it.
+		parent := os.dir(existing)
+		existing = parent
 	}
 	if !os.is_dir(existing) {
 		return sqlstate_58p01(f.name)
 	}
-	os.mkdir_all(f.path)!
+	for i := missing.len - 1; i >= 0; i-- {
+		// A path that ends with a "/" is there twice.
+		if !os.exists(missing[i]) {
+			os.mkdir(missing[i])!
+		}
+	}
 
 	return new_boolean_value(true)
 }
@@ -528,7 +553,10 @@ fn new_read_dir_operation(args []ValueExpression, params map[string]Value, mut c
 }
 
 fn (o &ReadDirOperation) str() string {
-	return 'READ DIR (${o.columns()}) = ${o.arg.pstr(o.params)}'
+	// Locals, because -autofree does not free a call result in an interpolation.
+	columns := o.columns()
+	arg := o.arg.pstr(o.params)
+	return 'READ DIR (${columns}) = ${arg}'
 }
 
 fn (o &ReadDirOperation) columns() Columns {
@@ -539,7 +567,7 @@ fn (o &ReadDirOperation) columns() Columns {
 		Type{ typ: SQLType.is_bigint },
 		Type{ typ: SQLType.is_timestamp_with_time_zone },
 	]
-	mut columns := Columns([]Column{})
+	mut columns := Columns([]Column{cap: read_dir_columns.len})
 	for i, name in read_dir_columns {
 		columns << Column{
 			name: Identifier{
@@ -560,12 +588,14 @@ fn (o &ReadDirOperation) columns() Columns {
 fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 	o.conn.begin_row()
 	mut c := table_function_compiler(o.conn, o.params, .read_dir)
-	v := o.arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+	compiled_expr := o.arg.compile(mut c)!
+	v := compiled_expr.eval(mut o.conn, Row{}, o.params)!
 	if v.is_null {
 		return []Row{}
 	}
 
-	dir := resolve_file(o.conn, v.string_value())!
+	dir_name := v.string_value()
+	dir := resolve_file(o.conn, dir_name)!
 	if dir.kind == .missing {
 		return sqlstate_58p01(dir.name)
 	}
@@ -574,7 +604,11 @@ fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 	}
 	dir.must_be_readable()!
 
-	prefix := if dir.name == '/' { '/' } else { dir.name + '/' }
+	// Not an "if" expression, because -autofree does not free the value of one.
+	mut prefix := '/'
+	if dir.name != '/' {
+		prefix = dir.name + '/'
+	}
 	mut names := []string{}
 	if dir.kind == .virtual_directory {
 		for alias in o.conn.files {
@@ -592,7 +626,8 @@ fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 
 	mut rows := []Row{}
 	for name in names {
-		f := resolve_file(o.conn, prefix + name)!
+		path := prefix + name
+		f := resolve_file(o.conn, path)!
 		mut size := new_null_value(.is_bigint)
 		mut modified := new_null_value(.is_timestamp_with_time_zone)
 		if f.kind == .missing {
@@ -606,14 +641,17 @@ fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 			modified = file_modified(o.conn, f.path)!
 		}
 
+		// A local, because -autofree does not free a map literal that is an
+		// argument.
+		values := {
+			'NAME':     new_varchar_value(name)
+			'PATH':     new_varchar_value(f.name)
+			'TYPE':     new_varchar_value(if f.kind == .file { 'FILE' } else { 'DIRECTORY' })
+			'SIZE':     size
+			'MODIFIED': modified
+		}
 		rows << Row{
-			data: new_row_data_from_map({
-				'NAME':     new_varchar_value(name)
-				'PATH':     new_varchar_value(f.name)
-				'TYPE':     new_varchar_value(if f.kind == .file { 'FILE' } else { 'DIRECTORY' })
-				'SIZE':     size
-				'MODIFIED': modified
-			})
+			data: new_row_data_from_map(values)
 		}
 	}
 
@@ -626,4 +664,9 @@ fn file_modified(conn &Connection, path string) !Value {
 	utc := time.unix(os.file_last_mod_unix(path))
 	return new_timestamp_value(timestamp_with_time_zone_str(utc, conn.statement_time_zone,
 		0))
+}
+
+// FileAliasesBox holds aliases, so that drop_file_aliases can free them.
+struct FileAliasesBox {
+	aliases []FileAlias
 }

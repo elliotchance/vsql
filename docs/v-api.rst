@@ -135,6 +135,17 @@ Functions
    are for display, such as to highlight SQL, and must not decide if a
    name needs quotes.
 
+.. vfunc:: pub fn free_error(err IError)
+
+   :vfunc:`free_error` frees an error that only vsql has: its message and the error. All
+   errors of vsql start with :vtype:`SQLState`, which starts with the message (the errors
+   of error() and error_with_code() also do this). It frees only those errors,
+   which are always on the heap, and not (for example) none.
+
+   It is public, because V never frees an error
+   (https://github.com/vlang/v/issues/33843). Thus, a program that is built
+   with -autofree can free the error of a statement with it.
+
 .. vfunc:: pub fn function_docs() []FunctionDoc
 
    :vfunc:`function_docs` returns the description of each built-in function, sorted by
@@ -251,6 +262,9 @@ Functions
 .. vfunc:: pub fn new_varchar_value(x string) Value
 
    :vfunc:`new_varchar_value` creates a ``CHARACTER VARYING`` value.
+
+   The value has a copy of x. If x is the result of a call, put it in a local
+   first. -autofree does not free a call result that is an argument.
 
 .. vfunc:: pub fn open(path string) !&Connection
 
@@ -585,7 +599,9 @@ Connection
       	condition_area_limit int = max_conditions
       	now fn () (time.Time, i16) @[required]
       	warnings []IError
+      	total_dropped_warnings int
       	more_conditions bool
+      	owned_mutex &sync.RwMutex = unsafe { nil }
       	// ... private fields
       }
 
@@ -614,12 +630,23 @@ Connection
       application collect all warnings during a process that it defines. To get
       only the warnings of a block of work, call :vfunc:`clear_warnings <Connection.clear_warnings>`\ () before it.
 
+   .. vfield:: Connection.total_dropped_warnings int
+
+      :vfield:`total_dropped_warnings <Connection.total_dropped_warnings>` is the number of warnings that vsql dropped from
+      warnings since the connection opened (with -autofree, see
+      StatementDiagnostics).
+
    .. vfield:: Connection.more_conditions bool
 
       :vfield:`more_conditions <Connection.more_conditions>` is true if vsql dropped a warning from warnings since the
       last :vfunc:`clear_warnings <Connection.clear_warnings>`\ (), because there were more than the limit.
 
       ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.b
+
+   .. vfield:: Connection.owned_mutex &sync.RwMutex = unsafe { nil }
+
+      :vfield:`owned_mutex <Connection.owned_mutex>` is the mutex that open made, or nil. No other connection has
+      it, so close frees it.
 
    .. vfunc:: pub fn (mut conn Connection) close()
 
@@ -1344,6 +1371,11 @@ Identifier
       schema, name and column) that is set is delimited if it needs to be, such as
       ``PUBLIC."foo"``.
 
+   .. vfunc:: pub fn (i Identifier) clone() Identifier
+
+      clone returns a copy of the identifier that has its own strings (for
+      -autofree).
+
 ImplementationInfo
 ~~~~~~~~~~~~~~~~~~
 
@@ -1389,11 +1421,11 @@ ImplementationInfo
 Index
 ~~~~~
 
-.. vtype:: pub struct Index
+.. vtype:: pub struct Index implements IClone
 
    .. code-block:: v
 
-      pub struct Index {
+      pub struct Index implements IClone {
       pub:
       	name Identifier
       	table_name Identifier
@@ -1558,6 +1590,12 @@ PreparedStmt
    A prepared statement is not deallocated when an SQL-transaction ends, so you
    can still execute it after a COMMIT or ROLLBACK.
 
+   .. vfunc:: pub fn (mut p PreparedStmt) free()
+
+      free releases a statement that :vfunc:`Connection.prepare` returned. With -autofree,
+      it frees what the statement owns. After free, you cannot execute the
+      statement.
+
    .. vfunc:: pub fn (mut p PreparedStmt) query(params map[string]Value) !Result
 
       query executes the prepared statement, with a value in params for each
@@ -1713,11 +1751,19 @@ Result
       "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
       with a msg has no columns or rows.
 
+   .. vfunc:: pub fn (mut r Result) free()
+
+      With -autofree, it frees the rows, columns and message.
+
    .. vfunc:: pub fn (mut r Result) next() ?Row
 
       next gives the iteration for V. Use it like::
 
         for row in result { }
+
+      A row is part of the result, so it can only be used until the result is
+      freed (see free). It is not a copy: -autofree can copy each row, but it
+      never frees the copies (https://github.com/vlang/v/issues/32980).
 
 Row
 ~~~
@@ -2107,11 +2153,11 @@ StatementRange
 Table
 ~~~~~
 
-.. vtype:: pub struct Table
+.. vtype:: pub struct Table implements IClone
 
    .. code-block:: v
 
-      pub struct Table {
+      pub struct Table implements IClone {
       pub mut:
       	name Identifier
       	columns Columns

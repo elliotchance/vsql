@@ -73,8 +73,12 @@ fn (mut conn Connection) chain_transaction(characteristics TransactionCharacteri
 	}
 	conn.start_transaction(characteristics.isolation_level)!
 	conn.initiate_transaction(characteristics)
+	// vsql frees the old map, because -autofree does not free a field when it
+	// gets a new value.
 	for name, mut catalog in conn.catalogs {
-		catalog.storage.constraint_modes = constraint_modes[name].clone()
+		modes := constraint_modes[name]
+		unsafe { free_map(&catalog.storage.constraint_modes) }
+		catalog.storage.constraint_modes = modes.clone()
 	}
 }
 
@@ -118,6 +122,7 @@ fn (mut catalog CatalogConnection) start_transaction(level IsolationLevel) ! {
 		if err !is SQLState25006 {
 			return err
 		}
+		drop_error(err)
 		catalog.storage.transaction_state = .reading
 		catalog.storage.snapshot_header = catalog.storage.header
 		return

@@ -12,15 +12,26 @@ module vsql
 //
 // ISO/IEC 9075-2:2023, 9.47, Processing <JSON API common syntax>, General Rules, 2 and 3
 fn eval_json_path(mut conn Connection, path JsonPath, input JsonApiInput) ![][]u8 {
+	// V never frees an error (https://github.com/vlang/v/issues/33843). The path
+	// returns a copy of the error of a variable.
+	defer {
+		free_json_variable_errors(input.errors)
+	}
 	if err := input.context_error {
 		return err
 	}
 
-	return path.eval(JsonPathEnv{
-		root:   jsonb_root(input.context.string_value())
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	context := input.context.string_value()
+	root := jsonb_root(context)
+	data := JsonPathData{
+		root:   root
 		vars:   input.vars
 		errors: input.errors
 		conn:   &conn
-		state:  &JsonPathState{}
+	}
+	return path.eval(JsonPathEnv{
+		data: &data
 	})!
 }

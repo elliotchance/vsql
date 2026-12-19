@@ -60,18 +60,44 @@ fn (e RowValueConstructorPredicand) compile_fields(mut c Compiler) ![]BoundExpr 
 		CommonValueExpression, BooleanPredicand {
 			if e.is_case_operand() {
 				// Each use gets its own copy of the fields (see Let).
-				return c.case_operands.last().clone()
+				// An index, because -autofree does not free the copy of last().
+				return c.case_operands[c.case_operands.len - 1].clone()
 			}
 			if subquery := subquery_of(e) {
 				return subquery.compile_fields(mut c)!
 			}
-			return [e.compile(mut c)!]
+			// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+			element := e.compile(mut c)!
+			return [element]
 		}
 	}
 }
 
+// is_subquery is true if subquery_of returns a subquery. The subquery is a
+// local, because -autofree does not free an option that is compared to none.
+fn is_subquery(e RowValueConstructorPredicand) bool {
+	// A check without primary_of, because -autofree does not free the copy of
+	// the primary that it returns when it is not a subquery.
+	if e is BooleanPredicand {
+		if e is NonparenthesizedValueExpressionPrimary {
+			return e is Subquery
+		}
+		return false
+	}
+	return if _ := subquery_of(e) { true } else { false }
+}
+
 // subquery_of returns the subquery that is all of a predicand, such as
 // "(SELECT x, y FROM t)", which can be a <row subquery>.
+// boolean_subquery_of is the subquery that is an entire <boolean value
+// expression>, or none. A function with locals, because -autofree does not
+// free the value of an if unwrap.
+fn boolean_subquery_of(e BooleanValueExpression) ?Subquery {
+	predicand := boolean_predicand_of(e) or { return none }
+	row_predicand := RowValueConstructorPredicand(predicand)
+	return subquery_of(row_predicand)
+}
+
 fn subquery_of(e RowValueConstructorPredicand) ?Subquery {
 	primary := primary_of(e) or { return none }
 	if primary is Subquery {
@@ -150,16 +176,18 @@ fn (r RowValueConstructor) compile_elements(mut c Compiler) ![]BoundExpr {
 				return subquery.compile_fields(mut c)!
 			}
 
-			return [r.compile(mut c)!]
+			// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+			element := r.compile(mut c)!
+			return [element]
 		}
 		BooleanValueExpression {
-			if predicand := boolean_predicand_of(r) {
-				if subquery := subquery_of(RowValueConstructorPredicand(predicand)) {
-					return subquery.compile_fields(mut c)!
-				}
+			if subquery := boolean_subquery_of(r) {
+				return subquery.compile_fields(mut c)!
 			}
 
-			return [r.compile(mut c)!]
+			// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+			element := r.compile(mut c)!
+			return [element]
 		}
 	}
 }
@@ -171,8 +199,12 @@ fn (r RowValueConstructor) eval_row(mut conn Connection, data Row, params map[st
 		aggregation_query: values_aggregation_query(conn)
 	}
 	mut row := map[string]Value{}
-	for i, element in r.compile_elements(mut c)! {
-		row['COL${i + 1}'] = element.eval(mut conn, data, params)!
+	elements := r.compile_elements(mut c)!
+	for i in 0 .. elements.len {
+		// A local, because -autofree does not free a key that is an
+		// interpolation (the map copies it).
+		key := 'COL${i + 1}'
+		row[key] = elements[i].eval(mut conn, data, params)!
 	}
 
 	return Row{
@@ -217,12 +249,20 @@ fn (mut p Parser) contextually_typed_row_value_constructor_expression(e ValueExp
 // row, separated by commas.
 fn (mut p Parser) contextually_typed_row_value_constructor_element_list() ![]ContextuallyTypedRowValueConstructorElement {
 	mut elements := []ContextuallyTypedRowValueConstructorElement{}
+	p.add_contextually_typed_row_value_constructor_elements(mut elements)!
+
+	return elements
+}
+
+// add_contextually_typed_row_value_constructor_elements appends the elements
+// of contextually_typed_row_value_constructor_element_list to elements. It
+// does not return an array, because -autofree does not free the array that
+// `elements << list` appends.
+fn (mut p Parser) add_contextually_typed_row_value_constructor_elements(mut elements []ContextuallyTypedRowValueConstructorElement) ! {
 	elements << p.contextually_typed_row_value_constructor_element()!
 	for p.accept(token_operator_comma) {
 		elements << p.contextually_typed_row_value_constructor_element()!
 	}
-
-	return elements
 }
 
 // row_value_predicand is a <row value predicand> (a <row value constructor
@@ -280,7 +320,9 @@ fn (mut p Parser) row_value_constructor() !RowValueConstructor {
 	operand := p.operand()!
 	if row := operand.row {
 		if !p.at_boolean_operator() {
-			return RowValueConstructor(row)
+			// The row is a copy, because -autofree frees operand at the end,
+			// also when the function returns its row.
+			return RowValueConstructor(own_value(row))
 		}
 	}
 
@@ -324,7 +366,8 @@ fn (mut p Parser) contextually_typed_row_value_constructor() !ContextuallyTypedR
 		return p.contextually_typed_row_value_constructor_expression(p.common_or_boolean_from(p.operand_after_primary(primary)!)!)
 	}
 
-	return p.contextually_typed_row_value_constructor_expression(p.common_or_boolean_value_expression()!)
+	expression := p.common_or_boolean_value_expression()!
+	return p.contextually_typed_row_value_constructor_expression(expression)
 }
 
 // at_contextually_typed_value_specification reports whether the next token is

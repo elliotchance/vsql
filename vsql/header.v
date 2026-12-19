@@ -205,8 +205,18 @@ fn read_header(mut file os.File) !Header {
 	return new_header_from_bytes(data[..n])
 }
 
+// write_header frees the bytes it writes, because -autofree does not free an
+// array that is passed directly to a different function
+// (https://github.com/vlang/v/issues/32980).
+@[manualfree]
 fn write_header(mut file os.File, header Header) ! {
 	file.seek(0, .start) or { return sqlstate_58030('unable seek start: ${err}') }
 
-	file.write(header.bytes()) or { return sqlstate_58030('unable to write header: ${err}') }
+	data := header.bytes()
+	defer {
+		$if autofree {
+			unsafe { data.free() }
+		}
+	}
+	file.write(data) or { return sqlstate_58030('unable to write header: ${err}') }
 }

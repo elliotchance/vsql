@@ -26,6 +26,10 @@ fn (e TableFunction) pstr(params map[string]Value) string {
 // table_function_plan plans a function in FROM, such as GENERATE_SERIES(1, 3)
 // AS t (n). Without a correlation name, the range variable has the name of the
 // function.
+//
+// It is @[manualfree], because the plan owns the subplan (see
+// add_correlation_plan), and -autofree must not free it.
+@[manualfree]
 fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
 	if f.name.entity_name == 'EXPLAIN' {
 		if f.args.len != 1 {
@@ -36,8 +40,15 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 		} else {
 			new_column_identifier('EXPLAIN')!
 		}
-		operation := &ExplainOperation{f.args[0], params, conn, StepStats{}}
-		return add_correlation_plan(mut plan, table_name, Plan{
+		// The function is manualfree, and the plan has its own copy of the
+		// name.
+		defer {
+			$if autofree {
+				drop_identifier(&table_name)
+			}
+		}
+		operation := new_explain_operation(f.args[0], params, conn)
+		return add_correlation_plan(mut plan, table_name, &Plan{
 			operations: [PlanOperation(operation)]
 		}, correlation, params, mut conn)!
 	}
@@ -49,15 +60,25 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 			PlanOperation(new_read_dir_operation(f.args, params, mut conn)!)
 		}
 		else {
-			return sqlstate_42883('table function does not exist: ${f.name}')
+			// The function is manualfree, so it frees the texts.
+			name := f.name.str()
+			message := 'table function does not exist: ${name}'
+			e := sqlstate_42883(message)
+			unsafe {
+				free_unfreed_string(name)
+				free_unfreed_string(message)
+			}
+			return e
 		}
 	}
 
 	if conn.flagging {
-		conn.flagged_features << if f.name.entity_name == 'READ_DIR' {
-			vsql_read_dir
+		// Not an if expression, because it would copy the constant, and the
+		// function is manualfree.
+		if f.name.entity_name == 'READ_DIR' {
+			conn.flag(vsql_read_dir)
 		} else {
-			vsql_generate_series
+			conn.flag(vsql_generate_series)
 		}
 	}
 
@@ -66,8 +87,14 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 	} else {
 		new_column_identifier(f.name.entity_name)!
 	}
+	// The function is manualfree, and the plan has its own copy of the name.
+	defer {
+		$if autofree {
+			drop_identifier(&table_name)
+		}
+	}
 
-	return add_correlation_plan(mut plan, table_name, Plan{
+	return add_correlation_plan(mut plan, table_name, &Plan{
 		operations: [operation]
 	}, correlation, params, mut conn)!
 }
@@ -111,44 +138,69 @@ fn table_function_compiler(conn &Connection, params map[string]Value, clause Cla
 // The column has the type of the datetime plus the interval.
 fn new_generate_series_operation(args []ValueExpression, params map[string]Value, mut conn Connection) !&GenerateSeriesOperation {
 	mut c := table_function_compiler(conn, params, .generate_series)
-	mut types := []Type{}
+	// The capacity, because -autofree does not free the buffer that an array
+	// outgrows.
+	mut types := []Type{cap: args.len}
 	for arg in args {
 		compiled := arg.compile(mut c)!
 		check_no_aggregate(compiled.contains_agg, 'GENERATE_SERIES')!
 		types << compiled.typ
 	}
 
-	not_exist :=
-		sqlstate_42883('function does not exist: GENERATE_SERIES(${types.map(it.str()).join(', ')})')
+	// The error is made only when it is returned, because -autofree does not
+	// free an error that is not returned.
+	series := generate_series_types(types) or {
+		listed := types_str(types, ', ')
+		return sqlstate_42883('function does not exist: GENERATE_SERIES(${listed})')
+	}
+	typ := series.typ
+
+	return &GenerateSeriesOperation{args, params, Type{ typ: typ.typ, size: typ.size, scale: typ.scale }, series.step_typ, conn, StepStats{}}
+}
+
+// GenerateSeriesTypes is the type of the values and of the step of
+// GENERATE_SERIES.
+struct GenerateSeriesTypes {
+	typ      Type
+	step_typ Type
+}
+
+// generate_series_types is the types for the types of the arguments of
+// GENERATE_SERIES, or none if the function does not exist for them.
+fn generate_series_types(types []Type) ?GenerateSeriesTypes {
 	if types.len < 2 || types.len > 3 {
-		return not_exist
+		return none
 	}
 
-	mut typ := combine_types(types[0], types[1]) or { return not_exist }
+	mut typ := combine_types(types[0], types[1]) or { return none }
 	mut step_typ := typ
 	if typ.typ.is_number() {
 		if types.len == 3 {
-			typ = combine_types(typ, types[2]) or { return not_exist }
+			typ = combine_types(typ, types[2]) or { return none }
 			step_typ = typ
 		}
 		if typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_numeric, .is_decimal] {
-			return not_exist
+			return none
 		}
 	} else if typ.typ in [.is_date, .is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
 		if types.len != 3 || !types[2].typ.is_interval() {
-			return not_exist
+			return none
 		}
-		typ = datetime_plus_interval_type(typ, types[2]) or { return not_exist }
+		typ = datetime_plus_interval_type(typ, types[2]) or { return none }
 		step_typ = types[2]
 	} else {
-		return not_exist
+		return none
 	}
 
-	return &GenerateSeriesOperation{args, params, Type{ typ: typ.typ, size: typ.size, scale: typ.scale }, step_typ, conn, StepStats{}}
+	return GenerateSeriesTypes{typ, step_typ}
 }
 
 fn (o &GenerateSeriesOperation) str() string {
-	return 'GENERATE SERIES (${o.columns()}) = ${o.args.map(it.pstr(o.params)).join(', ')}'
+	// Locals, because -autofree does not free a call result in an
+	// interpolation. join_strings frees the array.
+	columns := o.columns()
+	joined := join_strings(o.args.map(it.pstr(o.params)), ', ')
+	return 'GENERATE SERIES (${columns}) = ${joined}'
 }
 
 fn (o &GenerateSeriesOperation) columns() Columns {
@@ -170,23 +222,24 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	mut c := table_function_compiler(o.conn, o.params, .generate_series)
 	mut values := []Value{}
 	for arg in o.args {
-		v := arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+		compiled_expr := arg.compile(mut c)!
+		v := compiled_expr.eval(mut o.conn, Row{}, o.params)!
 		if v.is_null {
 			return []Row{}
 		}
 		values << v
 	}
 
-	start := convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', values[0], o.typ)!
-	stop := convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', values[1], o.typ)!
+	start := convert_to_combined_type(mut o.conn, values[0], o.typ)!
+	stop := convert_to_combined_type(mut o.conn, values[1], o.typ)!
 	step := if values.len == 3 {
-		convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', values[2], o.step_typ)!
+		convert_to_combined_type(mut o.conn, values[2], o.step_typ)!
 	} else {
-		cast(mut o.conn, '', new_integer_value(1), o.typ)!
+		cast(mut o.conn, new_integer_value(1), o.typ)!
 	}
 
 	zero := if o.typ.typ.is_number() {
-		cast(mut o.conn, '', new_integer_value(0), o.typ)!
+		cast(mut o.conn, new_integer_value(0), o.typ)!
 	} else {
 		new_interval_value(step.typ, 0)
 	}
@@ -211,6 +264,7 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 			// An exact number that is too large for the type is past stop,
 			// which is not too large.
 			if o.typ.typ.is_number() && err is SQLState22003 {
+				drop_error(err)
 				break
 			}
 			return err
@@ -227,7 +281,7 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 fn (mut o GenerateSeriesOperation) next_value(start Value, value Value, step Value, i i64) !Value {
 	if o.typ.typ.is_number() {
 		next := add_numbers(mut o.conn, o.typ, value, step)!
-		return convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', next, o.typ)!
+		return convert_to_combined_type(mut o.conn, next, o.typ)!
 	}
 
 	// i times step cannot overflow, because the value before it was a datetime

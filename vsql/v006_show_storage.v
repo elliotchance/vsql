@@ -127,6 +127,7 @@ struct ShowStorageObject {
 // The result is for people to read first, thus the sizes are text (a client
 // can read them with PARSE_SIZE).
 struct ShowStorageStatement {
+mut:
 	// kinds is empty for ALL.
 	kinds []ShowStorageKind
 	// schema is empty for the current schema.
@@ -169,34 +170,26 @@ fn (mut p Parser) show_storage_statement() !Stmt {
 		if !has_for && p.accept(token_for) {
 			has_for = true
 			if !p.accept(token_all) {
-				stmt = ShowStorageStatement{
-					...stmt
-					kinds: p.show_storage_kinds()!
-				}
+				kinds := p.show_storage_kinds()!
+				stmt.kinds = kinds
 			}
 		} else if !has_in && p.accept(token_in) {
 			has_in = true
 			p.flag(vsql_show_storage_in)
 			if !p.accept(token_current_schema) {
-				stmt = ShowStorageStatement{
-					...stmt
-					schema: p.schema_name()!
-				}
+				schema := p.schema_name()!
+				stmt.schema = schema
 			}
 		} else if stmt.pattern == none && p.accept(token_like) {
 			p.flag(vsql_show_storage_like)
-			stmt = ShowStorageStatement{
-				...stmt
-				pattern: p.character_string_literal()!.string_value()
-			}
+			pattern := p.character_string_text()!
+			stmt.pattern = pattern
 		} else if !has_order && p.accept(token_order) {
 			p.expect(token_by)!
 			has_order = true
 			p.flag(vsql_show_storage_order_by)
-			stmt = ShowStorageStatement{
-				...stmt
-				order: p.show_storage_sort_keys()!
-			}
+			order := p.show_storage_sort_keys()!
+			stmt.order = order
 		} else {
 			break
 		}
@@ -338,18 +331,23 @@ fn show_storage_compare(a ShowStorageObject, b ShowStorageObject, keys []ShowSto
 	return ShowStorageColumn.object_type.compare(a, b)
 }
 
-// show_storage_sort sorts the objects by the keys of ORDER BY. It is an
+// show_storage_sort returns the indexes of the objects in the order of the
+// keys of ORDER BY. It does not move the objects, because -autofree does not
+// free an element that an assignment replaces. It is an
 // insertion sort, because a schema has few objects.
-fn show_storage_sort(mut objects []ShowStorageObject, keys []ShowStorageSortKey) {
-	for i in 1 .. objects.len {
-		object := objects[i]
+fn show_storage_sort(objects []ShowStorageObject, keys []ShowStorageSortKey) []int {
+	mut order := []int{len: objects.len, init: index}
+	for i in 1 .. order.len {
+		object := order[i]
 		mut j := i
-		for j > 0 && show_storage_compare(objects[j - 1], object, keys) > 0 {
-			objects[j] = objects[j - 1]
+		for j > 0 && show_storage_compare(objects[order[j - 1]], objects[object], keys) > 0 {
+			order[j] = order[j - 1]
 			j--
 		}
-		objects[j] = object
+		order[j] = object
 	}
+
+	return order
 }
 
 fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -372,6 +370,11 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 	// are put back after it.
 	last_vacuum_analyze := conn.last_vacuum_analyze
 	defer {
+		// -autofree does not free the rows that an assignment to a field
+		// replaces. The free of a typed array also frees each element.
+		$if autofree {
+			unsafe { conn.last_vacuum_analyze.free() }
+		}
 		conn.last_vacuum_analyze = last_vacuum_analyze
 	}
 	is_catalog := ShowStorageKind.catalog in stmt.kinds
@@ -390,13 +393,26 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 		]
 		analyze: true
 	}
+	// -autofree does not free the list literal in the statement.
+	defer {
+		$if autofree {
+			unsafe { analyze.objects.free() }
+		}
+	}
 	analyze.analyze_objects(mut conn, 0, false)!
 
 	// The columns of VSQL.LAST_VACUUM_ANALYZE (see register_vsql_schema).
-	types := if stmt.kinds.len == 0 {
-		['TABLE', 'INDEX', 'LARGE OBJECTS']
+	// A loop, because -autofree does not free a list literal in an if
+	// expression.
+	mut types := []string{cap: 3}
+	if stmt.kinds.len == 0 {
+		types << 'TABLE'
+		types << 'INDEX'
+		types << 'LARGE OBJECTS'
 	} else {
-		stmt.kinds.map(it.object_type())
+		for kind in stmt.kinds {
+			types << kind.object_type()
+		}
 	}
 	mut objects := []ShowStorageObject{}
 	for row in conn.last_vacuum_analyze {
@@ -422,10 +438,11 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 			reclaimable:    total - row[15].int_value()
 		}
 	}
-	show_storage_sort(mut objects, stmt.order)
+	order := show_storage_sort(objects, stmt.order)
 
 	mut rows := []Row{}
-	for object in objects {
+	for i in order {
+		object := unsafe { &objects[i] }
 		utilization := if thousandths := object.utilization() {
 			new_numeric_value('${thousandths / 1000}.${thousandths % 1000:03}')
 		} else {
@@ -436,20 +453,31 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 		} else {
 			new_null_value(.is_bigint)
 		}
-		rows << new_row({
-			'OBJECT_NAME':    object.name
-			'OBJECT_TYPE':    object.typ
-			'ESTIMATED_ROWS': estimated_rows
-			'TOTAL_SIZE':     show_storage_size(object.total_bytes)!
-			'UTILIZATION':    utilization
-			'RECLAIMABLE':    show_storage_size(object.reclaimable)!
-		})
+		total_size := show_storage_size(object.total_bytes)!
+		reclaimable := show_storage_size(object.reclaimable)!
+		// A local with copies, because -autofree does not free a map literal
+		// that is an argument.
+		data := {
+			'OBJECT_NAME':    object.name.clone()
+			'OBJECT_TYPE':    object.typ.clone()
+			'ESTIMATED_ROWS': estimated_rows.clone()
+			'TOTAL_SIZE':     total_size.clone()
+			'UTILIZATION':    utilization.clone()
+			'RECLAIMABLE':    reclaimable.clone()
+		}
+		rows << new_row(data)
 	}
 
-	return new_result(show_storage_columns(), rows, elapsed_parse, t.elapsed())
+	// A local, because -autofree does not free a call result that is an
+	// argument of a call in a return.
+	columns := show_storage_columns()
+	return new_result(columns, rows, elapsed_parse, t.elapsed())
 }
 
 // show_storage_size is a number of bytes, as FORMAT_SIZE makes it.
 fn show_storage_size(bytes i64) !Value {
-	return func_format_size(FunctionContext{ conn: unsafe { nil } }, [new_bigint_value(bytes)])!
+	// A local, because -autofree does not free an array literal that is an
+	// argument.
+	args := [new_bigint_value(bytes)]
+	return func_format_size(FunctionContext{ conn: unsafe { nil } }, args)!
 }

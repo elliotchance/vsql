@@ -25,25 +25,41 @@ fn register_ip_funcs(mut conn Connection) ! {
 	boolean := Type{ typ: SQLType.is_boolean }
 
 	conn.register_func(Func{'IP_TO_BINARY', [varchar], false, fn (_ FunctionContext, args []Value) !Value {
-		octets := ip_parse(args[0].string_value()) or { return sqlstate_22018() }
+		octets := ip_parse(args[0].string_value()) or {
+			drop_error(err)
+			return sqlstate_22018()
+		}
 		return new_binary_string_value(.is_varbinary, octets.bytestr())
 	}, ip_binary, false, true, [vsql_ip_to_binary], [], false})!
 	conn.register_func(Func{'BINARY_TO_IP', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_varchar_value(ip_str(ip_octets(args[0])!))
+		octets := ip_octets(args[0])!
+		text := ip_str(octets)
+		return new_varchar_value(text)
 	}, ip_text, false, true, [vsql_binary_to_ip], [], false})!
 	conn.register_func(Func{'IP_IN_RANGE', [varchar, varchar], false, fn (_ FunctionContext, args []Value) !Value {
-		octets := ip_parse(args[0].string_value()) or { return sqlstate_22018() }
+		octets := ip_parse(args[0].string_value()) or {
+			drop_error(err)
+			return sqlstate_22018()
+		}
 		return new_boolean_value(ip_in_range(octets, args[1].string_value())!)
 	}, boolean, false, true, [vsql_ip_in_range], [], false})!
 	conn.register_func(Func{'IP_IN_RANGE', [varbinary, varchar], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_boolean_value(ip_in_range(ip_octets(args[0])!, args[1].string_value())!)
+		octets := ip_octets(args[0])!
+		cidr := args[1].string_value()
+		return new_boolean_value(ip_in_range(octets, cidr)!)
 	}, boolean, false, true, [vsql_ip_in_range], [], false})!
 	conn.register_func(Func{'IS_IPV4', [varchar], false, fn (_ FunctionContext, args []Value) !Value {
-		octets := ip_parse(args[0].string_value()) or { []u8{} }
+		octets := ip_parse(args[0].string_value()) or {
+			drop_error(err)
+			[]u8{}
+		}
 		return new_boolean_value(octets.len == 4)
 	}, boolean, false, true, [vsql_is_ipv4], [], false})!
 	conn.register_func(Func{'IS_IPV6', [varchar], false, fn (_ FunctionContext, args []Value) !Value {
-		octets := ip_parse(args[0].string_value()) or { []u8{} }
+		octets := ip_parse(args[0].string_value()) or {
+			drop_error(err)
+			[]u8{}
+		}
 		return new_boolean_value(octets.len == 16)
 	}, boolean, false, true, [vsql_is_ipv6], [], false})!
 }

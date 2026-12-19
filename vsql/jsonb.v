@@ -93,7 +93,7 @@ fn new_json_value(s string) Value {
 	return Value{
 		typ: Type{ typ: .is_json }
 		v:   InternalValue{
-			string_value: s
+			string_value: own_string(s)
 		}
 	}
 }
@@ -145,9 +145,11 @@ fn jsonb_array_node(elements [][]u8) []u8 {
 		return [jsonb_empty_array]
 	}
 
+	// Indexes, because -autofree copies each value of a for loop, and does
+	// not free the copy.
 	mut size := 4 + 4 * elements.len
-	for element in elements {
-		size += element.len
+	for i in 0 .. elements.len {
+		size += elements[i].len
 	}
 
 	mut node := []u8{cap: 5 + size}
@@ -155,12 +157,12 @@ fn jsonb_array_node(elements [][]u8) []u8 {
 	jsonb_put_u32(mut node, size)
 	jsonb_put_u32(mut node, elements.len)
 	mut offset := 0
-	for element in elements {
+	for i in 0 .. elements.len {
 		jsonb_put_u32(mut node, offset)
-		offset += element.len
+		offset += elements[i].len
 	}
-	for element in elements {
-		node << element
+	for i in 0 .. elements.len {
+		unsafe { node.push_many(elements[i].data, elements[i].len) }
 	}
 
 	return node
@@ -182,44 +184,69 @@ fn jsonb_object_node(members []JsonbMember) []u8 {
 		return [jsonb_empty_object]
 	}
 
+	// Indexes and push_many, because -autofree copies each value of a for
+	// loop, and does not free the copy or a call result that is pushed.
 	mut size := 4 + 4 * members.len
 	mut offsets := []int{cap: members.len}
 	mut offset := 0
-	for member in members {
+	for i in 0 .. members.len {
 		offsets << offset
-		offset += 4 + member.key.len + member.value.len
+		offset += 4 + members[i].key.len + members[i].value.len
 	}
 	size += offset
 
-	// The order of the members with the same key does not change, because the
-	// sort compares their positions when the keys are equal.
-	mut order := []int{len: members.len, init: index}
-	order.sort_with_compare(fn [members] (a &int, b &int) int {
-		x := members[*a].key
-		y := members[*b].key
-		if x < y {
-			return -1
-		}
-		if x > y {
-			return 1
-		}
-		return *a - *b
-	})
-
+	order := jsonb_member_order(members)
 	mut node := []u8{cap: 5 + size}
 	node << jsonb_object
 	jsonb_put_u32(mut node, size)
 	jsonb_put_u32(mut node, members.len)
-	for i in order {
-		jsonb_put_u32(mut node, offsets[i])
+	for i in 0 .. order.len {
+		jsonb_put_u32(mut node, offsets[order[i]])
 	}
-	for member in members {
-		jsonb_put_u32(mut node, member.key.len)
-		node << member.key.bytes()
-		node << member.value
+	for i in 0 .. members.len {
+		jsonb_put_u32(mut node, members[i].key.len)
+		unsafe {
+			node.push_many(members[i].key.str, members[i].key.len)
+			node.push_many(members[i].value.data, members[i].value.len)
+		}
 	}
 
 	return node
+}
+
+// jsonb_member_order is the positions of the members in the order of their
+// keys. The members with the same key stay in the order of the text. It is a
+// merge sort, and not sort_with_compare, because -autofree never frees a
+// closure.
+fn jsonb_member_order(members []JsonbMember) []int {
+	mut order := []int{len: members.len, init: index}
+	mut sorted := []int{len: members.len}
+	mut width := 1
+	for width < members.len {
+		mut low := 0
+		for low < members.len {
+			middle := math.min(low + width, members.len)
+			high := math.min(low + 2 * width, members.len)
+			mut i := low
+			mut j := middle
+			for k in low .. high {
+				if i < middle && (j >= high || members[order[i]].key <= members[order[j]].key) {
+					sorted[k] = order[i]
+					i++
+				} else {
+					sorted[k] = order[j]
+					j++
+				}
+			}
+			low = high
+		}
+		for k in 0 .. members.len {
+			order[k] = sorted[k]
+		}
+		width *= 2
+	}
+
+	return order
 }
 
 // jsonb_number_node is the node of the number with the characters s, which are
@@ -265,10 +292,10 @@ fn jsonb_number_node(s string, is_integer bool, is_approximate bool) ![]u8 {
 
 // jsonb_root is the node of the encoding s of a JSON value.
 fn jsonb_root(s string) []u8 {
-	data := s.bytes()
-	if data[0] == json_format_jsonb_v1 {
-		return data[1..]
-	}
+	// Only the root is copied, not the byte before it.
+	start := if s[0] == json_format_jsonb_v1 { 1 } else { 0 }
+	mut data := []u8{cap: s.len - start}
+	unsafe { data.push_many(s.str + start, s.len - start) }
 
 	return data
 }
@@ -310,6 +337,42 @@ fn jsonb_elements(node []u8) [][]u8 {
 	}
 
 	return elements
+}
+
+// jsonb_element_offsets is the position in the array node of each element, in
+// order (see jsonb_elements).
+fn jsonb_element_offsets(node []u8) []int {
+	if node[0] == jsonb_empty_array {
+		return []
+	}
+
+	count := jsonb_u32(node, 5)
+	start := 9 + 4 * count
+	mut offsets := []int{cap: count}
+	for i in 0 .. count {
+		offsets << start + jsonb_u32(node, 9 + 4 * i)
+	}
+
+	return offsets
+}
+
+// jsonb_text_member_offsets is the position in the object node of the value of
+// each member, in the order of the text (see jsonb_text_members).
+fn jsonb_text_member_offsets(node []u8) []int {
+	if node[0] == jsonb_empty_object {
+		return []
+	}
+
+	count := jsonb_u32(node, 5)
+	mut at := 9 + 4 * count
+	mut offsets := []int{cap: count}
+	for _ in 0 .. count {
+		value := at + 4 + jsonb_u32(node, at)
+		offsets << value
+		at = value + jsonb_node_size(node, value)
+	}
+
+	return offsets
 }
 
 // jsonb_is_object is true if the node is an object.
@@ -370,10 +433,9 @@ fn jsonb_has_datetime(node []u8) bool {
 	return values.any(jsonb_has_datetime(it))
 }
 
-// jsonb_member is the value of the member of the object node with the key. If
-// more than one member has the key, it is the last one, as in JavaScript.
-// A node that is not an object, or has no member with the key, has none.
-fn jsonb_member(node []u8, key string) ?[]u8 {
+// jsonb_member_at is the position in the object node of the value of the last
+// member with key (see jsonb_member).
+fn jsonb_member_at(node []u8, key string) ?int {
 	if node[0] != jsonb_object {
 		return none
 	}
@@ -401,8 +463,7 @@ fn jsonb_member(node []u8, key string) ?[]u8 {
 		return none
 	}
 
-	value := at + 4 + jsonb_u32(node, at)
-	return node[value..value + jsonb_node_size(node, value)]
+	return at + 4 + jsonb_u32(node, at)
 }
 
 // jsonb_members is the members of the object node, sorted by key (octet by
@@ -431,6 +492,43 @@ fn jsonb_members(node []u8) []JsonbMember {
 // jsonb_key is the key of the member at position at of the object node.
 fn jsonb_key(node []u8, at int) string {
 	return node[at + 4..at + 4 + jsonb_u32(node, at)].bytestr()
+}
+
+// jsonb_scalar_string is the string of jsonb_scalar_value. The caller owns
+// it. -autofree does not free a call result that is a receiver, so the value
+// is freed here.
+@[manualfree]
+fn jsonb_scalar_string(node []u8) string {
+	mut v := jsonb_scalar_value(node)
+	s := v.string_value()
+	$if autofree {
+		unsafe { v.free() }
+	}
+	return s
+}
+
+// jsonb_scalar_str is the str() of jsonb_scalar_value (see
+// jsonb_scalar_string).
+@[manualfree]
+fn jsonb_scalar_str(node []u8) string {
+	mut v := jsonb_scalar_value(node)
+	s := v.str()
+	$if autofree {
+		unsafe { v.free() }
+	}
+	return s
+}
+
+// jsonb_scalar_time is the time_value() of jsonb_scalar_value (see
+// jsonb_scalar_string). A Time has nothing on the heap.
+@[manualfree]
+fn jsonb_scalar_time(node []u8) Time {
+	mut v := jsonb_scalar_value(node)
+	t := v.time_value()
+	$if autofree {
+		unsafe { v.free() }
+	}
+	return t
 }
 
 // jsonb_scalar_value is the SQL value of the scalar node, which is not the

@@ -36,6 +36,17 @@ fn (c ConstraintCharacteristics) add(clause string) !ConstraintCharacteristics {
 	return ConstraintCharacteristics{clauses}
 }
 
+// copy is a deep copy that shares nothing with c. The definition of a table
+// has copies (see TableDefinition.table), because -autofree frees the locals
+// of that function, which must not free the statement.
+fn (c ConstraintCharacteristics) copy() ConstraintCharacteristics {
+	mut clauses := []string{cap: c.clauses.len}
+	for i in 0 .. c.clauses.len {
+		clauses << c.clauses[i].clone()
+	}
+	return ConstraintCharacteristics{clauses}
+}
+
 // is_deferrable is true unless the constraint is NOT DEFERRABLE. DEFERRABLE is
 // implicit for INITIALLY DEFERRED, otherwise NOT DEFERRABLE is implicit when
 // neither DEFERRABLE nor NOT DEFERRABLE is given, which includes a constraint
@@ -68,40 +79,43 @@ fn (c ConstraintCharacteristics) str() string {
 // element. A column constraint is an element after its column (see
 // add_column_constraint). The last element must be a constraint, not a column
 // or a LIKE clause.
-fn with_constraint_characteristic(elements []TableElement, clause string) ![]TableElement {
-	mut new_elements := elements.clone()
-	element := elements.last()
-	new_elements[elements.len - 1] = match element {
+//
+// It changes elements, and does not return a new list. -autofree does not free
+// the old value of a variable that gets a new value
+// (https://github.com/vlang/v/issues/33541).
+fn with_constraint_characteristic(mut elements []TableElement, clause string) ! {
+	// The element changes in place, because -autofree frees a copy of it, and
+	// the assignment of an element frees the old one. The assignment of a
+	// field frees the old characteristics.
+	mut element := unsafe { &elements[elements.len - 1] }
+	match mut element {
 		Column, LikeClause {
-			return sqlstate_42601('${clause} must follow a constraint')
+			// A local, because -autofree does not free a string interpolation
+			// that is an argument in a match branch.
+			message := '${clause} must follow a constraint'
+			return sqlstate_42601(message)
 		}
 		CheckConstraintDefinition {
-			TableElement(CheckConstraintDefinition{
-				...element
-				characteristics: element.characteristics.add(clause)!
-			})
+			unsafe {
+				element.characteristics = element.characteristics.add(clause)!
+			}
 		}
 		NotNullConstraint {
-			TableElement(NotNullConstraint{
-				...element
-				characteristics: element.characteristics.add(clause)!
-			})
+			unsafe {
+				element.characteristics = element.characteristics.add(clause)!
+			}
 		}
 		UniqueConstraintDefinition {
-			TableElement(UniqueConstraintDefinition{
-				...element
-				characteristics: element.characteristics.add(clause)!
-			})
+			unsafe {
+				element.characteristics = element.characteristics.add(clause)!
+			}
 		}
 		ReferentialConstraintDefinition {
-			TableElement(ReferentialConstraintDefinition{
-				...element
-				characteristics: element.characteristics.add(clause)!
-			})
+			unsafe {
+				element.characteristics = element.characteristics.add(clause)!
+			}
 		}
 	}
-
-	return new_elements
 }
 
 // constraint_key identifies a constraint in a catalog, because its name is
@@ -119,7 +133,8 @@ fn (mut f Storage) set_constraint_mode(t Table, name string, characteristics Con
 		return sqlstate_42601('constraint ${name} is not DEFERRABLE')
 	}
 
-	f.constraint_modes[constraint_key(t, name)] = is_deferred
+	key := constraint_key(t, name)
+	f.constraint_modes[key] = is_deferred
 }
 
 // set_all_constraint_modes sets the constraint mode of every deferrable
@@ -135,11 +150,11 @@ fn (mut f Storage) set_all_constraint_modes(is_deferred bool) {
 			f.set_constraint_mode(t, constraint.name, constraint.characteristics, is_deferred) or {}
 		}
 		for key in t.foreign_keys {
-			f.set_constraint_mode(t, key.name, key.characteristics, is_deferred) or {}
+			f.set_constraint_mode(t, key.name, key.characteristics, is_deferred) or { drop_error(err) }
 		}
 		for constraint in t.check_constraints {
 			f.set_constraint_mode(t, constraint.name.entity_name, constraint.characteristics,
-				is_deferred) or {}
+				is_deferred) or { drop_error(err) }
 		}
 	}
 }
@@ -154,8 +169,8 @@ fn (mut f Storage) set_all_constraint_modes(is_deferred bool) {
 // ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 13.n
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 6.b.ii.2.C.II
 fn (mut f Storage) end_constraint_modes() {
-	f.constraint_modes = map[string]bool{}
-	f.deferred_checks = map[string]string{}
+	f.constraint_modes.clear()
+	f.clear_deferred_checks()
 }
 
 // is_deferred is true if the constraint mode of a constraint of t is deferred.
@@ -166,7 +181,9 @@ fn (f Storage) is_deferred(t Table, name string, characteristics ConstraintChara
 		return false
 	}
 
-	return f.constraint_modes[constraint_key(t, name)] or {
+	// A local, because -autofree does not free a call result that is a map key.
+	key := constraint_key(t, name)
+	return f.constraint_modes[key] or {
 		characteristics.is_initially_deferred()
 	}
 }
@@ -179,8 +196,22 @@ fn (mut f Storage) defer_check(t Table, name string, characteristics ConstraintC
 		return false
 	}
 
-	f.deferred_checks[constraint_key(t, name)] = t.name.storage_id()
+	// A constraint is always of the same table.
+	key := constraint_key(t, name)
+	if key in f.deferred_checks {
+		return true
+	}
+
+	f.add_deferred_check(key, t.name.storage_id())
 	return true
+}
+
+// add_deferred_check records the storage ID of the table of a deferred
+// constraint (see defer_check). The map lives longer than the statement, and it
+// keeps a copy of the key.
+fn (mut f Storage) add_deferred_check(key string, storage_id string) {
+	id := storage_id.clone()
+	f.deferred_checks[key] = id
 }
 
 // check_deferred_constraints checks each constraint that a statement did not
@@ -195,8 +226,10 @@ fn (mut conn Connection) check_deferred_constraints() ! {
 		keys.sort()
 		for key in keys {
 			storage_id := catalog.storage.deferred_checks[key]
+			// The assignment frees the old value, but delete does not.
+			catalog.storage.deferred_checks[key] = ''
 			catalog.storage.deferred_checks.delete(key)
-			table := catalog.storage.tables[storage_id] or { continue }
+			table := catalog.storage.find_table(storage_id) or { continue }
 
 			mut deferrable_not_nulls := map[string]ConstraintCharacteristics{}
 			for column_name, characteristics in table.deferrable_not_nulls {
@@ -204,20 +237,55 @@ fn (mut conn Connection) check_deferred_constraints() ! {
 					deferrable_not_nulls[column_name] = characteristics
 				}
 			}
-			constraint := Table{
-				...table
-				deferrable_not_nulls: deferrable_not_nulls
-				foreign_keys:         table.foreign_keys.filter(constraint_key(table, it.name) == key)
-				check_constraints:    table.check_constraints.filter(constraint_key(table,
-					it.name.entity_name) == key)
+			// Loops and locals, because -autofree does not free the result of
+			// filter() (https://github.com/vlang/v/issues/33831). It also does
+			// not free a call result that is the receiver or an argument of a
+			// call with "!".
+			mut foreign_keys := []ForeignKey{}
+			for i in 0 .. table.foreign_keys.len {
+				if constraint_key(table, table.foreign_keys[i].name) == key {
+					foreign_keys << table.foreign_keys[i]
+				}
 			}
-			rows := catalog.storage.read_rows(table.name)!.map(it.for_storage())
+			mut checks := []CheckConstraintDefinition{}
+			for i in 0 .. table.check_constraints.len {
+				if constraint_key(table, table.check_constraints[i].name.entity_name) == key {
+					checks << table.check_constraints[i]
+				}
+			}
+			// A struct update ("Table{...table.clone(), ...}") does not free
+			// the fields of the clone that it replaces, and neither does an
+			// assignment. Thus they are freed first.
+			mut constraint := table.clone()
+			$if autofree {
+				unsafe {
+					constraint.foreign_keys.free()
+					constraint.check_constraints.free()
+				}
+				drop_map(mut constraint.deferrable_not_nulls)
+			}
+			constraint.deferrable_not_nulls = deferrable_not_nulls
+			constraint.foreign_keys = foreign_keys
+			constraint.check_constraints = checks
+			table_rows := catalog.storage.read_rows(table.name)!
+			// A loop, and not map(), because -autofree does not free the
+			// result of a map().
+			mut rows := []Row{cap: table_rows.len}
+			for table_row in table_rows {
+				rows << table_row.for_storage()
+			}
 			check_constraints := new_check_constraints(mut conn, constraint)!
-			for row in rows {
-				check_constraints.verify(mut conn, row)!
+			for i in 0 .. rows.len {
+				check_constraints.verify(mut conn, rows[i])!
 			}
-			catalog.storage.check_unique_list(table, table.unique_constraints_to_check().filter(constraint_key(table,
-				it.name) == key), rows)!
+			to_check := table.unique_constraints_to_check()
+			mut unique_constraints := []UniqueConstraint{}
+			for i in 0 .. to_check.len {
+				if constraint_key(table, to_check[i].name) == key {
+					unique_constraints << to_check[i]
+				}
+			}
+			catalog.storage.check_unique_list(table, unique_constraints, rows)!
 			catalog.storage.check_foreign_keys(mut conn, constraint, rows)!
 		}
 	}

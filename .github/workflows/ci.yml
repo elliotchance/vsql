@@ -377,6 +377,37 @@ jobs:
           name: release-linux-${{ matrix.arch }}
           path: vsql-*-linux-${{ matrix.arch }}.zip
 
+  # vsql built without a garbage collector (-autofree), under AddressSanitizer.
+  # "make leak-test" fails if vsql does not free something that it allocates.
+  # "make autofree-test" runs the SQL tests, and fails if vsql uses memory after
+  # it is freed, or does not free it. They need fixes to V that V master does not
+  # have yet. Thus, V is pinned (V_COMMIT, built from the generated C of VC_COMMIT, see
+  # setup-v.sh), and the patch in v-patches/ is applied to it.
+  autofree:
+    name: Autofree (Linux x86-64)
+    needs: v
+    if: ${{ !cancelled() && needs.v.outputs.vc != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      VC_COMMIT: e0ce682b480fbb2c31715799f8d699bb570170a7
+      V_COMMIT: ddfe5180359d2d60e313e7bde1ce0f6596a56ef8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up V
+        run: V_PATCHES=$PWD/.github/workflows/v-patches .github/workflows/setup-v.sh $VC_COMMIT
+
+      - name: Show V version
+        run: v version
+
+      - name: Leaks
+        run: make leak-test
+
+      - name: Memory errors
+        run: make autofree-test
+
   macos:
     name: macOS (${{ matrix.name }})
     needs: v

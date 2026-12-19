@@ -43,12 +43,17 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 		}
 	}
 
-	column_id := Identifier{
+	// A local, because -autofree does not free a struct literal that
+	// is a receiver.
+	column_id_literal := Identifier{
 		schema_name:     table.name.schema_name
 		entity_name:     table.name.entity_name
 		sub_entity_name: name
-	}.storage_id()
-	views := conn.dependent_views(conn.catalog_for(table.name), [], [column_id])!
+	}
+	column_id := column_id_literal.storage_id()
+	no_tables := []string{}
+	column_ids := [column_id]
+	views := conn.dependent_views(conn.catalog_for(table.name), no_tables, column_ids)!
 	if views.len > 0 {
 		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)}, it is used by view ${Identifier{
 			...views[0].name
@@ -58,14 +63,11 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 
 	// A character string type without a CHARACTER SET keeps the character set
 	// of the column (Syntax Rule 12.a.i.2).
-	resolved := conn.catalog_for(table.name).storage.resolve_type(c.data_type)!
-	mut data_type := if resolved.typ.is_string() && resolved.character_set == '' {
-		Type{
-			...resolved
-			character_set: column.typ.character_set
+	mut data_type := conn.catalog_for(table.name).storage.resolve_type(c.data_type)!
+	if data_type.typ.is_string() && data_type.character_set == '' {
+		unsafe {
+			data_type.character_set = column.typ.character_set.clone()
 		}
-	} else {
-		resolved
 	}
 	if !column.typ.can_widen_to(data_type) {
 		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)} from ${column.typ} to ${data_type}')
@@ -76,18 +78,20 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 	//
 	// ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 12.a.ii and 15.a.v
 	if data_type.collation.is_default() {
+		// A Collation is a number, so it needs no copy.
 		data_type.collation = column.typ.collation
 	}
 	if !data_type.collation.same_collation(column.typ.collation) {
 		return sqlstate_42601('cannot change the collation of column ${requote_identifier(name)} from ${column.typ.collation} to ${data_type.collation}')
 	}
 
-	new_column := Column{
-		...column
-		typ: Type{
-			...data_type
-			not_null: column.typ.not_null
-		}
+	// A deep copy, and not a struct update, because with -autofree a struct
+	// update shares the fields of column, and both free them. Each assignment
+	// frees the field that it replaces.
+	mut new_column := column.clone()
+	unsafe {
+		new_column.typ = own_value(data_type)
+		new_column.typ.not_null = column.typ.not_null
 	}
 	check_default_clause(mut conn, new_column)!
 

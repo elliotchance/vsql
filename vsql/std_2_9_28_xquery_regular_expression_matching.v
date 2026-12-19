@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 4.3.3.1, Regular expression syntaxes
 // ISO/IEC 9075-2:2023, 9.28, XQuery regular expression matching
 //
@@ -59,7 +61,10 @@ struct XqueryFlags {
 fn parse_xquery_flags(flags string) !XqueryFlags {
 	for c in flags.runes() {
 		if c !in [`s`, `m`, `i`, `x`, `q`] {
-			return error('"${c}"')
+			// A local, because -autofree does not free a call result in an
+			// interpolation.
+			flag := c.str()
+			return error('"${flag}"')
 		}
 	}
 
@@ -261,13 +266,15 @@ fn (p XqueryParser) next_is_digit() bool {
 
 // expression is a <regExp>: one or more branches, separated by "|".
 fn (mut p XqueryParser) expression() !XqueryNode {
-	mut branches := [p.branch()!]
+	first := p.branch()!
+	if !p.next_is(`|`) {
+		return first
+	}
+
+	mut branches := [first]
 	for p.next_is(`|`) {
 		p.pos++
 		branches << p.branch()!
-	}
-	if branches.len == 1 {
-		return branches[0]
 	}
 
 	return XqueryNode{
@@ -410,7 +417,10 @@ fn (mut p XqueryParser) atom() !XqueryNode {
 			return p.escape()!
 		}
 		`?`, `*`, `+`, `{`, `}`, `]` {
-			return error('unexpected "${c}"')
+			// A local, because -autofree does not free the string of a rune in an
+			// interpolation.
+			text := c.str()
+			return error('unexpected "${text}"')
 		}
 		else {
 			return xquery_char(c)
@@ -465,10 +475,13 @@ fn (mut p XqueryParser) escape() !XqueryNode {
 		}
 	}
 	if c in xquery_class_escapes {
+		// A local, because -autofree does not free a call result in an array
+		// literal.
+		item := p.class_escape(c)!
 		return XqueryNode{
 			kind: .chars
 			set:  XqueryCharSet{
-				items: [p.class_escape(c)!]
+				items: [item]
 			}
 		}
 	}
@@ -519,7 +532,10 @@ fn xquery_single_char_escape(c rune) !rune {
 		}
 		else {
 			if c !in xquery_escapes {
-				return error('invalid escape "\\${c}"')
+				// A local, because -autofree does not free the string of a rune in an
+				// interpolation.
+				text := c.str()
+				return error('invalid escape "\\${text}"')
 			}
 			c
 		}
@@ -633,8 +649,11 @@ fn (mut p XqueryParser) category_escape(negated bool) !XqueryCharItem {
 // xquery_loose_block_name is the name of a block without case, white space,
 // "-" and "_".
 fn xquery_loose_block_name(name string) string {
-	return name.to_lower().replace_each([' ', '', '-', '', '_', ''])
+	lower := name.to_lower()
+	return lower.replace_each(xquery_loose_replacements)
 }
+
+const xquery_loose_replacements = [' ', '', '-', '', '_', '']
 
 // xquery_categories is a bit for each General Category that has the name (such
 // as "Lu"), or that starts with the name if it is one letter (such as "L"). It
@@ -684,7 +703,10 @@ fn (mut p XqueryParser) class_expression() !XqueryCharSet {
 			}
 		}
 		if c in [`[`, `]`] {
-			return error('unexpected "${c}" in a character class expression')
+			// A local, because -autofree does not free the string of a rune in an
+			// interpolation.
+			text := c.str()
+			return error('unexpected "${text}" in a character class expression')
 		}
 		if c == `\\` && p.pos + 1 < p.chars.len && p.chars[p.pos + 1] in xquery_class_escapes {
 			p.pos += 2
@@ -698,7 +720,11 @@ fn (mut p XqueryParser) class_expression() !XqueryCharSet {
 			p.pos++
 			to = p.class_char(false)!
 			if to < from {
-				return error('invalid range "${from}-${to}"')
+				// Locals, because -autofree does not free the string of a rune in
+				// an interpolation.
+				from_text := from.str()
+				to_text := to.str()
+				return error('invalid range "${from_text}-${to_text}"')
 			}
 		}
 		items << XqueryCharItem{
@@ -754,7 +780,16 @@ struct XqueryMatcher {
 // key is a text that is the same for two states only if each match after them
 // is the same.
 fn (m XqueryMatcher) key(s XqueryState) string {
-	return if m.key_groups { '${s.pos} ${s.groups}' } else { s.pos.str() }
+	mut sb := strings.new_builder(16)
+	sb.write_decimal(i64(s.pos))
+	if m.key_groups {
+		for group in s.groups {
+			sb.write_u8(` `)
+			sb.write_decimal(i64(group))
+		}
+	}
+
+	return builder_string(mut sb)
 }
 
 // add adds the state to states if it is not in seen. The states before it
@@ -815,9 +850,12 @@ fn (r XqueryRegex) find(chars []rune, from int) ?XqueryMatch {
 		track:      true
 		key_groups: r.back_references
 	}
-	start := if r.back_references { from } else { r.first_start(chars, from)? }
-	for pos in start .. chars.len + 1 {
-		ends := m.ends(r.root, [XqueryState{pos, []int{len: 2 * r.groups, init: -1}}])
+	first := if r.back_references { from } else { r.first_start(chars, from)? }
+	for pos in first .. chars.len + 1 {
+		// A local, because -autofree does not free an array literal that is an
+		// argument.
+		start := [XqueryState{pos, []int{len: 2 * r.groups, init: -1}}]
+		ends := m.ends(r.root, start)
 		if ends.len > 0 {
 			return XqueryMatch{pos, ends[0].pos, ends[0].groups}
 		}
@@ -910,11 +948,7 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 	mut out := []XqueryState{}
 	match n.kind {
 		.sequence {
-			mut current := states.clone()
-			for arg in n.args {
-				current = m.ends(arg, current)
-			}
-			return current
+			return m.sequence_ends(n.args, 0, states)
 		}
 		.alternation {
 			mut seen := map[string]bool{}
@@ -928,7 +962,12 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			}
 			for state in states {
 				for arg in n.args {
-					for end in m.ends(arg, [state]) {
+					// Locals, because -autofree frees neither an array literal
+					// that is an argument nor a call result that is a loop
+					// container.
+					start := [state]
+					arg_ends := m.ends(arg, start)
+					for end in arg_ends {
 						m.add(mut out, mut seen, end)
 					}
 				}
@@ -988,7 +1027,12 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			}
 			mut seen := map[string]bool{}
 			for state in states {
-				for end in m.ends(n.args[0], [state]) {
+				// Locals, because -autofree frees neither an array literal
+				// that is an argument nor a call result that is a loop
+				// container.
+				start := [state]
+				group_ends := m.ends(n.args[0], start)
+				for end in group_ends {
 					mut groups := end.groups.clone()
 					groups[2 * n.group - 2] = state.pos
 					groups[2 * n.group - 1] = end.pos
@@ -1145,7 +1189,10 @@ fn (m XqueryMatcher) repeat(n XqueryNode, states []XqueryState) []XqueryState {
 			continue
 		}
 
-		next := m.ends(n.args[0], [r.state])
+		// A local, because -autofree does not free an array literal that is an
+		// argument.
+		start := [r.state]
+		next := m.ends(n.args[0], start)
 		for i := next.len - 1; i >= 0; i-- {
 			mut count := r.count + 1
 			if m.key(next[i]) == key {
@@ -1358,4 +1405,15 @@ fn same_positions(a []XqueryState, b []XqueryState) bool {
 	y.sort()
 
 	return x == y
+}
+
+// sequence_ends returns each state after a match of the args from i, in
+// order (see ends). It is recursive, because -autofree does not free an
+// array that an assignment replaces.
+fn (m XqueryMatcher) sequence_ends(args []XqueryNode, i int, states []XqueryState) []XqueryState {
+	if i == args.len {
+		return states.clone()
+	}
+	next := m.ends(args[i], states)
+	return m.sequence_ends(args, i + 1, next)
 }

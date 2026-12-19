@@ -17,17 +17,18 @@ struct CheckConstraintDefinition {
 	// table constraint.
 	//
 	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 17.d
-	column_name string
+	column_name     string
+	characteristics ConstraintCharacteristics
+mut:
 	// name is empty when the constraint does not have a <constraint name
 	// definition> (see Table.name_constraints).
-	name            Identifier
-	characteristics ConstraintCharacteristics
+	name Identifier
 }
 
 // str returns the SQL of the constraint. The file has this SQL in the CREATE
 // TABLE (see Table.bytes).
 fn (e CheckConstraintDefinition) str() string {
-	return 'CHECK (${e.search_condition.pstr(map[string]Value{})})${e.characteristics}'
+	return 'CHECK (${e.search_condition.pstr(no_params)})${e.characteristics}'
 }
 
 // compile returns the search condition, to evaluate for a row of the table. It
@@ -47,13 +48,19 @@ fn (e CheckConstraintDefinition) str() string {
 //
 // ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Syntax Rules, 1, 2 and 5
 fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, stored bool) !BoundExpr {
+	// The compiler borrows a copy of the table. The function frees it,
+	// because -autofree does not free a &Table in a map.
+	table_copy := &Table{
+		...table.clone()
+	}
+	defer {
+		free_compiler_table(table_copy)
+	}
 	mut c := Compiler{
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
-				...table
-			}
+			table.name.id(): table_copy
 		}
 		context:           table.name
 		clause:            .check_condition
@@ -65,19 +72,28 @@ fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, store
 
 // columns are the names of the columns of the table that the constraint uses.
 fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]string {
+	// The compiler borrows a copy of the table. The function frees it,
+	// because -autofree does not free a &Table in a map.
+	table_copy := &Table{
+		...table.clone()
+	}
+	defer {
+		free_compiler_table(table_copy)
+	}
 	mut c := Compiler{
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
-				...table
-			}
+			table.name.id(): table_copy
 		}
 		context:           table.name
 		clause:            .check_constraint
 		stored_definition: true
 	}
-	e.compile_with(mut c)!
+	// A local, because -autofree does not free the result of a ! call
+	// that is a statement.
+	compiled := e.compile_with(mut c)!
+	_ = compiled
 
 	return c.check_columns.keys()
 }
@@ -114,8 +130,12 @@ fn new_check_constraints(mut conn Connection, table Table) !CheckConstraints {
 // position first. These are the new constraints. The file already has the
 // constraints before first.
 fn check_new_check_constraints(mut conn Connection, table Table, first int) ! {
-	for constraint in table.check_constraints[first..] {
-		constraint.compile(mut conn, table, false)!
+	// An index loop and a local, because -autofree does not free the copy of a
+	// for-in loop over a slice. It also does not free a call result that is not
+	// used.
+	for i in first .. table.check_constraints.len {
+		compiled := table.check_constraints[i].compile(mut conn, table, false)!
+		_ = compiled
 	}
 }
 
@@ -143,7 +163,7 @@ fn (c CheckConstraints) verify(mut conn Connection, row Row) ! {
 	for column in c.table.columns {
 		column_name := column.name.sub_entity_name
 		characteristics := c.table.deferrable_not_nulls[column_name] or { continue }
-		if row.data.value(column_name).is_null
+		if row.data.is_null(column_name)
 			&& !catalog.storage.defer_check(c.table, c.table.not_null_names[column_name], characteristics) {
 			return sqlstate_23502(c.table, column_name)
 		}
@@ -163,7 +183,10 @@ fn (c CheckConstraints) verify(mut conn Connection, row Row) ! {
 			continue
 		}
 
-		result := constraint.eval(mut conn, full_row, map[string]Value{})!
+		// A local, because -autofree does not always free a map literal that
+		// is an argument (as_table_elements leaked it).
+		empty_params := map[string]Value{}
+		result := constraint.eval(mut conn, full_row, empty_params)!
 		if !result.is_null && result.bool_value() == .is_false {
 			return sqlstate_23514('${definition} on ${c.table.name}', c.table.constraint_identifier(definition.name.entity_name), c.table.name)
 		}

@@ -38,7 +38,13 @@ fn (stmt SetSchemaStatement) execute(mut conn Connection, params map[string]Valu
 	if parts.len > 2 {
 		return sqlstate_3f000(value)
 	}
-	new_schema := normalize_identifier(parts.last()) or { return sqlstate_3f000(value) }
+	// A local, because -autofree copies the element for the argument, and
+	// does not free the copy.
+	last_part := parts.last()
+	new_schema := normalize_identifier(last_part) or {
+		drop_error(err)
+		return sqlstate_3f000(value)
+	}
 	new_catalog := if parts.len == 2 {
 		conn.catalog_named(parts[0]) or { return sqlstate_3d000(parts[0]) }
 	} else {
@@ -54,8 +60,7 @@ fn (stmt SetSchemaStatement) execute(mut conn Connection, params map[string]Valu
 	}
 
 	// ISO/IEC 9075-2:2023, 19.6, <set schema statement>, General Rules, 3.b
-	conn.current_catalog = new_catalog
-	conn.current_schema = new_schema
+	conn.set_current_names(new_catalog, new_schema)
 
 	return new_result_msg('SET SCHEMA 1', elapsed_parse, t.elapsed())
 }

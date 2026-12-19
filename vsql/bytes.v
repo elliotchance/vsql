@@ -22,9 +22,12 @@ mut:
 }
 
 // new_empty_bytes creates a new buffer with no data, to read from or write
-// to.
+// to. The data moves to new memory when it grows. Thus, after a write, use
+// the data only through the buffer. This is also true for
+// new_bytes_with_capacity.
 fn new_empty_bytes() Bytes {
-	return Bytes{}
+	mut b := Bytes{}
+	return b
 }
 
 // new_bytes_with_capacity creates a new buffer with no data, to write to. It
@@ -50,8 +53,18 @@ fn (mut b Bytes) set_pos(pos int) {
 }
 
 // bytes returns the entire buffer. It does not move the current position.
+//
+// With -autofree, it returns a copy. V thinks that the result of a call is a
+// new value. It frees the buffer of a local Bytes when the function ends, also
+// when the function returns its bytes().
 fn (b Bytes) bytes() []u8 {
-	return b.data
+	// A clone, not own_array. -autofree thinks that a generic function can
+	// return its argument, so the caller would not free the result.
+	$if autofree {
+		return b.data.clone()
+	} $else {
+		return b.data
+	}
 }
 
 // has_more is true if the position is before the end of the buffer.
@@ -111,6 +124,14 @@ fn (mut b Bytes) write_big_endian(data u64, size int) {
 		b.data << u8(data >> (8 * i))
 	}
 	b.at += size
+}
+
+// write_zeros writes n zero bytes.
+fn (mut b Bytes) write_zeros(n int) {
+	for _ in 0 .. n {
+		b.data << 0
+	}
+	b.at += n
 }
 
 fn (mut b Bytes) read_u16() u16 {

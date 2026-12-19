@@ -48,30 +48,42 @@ fn (l &LazySchema) clone() &LazySchema {
 	}
 }
 
-// find_view returns the view with the storage_id (and true), or false if there
-// is no such view. It reads the view from the file if necessary.
+// find_view returns a copy of the view with the storage_id (and true), or false
+// if there is no such view. It reads the view from the file if necessary. It is
+// a copy, because -autofree frees the result, and the schema keeps the view.
 fn (f &Storage) find_view(storage_id string) !(View, bool) {
-	mut lazy := f.lazy
-	if !lazy.all_views && storage_id !in lazy.view_ids {
-		key := 'W${storage_id}'.bytes()
-		for object in f.read_visible_objects(key, key)! {
-			view := new_view_from_bytes(object.value, object.tid)!
-			lazy.views[view.name.storage_id()] = view
-		}
-		lazy.view_ids[storage_id] = true
-	}
-
-	if view := lazy.views[storage_id] {
-		return view, true
+	f.load_view(storage_id)!
+	if view := f.lazy.views[storage_id] {
+		return view.copy(), true
 	}
 
 	return View{}, false
 }
 
-// is_view is true if there is a view with the storage_id.
+// load_view reads the view with the storage_id from the file, if necessary
+// (see find_view).
+fn (f &Storage) load_view(storage_id string) ! {
+	mut lazy := f.lazy
+	if !lazy.all_views && storage_id !in lazy.view_ids {
+		// Locals, because -autofree does not free the receiver of a call that
+		// is an interpolation, or a map key that is a call result.
+		key_text := 'W${storage_id}'
+		key := key_text.bytes()
+		objects := f.read_visible_objects(key, key)!
+		for object in objects {
+			view := new_view_from_bytes(object.value, object.tid)!
+			view_id := view.name.storage_id()
+			lazy.views[view_id] = view
+		}
+		lazy.view_ids[storage_id] = true
+	}
+}
+
+// is_view is true if there is a view with the storage_id. It does not copy the
+// view (see find_view).
 fn (f &Storage) is_view(storage_id string) !bool {
-	_, found := f.find_view(storage_id)!
-	return found
+	f.load_view(storage_id)!
+	return storage_id in f.lazy.views
 }
 
 // all_views returns all of the views. It reads them from the file if
@@ -113,14 +125,25 @@ fn (f &Storage) table_indexes(table_id u64) ![]Index {
 // all_indexes returns all of the indexes. The keys are the storage_id of their
 // names. It reads them from the file if necessary.
 fn (f &Storage) all_indexes() !map[string]Index {
+	f.load_all_indexes()!
+	return f.lazy.indexes
+}
+
+// has_index is true when the index with the storage_id exists. It does not
+// copy the indexes (as all_indexes does).
+fn (f &Storage) has_index(storage_id string) !bool {
+	f.load_all_indexes()!
+	return storage_id in f.lazy.indexes
+}
+
+// load_all_indexes reads all of the indexes from the file, if necessary.
+fn (f &Storage) load_all_indexes() ! {
 	mut lazy := f.lazy
 	if !lazy.all_indexes {
 		lazy.indexes = map[string]Index{}
 		f.read_indexes('N'.bytes(), 'O'.bytes())!
 		lazy.all_indexes = true
 	}
-
-	return lazy.indexes
 }
 
 // read_indexes reads the indexes in the range of keys from start to end, which

@@ -151,6 +151,31 @@ fn (mut c Compiler) check_row_comparison(left []Type, right []Type, null_paramet
 // null_parameters returns, for each position, if the field of left or right is
 // a dynamic parameter with the value NULL. right can be empty (or shorter) when
 // vsql did not compile its fields, such as the columns of a subquery.
+// check_expr_comparison is check_row_comparison for two rows of expressions.
+// It is a function, because -autofree does not free a call result that is an
+// argument.
+fn (mut c Compiler) check_expr_comparison(left []BoundExpr, right []BoundExpr, equality bool) ! {
+	left_types := expr_types(left)
+	right_types := expr_types(right)
+	nulls := null_parameters(left, right)
+	c.check_row_comparison(left_types, right_types, nulls, equality)!
+}
+
+// expr_types is the type of each expression. It is a loop, because
+// -autofree does not free the result of map
+// (https://github.com/vlang/v/issues/33831).
+fn expr_types(exprs []BoundExpr) []Type {
+	mut types := []Type{cap: exprs.len}
+	for i in 0 .. exprs.len {
+		types << exprs[i].typ
+	}
+
+	return types
+}
+
+// null_parameters returns, for each position, if the field of left or right is
+// a dynamic parameter with the value NULL. right can be empty (or shorter) when
+// vsql did not compile its fields, such as the columns of a subquery.
 fn null_parameters(left []BoundExpr, right []BoundExpr) []bool {
 	mut nulls := []bool{len: left.len}
 	for i, field in left {
@@ -210,40 +235,46 @@ fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool
 	// The case operand of a simple CASE (see CaseOperand) and a subquery (see
 	// Subquery.compile_fields) can be a row.
 	if e.left is ExplicitRowValueConstructor || e.right is ExplicitRowValueConstructor
-		|| e.left.is_case_operand() || subquery_of(e.left) != none
-		|| subquery_of(e.right) != none {
+		|| e.left.is_case_operand() || is_subquery(e.left) || is_subquery(e.right) {
 		return e.compile_row_comparison(mut c)!
 	}
 
-	mut compiled_left := if retrospective && e.op in [.greater_than, .greater_than_or_equal] {
+	mut untyped_left := if retrospective && e.op in [.greater_than, .greater_than_or_equal] {
 		c.compile_retrospective(e.left)!
 	} else {
 		e.left.compile(mut c)!
 	}
-	mut compiled_right := if retrospective && e.op in [.less_than, .less_than_or_equal] {
+	mut untyped_right := if retrospective && e.op in [.less_than, .less_than_or_equal] {
 		c.compile_retrospective(e.right)!
 	} else {
 		e.right.compile(mut c)!
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
-	compiled_left, compiled_right = c.with_pair_types(compiled_left, compiled_right, same_type)
-	e.op.check_ordering_operands(mut c.conn, [compiled_left.typ, compiled_right.typ])!
-	c.check_comparison(compiled_left.typ, compiled_right.typ, compiled_left.null_parameter
-		|| compiled_right.null_parameter, e.op in [.equal, .not_equal])!
+	// The operands are typed in place (see set_pair_types).
+	c.set_pair_types(mut untyped_left, mut untyped_right, same_type)
+	// A local, because -autofree does not free an array literal that is an
+	// argument of a ! call.
+	operand_types := [untyped_left.typ, untyped_right.typ]
+	e.op.check_ordering_operands(mut c.conn, operand_types)!
+	c.check_comparison(untyped_left.typ, untyped_right.typ, untyped_left.null_parameter
+		|| untyped_right.null_parameter, e.op in [.equal, .not_equal])!
 
 	// vsql can compare a dynamic parameter with the value NULL with all types
 	// (see check_comparison). Thus, it finds the operator for the type of the
 	// other operand.
-	mut types := [compiled_left.typ, compiled_right.typ]
-	if compiled_left.null_parameter {
-		types[0] = compiled_right.typ
-	} else if compiled_right.null_parameter {
-		types[1] = compiled_left.typ
+	left_type := if untyped_left.null_parameter { untyped_right.typ } else { untyped_left.typ }
+	right_type := if !untyped_left.null_parameter && untyped_right.null_parameter {
+		untyped_left.typ
+	} else {
+		untyped_right.typ
 	}
 
-	return c.compile_operator('COMPARE ${e.op}', e.op.str(), [compiled_left, compiled_right],
-		types, new_type('BOOLEAN', 0, 0))!
+	// A local, because -autofree does not free an array literal that is an
+	// argument of a ! call.
+	literal_args := [untyped_left, untyped_right]
+	return c.compile_operator('COMPARE ${e.op}', e.op.str(), literal_args, left_type,
+		right_type, new_type('BOOLEAN', 0, 0))!
 }
 
 // ComparisonData is the BoundData of a comparison of rows. The first fields
@@ -290,19 +321,29 @@ fn eval_row_comparison(mut conn Connection, e &BoundExpr, data Row, params map[s
 // compile_row_comparison compiles a comparison where either side is a row.
 fn (e ComparisonPredicate) compile_row_comparison(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
-	mut rows := [e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!]
+	// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+	left_fields := e.left.compile_fields(mut c)!
+	right_fields := e.right.compile_fields(mut c)!
+	mut rows := [left_fields, right_fields]
 	c.set_row_types(mut rows)
-	left_types := rows[0].map(it.typ)
-	right_types := rows[1].map(it.typ)
+	left_types := expr_types(rows[0])
+	right_types := expr_types(rows[1])
 	mut types := left_types.clone()
-	types << right_types
+	// One at a time, because -autofree does not free an array that is
+	// appended (moved) to another array.
+	for t in right_types {
+		types << t
+	}
 	e.op.check_ordering_operands(mut c.conn, types)!
-	c.check_row_comparison(left_types, right_types, null_parameters(rows[0], rows[1]),
-		e.op in [.equal, .not_equal])!
+	nulls := null_parameters(rows[0], rows[1])
+	c.check_row_comparison(left_types, right_types, nulls, e.op in [.equal, .not_equal])!
 
 	fields := left_types.len
 	args := flatten(mut rows)
-	return bound_expr('COMPARE ROW ${e.op}', new_type('BOOLEAN', 0, 0), args, ComparisonData{e.op, fields},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'COMPARE ROW ${e.op}'
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), args, ComparisonData{e.op, fields},
 		eval_row_comparison)
 }
 
@@ -392,7 +433,13 @@ fn compare(conn &Connection, xv Value, yv Value) !CompareResult {
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 10
 	if xv.typ.typ == .is_json && yv.typ.typ == .is_json {
-		return compare_json(jsonb_root(xv.string_value()), jsonb_root(yv.string_value()))
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		x_text := xv.string_value()
+		y_text := yv.string_value()
+		x_root := jsonb_root(x_text)
+		y_root := jsonb_root(y_text)
+		return compare_json(x_root, y_root)
 	}
 
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, Syntax Rules, 3:
@@ -457,7 +504,7 @@ fn compare_datetimes(conn &Connection, xv Value, yv Value) CompareResult {
 fn compare_numbers(xv Value, yv Value) !CompareResult {
 	// A DECFLOAT is compared exactly, with any other number.
 	if xv.typ.typ == .is_decfloat && yv.typ.typ == .is_decfloat {
-		return compare_decfloat(xv.decfloat_value(), yv.decfloat_value())
+		return compare_decfloat(xv.decfloat_in_place(), yv.decfloat_in_place())
 	}
 	if xv.typ.typ == .is_decfloat || yv.typ.typ == .is_decfloat {
 		return xv.as_numeric()!.compare(yv.as_numeric()!)
@@ -465,7 +512,7 @@ fn compare_numbers(xv Value, yv Value) !CompareResult {
 
 	if (xv.typ.typ == .is_decimal || xv.typ.typ == .is_numeric)
 		&& (yv.typ.typ == .is_decimal || yv.typ.typ == .is_numeric) {
-		return xv.numeric_value().compare(yv.numeric_value())
+		return xv.numeric_in_place().compare(yv.numeric_in_place())
 	}
 
 	// An exact number compared with an integer is compared exactly, rather than
@@ -549,7 +596,17 @@ fn compare_json(x []u8, y []u8) CompareResult {
 	mut y_key := new_empty_bytes()
 	write_key_json(mut y_key, y)
 
-	return compare_binary_strings(x_key.bytes().bytestr(), y_key.bytes().bytestr())
+	// The buffers, not copies from bytes(), because -autofree does not free a
+	// call result that is a receiver.
+	cmp := compare_bytes(x_key.data, y_key.data)
+	if cmp < 0 {
+		return .is_less
+	}
+	if cmp > 0 {
+		return .is_greater
+	}
+
+	return .is_equal
 }
 
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 8: True
@@ -586,7 +643,7 @@ fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand)
 				expr:     left
 				op:       op
 				all:      all
-				subquery: new_subquery(subquery.body as QueryExpression)
+				subquery: p.new_subquery(subquery.body as QueryExpression)
 			})
 		} else {
 			if err !is ParseUnhandled || all {
@@ -596,7 +653,9 @@ fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand)
 		p.reset(mark)
 	}
 
-	return Predicate(ComparisonPredicate{left, op, p.row_value_predicand(p.operand()!)!})
+	right_operand := p.operand()!
+	right := p.row_value_predicand(right_operand)!
+	return Predicate(ComparisonPredicate{left, op, right})
 }
 
 // comp_op is a <comp op>. "!=" is not in the standard (V301-01).

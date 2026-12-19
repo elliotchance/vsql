@@ -29,7 +29,7 @@ fn (t DatetimeTemplate) format_datetime(v Time) string {
 	fp := t.fractional_precision()
 	// The nanoseconds as 9 digits, so the first fp digits are the fraction of
 	// RSEC.
-	nanos := left_pad(dt.nanosecond.str(), '0', 9)
+	nanos := '${dt.nanosecond:09}'
 
 	mut sb := strings.new_builder(t.max_template_length())
 	for part in t.parts {
@@ -42,13 +42,13 @@ fn (t DatetimeTemplate) format_datetime(v Time) string {
 				sb.write_string(year[year.len - part.text.len..])
 			}
 			.month {
-				sb.write_string('${dt.month:02}')
+				write_zpad(mut sb, dt.month, 2)
 			}
 			.day_of_month {
-				sb.write_string('${dt.day:02}')
+				write_zpad(mut sb, dt.day, 2)
 			}
 			.day_of_year {
-				sb.write_string('${dt.year_day():03}')
+				write_zpad(mut sb, dt.year_day(), 3)
 			}
 			.hour_12 {
 				hour := if dt.hour == 0 {
@@ -58,19 +58,19 @@ fn (t DatetimeTemplate) format_datetime(v Time) string {
 				} else {
 					dt.hour
 				}
-				sb.write_string('${hour:02}')
+				write_zpad(mut sb, hour, 2)
 			}
 			.hour_24 {
-				sb.write_string('${dt.hour:02}')
+				write_zpad(mut sb, dt.hour, 2)
 			}
 			.minute {
-				sb.write_string('${dt.minute:02}')
+				write_zpad(mut sb, dt.minute, 2)
 			}
 			.second_of_minute {
-				sb.write_string('${dt.second:02}')
+				write_zpad(mut sb, dt.second, 2)
 			}
 			.second_of_day {
-				sb.write_string('${dt.hour * 3600 + dt.minute * 60 + dt.second:05}')
+				write_zpad(mut sb, dt.hour * 3600 + dt.minute * 60 + dt.second, 5)
 			}
 			.fraction {
 				sb.write_string(nanos[..fp])
@@ -80,15 +80,16 @@ fn (t DatetimeTemplate) format_datetime(v Time) string {
 			}
 			.time_zone_hour {
 				sign := if v.time_zone < 0 { '-' } else { '+' }
-				sb.write_string('${sign}${int_abs(v.time_zone) / 60:02}')
+				sb.write_string(sign)
+				write_zpad(mut sb, int_abs(v.time_zone) / 60, 2)
 			}
 			.time_zone_minute {
-				sb.write_string('${int_abs(v.time_zone) % 60:02}')
+				write_zpad(mut sb, int_abs(v.time_zone) % 60, 2)
 			}
 		}
 	}
 
-	return sb.str()
+	return builder_string(mut sb)
 }
 
 fn int_abs(n int) int {

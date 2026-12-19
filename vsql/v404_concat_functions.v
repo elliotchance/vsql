@@ -18,22 +18,26 @@ module vsql
 // which they do not use.
 fn register_concat_funcs(mut conn Connection) ! {
 	varchar := Type{ typ: SQLType.is_varchar }
-	for name, features in {
-		'CONCAT':    [vsql_concat]
-		'CONCAT_WS': [vsql_concat_ws]
-	} {
-		conn.register_func(Func{
-			name:                 name
-			arg_types:            if name == 'CONCAT_WS' { [varchar] } else { []Type{} }
-			func:                 if name == 'CONCAT_WS' { func_concat_ws } else { func_concat }
-			return_type:          varchar
-			called_on_null_input: true
-			is_deterministic:     true
-			features:             features
-			arg_names:            if name == 'CONCAT_WS' { ['SEPARATOR'] } else { []string{} }
-			is_variadic:          true
-		})!
-	}
+	conn.register_func(Func{
+		name:                 'CONCAT'
+		func:                 func_concat
+		return_type:          varchar
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_concat]
+		is_variadic:          true
+	})!
+	conn.register_func(Func{
+		name:                 'CONCAT_WS'
+		arg_types:            [varchar]
+		func:                 func_concat_ws
+		return_type:          varchar
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_concat_ws]
+		arg_names:            ['SEPARATOR']
+		is_variadic:          true
+	})!
 }
 
 fn is_concat_function(name string) bool {
@@ -55,11 +59,16 @@ fn compile_concat(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	varchar := Type{ typ: .is_varchar, size: max_character_length }
 	mut args := []BoundExpr{}
 	for arg in e.args {
-		args << c.with_type(arg.compile(mut c)!, varchar)
+		mut compiled := arg.compile(mut c)!
+		c.set_type(mut compiled, varchar)
+		args << compiled
 	}
 
 	if !args.all(it.typ.typ in [.is_character, .is_varchar, .is_clob]) {
-		return sqlstate_42883('function does not exist: ${func_name}(${args.map(it.typ.str()).join(', ')})')
+		// A local, because -autofree does not free a call result in an
+		// interpolation.
+		joined := join_strings(args.map(it.typ.str()), ', ')
+		return sqlstate_42883('function does not exist: ${func_name}(${joined})')
 	}
 
 	if c.conn.flagging {
@@ -91,10 +100,10 @@ fn eval_concat_function(mut conn Connection, e &BoundExpr, data Row, params map[
 
 	s := limit_concatenation(joined.string_value(), d.typ)!
 	if d.typ.typ == .is_clob {
-		return new_clob_value(s).with_type(d.typ)
+		return new_typed_string_value(d.typ, s)
 	}
 
-	return new_varchar_value(s).with_type(d.typ)
+	return new_typed_string_value(d.typ, s)
 }
 
 // concat_type is a CHARACTER LARGE OBJECT if an argument is one. If not, it is

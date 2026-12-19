@@ -17,22 +17,30 @@ fn (e InPredicate) pstr(params map[string]Value) string {
 	if subquery := e.subquery {
 		values = subquery.pstr(params)
 	} else {
-		mut list := []string{}
+		// The capacity, because -autofree does not free the buffer that a list
+		// outgrows.
+		mut list := []string{cap: e.values.len}
 		for value in e.values {
 			list << value.pstr(params)
 		}
-		values = '(${list.join(', ')})'
+		// A local, because -autofree does not free a call result in an
+		// interpolation.
+		joined := list.join(', ')
+		values = '(${joined})'
 	}
 
-	return '${e.expr.pstr(params)} ' + if e.not {
-		'NOT '
-	} else {
-		''
-	} + 'IN ${values}'
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	expr := e.expr.pstr(params)
+	not := if e.not { 'NOT ' } else { '' }
+	return '${expr} ${not}IN ${values}'
 }
 
 fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
-	mut rows := [e.expr.compile_fields(mut c)!]
+	// The capacity is known, because -autofree does not free the memory that
+	// an array outgrows.
+	mut rows := [][]BoundExpr{cap: e.values.len + 1}
+	rows << e.expr.compile_fields(mut c)!
 	for value in e.values {
 		rows << value.compile_fields(mut c)!
 	}
@@ -41,8 +49,7 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	c.set_row_types(mut rows)
 	mut contains_agg := rows[0].any(it.contains_agg)
 	for i in 1 .. rows.len {
-		c.check_row_comparison(rows[0].map(it.typ), rows[i].map(it.typ), null_parameters(rows[0],
-			rows[i]), true)!
+		c.check_expr_comparison(rows[0], rows[i], true)!
 		contains_agg = contains_agg || rows[i].any(it.contains_agg)
 	}
 
@@ -51,7 +58,7 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	if subquery := e.subquery {
 		subquery_plan := plan_compared_subquery(mut c, subquery, mut rows[0], true)!
 		contains_agg = contains_agg || subquery_plan.contains_agg
-		plan = &SubqueryPlan{ ...subquery_plan }
+		plan = box_subquery_plan(subquery_plan)
 		columns := subquery_plan.plan.columns()
 		mut hashable := subquery_plan.query != unsafe { nil }
 			&& c.conn.optimization_enabled(optimization_in_hash) && columns.len == rows[0].len
@@ -70,11 +77,14 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	args := flatten(mut rows)
 	not := if e.not { 'NOT ' } else { '' }
 	op := if plan == none { '${not}IN ${values}' } else { '' }
-	return BoundExpr{
-		...bound_expr(op, new_type('BOOLEAN', 0, 0), args, InData{e.not, plan, fields, hash},
-			eval_in)
-		contains_agg: contains_agg
+	// A local and assignments, and not a struct update of the call. -autofree
+	// frees the result of the call after a struct update copies its fields.
+	mut bound := bound_expr(op, new_type('BOOLEAN', 0, 0), args, InData{e.not, plan, fields, hash},
+		eval_in)
+	unsafe {
+		bound.contains_agg = contains_agg
 	}
+	return bound
 }
 
 // InData is the BoundData of IN. fields is the degree of the expression
@@ -103,19 +113,29 @@ mut:
 	rows      [][]Value
 	buckets   map[string][]int
 	nulls     []int
+	// refs is the number of InData that share the table. Only -autofree uses it.
+	refs int
 }
 
 // build puts rows in the hash table.
 fn (mut h InHash) build(conn &Connection, rows [][]Value) ! {
 	h.statement = conn.statement_number
 	h.built = true
+	// -autofree does not free the array that an assignment to a field
+	// replaces.
+	$if autofree {
+		for i in 0 .. h.rows.len {
+			unsafe { h.rows[i].free() }
+		}
+		unsafe { h.rows.free() }
+	}
 	h.rows = rows
 	h.buckets = map[string][]int{}
 	h.nulls = []int{}
 	for i, row in rows {
-		key, ok := decorrelated_hash(row)!
-		if ok {
-			h.buckets[key] << i
+		hashed := decorrelated_hash(row)!
+		if hashed.ok {
+			h.buckets[hashed.hash] << i
 		} else {
 			h.nulls << i
 		}
@@ -131,10 +151,13 @@ fn (mut h InHash) truth(mut conn Connection, plan SubqueryPlan, data Row, expr [
 		return quantified_comparison(conn, expr, .equal, false, row_values(plan, rows)!)
 	}
 	if !h.built || h.statement != conn.statement_number {
-		h.build(conn, row_values(plan, rows)!)!
+		// A local (see above).
+		values := row_values(plan, rows)!
+		h.build(conn, values)!
 	}
-	key, ok := decorrelated_hash(expr)!
-	if !ok {
+	hashed := decorrelated_hash(expr)!
+	key := hashed.hash
+	if !hashed.ok {
 		return quantified_comparison(conn, expr, .equal, false, h.rows)
 	}
 
@@ -180,8 +203,10 @@ fn eval_in(mut conn Connection, e &BoundExpr, data Row, params map[string]Value)
 			mut hash := d.hash
 			result = hash.truth(mut conn, subquery_plan, data, expr)!
 		} else {
-			result = quantified_comparison(conn, expr, .equal, false, subquery_rows(mut conn,
-				subquery_plan, data)!)!
+			// A local, because -autofree does not free a call result that is an
+			// argument.
+			rows := subquery_rows(mut conn, subquery_plan, data)!
+			result = quantified_comparison(conn, expr, .equal, false, rows)!
 		}
 	}
 	for i := d.fields; i < e.args.len; i += d.fields {
@@ -214,7 +239,7 @@ fn (mut p Parser) in_predicate_part_2(left RowValueConstructorPredicand) !InPred
 			return InPredicate{
 				expr:     left
 				not:      not
-				subquery: new_subquery(subquery.body as QueryExpression)
+				subquery: p.new_subquery(subquery.body as QueryExpression)
 			}
 		} else {
 			if err !is ParseUnhandled {
@@ -226,9 +251,11 @@ fn (mut p Parser) in_predicate_part_2(left RowValueConstructorPredicand) !InPred
 
 	p.expect(token_operator_left_paren)!
 	mut values := []RowValueConstructorPredicand{}
-	values << p.row_value_predicand(p.operand()!)!
+	first_operand := p.operand()!
+	values << p.row_value_predicand(first_operand)!
 	for p.accept(token_operator_comma) {
-		values << p.row_value_predicand(p.operand()!)!
+		next_operand := p.operand()!
+		values << p.row_value_predicand(next_operand)!
 	}
 	p.expect(token_operator_right_paren)!
 	if !all_value_specifications(values) {

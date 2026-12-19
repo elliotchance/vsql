@@ -16,9 +16,13 @@ fn (c DropColumnDefaultClause) execute(column Column) !Column {
 		return sqlstate_42601('column ${column.name.sub_entity_name} has no DEFAULT')
 	}
 
-	return Column{
-		...column
-		default_value: none
-		default_text:  ''
+	// A deep copy, and not a struct update, because with -autofree a struct
+	// update shares the fields of column, and both free them. Each assignment
+	// frees the field that it replaces.
+	mut new_column := column.clone()
+	unsafe {
+		new_column.default_value = none
+		new_column.default_text = ''
 	}
+	return new_column
 }

@@ -5,6 +5,8 @@ module vsql
 
 import os
 
+fn C.stat(&char, &C.stat) i32
+
 // FileIdentity tells files apart. A connection keeps the database file open
 // between statements. If another process replaced or deleted the file during
 // that time (for example, when it restored a backup), the connection must open

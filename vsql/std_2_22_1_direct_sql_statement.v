@@ -54,27 +54,40 @@ pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Res
 }
 
 fn (mut conn Connection) direct_statement(sql_stmt string, options DirectOptions) !Result {
+	mut prepared := direct_prepare(mut conn, sql_stmt)!
+	return conn.direct_timed(mut prepared, options)
+}
+
+// direct_prepare parses a <direct SQL statement> for Connection.direct.
+fn direct_prepare(mut conn Connection, sql_stmt string) !PreparedStmt {
 	text := direct_statement_text(sql_stmt)!
 	tokens := tokenize(text)!
-	mut prepared := conn.parse(text)!
+	prepared := conn.parse(text)!
 	conn.set_command_function(prepared)
 	check_direct_parameters(tokens)!
 	check_direct_query(prepared.stmt)!
 
-	// The time of the statement starts after vsql parsed it, but before it
-	// starts an implicit SQL-transaction. Thus, the times include the wait for
-	// the isolation lock (see StatementTimes).
+	return prepared
+}
+
+// direct_timed runs a <direct SQL statement> that vsql parsed (see
+// direct_prepare), and adds the times of the statement to the result. The
+// time of the statement starts after vsql parsed it, but before it starts an
+// implicit SQL-transaction. Thus, the times include the wait for the isolation
+// lock (see StatementTimes).
+fn (mut conn Connection) direct_timed(mut prepared PreparedStmt, options DirectOptions) !Result {
 	started_clock := conn.start_statement_clock()
-	result := conn.direct_prepared(mut prepared, options) or {
+	mut result := conn.direct_prepared(mut prepared, options) or {
 		conn.end_statement_clock(started_clock)
 		return err
 	}
 
-	return result.with_waits(conn.end_statement_clock(started_clock))
+	result.set_waits(conn.end_statement_clock(started_clock))
+	return result
 }
 
-// direct_prepared runs a <direct SQL statement> that vsql parsed and checked
-// (see direct_statement).
+// direct_prepared runs a <direct SQL statement> for Connection.direct, after
+// vsql parses it.
 fn (mut conn Connection) direct_prepared(mut prepared PreparedStmt, options DirectOptions) !Result {
 	// The SQL-transaction has the characteristics of a SET TRANSACTION. Each
 	// constraint has its initial constraint mode, rather than immediate.
@@ -148,11 +161,15 @@ fn (mut conn Connection) direct_prepared(mut prepared PreparedStmt, options Dire
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, Conformance Rules, 1
 pub fn direct_features(sql_stmt string) ![]string {
-	stmt, _, tokens, features := parse_sql(direct_statement_text(sql_stmt)!)!
-	check_direct_parameters(tokens)!
-	check_direct_query(stmt)!
+	text := direct_statement_text(sql_stmt)!
+	parsed := parse_sql_boxes(text, '', true)!
+	defer {
+		free_ast_boxes(parsed.ast_boxes)
+	}
+	check_direct_parameters(parsed.tokens)!
+	check_direct_query(parsed.stmt)!
 
-	return unique_features(features, 'B021')
+	return unique_features(parsed.features, 'B021')
 }
 
 // direct_statement_text returns the statement of a <direct SQL statement>. The

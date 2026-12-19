@@ -81,8 +81,8 @@ fn test_plan_operation_str() ! {
 		]
 	}
 	for sql, expected in tests {
-		stmt, _, _, _ := parse_sql(sql)!
-		plan := create_plan(stmt, map[string]Value{}, mut db)!
+		parsed := parse_sql(sql)!
+		plan := create_plan(parsed.stmt, map[string]Value{}, mut db)!
 		assert plan_operation_texts(plan) == expected, sql
 	}
 }

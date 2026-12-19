@@ -46,10 +46,14 @@ fn (b JsonQueryBehavior) str() string {
 // result is the result of the behavior: the error, NULL, [] or {}.
 //
 // ISO/IEC 9075-2:2023, 9.44, Converting an SQL/JSON sequence to an SQL/JSON item, General Rules, 4.c.i, 5.a.i and 5.b
+//
+// It owns error: it returns it or frees it. move_error, because -autofree
+// returns a copy of a parameter, and the caller does not free the parameter.
 fn (b JsonQueryBehavior) result(error IError) !Value {
 	if b == .is_error {
-		return error
+		return move_error(error)
 	}
+	unsafe { free_error(error) }
 	if b == .is_null {
 		return Value{
 			typ:     json_type
@@ -57,9 +61,11 @@ fn (b JsonQueryBehavior) result(error IError) !Value {
 		}
 	}
 
-	return new_json_value(json_encoding([
-		if b == .empty_array { jsonb_empty_array } else { jsonb_empty_object },
-	]))
+	// Locals, because -autofree does not free a call result or an array
+	// literal that is an argument.
+	node := [if b == .empty_array { jsonb_empty_array } else { jsonb_empty_object }]
+	encoded := json_encoding(node)
+	return new_json_value(encoded)
 }
 
 // json_sequence_item is the JSON value of the SQL/JSON sequence. The wrapper
@@ -89,5 +95,7 @@ fn json_sequence_item(seq [][]u8, wrapper JsonWrapper, on_empty JsonQueryBehavio
 		return sqlstate_22034()
 	}
 
-	return new_json_value(json_encoding(seq2[0]))
+	// A local, because -autofree does not free a call result that is an argument.
+	encoded := json_encoding(seq2[0])
+	return new_json_value(encoded)
 }

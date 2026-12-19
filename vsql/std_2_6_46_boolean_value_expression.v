@@ -82,12 +82,17 @@ fn check_boolean_operand(op string, operand BoundExpr) ! {
 
 fn (e BooleanValueExpression) compile(mut c Compiler) !BoundExpr {
 	if expr := e.expr {
-		compiled_a := c.with_boolean_type(expr.compile(mut c)!)
-		compiled_b := c.with_boolean_type(e.term.compile(mut c)!)
+		mut compiled_a := expr.compile(mut c)!
+		c.set_boolean_type(mut compiled_a)
+		mut compiled_b := e.term.compile(mut c)!
+		c.set_boolean_type(mut compiled_b)
 		check_boolean_operand('OR', compiled_a)!
 		check_boolean_operand('OR', compiled_b)!
 
-		return bound_expr('OR', new_type('BOOLEAN', 0, 0), [compiled_a, compiled_b], NoData{},
+		// A local, because -autofree does not free an array literal that is
+		// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+		literal_args := [compiled_a, compiled_b]
+		return bound_expr('OR', new_type('BOOLEAN', 0, 0), literal_args, NoData{},
 			eval_or)
 	}
 
@@ -137,12 +142,17 @@ fn (e BooleanTerm) pstr(params map[string]Value) string {
 
 fn (e BooleanTerm) compile(mut c Compiler) !BoundExpr {
 	if term := e.term {
-		compiled_a := c.with_boolean_type(term.compile(mut c)!)
-		compiled_b := c.with_boolean_type(e.factor.compile(mut c)!)
+		mut compiled_a := term.compile(mut c)!
+		c.set_boolean_type(mut compiled_a)
+		mut compiled_b := e.factor.compile(mut c)!
+		c.set_boolean_type(mut compiled_b)
 		check_boolean_operand('AND', compiled_a)!
 		check_boolean_operand('AND', compiled_b)!
 
-		return bound_expr('AND', new_type('BOOLEAN', 0, 0), [compiled_a, compiled_b], NoData{},
+		// A local, because -autofree does not free an array literal that is
+		// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+		literal_args := [compiled_a, compiled_b]
+		return bound_expr('AND', new_type('BOOLEAN', 0, 0), literal_args, NoData{},
 			eval_and)
 	}
 
@@ -193,15 +203,33 @@ fn new_boolean_test(expr &BooleanPrimary, not bool, value ?Value, inverse bool) 
 
 fn (e BooleanTest) pstr(params map[string]Value) string {
 	prefix := if e.inverse { 'NOT ' } else { '' }
-	if v := e.value {
-		if e.not {
-			return '${prefix}${e.expr.pstr(params)} IS NOT ${v.str()}'
+	// Locals, because -autofree does not free a call result in an
+	// interpolation.
+	expr := e.expr.pstr(params)
+	// -autofree does not free expr, because it does not know that pstr
+	// returns a new string. Each pstr does.
+	defer {
+		$if autofree {
+			unsafe { expr.free() }
 		}
-
-		return '${prefix}${e.expr.pstr(params)} IS ${v.str()}'
+	}
+	if v := e.value {
+		value := v.str()
+		text := if e.not {
+			'${prefix}${expr} IS NOT ${value}'
+		} else {
+			'${prefix}${expr} IS ${value}'
+		}
+		// -autofree does not free value, because the text uses it. Not a
+		// defer, because -autofree then makes C that does not compile
+		// (https://github.com/vlang/v/issues/35322).
+		$if autofree {
+			unsafe { value.free() }
+		}
+		return text
 	}
 
-	return prefix + e.expr.pstr(params)
+	return '${prefix}${expr}'
 }
 
 // unary_not inverts v when a NOT comes before the test (see inverse). v is the
@@ -238,18 +266,26 @@ fn (e BooleanTest) compile(mut c Compiler) !BoundExpr {
 	mut compiled := e.expr.compile(mut c)!
 	c.clause = clause
 	if e.value != none || e.inverse {
-		compiled = c.with_boolean_type(compiled)
+		// This is in place, because V does not free compiled when it gets a new value
+		// from a call that reads it.
+		c.set_type(mut compiled, Type{ typ: .is_boolean })
 	}
 
 	if v := e.value {
 		check_boolean_operand('IS', compiled)!
-		return bound_expr(e.pstr_op(v), new_type('BOOLEAN', 0, 0), [compiled], BooleanTestData{e, v},
+		// A local, because -autofree does not free an array literal that is
+		// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+		literal_args := [compiled]
+		return bound_expr(e.pstr_op(v), new_type('BOOLEAN', 0, 0), literal_args, BooleanTestData{e, v},
 			eval_boolean_test)
 	}
 
 	if e.inverse {
 		check_boolean_operand('NOT', compiled)!
-		return bound_expr('NOT', compiled.typ, [compiled], NoData{}, eval_boolean_not)
+		// A local, because -autofree does not free an array literal that is
+		// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+		literal_args := [compiled]
+		return bound_expr('NOT', compiled.typ, literal_args, NoData{}, eval_boolean_not)
 	}
 
 	return compiled
@@ -319,26 +355,26 @@ fn (mut p Parser) boolean_value_expression() !BooleanValueExpression {
 // expression (or term) before it.
 fn (mut p Parser) boolean_value_expression_from(first ?Operand) !BooleanValueExpression {
 	mut left := ?&BooleanValueExpression(none)
-	mut term := new_ref(p.boolean_term(first)!)
+	mut term := p.boolean_term(first)!
 	for p.accept(token_or) {
-		left = new_ref(BooleanValueExpression{left, *term})
-		term = new_ref(p.boolean_term(none)!)
+		left = p.box(BooleanValueExpression{left, term})
+		term = p.boolean_term(none)!
 	}
 
-	return BooleanValueExpression{left, *term}
+	return BooleanValueExpression{left, term}
 }
 
 // boolean_term is a <boolean term>. first is its first operand, if the parser
 // already read it (see boolean_value_expression_from).
 fn (mut p Parser) boolean_term(first ?Operand) !BooleanTerm {
 	mut left := ?&BooleanTerm(none)
-	mut factor := new_ref(p.boolean_factor(first)!)
+	mut factor := p.boolean_factor(first)!
 	for p.accept(token_and) {
-		left = new_ref(BooleanTerm{left, *factor})
-		factor = new_ref(p.boolean_factor(none)!)
+		left = p.box(BooleanTerm{left, factor})
+		factor = p.boolean_factor(none)!
 	}
 
-	return BooleanTerm{left, *factor}
+	return BooleanTerm{left, factor}
 }
 
 // boolean_predicand is a <boolean predicand>: a boolean_value_expression in
@@ -383,7 +419,8 @@ fn (mut p Parser) boolean_factor(first ?Operand) !BooleanTest {
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Conformance Rules, 2
 fn (mut p Parser) boolean_test(first ?Operand) !BooleanTest {
-	primary := new_ref[BooleanPrimary](p.boolean_primary(first)!)
+	primary_node := p.boolean_primary(first)!
+	primary := p.box[BooleanPrimary](primary_node)
 	match p.peek() {
 		token_is_true {
 			p.pos++
@@ -445,8 +482,11 @@ fn (mut p Parser) boolean_primary(first ?Operand) !BooleanPrimary {
 		}
 	}
 	if p.at_predicate() {
-		return BooleanPrimary(p.predicate_part_2(p.row_value_predicand(operand)!, true)!)
+		left := p.row_value_predicand(operand)!
+		predicate := p.predicate_part_2(left, true)!
+		return BooleanPrimary(predicate)
 	}
 
-	return BooleanPrimary(boolean_predicand(operand)!)
+	predicand := boolean_predicand(operand)!
+	return BooleanPrimary(predicand)
 }

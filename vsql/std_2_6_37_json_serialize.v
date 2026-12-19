@@ -43,7 +43,8 @@ fn (e JsonSerialize) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 2.a and 2.b
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.v
 fn (e JsonSerialize) compile(mut c Compiler) !BoundExpr {
-	compiled := c.with_type(e.e.compile(mut c)!, json_type)
+	mut compiled := e.e.compile(mut c)!
+	c.set_type(mut compiled, json_type)
 	if !compiled.null_parameter && compiled.typ.typ != .is_json {
 		return sqlstate_42804('in JSON_SERIALIZE', 'JSON', compiled.typ.str())
 	}
@@ -57,7 +58,10 @@ fn (e JsonSerialize) compile(mut c Compiler) !BoundExpr {
 	c.check_deterministic('JSON_SERIALIZE')!
 
 	// JSON_SERIALIZE is possibly not deterministic, so op is empty.
-	return bound_expr('', to, [compiled], JsonSerializeData{encoding}, eval_json_serialize)
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	return bound_expr('', to, literal_args, JsonSerializeData{encoding}, eval_json_serialize)
 }
 
 // JsonSerializeData is the BoundData of JSON_SERIALIZE: the ENCODING of the
@@ -82,11 +86,17 @@ fn eval_json_serialize(mut conn Connection, e &BoundExpr, data Row, params map[s
 	//
 	// No JSON text is an SQL/JSON datetime. Thus there is no JSON text for a
 	// value that is or has a datetime (such as JSON_SCALAR(CURRENT_DATE)).
-	if jsonb_has_datetime(jsonb_root(value.string_value())) {
+	//
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	stored := value.string_value()
+	root := jsonb_root(stored)
+	if jsonb_has_datetime(root) {
 		return sqlstate_22032('an SQL/JSON datetime cannot be in JSON text')
 	}
 
-	return json_text_value(mut conn, serialize_json(value.string_value()), e.typ,
+	text := serialize_json(stored)
+	return json_text_value(mut conn, text, e.typ,
 		(e.data as JsonSerializeData).encoding)!
 }
 
@@ -112,5 +122,5 @@ fn (mut p Parser) json_serialize() !JsonSerialize {
 	}
 	p.expect(token_operator_right_paren)!
 
-	return JsonSerialize{new_ref[ValueExpression](e), returning}
+	return JsonSerialize{p.box[ValueExpression](e), returning}
 }

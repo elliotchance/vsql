@@ -38,16 +38,26 @@ fn register_make_interval_funcs(mut conn Connection) ! {
 	numeric := Type{ typ: SQLType.is_numeric }
 	double_precision := Type{ typ: SQLType.is_double_precision }
 	for n in 0 .. make_interval_names.len {
-		conn.register_func(Func{'MAKE_INTERVAL', []Type{len: n, init: bigint}, false, func_make_interval, make_interval_day_time, false, true, [
+		// A local, because -autofree does not free a Func literal argument
+		// that has an array of a local (https://github.com/vlang/v/issues/35301).
+		func := Func{'MAKE_INTERVAL', []Type{len: n, init: bigint}, false, func_make_interval, make_interval_day_time, false, true, [
 			vsql_make_interval,
-		], [], false})!
+		], [], false}
+		conn.register_func(func)!
 	}
-	for secs in [numeric, double_precision] {
-		mut arg_types := []Type{len: make_interval_names.len - 1, init: bigint}
+	// A local, because -autofree does not free an array literal that a loop
+	// reads.
+	secs_types := [numeric, double_precision]
+	for secs in secs_types {
+		// The capacity has room for secs, because -autofree does not free the
+		// memory that an array outgrows: https://github.com/vlang/v/issues/32977
+		mut arg_types := []Type{len: make_interval_names.len - 1, cap: make_interval_names.len, init: bigint}
 		arg_types << secs
-		conn.register_func(Func{'MAKE_INTERVAL', arg_types, false, func_make_interval, make_interval_day_time, false, true, [
+		// A local, as above.
+		func := Func{'MAKE_INTERVAL', arg_types, false, func_make_interval, make_interval_day_time, false, true, [
 			vsql_make_interval,
-		], [], false})!
+		], [], false}
+		conn.register_func(func)!
 	}
 }
 

@@ -60,8 +60,8 @@ fn (stmt RollbackStatement) execute(mut conn Connection, _ map[string]Value, ela
 }
 
 fn (mut catalog CatalogConnection) rollback_transaction() ! {
-	// There is nothing to undo for an SQL-transaction that did not change
-	// data, so vsql does not lock the file.
+	// There is nothing to undo for an SQL-transaction that did not change data,
+	// so vsql does not lock the file.
 	if catalog.storage.transaction_state == .reading {
 		catalog.storage.transaction_state = .not_active
 		catalog.storage.end_constraint_modes()

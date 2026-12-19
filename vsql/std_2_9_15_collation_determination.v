@@ -247,17 +247,22 @@ fn runtime_collation(x Collation, y Collation) Collation {
 	return x
 }
 
-// operand_collation is e with the collation of its character string operands,
-// when e is a character string without a collation. For example, SUBSTRING and
-// UPPER of a column have the collation of the column. Two operands with
-// different collations are combined like the values of a CASE (see
-// combine_collations).
+// operand_collation is the collation that e must have: the collation of its
+// character string operands, when e is a character string without a
+// collation. For example, SUBSTRING and UPPER of a column have the collation
+// of the column. Two operands with different collations are combined like the
+// values of a CASE (see combine_collations). If e keeps its collation, the
+// result is the collation of e.
+//
+// The caller applies the collation with with_collation, if it is not the
+// collation of e. It is not done here, because -autofree does not free the
+// result of a function that can return its parameter.
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 4.b
-fn operand_collation(e BoundExpr) !BoundExpr {
+fn operand_collation(e BoundExpr) !Collation {
 	if !e.typ.typ.is_string() || !e.typ.collation.is_default() {
-		return e
+		return e.typ.collation
 	}
 
 	mut collation := Collation(0)
@@ -267,5 +272,5 @@ fn operand_collation(e BoundExpr) !BoundExpr {
 		}
 	}
 
-	return with_collation(e, collation)
+	return collation
 }

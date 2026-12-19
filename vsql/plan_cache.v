@@ -4,6 +4,7 @@
 module vsql
 
 import builtin.closure
+import strings
 
 // plan_cache_size is the most plans that a connection keeps.
 const plan_cache_size = 64
@@ -39,6 +40,10 @@ mut:
 	box         &ParamBox = unsafe { nil }
 	versions    string
 	uncacheable bool
+	// subquery_plans are the plans of the subqueries that the frame made (see
+	// own_subquery_plan). The closures of the frame use them, so vsql frees
+	// them when it releases the frame (see free_cached_subquery_plans).
+	subquery_plans []&Plan
 }
 
 // A PlanCache keeps the plans of the queries that a connection runs. The key
@@ -77,6 +82,10 @@ mut:
 	running &ParamBox = unsafe { nil }
 	// generation increases each time a kept plan runs, see BoundExpr.fold.
 	generation u64
+	// explain_operations are the operations of the kept plan that
+	// last_explain borrows (see set_borrowed_last_explain), or nil. A plan
+	// that the cache forgets is not freed while last_explain shows it.
+	explain_operations voidptr
 }
 
 // plan_cache_key is the key of a query in the PlanCache, or '' if it cannot use
@@ -94,31 +103,70 @@ fn (mut c Connection) plan_cache_key(p &PreparedStmt, params map[string]Value) s
 		return ''
 	}
 
-	mut key := '${p.plan_id} ${c.plan_cache.epoch} ${c.current_catalog}.${c.current_schema} ${c.disabled_optimizations_key()}'
+	// A builder, because -autofree does not free the string that "+="
+	// replaces.
+	mut sb := strings.new_builder(64)
+	sb.write_decimal(i64(p.plan_id))
+	sb.write_u8(` `)
+	sb.write_decimal(i64(c.plan_cache.epoch))
+	sb.write_u8(` `)
+	sb.write_string(c.current_catalog)
+	sb.write_u8(`.`)
+	sb.write_string(c.current_schema)
+	sb.write_u8(` `)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	disabled := c.disabled_optimizations_key()
+	sb.write_string(disabled)
 	mut names := params.keys()
 	names.sort()
 	for name in names {
 		value := params[name] or { continue }
-		key += ' ${name}:${value.typ}:${value.is_null}'
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		typ := value.typ.str()
+		sb.write_u8(` `)
+		sb.write_string(name)
+		sb.write_u8(`:`)
+		sb.write_string(typ)
+		sb.write_string(if value.is_null { ':true' } else { ':false' })
 	}
 
-	return key
+	return builder_string(mut sb)
+}
+
+// clear_key sets key to ''. -autofree does not free the string that an
+// assignment to a field replaces, so it frees the old key first.
+fn (mut c PlanCache) clear_key() {
+	$if autofree {
+		if c.key != '' {
+			unsafe { c.key.free() }
+		}
+	}
+	c.key = ''
 }
 
 // schema_versions identifies the schemas that the connection can see now.
 fn (c Connection) schema_versions() string {
-	mut versions := ''
+	// A builder, because -autofree does not free the string that "+="
+	// replaces.
+	mut sb := strings.new_builder(32)
 	for name, catalog in c.catalogs {
-		versions += '${name}:${catalog.storage.header.schema_version}:${catalog.storage.schema_loads} '
+		sb.write_string(name)
+		sb.write_u8(`:`)
+		sb.write_decimal(i64(catalog.storage.header.schema_version))
+		sb.write_u8(`:`)
+		sb.write_decimal(i64(catalog.storage.schema_loads))
+		sb.write_u8(` `)
 	}
 
-	return versions
+	return builder_string(mut sb)
 }
 
 // start_frame sets the key of the query that runs now. It is building if the
 // query must run in a frame of lifetime, so that vsql can keep its plan.
 fn (mut c Connection) start_plan_frame(p &PreparedStmt, params map[string]Value) {
-	c.plan_cache.key = ''
+	c.plan_cache.clear_key()
 	c.plan_cache.built = none
 	c.plan_cache.building = false
 	if p == unsafe { nil } || c.frame_describe != none {
@@ -141,7 +189,7 @@ fn (mut c Connection) start_plan_frame(p &PreparedStmt, params map[string]Value)
 // end_plan_frame keeps the plan that the frame of lifetime made. ran is false
 // if the frame did not run, then the frame does not exist.
 fn (mut c Connection) end_plan_frame(ran bool) {
-	c.plan_cache.key = ''
+	c.plan_cache.clear_key()
 	c.plan_cache.building = false
 	if !ran {
 		return
@@ -153,6 +201,9 @@ fn (mut c Connection) end_plan_frame(ran bool) {
 		}
 	}
 	c.plan_cache.built = none
+	// The kept plan owns the plans of its subqueries, not the statement.
+	cached.subquery_plans << c.subquery_plans
+	c.subquery_plans.clear()
 	c.plan_cache.plans << cached
 	if cached.key != '' {
 		c.plan_cache.by_key[cached.key] = cached
@@ -162,23 +213,26 @@ fn (mut c Connection) end_plan_frame(ran bool) {
 		// reclaim fails only on a different thread or in a frame. The frame of
 		// the plan ran on this thread, and it ended. If reclaim fails, the
 		// old frames stay, which uses more memory but is safe.
-		c.plan_cache.lifetime.reclaim(plan_cache_size) or {}
+		reclaimed := c.plan_cache.reclaim_frames()
 		for old in c.plan_cache.plans[..c.plan_cache.plans.len - plan_cache_size] {
 			if found := c.plan_cache.by_key[old.key] {
 				if voidptr(found) == voidptr(old) {
 					c.plan_cache.by_key.delete(old.key)
 				}
 			}
+			if reclaimed {
+				c.free_replaced_plan(old)
+			}
 		}
 		c.plan_cache.plans = c.plan_cache.plans[c.plan_cache.plans.len - plan_cache_size..].clone()
 	}
 }
 
-// reset_plan_cache forgets all of the plans. It is used when lifetime cannot
-// run a frame (a different thread uses the connection). Then the closures of
-// the plans are not released.
+// reset_plan_cache forgets all of the plans. It is used when a different thread
+// uses the connection, because lifetime then cannot run a frame. The closures
+// of the plans are not released.
 fn (mut c Connection) reset_plan_cache() {
-	c.plan_cache.lifetime = closure.new_lifetime()
+	c.plan_cache.lifetime = closure.Lifetime{}
 	c.plan_cache.plans = []
 	c.plan_cache.by_key = map[string]&CachedPlan{}
 }
@@ -188,13 +242,14 @@ fn (mut c Connection) reset_plan_cache() {
 // schema now. If not, vsql makes the plan. It keeps the plan if it runs in a
 // frame of lifetime, and the plan does not depend on the values of the
 // parameters. The caller must set PlanCache.running back to the value that it
-// had before (see kept_plan_scope).
-fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !Plan {
+// had before (see kept_plan_scope). The bool is true if the cache keeps the
+// plan, so the caller only borrows it.
+fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !(Plan, bool) {
 	key := conn.plan_cache.key
 	if key == '' {
-		return create_plan(stmt, params, mut conn)!
+		return create_plan(stmt, params, mut conn)!, false
 	}
-	conn.plan_cache.key = ''
+	conn.plan_cache.clear_key()
 
 	versions := conn.schema_versions()
 	if mut cached := conn.plan_cache.by_key[key] {
@@ -210,9 +265,25 @@ fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !Plan {
 				conn.plan_cache.running = cached.box
 				plan.reset_stats()
 
+				// The cache keeps the plan, and the statement borrows it.
 				return Plan{
 					...*plan
-					kept: true
+					kept:     true
+					borrowed: true
+				}, true
+			}
+			// The schema changed, so the plan never runs again. An assignment
+			// to a field through a reference does not free the old value. The
+			// closures of the plan stay in its frame until vsql reclaims it
+			// (see end_plan_frame). If last_explain borrows the plan, it moves
+			// to explain_plans, which frees it after a different plan replaces
+			// it (see free_explain_plans).
+			$if autofree {
+				if conn.shows_cached_plan(cached) {
+					conn.plan_cache.explain_operations = unsafe { nil }
+					conn.explain_plans << plan
+				} else {
+					free_plan(plan)
 				}
 			}
 			cached.plan = none
@@ -220,40 +291,60 @@ fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !Plan {
 	}
 
 	if !conn.plan_cache.building {
-		return create_plan(stmt, params, mut conn)!
+		return create_plan(stmt, params, mut conn)!, false
 	}
 
 	mut box := &ParamBox{}
 	box.fill(params)
 	warnings := conn.warning_count
 	conn.plan_cache.box = box
-	plan := create_plan(stmt, params, mut conn) or {
+	mut plan := create_plan(stmt, params, mut conn) or {
 		conn.plan_cache.box = unsafe { nil }
+		// Nothing keeps the box of a plan that vsql cannot make.
+		$if autofree {
+			drop_param_box(box)
+			unsafe { free(box) }
+		}
 		return err
 	}
 	conn.plan_cache.box = unsafe { nil }
 	conn.plan_cache.generation++
 
 	uncacheable := box.reads > 0 || conn.warning_count != warnings
-	kept := &Plan{
-		...plan
+	// The copy is only made when the cache keeps it. Nothing frees it if not.
+	mut kept := ?&Plan(none)
+	if !uncacheable {
+		kept = &Plan{
+			...plan
+		}
+		// The cache owns the plan, and the statement borrows it.
+		plan.borrowed = true
 	}
 	conn.plan_cache.built = &CachedPlan{
 		key:         key
-		plan:        if uncacheable { none } else { kept }
+		plan:        kept
 		box:         box
 		versions:    versions
 		uncacheable: uncacheable
 	}
 
-	return plan
+	return plan, !uncacheable
 }
 
 // fill puts the values of params in the box. A parameter that does not have a
 // slot gets the next slot.
 fn (mut box ParamBox) fill(params map[string]Value) {
 	for name, value in params {
-		box.values[box.slot(name, value)] = value
+		if slot := box.names[name] {
+			// -autofree does not free the element that the assignment
+			// replaces.
+			$if autofree {
+				unsafe { box.values[slot].free() }
+			}
+			box.values[slot] = value
+		} else {
+			box.slot(name, value)
+		}
 	}
 }
 

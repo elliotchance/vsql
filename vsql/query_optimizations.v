@@ -135,12 +135,23 @@ const prefix_optimizations = [optimization_like_prefix, optimization_starts_with
 // The planner adds a code with this function only when the operation itself
 // does not show the optimization. Most codes come from the operation (see
 // operation_optimizations).
+//
+// The plan has its own copy of each code, and frees it (see Plan.free_owned).
+// The array is changed in place, because the map owns it.
 fn (mut p Plan) add_optimization(i int, code string) {
-	mut codes := p.optimizations[i] or { []string{} }
-	if code !in codes {
-		codes << code
+	// A mut loop, because -autofree copies an array that is read from a map,
+	// and does not free the copy.
+	for k, mut codes in p.optimizations {
+		if k == i {
+			// Not "!in", because V generates C that does not compile for it
+			// (https://github.com/vlang/v/issues/35321).
+			if codes.index(code) < 0 {
+				codes << code.clone()
+			}
+			return
+		}
 	}
-	p.optimizations[i] = codes
+	p.optimizations[i] = [code.clone()]
 }
 
 // operation_optimizations are the codes of the optimizations that the fields of

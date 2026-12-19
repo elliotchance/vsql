@@ -14,10 +14,12 @@ mut:
 	conn net.TcpConn
 	// out holds the messages that the server did not send yet. flush() sends
 	// them together, not with a write for each field.
-	out []u8
-	// in holds the bytes that the server received but did not read yet. Thus,
-	// each field does not need its own read from the connection.
-	in []u8
+	out PGBuffer
+	// in holds the bytes that the server received. The bytes from in_at are the
+	// bytes that the server did not read yet. Thus, each field does not need its
+	// own read from the connection.
+	in    PGBuffer
+	in_at int
 	// lower_case_names sends column names in lower case, see
 	// ServerOptions.lower_case_names.
 	lower_case_names bool
@@ -29,10 +31,51 @@ fn new_pg_conn(conn net.TcpConn) &PGConn {
 	}
 }
 
+// PGBuffer is the bytes that a PGConn sends or receives. The buffers stay until
+// the client disconnects.
+struct PGBuffer {
+mut:
+	data &u8 = unsafe { nil }
+	len  int
+	cap  int
+}
+
+// reserve makes room for n more bytes.
+fn (mut b PGBuffer) reserve(n int) {
+	if b.len + n <= b.cap {
+		return
+	}
+	b.cap = math.max(4096, (b.len + n) * 2)
+	b.data = unsafe { &u8(C.realloc(b.data, uint(b.cap))) }
+}
+
+fn (mut b PGBuffer) push(data &u8, n int) {
+	b.reserve(n)
+	unsafe { vmemcpy(b.data + b.len, data, n) }
+	b.len += n
+}
+
+fn (mut b PGBuffer) release() {
+	unsafe { C.free(b.data) }
+	b.data = unsafe { nil }
+	b.len = 0
+	b.cap = 0
+}
+
+// release frees the buffers of a connection, after the client disconnects.
+fn (mut c PGConn) release() {
+	c.out.release()
+	c.in.release()
+}
+
 // flush sends the messages that the server wrote since the last flush.
 fn (mut c PGConn) flush() ! {
-	c.conn.write(c.out) or { return error('cannot write to tcp connection: ${err}') }
-	c.out = []u8{}
+	if c.out.len > 0 {
+		c.conn.write_ptr(c.out.data, c.out.len) or {
+			return error('cannot write to tcp connection: ${err}')
+		}
+	}
+	c.out.len = 0
 }
 
 // accept reads the startup message and returns the database name that the
@@ -93,15 +136,26 @@ fn (mut c PGConn) write_result(result Result) ! {
 		c.write_row_description(result.columns, [])!
 		// The loop is over the rows, not over the Result itself. A loop over an
 		// immutable Result makes invalid C with V master (vlang/v#33240).
-		for row in result.rows {
-			c.write_data_row(result.columns, row, [])!
+		// An index, because -autofree does not free the copy of each row.
+		for i in 0 .. result.rows.len {
+			c.write_data_row(result.columns, result.rows[i], [])!
 		}
 	}
 
-	c.write_command_complete(pg_command_tag(result))!
+	// A local, because -autofree does not free this call result as an
+	// argument.
+	tag := pg_command_tag(result)
+	c.write_command_complete(tag)!
 }
 
+// write_error_result sends err to the client as an ErrorResponse.
+//
+// The caller gives err to the function, which frees it, because V never frees
+// an error (https://github.com/vlang/v/issues/33843).
 fn (mut c PGConn) write_error_result(err IError) ! {
+	defer {
+		drop_error(err)
+	}
 	c.write_error_or_notice(`E`, 'ERROR', err)!
 }
 
@@ -120,9 +174,19 @@ fn (mut c PGConn) write_error_or_notice(msg_type u8, severity string, err IError
 	// An error that is not an SQLState (code 0) is an internal_error (XX000).
 	sqlstate := if err.code() == 0 { 'XX000' } else { sqlstate_from_int(err.code()) }
 
+	// A local, because -autofree does not free a call result that is a part
+	// of an expression or an argument. The defer frees it, because -autofree
+	// does not free the result of err.msg()
+	// (https://github.com/vlang/v/issues/33843).
+	message := err.msg()
+	defer {
+		$if autofree {
+			unsafe { message.free() }
+		}
+	}
 	mut msg_len := 4 // self
 	msg_len += 1 + severity.len + 1 // NULL // S
-	msg_len += 1 + err.msg().len + 1 // NULL // M
+	msg_len += 1 + message.len + 1 // NULL // M
 	msg_len += 1 + sqlstate.len + 1 // NULL // C
 	msg_len += 1 // NULL
 	c.write_int32(msg_len)!
@@ -131,7 +195,7 @@ fn (mut c PGConn) write_error_or_notice(msg_type u8, severity string, err IError
 	c.write_string(severity)!
 
 	c.write_byte(`M`)!
-	c.write_string(err.msg())!
+	c.write_string(message)!
 
 	c.write_byte(`C`)!
 	c.write_string(sqlstate)!
@@ -174,20 +238,32 @@ fn (mut c PGConn) read_byte() !u8 {
 	return c.read_bytes(1)![0]
 }
 
-// read_bytes returns the next n bytes. If the server did not receive them
-// yet, it waits for them.
-fn (mut c PGConn) read_bytes(n int) ![]u8 {
-	for c.in.len < n {
-		mut buf := []u8{len: 4096}
-		read := c.conn.read(mut buf)!
+// receive waits until the server received at least n bytes that it did not
+// read yet.
+fn (mut c PGConn) receive(n int) ! {
+	for c.in.len - c.in_at < n {
+		// Remove the bytes that the server read, thus the buffer does not
+		// continue to grow.
+		if c.in_at > 0 {
+			unsafe { vmemmove(c.in.data, c.in.data + c.in_at, c.in.len - c.in_at) }
+			c.in.len -= c.in_at
+			c.in_at = 0
+		}
+		c.in.reserve(4096)
+		read := c.conn.read_ptr(unsafe { c.in.data + c.in.len }, c.in.cap - c.in.len)!
 		if read == 0 {
 			return error('connection closed')
 		}
-		c.in << buf[..read]
+		c.in.len += read
 	}
+}
 
-	bytes := c.in[..n].clone()
-	c.in = c.in[n..].clone()
+// read_bytes returns the next n bytes. If the server did not receive them
+// yet, it waits for them.
+fn (mut c PGConn) read_bytes(n int) ![]u8 {
+	c.receive(n)!
+	bytes := unsafe { (c.in.data + c.in_at).vbytes(n) }.clone()
+	c.in_at += n
 
 	return bytes
 }
@@ -227,12 +303,12 @@ fn (mut c PGConn) read_startup_message() !string {
 	mut database := ''
 	mut n := 8
 	for n < msg_len - 1 {
-		name, n1 := c.read_string()!
-		value, n2 := c.read_string()!
-		if name == 'database' {
-			database = value
+		name := c.read_string()!
+		value := c.read_string()!
+		if name.text == 'database' {
+			database = value.text.clone()
 		}
-		n += n1 + n2
+		n += name.octets + value.octets
 	}
 
 	if c.read_byte()! != 0 {
@@ -246,9 +322,9 @@ fn (mut c PGConn) read_query() !string {
 	// Read the length, but do not use it, because the string ends with a zero
 	// byte.
 	c.read_int32()!
-	query, _ := c.read_string()!
+	query := c.read_string()!
 
-	return query
+	return query.text.clone()
 }
 
 // read_message reads the rest of a message of the extended query protocol,
@@ -334,11 +410,13 @@ fn (mut c PGConn) write_columns(columns []Column, formats []int) ! {
 }
 
 fn (mut c PGConn) write_byte(b u8) ! {
-	c.out << b
+	c.out.push(&b, 1)
 }
 
 fn (mut c PGConn) write_bytes(b []u8) ! {
-	c.out << b
+	if b.len > 0 {
+		c.out.push(b.data, b.len)
+	}
 }
 
 // write_row_description describes the columns of a result. formats are the
@@ -450,31 +528,50 @@ fn pg_text(v Value) ?string {
 	return v.str()
 }
 
+// pg_time_zone_text is a time zone (in minutes) in the text format of
+// PostgreSQL, such as "+05:30", or "+05" for whole hours.
+fn pg_time_zone_text(time_zone i16) string {
+	sign := if time_zone < 0 { '-' } else { '+' }
+	minutes := if time_zone < 0 { -int(time_zone) } else { int(time_zone) }
+	if minutes % 60 == 0 {
+		return '${sign}${minutes / 60:02}'
+	}
+
+	return '${sign}${minutes / 60:02}:${minutes % 60:02}'
+}
+
 // pg_time_text is a TIME or TIMESTAMP in the text format of PostgreSQL
 // (DateStyle ISO):
 //
 // - A space between the date and the time.
 // - No zeros at the end of the fractional seconds.
 // - A time zone such as "+05:30", or "+05" for whole hours.
+//
+// It is manualfree, with a local for each part, because -autofree does not free
+// the old string of += (https://github.com/vlang/v/issues/33541). It also does
+// not free the result of an if expression, or a call result that is a receiver.
+@[manualfree]
 fn pg_time_text(t Time) string {
-	mut s := t.str_time()
-	fraction := t.str_fractional_seconds(t.typ.size).trim_right('0')
-	if fraction.len > 1 {
-		s += fraction
-	}
-	if t.typ.typ in [.is_time_with_time_zone, .is_timestamp_with_time_zone] {
-		mut time_zone := int(t.time_zone)
-		s += if time_zone < 0 { '-' } else { '+' }
-		if time_zone < 0 {
-			time_zone = -time_zone
+	is_timestamp := t.typ.typ in [.is_timestamp_without_time_zone, .is_timestamp_with_time_zone]
+	has_time_zone := t.typ.typ in [.is_time_with_time_zone, .is_timestamp_with_time_zone]
+
+	date := if is_timestamp { t.str_date() } else { '' }
+	date_separator := if is_timestamp { ' ' } else { '' }
+	clock := t.str_time()
+	all_fraction := t.str_fractional_seconds(t.typ.size)
+	trimmed := all_fraction.trim_right('0')
+	fraction := if trimmed.len > 1 { trimmed.clone() } else { '' }
+	zone := if has_time_zone { pg_time_zone_text(t.time_zone) } else { '' }
+	s := '${date}${date_separator}${clock}${fraction}${zone}'
+	$if autofree {
+		unsafe {
+			date.free()
+			clock.free()
+			all_fraction.free()
+			trimmed.free()
+			fraction.free()
+			zone.free()
 		}
-		s += '${time_zone / 60:02}'
-		if time_zone % 60 != 0 {
-			s += ':${time_zone % 60:02}'
-		}
-	}
-	if t.typ.typ in [.is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
-		s = t.str_date() + ' ' + s
 	}
 
 	return s
@@ -523,38 +620,57 @@ fn (mut c PGConn) write_ready_for_query() ! {
 }
 
 fn (mut c PGConn) read_int32() !int {
-	return int(binary.big_endian_u32(c.read_bytes(4)!))
+	c.receive(4)!
+	b := unsafe { c.in.data + c.in_at }
+	c.in_at += 4
+	return unsafe { int(u32(b[0]) << 24 | u32(b[1]) << 16 | u32(b[2]) << 8 | u32(b[3])) }
 }
 
 fn (mut c PGConn) write_int16(x i16) ! {
-	mut bytes := []u8{len: 2}
-	binary.big_endian_put_u16(mut bytes, u16(x))
-	c.out << bytes
+	bytes := [u8(u16(x) >> 8), u8(x)]!
+	c.out.push(&bytes[0], 2)
 }
 
 fn (mut c PGConn) write_int32(x int) ! {
-	mut bytes := []u8{len: 4}
-	binary.big_endian_put_u32(mut bytes, u32(x))
-	c.out << bytes
+	bytes := [u8(u32(x) >> 24), u8(u32(x) >> 16), u8(u32(x) >> 8), u8(x)]!
+	c.out.push(&bytes[0], 4)
 }
 
-// read_string reads a string that ends with a zero byte. The number of bytes
-// read includes the zero byte.
-fn (mut c PGConn) read_string() !(string, int) {
-	mut bytes := []u8{}
-	for {
-		b := c.read_byte()!
-		if b == 0 {
-			break
+// PGString is a string that read_string read. octets is the number of bytes
+// that it read, with the zero byte. It is a struct, because -autofree does
+// not free the values of a multiple return.
+struct PGString {
+	text   string
+	octets int
+}
+
+// read_string reads a string that ends with a zero byte.
+fn (mut c PGConn) read_string() !PGString {
+	mut end := c.in_at
+	for end >= c.in.len || unsafe { c.in.data[end] } != 0 {
+		if end < c.in.len {
+			end++
+			continue
 		}
-		bytes << b
+		// receive can move the bytes that the server did not read to the start.
+		end -= c.in_at
+		c.receive(end + 1)!
+		end += c.in_at
 	}
 
-	return bytes.bytestr(), bytes.len + 1
+	s := unsafe { (c.in.data + c.in_at).vstring_with_len(end - c.in_at) }.clone()
+	n := end + 1 - c.in_at
+	c.in_at = end + 1
+	return PGString{
+		text:   s
+		octets: n
+	}
 }
 
 fn (mut c PGConn) write_string(s string) ! {
-	c.write_bytes(s.bytes())!
+	if s.len > 0 {
+		c.out.push(s.str, s.len)
+	}
 	c.write_byte(0)!
 }
 
@@ -576,7 +692,8 @@ fn register_pg_functions(mut db Connection, database string) ! {
 		return new_varchar_value(datname)
 	}, vsql_pg_current_database}
 	for prototype, func in functions {
-		db.register_flagged_function(prototype, func.func, [func.feature]) or {
+		features := [func.feature]
+		db.register_flagged_function(prototype, func.func, features) or {
 			if err !is SQLState42723 {
 				return err
 			}
@@ -587,8 +704,10 @@ fn register_pg_functions(mut db Connection, database string) ! {
 // pg_database_name is the name of the only database (see pg_database). It is
 // the name that the client connected with, or "vsql" if it is empty. Only a
 // ServerOptions.connect function can use the name to choose the database.
+// It is a copy, because -autofree frees the result, and database belongs to
+// the caller.
 fn pg_database_name(database string) string {
-	return if database == '' { 'vsql' } else { database }
+	return if database == '' { 'vsql' } else { database.clone() }
 }
 
 struct PGFunction {
@@ -681,71 +800,116 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 	c := db.catalog()
 	pg_tables := {
 		'CREATE VIRTUAL TABLE pg_database (oid INTEGER, datname VARCHAR(255), datdba INTEGER, encoding INTEGER, datcollate VARCHAR(255), datctype VARCHAR(255), datistemplate BOOLEAN, datallowconn BOOLEAN, datconnlimit INTEGER, datlastsysoid INTEGER, datfrozenxid INTEGER, datminmxid INTEGER, dattablespace INTEGER, datacl VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                 fn [datname] (mut t VirtualTable) ! {
-			t.next_values([new_integer_value(pg_database_oid), new_varchar_value(datname),
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [new_integer_value(pg_database_oid), new_varchar_value(datname),
 				new_integer_value(pg_user_oid), new_integer_value(pg_utf8_encoding),
 				new_varchar_value('C'), new_varchar_value('C'), new_boolean_value(false),
 				new_boolean_value(true), new_integer_value(-1), new_integer_value(pg_last_system_oid),
 				new_integer_value(0), new_integer_value(0),
-				new_integer_value(pg_default_tablespace_oid), new_null_value(.is_varchar)])
+				new_integer_value(pg_default_tablespace_oid), new_null_value(.is_varchar)]
+			t.next_values(row_values)
 			t.done()
 		}
 		'CREATE VIRTUAL TABLE pg_namespace (oid INTEGER, nspname VARCHAR(255), nspowner INTEGER, nspacl VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           fn [c] (mut t VirtualTable) ! {
 			// The built-in types (pg_type) are in pg_catalog.
-			t.next_values([new_integer_value(pg_catalog_namespace_oid),
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			catalog_values := [new_integer_value(pg_catalog_namespace_oid),
 				new_varchar_value('pg_catalog'), new_integer_value(pg_user_oid),
-				new_null_value(.is_varchar)])
-			namespaces, _ := pg_oids(c, mut t.conn)!
-			for name, oid in namespaces {
-				t.next_values([new_integer_value(oid), new_varchar_value(name),
-					new_integer_value(pg_user_oid), new_null_value(.is_varchar)])
+				new_null_value(.is_varchar)]
+			t.next_values(catalog_values)
+			oids := pg_oids(c, mut t.conn)!
+			for name, oid in oids.namespaces {
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [new_integer_value(oid), new_varchar_value(name),
+					new_integer_value(pg_user_oid), new_null_value(.is_varchar)]
+				t.next_values(row_values)
 			}
 			t.done()
 		}
 		// relkind is 'r' for a table, or 'v' for a view (also the views of the
 		// INFORMATION_SCHEMA). The number of rows is not known (-1).
 		'CREATE VIRTUAL TABLE pg_class (oid INTEGER, relname VARCHAR(255), relnamespace INTEGER, relkind VARCHAR(1), relowner INTEGER, reltuples BIGINT, reltype INTEGER, reloftype INTEGER, relam INTEGER, relfilenode INTEGER, reltablespace INTEGER, relpages INTEGER, relallvisible INTEGER, reltoastrelid INTEGER, relhasindex BOOLEAN, relisshared BOOLEAN, relpersistence VARCHAR(1), relnatts INTEGER, relchecks INTEGER, relhasoids BOOLEAN, relhaspkey BOOLEAN, relhasrules BOOLEAN, relhastriggers BOOLEAN, relhassubclass BOOLEAN, relrowsecurity BOOLEAN, relforcerowsecurity BOOLEAN, relispopulated BOOLEAN, relreplident VARCHAR(1), relispartition BOOLEAN, relfrozenxid INTEGER, relminmxid INTEGER, relacl VARCHAR(255), reloptions VARCHAR(255), relpartbound VARCHAR(255))': fn [c] (mut t VirtualTable) ! {
-			namespaces, tables := pg_oids(c, mut t.conn)!
+			oids := pg_oids(c, mut t.conn)!
 			for table in c.information_schema_tables(mut t.conn)! {
-				t.next_values([new_integer_value(tables[table.name.storage_id()]),
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [
+					new_integer_value(oids.tables[table.name.storage_id()]),
 					new_varchar_value(table.name.entity_name),
-					new_integer_value(namespaces[table.name.schema_name]),
+					new_integer_value(oids.namespaces[table.name.schema_name]),
 					new_varchar_value(if table.is_virtual { 'v' } else { 'r' }),
-					new_integer_value(pg_user_oid), new_bigint_value(-1), new_integer_value(0),
-					new_integer_value(0), new_integer_value(0), new_integer_value(0),
-					new_integer_value(0), new_integer_value(0), new_integer_value(0),
-					new_integer_value(0), new_boolean_value(table.primary_key.len > 0),
-					new_boolean_value(false), new_varchar_value('p'),
+					new_integer_value(pg_user_oid),
+					new_bigint_value(-1),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_boolean_value(table.primary_key.len > 0),
+					new_boolean_value(false),
+					new_varchar_value('p'),
 					new_integer_value(table.columns.len),
-					new_integer_value(table.check_constraints.len), new_boolean_value(false),
-					new_boolean_value(table.primary_key.len > 0), new_boolean_value(false),
-					new_boolean_value(false), new_boolean_value(false), new_boolean_value(false),
-					new_boolean_value(false), new_boolean_value(true), new_varchar_value('d'),
-					new_boolean_value(false), new_integer_value(0), new_integer_value(0),
-					new_null_value(.is_varchar), new_null_value(.is_varchar),
-					new_null_value(.is_varchar)])
+					new_integer_value(table.check_constraints.len),
+					new_boolean_value(false),
+					new_boolean_value(table.primary_key.len > 0),
+					new_boolean_value(false),
+					new_boolean_value(false),
+					new_boolean_value(false),
+					new_boolean_value(false),
+					new_boolean_value(false),
+					new_boolean_value(true),
+					new_varchar_value('d'),
+					new_boolean_value(false),
+					new_integer_value(0),
+					new_integer_value(0),
+					new_null_value(.is_varchar),
+					new_null_value(.is_varchar),
+					new_null_value(.is_varchar),
+				]
+				t.next_values(row_values)
 			}
 			t.done()
 		}
 		// The columns of each table, numbered from 1.
 		'CREATE VIRTUAL TABLE pg_attribute (attrelid INTEGER, attname VARCHAR(255), atttypid INTEGER, attstattarget INTEGER, attlen INTEGER, attnum INTEGER, attndims INTEGER, attcacheoff INTEGER, atttypmod INTEGER, attbyval BOOLEAN, attstorage VARCHAR(1), attalign VARCHAR(1), attnotnull BOOLEAN, atthasdef BOOLEAN, attidentity VARCHAR(1), attgenerated VARCHAR(1), attisdropped BOOLEAN, attislocal BOOLEAN, attinhcount INTEGER, attcollation INTEGER, attacl VARCHAR(255), attoptions VARCHAR(255), attfdwoptions VARCHAR(255))':                                                                                                                                                                                                                                                     fn [c] (mut t VirtualTable) ! {
-			_, tables := pg_oids(c, mut t.conn)!
+			oids := pg_oids(c, mut t.conn)!
 			for table in c.information_schema_tables(mut t.conn)! {
 				for i, column in table.columns {
 					pg_type := pg_type_of(column.typ.typ)
-					t.next_values([new_integer_value(tables[table.name.storage_id()]),
-						new_varchar_value(column.name.sub_entity_name), new_integer_value(pg_type.oid),
-						new_integer_value(-1), new_integer_value(pg_type.len),
-						new_integer_value(i + 1), new_integer_value(0), new_integer_value(-1),
+					// A local, because -autofree does not free an array literal that is
+					// an argument (https://github.com/vlang/v/issues/33491).
+					row_values := [
+						new_integer_value(oids.tables[table.name.storage_id()]),
+						new_varchar_value(column.name.sub_entity_name),
+						new_integer_value(pg_type.oid),
+						new_integer_value(-1),
+						new_integer_value(pg_type.len),
+						new_integer_value(i + 1),
+						new_integer_value(0),
+						new_integer_value(-1),
 						new_integer_value(pg_typmod(column.typ)),
-						new_boolean_value(pg_type.len > 0 && pg_type.len <= 8), new_varchar_value('p'),
+						new_boolean_value(pg_type.len > 0 && pg_type.len <= 8),
+						new_varchar_value('p'),
 						new_varchar_value('i'),
 						new_boolean_value(is_known_not_nullable(table, column)),
 						new_boolean_value(column.default_value != none),
 						new_varchar_value(if column.identity != none { 'd' } else { '' }),
-						new_varchar_value(''), new_boolean_value(false), new_boolean_value(true),
-						new_integer_value(0), new_integer_value(pg_collation_of(c, column.typ)),
-						new_null_value(.is_varchar), new_null_value(.is_varchar),
-						new_null_value(.is_varchar)])
+						new_varchar_value(''),
+						new_boolean_value(false),
+						new_boolean_value(true),
+						new_integer_value(0),
+						new_integer_value(pg_collation_of(c, column.typ)),
+						new_null_value(.is_varchar),
+						new_null_value(.is_varchar),
+						new_null_value(.is_varchar),
+					]
+					t.next_values(row_values)
 				}
 			}
 			t.done()
@@ -753,15 +917,18 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 		// The defaults of the columns. pg_get_expr returns adbin with no
 		// change.
 		'CREATE VIRTUAL TABLE pg_attrdef (oid INTEGER, adrelid INTEGER, adnum INTEGER, adbin VARCHAR(4000), adsrc VARCHAR(4000))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                fn [c] (mut t VirtualTable) ! {
-			_, tables := pg_oids(c, mut t.conn)!
+			oids := pg_oids(c, mut t.conn)!
 			for table in c.information_schema_tables(mut t.conn)! {
 				for i, column in table.columns {
 					if column.default_value != none {
-						t.next_values([new_integer_value(0),
-							new_integer_value(tables[table.name.storage_id()]),
+						// A local, because -autofree does not free an array literal that is
+						// an argument (https://github.com/vlang/v/issues/33491).
+						row_values := [new_integer_value(0),
+							new_integer_value(oids.tables[table.name.storage_id()]),
 							new_integer_value(i + 1),
 							new_varchar_value(escape_definition_strings(column.default_text)),
-							new_varchar_value(escape_definition_strings(column.default_text))])
+							new_varchar_value(escape_definition_strings(column.default_text))]
+						t.next_values(row_values)
 					}
 				}
 			}
@@ -769,12 +936,17 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 		}
 		// The tables (but not the views) of each schema.
 		'CREATE VIRTUAL TABLE pg_statio_user_tables (relid INTEGER, schemaname VARCHAR(255), relname VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              fn [c] (mut t VirtualTable) ! {
-			_, tables := pg_oids(c, mut t.conn)!
+			oids := pg_oids(c, mut t.conn)!
 			for table in c.information_schema_tables(mut t.conn)! {
 				if !table.is_virtual {
-					t.next_values([new_integer_value(tables[table.name.storage_id()]),
+					// A local, because -autofree does not free an array literal that is
+					// an argument (https://github.com/vlang/v/issues/33491).
+					row_values := [
+						new_integer_value(oids.tables[table.name.storage_id()]),
 						new_varchar_value(table.name.schema_name),
-						new_varchar_value(table.name.entity_name)])
+						new_varchar_value(table.name.entity_name),
+					]
+					t.next_values(row_values)
 				}
 			}
 			t.done()
@@ -783,7 +955,9 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 		// no user-defined types.
 		'CREATE VIRTUAL TABLE pg_type (oid INTEGER, typname VARCHAR(255), typnamespace INTEGER, typowner INTEGER, typlen INTEGER, typbyval BOOLEAN, typtype VARCHAR(1), typcategory VARCHAR(1), typispreferred BOOLEAN, typisdefined BOOLEAN, typdelim VARCHAR(1), typrelid INTEGER, typelem INTEGER, typarray INTEGER, typinput VARCHAR(255), typoutput VARCHAR(255), typreceive VARCHAR(255), typsend VARCHAR(255), typmodin VARCHAR(255), typmodout VARCHAR(255), typanalyze VARCHAR(255), typalign VARCHAR(1), typstorage VARCHAR(1), typnotnull BOOLEAN, typbasetype INTEGER, typtypmod INTEGER, typndims INTEGER, typcollation INTEGER, typdefaultbin VARCHAR(255), typdefault VARCHAR(255), typacl VARCHAR(255))':                                                                         fn (mut t VirtualTable) ! {
 			for typ in pg_types {
-				t.next_values([new_integer_value(typ.oid), new_varchar_value(typ.name),
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [new_integer_value(typ.oid), new_varchar_value(typ.name),
 					new_integer_value(pg_catalog_namespace_oid), new_integer_value(pg_user_oid),
 					new_integer_value(typ.len), new_boolean_value(typ.len > 0 && typ.len <= 8),
 					new_varchar_value('b'), new_varchar_value(typ.category), new_boolean_value(false),
@@ -795,23 +969,30 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 					new_varchar_value('p'), new_boolean_value(false), new_integer_value(0),
 					new_integer_value(-1), new_integer_value(0), new_integer_value(0),
 					new_null_value(.is_varchar), new_null_value(.is_varchar),
-					new_null_value(.is_varchar)])
+					new_null_value(.is_varchar)]
+				t.next_values(row_values)
 			}
 			t.done()
 		}
 		// The only user (see pg_get_userbyid).
 		'CREATE VIRTUAL TABLE pg_roles (oid INTEGER, rolname VARCHAR(255), rolsuper BOOLEAN, rolinherit BOOLEAN, rolcreaterole BOOLEAN, rolcreatedb BOOLEAN, rolcanlogin BOOLEAN, rolreplication BOOLEAN, rolconnlimit INTEGER, rolpassword VARCHAR(255), rolvaliduntil VARCHAR(255), rolbypassrls BOOLEAN, rolconfig VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                             fn (mut t VirtualTable) ! {
-			t.next_values([new_integer_value(pg_user_oid), new_varchar_value('vsql'),
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [new_integer_value(pg_user_oid), new_varchar_value('vsql'),
 				new_boolean_value(true), new_boolean_value(true), new_boolean_value(true),
 				new_boolean_value(true), new_boolean_value(true), new_boolean_value(false),
 				new_integer_value(-1), new_varchar_value('********'), new_null_value(.is_varchar),
-				new_boolean_value(true), new_null_value(.is_varchar)])
+				new_boolean_value(true), new_null_value(.is_varchar)]
+			t.next_values(row_values)
 			t.done()
 		}
 		'CREATE VIRTUAL TABLE pg_tablespace (oid INTEGER, spcname VARCHAR(255), spcowner INTEGER, spcacl VARCHAR(255), spcoptions VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 fn (mut t VirtualTable) ! {
-			t.next_values([new_integer_value(pg_default_tablespace_oid),
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [new_integer_value(pg_default_tablespace_oid),
 				new_varchar_value('pg_default'), new_integer_value(pg_user_oid),
-				new_null_value(.is_varchar), new_null_value(.is_varchar)])
+				new_null_value(.is_varchar), new_null_value(.is_varchar)]
+			t.next_values(row_values)
 			t.done()
 		}
 		// The run-time parameters, see pg_parameters.
@@ -819,10 +1000,13 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 			mut settings := pg_parameters.clone()
 			settings['search_path'] = 'PUBLIC'
 			for name, value in settings {
-				t.next_values([new_varchar_value(name), new_varchar_value(value),
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [new_varchar_value(name), new_varchar_value(value),
 					new_null_value(.is_varchar), new_varchar_value(''), new_varchar_value(''),
 					new_varchar_value('string'), new_varchar_value('default'),
-					new_varchar_value(value), new_varchar_value(value)])
+					new_varchar_value(value), new_varchar_value(value)]
+				t.next_values(row_values)
 			}
 			t.done()
 		}
@@ -837,41 +1021,59 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 		// The only encoding (UTF8), the collations, the index access
 		// method (btree) and the built-in languages.
 		'CREATE VIRTUAL TABLE pg_conversion (oid INTEGER, conname VARCHAR(255), connamespace INTEGER, conowner INTEGER, conforencoding INTEGER, contoencoding INTEGER, conproc VARCHAR(255), condefault BOOLEAN)':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                fn (mut t VirtualTable) ! {
-			t.next_values([new_integer_value(12000), new_varchar_value('utf8'),
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [new_integer_value(12000), new_varchar_value('utf8'),
 				new_integer_value(pg_catalog_namespace_oid), new_integer_value(pg_user_oid),
 				new_integer_value(pg_utf8_encoding), new_integer_value(pg_utf8_encoding),
-				new_varchar_value('-'), new_boolean_value(true)])
+				new_varchar_value('-'), new_boolean_value(true)]
+			t.next_values(row_values)
 			t.done()
 		}
 		'CREATE VIRTUAL TABLE pg_collation (oid INTEGER, collname VARCHAR(255), collnamespace INTEGER, collowner INTEGER, collprovider VARCHAR(1), collencoding INTEGER, collcollate VARCHAR(255), collctype VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      fn [c] (mut t VirtualTable) ! {
-			t.next_values([new_integer_value(100), new_varchar_value('default'),
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [new_integer_value(100), new_varchar_value('default'),
 				new_integer_value(pg_catalog_namespace_oid), new_integer_value(pg_user_oid),
 				new_varchar_value('d'), new_integer_value(-1), new_varchar_value(''),
-				new_varchar_value('')])
+				new_varchar_value('')]
+			t.next_values(row_values)
 			// Each collation of the catalog (see all_collations) is in the
 			// namespace of its schema.
-			namespaces, _ := pg_oids(c, mut t.conn)!
-			for i, collation in c.all_collations() {
-				t.next_values([new_integer_value(pg_collation_oid + i),
+			oids := pg_oids(c, mut t.conn)!
+			// A local, because -autofree does not free a call result that is the
+			// source of a for-in loop.
+			collations := c.all_collations()
+			for i, collation in collations {
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				collation_values := [new_integer_value(pg_collation_oid + i),
 					new_varchar_value(collation.name.entity_name),
-					new_integer_value(namespaces[collation.name.schema_name]),
+					new_integer_value(oids.namespaces[collation.name.schema_name]),
 					new_integer_value(pg_user_oid), new_varchar_value('c'),
 					new_integer_value(pg_utf8_encoding), new_varchar_value('C'),
-					new_varchar_value('C')])
+					new_varchar_value('C')]
+				t.next_values(collation_values)
 			}
 			t.done()
 		}
 		'CREATE VIRTUAL TABLE pg_am (oid INTEGER, amname VARCHAR(255), amhandler VARCHAR(255), amtype VARCHAR(1))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               fn (mut t VirtualTable) ! {
-			t.next_values([new_integer_value(403), new_varchar_value('btree'),
-				new_varchar_value('bthandler'), new_varchar_value('i')])
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [new_integer_value(403), new_varchar_value('btree'),
+				new_varchar_value('bthandler'), new_varchar_value('i')]
+			t.next_values(row_values)
 			t.done()
 		}
 		'CREATE VIRTUAL TABLE pg_language (oid INTEGER, lanname VARCHAR(255), lanowner INTEGER, lanispl BOOLEAN, lanpltrusted BOOLEAN, lanplcallfoid INTEGER, laninline INTEGER, lanvalidator INTEGER, lanacl VARCHAR(255))':                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     fn (mut t VirtualTable) ! {
 			for i, name in ['internal', 'c', 'sql'] {
-				t.next_values([new_integer_value(12 + i), new_varchar_value(name),
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [new_integer_value(12 + i), new_varchar_value(name),
 					new_integer_value(pg_user_oid), new_boolean_value(false),
 					new_boolean_value(name == 'sql'), new_integer_value(0), new_integer_value(0),
-					new_integer_value(0), new_null_value(.is_varchar)])
+					new_integer_value(0), new_null_value(.is_varchar)]
+				t.next_values(row_values)
 			}
 			t.done()
 		}
@@ -1080,7 +1282,15 @@ const pg_collation_oid = 12100
 // storage_id) for the PostgreSQL system catalog. The oids start at 16384, like
 // the objects that a PostgreSQL user creates. The schemas come first (ordered
 // by name), and then the tables (in the order of information_schema_tables).
-fn pg_oids(c &CatalogConnection, mut conn Connection) !(map[string]int, map[string]int) {
+// PgOids is the result of pg_oids. It is a struct, because -autofree does not
+// free the locals of a function with more than one return value
+// (https://github.com/vlang/v/issues/34316).
+struct PgOids {
+	namespaces map[string]int
+	tables     map[string]int
+}
+
+fn pg_oids(c &CatalogConnection, mut conn Connection) !PgOids {
 	mut names := c.storage.schemas.keys()
 	// A file from before the VSQL schema can have a schema with that name
 	// already.
@@ -1103,7 +1313,7 @@ fn pg_oids(c &CatalogConnection, mut conn Connection) !(map[string]int, map[stri
 		oid++
 	}
 
-	return namespaces, tables
+	return PgOids{namespaces, tables}
 }
 
 fn pg_empty_table(mut t VirtualTable) ! {

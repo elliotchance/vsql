@@ -60,7 +60,13 @@ mut:
 	// aggregated_columns are the column references in the argument of the
 	// aggregate function that it compiles now. They show which query the
 	// function is an aggregate of (see aggregation_scope).
+	//
+	// The list starts at aggregated_start. An aggregate function in an
+	// argument starts a new list after it (see begin_aggregated_columns).
+	// This is one array, because -autofree does not free an array that an
+	// assignment to a field replaces.
 	aggregated_columns []AggregatedColumn
+	aggregated_start   int
 	// outer_references is the number of the outer references that it compiled
 	// (see Identifier.compile_outer), and outer_columns are their names.
 	outer_references int
@@ -78,7 +84,8 @@ mut:
 	// unless the whole sort key is also in the select list.
 	//
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26.d
-	distinct_columns ?[]Column
+	distinct_columns     []Column
+	has_distinct_columns bool
 	// result_columns is set while it compiles an ORDER BY, see
 	// set_result_columns.
 	result_columns map[string][]ValueExpression
@@ -247,26 +254,69 @@ struct AggregatedColumn {
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6 and 8
 fn (c Compiler) aggregation_scope() !int {
-	if c.aggregated_columns.len == 0 {
+	start := c.aggregated_start
+	if c.aggregated_columns.len == start {
 		return c.aggregation_query or { -1 }
 	}
 
+	// Indexes, because -autofree copies each value of a for loop.
+	mut all_outer := true
+	for i in start .. c.aggregated_columns.len {
+		if c.aggregated_columns[i].scope < 0 {
+			all_outer = false
+		}
+	}
 	mut scope := -1
-	if c.aggregated_columns.all(it.scope >= 0) {
-		for column in c.aggregated_columns {
-			if column.scope > scope {
-				scope = column.scope
+	if all_outer {
+		for i in start .. c.aggregated_columns.len {
+			if c.aggregated_columns[i].scope > scope {
+				scope = c.aggregated_columns[i].scope
 			}
 		}
 	}
 
-	for column in c.aggregated_columns {
-		if column.ungrouped && column.scope != scope {
-			return sqlstate_42803(column.name)
+	for i in start .. c.aggregated_columns.len {
+		if c.aggregated_columns[i].ungrouped && c.aggregated_columns[i].scope != scope {
+			return sqlstate_42803(c.aggregated_columns[i].name)
 		}
 	}
 
 	return scope
+}
+
+// begin_aggregated_columns starts a new list of aggregated_columns, for the
+// argument of an aggregate function. It returns the start of the list before
+// it, for end_aggregated_columns.
+fn (mut c Compiler) begin_aggregated_columns() int {
+	start := c.aggregated_start
+	c.aggregated_start = c.aggregated_columns.len
+	return start
+}
+
+// end_aggregated_columns removes the list that begin_aggregated_columns
+// started, and goes back to the list before it (from start).
+fn (mut c Compiler) end_aggregated_columns(start int) {
+	c.truncate_aggregated_columns(c.aggregated_start)
+	c.aggregated_start = start
+}
+
+// truncate_aggregated_columns keeps only the first n aggregated_columns.
+// With -autofree, trim frees the names of the others.
+fn (mut c Compiler) truncate_aggregated_columns(n int) {
+	c.aggregated_columns.trim(n)
+}
+
+// aggregated_copy is a copy of the aggregated_columns from start.
+fn (c &Compiler) aggregated_copy(start int) []AggregatedColumn {
+	mut columns := []AggregatedColumn{cap: c.aggregated_columns.len - start}
+	for i in start .. c.aggregated_columns.len {
+		columns << AggregatedColumn{
+			scope:     c.aggregated_columns[i].scope
+			name:      c.aggregated_columns[i].name.clone()
+			ungrouped: c.aggregated_columns[i].ungrouped
+		}
+	}
+	return columns
 }
 
 // set_grouping_columns sets grouping_columns before vsql compiles an ORDER BY.
@@ -289,8 +339,13 @@ fn (mut c Compiler) set_grouping_columns(body SimpleTable) ! {
 		|| query.table_expression.having_clause != none
 	if query.exprs is []SelectSublist {
 		for item in query.exprs {
-			if item is DerivedColumn && item.expr.compile(mut select_list)!.contains_agg {
-				is_grouped = true
+			if item is DerivedColumn {
+				// A local, because -autofree does not free a call result that
+				// is a receiver.
+				compiled := item.expr.compile(mut select_list)!
+				if compiled.contains_agg {
+					is_grouped = true
+				}
 			}
 		}
 	}
@@ -398,7 +453,10 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Bound
 	// Z is compiled with the restrictions. Thus, if Z is not deterministic,
 	// this returns an error.
 	if term := z {
-		if !term.compile(mut c)!.typ.typ.is_interval() {
+		// A local, because -autofree does not free a call result that is a
+		// receiver.
+		compiled := term.compile(mut c)!
+		if !compiled.typ.typ.is_interval() {
 			return e.compile(mut c)!
 		}
 	}
@@ -509,10 +567,10 @@ type EvalFn = fn (mut conn Connection, e &BoundExpr, data Row, params map[string
 // FoldedValue) is changed in the expression, with "unsafe { &(e.data as T) }".
 //
 // Each BoundExpr has space for the largest type of data. Thus, a type of data
-// keeps a large value (such as a SubqueryPlan or a JsonPath) as a reference,
-// so that a BoundExpr stays small. A function has many BoundExprs on its stack.
-// With large BoundExprs, a stack frame was approximately 64 KB, and tcc on
-// ARM64 compiled such a function incorrectly.
+// keeps a large value as a reference (such as a SubqueryPlan) or in an array of
+// one element (see JsonApiData). A BoundExpr then stays small. A function has
+// many BoundExprs on its stack. With large BoundExprs, a stack frame was
+// approximately 64 KB, and tcc on ARM64 compiled such a function incorrectly.
 type BoundData = AtTimeZoneData
 	| BooleanTestData
 	| BoxedParameter
@@ -571,6 +629,30 @@ type BoundData = AtTimeZoneData
 	| UniqueData
 	| Value
 	| bool
+
+// CheckedExpr is the type of an expression that vsql compiles only to check
+// it, and if it contains an aggregate function (see Compiler.check).
+struct CheckedExpr {
+	typ          Type
+	contains_agg bool
+}
+
+// check compiles expr to find errors, its type and if it has an aggregate
+// function. The planner is manualfree, so it uses check: -autofree then frees
+// the compiled expression here.
+fn (mut c Compiler) check(expr ValueExpression) !CheckedExpr {
+	compiled := expr.compile(mut c)!
+	// A copy of the type, because -autofree frees compiled.
+	return CheckedExpr{own_value(compiled.typ), compiled.contains_agg}
+}
+
+// check_boolean is check for a condition, which must be a boolean.
+fn (mut c Compiler) check_boolean(expr BooleanValueExpression) !CheckedExpr {
+	mut compiled := expr.compile(mut c)!
+	c.set_boolean_type(mut compiled)
+	// A copy of the type, because -autofree frees compiled.
+	return CheckedExpr{own_value(compiled.typ), compiled.contains_agg}
+}
 
 // NoData is the BoundData of an expression that needs only its operands.
 struct NoData {}
@@ -642,14 +724,32 @@ fn compile_all(exprs []ValueExpression, mut c Compiler) ![]BoundExpr {
 // empty after). It pops the rows, so that it does not copy them.
 fn flatten(mut rows [][]BoundExpr) []BoundExpr {
 	mut reversed := [][]BoundExpr{cap: rows.len}
+	mut total := 0
+	for i in 0 .. rows.len {
+		total += rows[i].len
+	}
 	for rows.len > 0 {
 		reversed << rows.pop()
 	}
-	mut fields := []BoundExpr{}
+	// The array has its final size, because -autofree does not free the
+	// memory that an array outgrows (https://github.com/vlang/v/issues/32977).
+	mut fields := []BoundExpr{cap: total}
 	for reversed.len > 0 {
-		fields << reversed.pop()
+		mut row := reversed.pop()
+		append_moved(mut fields, mut row)
 	}
 	return fields
+}
+
+// append_moved appends the expressions of b to a, in order, and b is then
+// empty. Each one is popped, so that it moves without a copy. -autofree frees
+// b (now empty) in the caller. "a << b" also moves them, but then -autofree
+// does not free the memory of b.
+fn append_moved(mut a []BoundExpr, mut b []BoundExpr) {
+	b.reverse_in_place()
+	for b.len > 0 {
+		a << b.pop()
+	}
 }
 
 // bound_expr returns an expression (see BoundExpr) of the operation op, with
@@ -741,7 +841,10 @@ fn (e BoundExpr) key_in(lets []voidptr) ?string {
 		// A LET REF outside of its LET has the address of its slot.
 		i := lets.index(let_slot(e))
 		depth := if i >= 0 { '${lets.len - 1 - i}' } else { '${let_slot(e)}' }
-		return '${let_ref_op} ${depth} ${e.typ}'
+		// A copy, because -autofree does not free an interpolation that a ?string
+		// function returns, but it frees the receiver of clone
+		// (https://github.com/vlang/v/issues/35796).
+		return '${let_ref_op} ${depth} ${e.typ}'.clone()
 	}
 
 	mut args := []string{cap: e.args.len}
@@ -754,15 +857,13 @@ fn (e BoundExpr) key_in(lets []voidptr) ?string {
 			args << arg.key_in(lets)?
 		}
 	}
+	typ := e.typ.str()
+	joined := args.join(', ')
 
-	return '${e.op} ${e.typ}(${args.join(', ')})'
-}
-
-fn (c BoundExpr) with_agg(contains_agg bool) BoundExpr {
-	return BoundExpr{
-		...c
-		contains_agg: contains_agg
-	}
+	// A copy, because -autofree does not free an interpolation that a ?string
+	// function returns, but it frees the receiver of clone
+	// (https://github.com/vlang/v/issues/35796).
+	return '${e.op} ${typ}(${joined})'.clone()
 }
 
 const fold_op = 'FOLD'
@@ -791,27 +892,10 @@ struct DeferredError {
 	err IError
 }
 
-// fold returns e with a run that calculates a constant expression only one
-// time, and then returns the same value. The value keeps its type, so
-// "1.5 + 1.5" is still a NUMERIC.
-//
-// vsql calculates the value when it compiles the expression. These are the
-// exceptions:
-//
-// - An error (such as "1 / 0") is not raised then. The expression raises the
-//   same error each time that it runs. Thus, the error occurs only if there is
-//   a row, the same as for an expression that is not constant.
-// - An expression that reads a ParamBox (see reads_box) is calculated at the
-//   first row. vsql calculates it again each time that a kept plan runs.
-// - A warning (such as of a CAST that truncates a string) is not added then.
-//   Each time that the expression runs, it adds the same warnings. Thus, a
-//   warning occurs once for each row, the same as for an expression that is
-//   not constant.
-fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
-	if !e.constant || !c.conn.optimization_enabled(constant_optimization(e)) {
-		return e
-	}
-
+// fold_always is fold for an expression that folds_expr accepts. It never
+// returns e itself, so -autofree can free e after the call (it does not free
+// e after fold, which can return e).
+fn (e BoundExpr) fold_always(mut c Compiler) BoundExpr {
 	folded := BoundExpr{
 		eval_fn:           eval_folded
 		op:                fold_op
@@ -832,8 +916,11 @@ fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
 	// column.
 	mut conn := c.conn
 	mut deferred := ?IError(none)
-	result := e.eval_keeping_warnings(mut conn, Row{}, c.params) or {
+	// The copy in folded, because the address of e makes V copy e to the heap.
+	result := folded.args[0].eval_keeping_warnings(mut conn, Row{}, c.params) or {
+		// The assignment copies err.
 		deferred = err
+		drop_error(err)
 		FoldedWarnings{}
 	}
 	value := result.value
@@ -861,18 +948,41 @@ fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
 	}
 }
 
+// BoundExprBox holds an expression, so that drop_bound_expr can free it.
+struct BoundExprBox {
+	e BoundExpr
+}
+
+// BoundExprsBox holds expressions, so that drop_bound_exprs can free them.
+struct BoundExprsBox {
+	exprs []BoundExpr
+}
+
+// folds_expr is true if fold replaces e (with an expression that has its own
+// copy of e).
+fn (c &Compiler) folds_expr(e BoundExpr) bool {
+	if !e.constant {
+		return false
+	}
+	// A local, because -autofree does not free this call result as an
+	// argument.
+	name := constant_optimization(e)
+	return c.conn.optimization_enabled(name)
+}
+
 // eval_keeping_warnings returns the value of e, and the warnings that it adds.
 // They are not added to conn. Each one is kept, also when there are more than
 // conn keeps (see condition_area_limit).
 fn (e &BoundExpr) eval_keeping_warnings(mut conn Connection, data Row, params map[string]Value) !FoldedWarnings {
-	warnings := conn.warnings
+	// save_warnings moves the warnings, because -autofree frees the warnings
+	// that an assignment replaces.
+	saved := conn.save_warnings()
 	warning_count := conn.warning_count
 	more_conditions := conn.more_conditions
 	condition_area_limit := conn.condition_area_limit
-	conn.warnings = []
 	conn.condition_area_limit = max_int
 	defer {
-		conn.warnings = warnings
+		conn.restore_warnings(saved)
 		conn.warning_count = warning_count
 		conn.more_conditions = more_conditions
 		conn.condition_area_limit = condition_area_limit
@@ -908,37 +1018,63 @@ const fold_param = 'FOLD '
 //
 // An expression that vsql calculates later (it reads a ParamBox), or that
 // fails, has no value yet, so EXPLAIN shows its expression.
+//
+// It is manualfree, because -autofree does not free the call results that are
+// part of the key. The map has its own copy of the key.
+@[manualfree]
 fn (mut c Compiler) keep_fold[T](e T, compiled BoundExpr) BoundExpr {
 	if value := compiled.folded_value() {
-		c.folds[fold_param + e.pstr(c.fold_params())] = value
+		params := c.fold_params()
+		text := e.pstr(params)
+		key := fold_param + text
+		c.folds[key] = value
+		unsafe {
+			free_unfreed_string(key)
+			free_unfreed_string(text)
+			free_map(&params)
+		}
 	}
 	return compiled
 }
 
 // fold_params are the params with the values of folds, for pstr (see
-// fold_text).
+// fold_text). The caller frees the map (see with_folds).
 fn (c &Compiler) fold_params() map[string]Value {
 	return with_folds(c.params, c.folds)
 }
 
-// with_folds is params with the values of folds (see keep_fold).
+// with_folds is a copy of params with the values of folds (see keep_fold). It
+// is always a copy, so the caller can free it with free_map (which does not
+// free the values).
 fn with_folds(params map[string]Value, folds map[string]Value) map[string]Value {
-	if folds.len == 0 {
-		return params
+	// map__set, because clone() and "all[key] = value" copy each value with
+	// -autofree, and free_map does not free it. The maps share the values.
+	mut all := map[string]Value{}
+	for key, _ in params {
+		unsafe { C.map__set(&all, &key, C.map__get_check(&params, &key)) }
 	}
-	mut all := params.clone()
-	for key, value in folds {
-		all[key] = value
+	for key, _ in folds {
+		unsafe { C.map__set(&all, &key, C.map__get_check(&folds, &key)) }
 	}
 	return all
 }
 
 // fold_text is the value of the constant expression that has the text, when
 // vsql calculated it (see keep_fold). If not, it is the text.
+//
+// The function owns text (each caller gives it a call result), so it frees text
+// when it returns the value.
+@[manualfree]
 fn fold_text(text string, params map[string]Value) string {
-	if value := params[fold_param + text] {
+	key := fold_param + text
+	if value := params[key] {
+		unsafe {
+			free_unfreed_string(key)
+			free_unfreed_string(text)
+		}
 		return value.pstr(params)
 	}
+	unsafe { free_unfreed_string(key) }
 	return text
 }
 
@@ -948,29 +1084,44 @@ fn eval_folded(mut conn Connection, e &BoundExpr, data Row, params map[string]Va
 	// PlanCache.generation).
 	if value := folded.value {
 		if folded.generation == conn.plan_cache.generation {
-			for warning in folded.warnings {
-				conn.add_warning(warning)
+			// Indexes and copies, because the connection keeps each
+			// warning, and -autofree frees the copy of a for-in loop.
+			for i in 0 .. folded.warnings.len {
+				conn.add_warning(copy_error(folded.warnings[i]))
 			}
 			return value
 		}
 	}
 
-	result := e.args[0].eval_keeping_warnings(mut conn, data, params)!
-	for warning in result.warnings {
-		conn.add_warning(warning)
+	mut result := e.args[0].eval_keeping_warnings(mut conn, data, params)!
+	// Copies, because the connection and folded both keep the warnings.
+	for i in 0 .. result.warnings.len {
+		conn.add_warning(copy_error(result.warnings[i]))
+	}
+	// The value of an earlier generation has no other owner.
+	$if autofree {
+		if old := folded.value {
+			unsafe { old.free() }
+		}
+		free_errors(mut folded.warnings)
 	}
 	folded.value = result.value
 	folded.generation = conn.plan_cache.generation
 	folded.warnings = result.warnings
+	// folded has a copy of the warnings.
+	$if autofree {
+		free_errors(mut result.warnings)
+	}
 	return result.value
 }
 
 fn eval_folded_warnings(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	folded := e.data as FoldedWarnings
-	for warning in folded.warnings {
-		conn.add_warning(warning)
+	// No local copy of the data, because -autofree frees the copy, and the
+	// expression owns the data. The connection keeps a copy of each warning.
+	for i in 0 .. (e.data as FoldedWarnings).warnings.len {
+		conn.add_warning(copy_error((e.data as FoldedWarnings).warnings[i]))
 	}
-	return folded.value
+	return (e.data as FoldedWarnings).value.clone()
 }
 
 fn eval_constant(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -978,7 +1129,9 @@ fn eval_constant(mut conn Connection, e &BoundExpr, data Row, params map[string]
 }
 
 fn eval_deferred_error(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	return (e.data as DeferredError).err
+	// A copy, because the expression owns its error, and the caller frees the
+	// error that it gets.
+	return copy_error((e.data as DeferredError).err)
 }
 
 const let_op = 'LET'
@@ -989,6 +1142,9 @@ const let_ref_op = 'LET REF'
 struct LetSlot {
 mut:
 	value Value
+	// refs is the number of LetData that share the slot. Only -autofree uses
+	// it: the last LetData frees the slot (see LetData.free).
+	refs int
 }
 
 // A Let is a value that an expression uses more than one time. vsql uses it
@@ -1005,6 +1161,7 @@ mut:
 // vsql evaluates the same LET again inside its body.
 // LetData is the BoundData of a LET and of its LET REFs. They share the slot.
 struct LetData {
+mut:
 	slot &LetSlot
 }
 
@@ -1023,7 +1180,10 @@ fn new_let(value BoundExpr) Let {
 		}
 	}
 
-	slot := &LetSlot{}
+	// The LetData of ref is the first that shares the slot.
+	slot := &LetSlot{
+		refs: 1
+	}
 	return Let{
 		value: value
 		slot:  slot
@@ -1049,16 +1209,26 @@ fn (e BoundExpr) is_simple() bool {
 // wrap_lets returns body inside each of lets. The first is the outermost LET.
 // Thus, vsql evaluates the values in the order of lets.
 fn wrap_lets(lets []Let, body BoundExpr) BoundExpr {
-	mut result := body
-	for i := lets.len - 1; i >= 0; i-- {
-		l := lets[i]
-		if l.slot != unsafe { nil } {
-			result = bound_expr(let_op, result.typ, [l.value, result], LetData{l.slot},
-				eval_let)
-		}
-	}
+	return wrap_first_lets(lets, lets.len, body)
+}
 
-	return result
+// wrap_first_lets is wrap_lets for the first count of lets. It calls itself for
+// each LET, because -autofree does not free the expression that an assignment
+// in a loop replaces. The result is always a copy (own_value).
+fn wrap_first_lets(lets []Let, count int, body BoundExpr) BoundExpr {
+	if count == 0 {
+		return own_value(body)
+	}
+	l := unsafe { &lets[count - 1] }
+	if l.slot == unsafe { nil } {
+		return wrap_first_lets(lets, count - 1, body)
+	}
+	// A local, because -autofree does not free an array literal that is an
+	// argument.
+	args := [l.value, body]
+	wrapped := bound_expr(let_op, body.typ, args, LetData{l.slot}, eval_let)
+
+	return wrap_first_lets(lets, count - 1, wrapped)
 }
 
 // let_slot returns the slot of a LET or a LET REF.

@@ -333,7 +333,10 @@ fn new_sequence_from_bytes(definition_data []u8, value_data []u8, tid u64) !Sequ
 		})
 		sequence.tid = tid
 
-		return sequence.with_value(value_data).with_old_implicit_limits()
+		// A local, because -autofree does not free a call result that is a
+		// receiver.
+		current := sequence.with_value(value_data)
+		return current.with_old_implicit_limits()
 	}
 
 	return sqlstate_xx001('not a sequence definition: ${definition_data.bytestr()}')

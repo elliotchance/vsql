@@ -43,7 +43,11 @@ fn drop_translation(mut catalog CatalogConnection, translation Translation) ! {
 		entity_name:  translation.name.entity_name
 	}
 	for _, table in catalog.storage.tables {
-		if references_translation(table.bytes().bytestr(), name) {
+		// Locals, because -autofree does not free a call result that is a
+		// receiver or an argument.
+		table_bytes := table.bytes()
+		table_text := table_bytes.bytestr()
+		if references_translation(table_text, name) {
 			return sqlstate_2bp01('translation ${name}: table ${table.name}')
 		}
 	}
@@ -71,7 +75,7 @@ fn name_part_text(text string, token Token) string {
 // the file, so it can be tokenized. opened has the depth of the parenthesis
 // of each TRANSLATE that the SQL is in.
 fn references_translation(text string, name Identifier) bool {
-	tokens := tokenize(text) or { return false }
+	tokens := tokenize(text) or { return ignored(err, false) }
 	mut depth := 0
 	mut opened := []int{}
 	for i, token in tokens {

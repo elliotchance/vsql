@@ -52,7 +52,10 @@ fn (e NextValueExpression) compile(mut c Compiler) !BoundExpr {
 	// The value has the data type of the sequence.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 3
-	typ := catalog.storage.sequence(name)!.typ
+	// A local, because -autofree does not free a call result that only a field
+	// is read from.
+	sequence := catalog.storage.sequence(name)!
+	typ := sequence.typ
 
 	// NEXT VALUE FOR has no op, because each row has a new value.
 	return BoundExpr{
@@ -104,7 +107,7 @@ fn sequence_value(mut conn Connection, value i64, typ Type) !Value {
 		return new_bigint_value(value)
 	}
 
-	return cast(mut conn, 'for NEXT VALUE FOR', new_bigint_value(value), typ)
+	return cast(mut conn, new_bigint_value(value), typ)
 }
 
 // sequence_value_key is where SequenceValuesOperation keeps the value of a
@@ -130,6 +133,19 @@ mut:
 	conn &Connection
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
+}
+
+// new_sequence_values_operation gets a value of each NEXT VALUE FOR in exprs for
+// each row. The operation has its own copy of each argument, so that Plan.free
+// can free it.
+fn new_sequence_values_operation(params map[string]Value, exprs []ValueExpression, columns Columns, tables map[string]&Table, conn &Connection) &SequenceValuesOperation {
+	return &SequenceValuesOperation{
+		params:  params
+		exprs:   exprs
+		columns: columns
+		tables:  tables
+		conn:    conn
+	}
 }
 
 fn (o &SequenceValuesOperation) step_stats() &StepStats {
@@ -174,8 +190,11 @@ fn (mut o SequenceValuesOperation) execute(rows []Row) ![]Row {
 		for sequence, value in o.conn.row_sequence_values {
 			data.set(sequence_value_key(sequence), new_bigint_value(value))
 		}
+		// Not a struct update, because -autofree does not free the copy of data
+		// that it replaces.
 		new_rows << Row{
-			...row
+			id:   own_array(row.id)
+			tid:  row.tid
 			data: data
 		}
 	}

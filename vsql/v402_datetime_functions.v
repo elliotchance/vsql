@@ -112,15 +112,22 @@ fn func_to_timestamp(_ FunctionContext, args []Value) !Value {
 
 	mut micros := big.integer_from_int(0)
 	if !n.is_zero() {
-		scaled := n.numerator * big.integer_from_int(1000000)
+		million := big.integer_from_int(1000000)
+		scaled := n.numerator * million
 		micros = scaled / n.denominator
-		if (scaled - micros * n.denominator).signum < 0 {
-			micros -= big.integer_from_int(1)
+		product := micros * n.denominator
+		remainder := scaled - product
+		if remainder.signum < 0 {
+			// A local, because -autofree does not free a call result that is
+			// an argument.
+			minus_one := big.integer_from_int(-1)
+			add_integer(mut micros, minus_one)
 		}
 	}
 
-	if micros < big.integer_from_i64(to_timestamp_min_micros)
-		|| micros > big.integer_from_i64(to_timestamp_max_micros) {
+	min_micros := big.integer_from_i64(to_timestamp_min_micros)
+	max_micros := big.integer_from_i64(to_timestamp_max_micros)
+	if micros < min_micros || micros > max_micros {
 		return sqlstate_22008()
 	}
 
@@ -149,7 +156,10 @@ fn func_age(ctx FunctionContext, args []Value) !Value {
 	_, session_time_zone := ctx.statement_timestamp()
 	mut times := []time.Time{}
 	if args.len == 1 {
-		today := ctx.current_timestamp()!.time_value().t
+		// A local, because -autofree does not free a call result that is a
+		// receiver.
+		now := ctx.current_timestamp()!
+		today := now.time_value().t
 		times << new_lenient_time(today.year, today.month, today.day, 0, 0, 0, 0)
 	}
 	for arg in args {
@@ -202,13 +212,22 @@ fn func_make_date(_ FunctionContext, args []Value) !Value {
 }
 
 fn func_make_time(_ FunctionContext, args []Value) !Value {
-	return make_datetime(Type{ typ: SQLType.is_time_without_time_zone, size: 6 }, new_bigint_value(1970),
-		new_bigint_value(1), new_bigint_value(1), [args[0], args[1], args[2]], 0)
+	// Locals, because -autofree does not free an array literal that is an
+	// argument.
+	typ := Type{
+		typ:  .is_time_without_time_zone
+		size: 6
+	}
+	fields := [args[0], args[1], args[2]]
+	return make_datetime(typ, new_bigint_value(1970), new_bigint_value(1), new_bigint_value(1),
+		fields, 0)
 }
 
 fn func_make_timestamp(_ FunctionContext, args []Value) !Value {
+	// A local, because -autofree does not free an array literal that is an argument.
+	time_fields := [args[3], args[4], args[5]]
 	return make_datetime(Type{ typ: SQLType.is_timestamp_without_time_zone, size: 6 }, args[0],
-		args[1], args[2], [args[3], args[4], args[5]], 0)
+		args[1], args[2], time_fields, 0)
 }
 
 // func_make_timestamptz has the time zone of the session, if there is no time
@@ -224,8 +243,10 @@ fn func_make_timestamptz(ctx FunctionContext, args []Value) !Value {
 		_, time_zone = ctx.conn.now()
 	}
 
+	// A local, because -autofree does not free an array literal that is an argument.
+	time_fields := [args[3], args[4], args[5]]
 	return make_datetime(Type{ typ: SQLType.is_timestamp_with_time_zone, size: 6 }, args[0],
-		args[1], args[2], [args[3], args[4], args[5]], time_zone)
+		args[1], args[2], time_fields, time_zone)
 }
 
 // make_datetime is the datetime of type typ with the date fields, and the time

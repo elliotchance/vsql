@@ -14,8 +14,5 @@ struct DropIdentityPropertyClause {}
 //
 // ISO/IEC 9075-2:2023, 11.21, <drop identity property clause>, General Rules, 1 and 2
 fn (c DropIdentityPropertyClause) execute(column Column) Column {
-	return Column{
-		...column
-		identity: none
-	}
+	return column.without_identity()
 }

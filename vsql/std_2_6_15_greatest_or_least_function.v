@@ -88,7 +88,7 @@ fn eval_greatest_or_least(mut conn Connection, e &BoundExpr, data Row, params ma
 		if value.is_null {
 			return new_null_value(d.typ.typ)
 		}
-		values << convert_to_combined_type(mut conn, 'in ${d.name}', value, d.typ)!
+		values << convert_to_combined_type(mut conn, value, d.typ)!
 	}
 
 	mut result := values[0]

@@ -49,7 +49,9 @@ fn (mut catalog CatalogConnection) register_character_sets_view() ! {
 			// vsql. The order is the order of character_set_names.
 			for name in character_set_names {
 				repertoire := if name == sql_character_set_name { 'SQL_CHARACTER' } else { 'UCS' }
-				t.next_values([
+				// A local, because -autofree does not free an array literal that
+				// is an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [
 					new_varchar_value(c.catalog_name), // CHARACTER_SET_CATALOG
 					new_varchar_value(information_schema_name), // CHARACTER_SET_SCHEMA
 					new_varchar_value(name), // CHARACTER_SET_NAME
@@ -58,14 +60,17 @@ fn (mut catalog CatalogConnection) register_character_sets_view() ! {
 					new_varchar_value(c.catalog_name), // DEFAULT_COLLATE_CATALOG
 					new_varchar_value(information_schema_name), // DEFAULT_COLLATE_SCHEMA
 					new_varchar_value('UCS_BASIC'), // DEFAULT_COLLATE_NAME
-				])
+				]
+				t.next_values(row_values)
 			}
 
 			// Then the character sets that CREATE CHARACTER SET created,
 			// ordered by their schema and name. Each one is a copy of UTF8,
 			// SQL_TEXT or SQL_IDENTIFIER, so its repertoire is UCS.
 			for character_set in c.storage.character_sets()! {
-				t.next_values([
+				// A local, because -autofree does not free an array literal that
+				// is an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [
 					new_varchar_value(c.catalog_name), // CHARACTER_SET_CATALOG
 					new_varchar_value(character_set.name.schema_name), // CHARACTER_SET_SCHEMA
 					new_varchar_value(character_set.name.entity_name), // CHARACTER_SET_NAME
@@ -74,7 +79,8 @@ fn (mut catalog CatalogConnection) register_character_sets_view() ! {
 					new_varchar_value(c.catalog_name), // DEFAULT_COLLATE_CATALOG
 					new_varchar_value(information_schema_name), // DEFAULT_COLLATE_SCHEMA
 					new_varchar_value('UCS_BASIC'), // DEFAULT_COLLATE_NAME
-				])
+				]
+				t.next_values(row_values)
 			}
 			t.done()
 		})!

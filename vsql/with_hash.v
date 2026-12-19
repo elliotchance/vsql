@@ -51,10 +51,12 @@ fn with_lookup(body QuerySpecification, table Table, columns []Column, params ma
 	// Remove the scopes of the queries that contain this query. Then a column
 	// of a different query is an unknown column, not an outer reference (see
 	// key_condition).
-	subquery_scopes := conn.keep_scopes(0)
+	// A move, because -autofree frees the scopes that an assignment
+	// replaces (see take_subquery_scopes).
+	mut subquery_scopes := conn.take_subquery_scopes()
 	subquery_tables := conn.subquery_tables.clone()
 	defer {
-		conn.subquery_scopes = subquery_scopes
+		conn.put_subquery_scopes(mut subquery_scopes)
 		conn.subquery_tables = subquery_tables
 	}
 
@@ -102,7 +104,10 @@ fn with_lookup(body QuerySpecification, table Table, columns []Column, params ma
 // and the value of value_side, which is an outer reference. Equal values of
 // their types must have the same hash value (see hash_comparable).
 fn with_lookup_side(column_side RowValueConstructorPredicand, value_side RowValueConstructorPredicand, table Table, from_names []string, scopes []SubqueryScope, params map[string]Value, mut conn Connection) ?(int, BoundExpr) {
-	column := new_column_identifier(column_side.pstr(params)) or { return none }
+	column := new_column_identifier(column_side.pstr(params)) or {
+		drop_error(err)
+		return none
+	}
 	if column.custom_id != '' || !column.is_column_of_table(conn, table) {
 		return none
 	}
@@ -125,13 +130,16 @@ fn (mut r WithResult) lookup(mut lookup WithLookup) ![]Row {
 		r.hash_tables[lookup.key] = r.build_hash_table(mut lookup)!
 	}
 	table := r.hash_tables[lookup.key] or { WithHashTable{} }
+	// Copies, because the result keeps its rows and the caller frees the rows
+	// that it gets (see Plan.execute_shared).
 	if table.all {
-		return r.rows
+		return clone_rows(r.rows)
 	}
 
 	lookup.conn.add_hash_probe()
 	hash := join_hash_row(mut lookup.conn, Row{}, lookup.values, lookup.params) or {
-		return r.rows
+		drop_error(err)
+		return clone_rows(r.rows)
 	}
 	if !hash.ok {
 		return []Row{}
@@ -139,7 +147,7 @@ fn (mut r WithResult) lookup(mut lookup WithLookup) ![]Row {
 	positions := table.rows[hash.hash] or { return []Row{} }
 	mut rows := []Row{cap: positions.len}
 	for i in positions {
-		rows << r.rows[i]
+		rows << r.rows[i].clone()
 	}
 
 	return rows
@@ -150,21 +158,26 @@ fn (mut r WithResult) lookup(mut lookup WithLookup) ![]Row {
 // table.
 fn (r &WithResult) build_hash_table(mut lookup WithLookup) !WithHashTable {
 	mut table := WithHashTable{}
-	for i, row in r.rows {
+	// Indexes and locals, because -autofree frees neither the copies of a
+	// for-in loop nor a call result that is an argument or a map key.
+	for i in 0 .. r.rows.len {
 		mut parts := []string{cap: lookup.columns.len}
-		for column in lookup.columns {
-			part, ok := join_hash_value(row.get_column(column)!) or {
+		for j in 0 .. lookup.columns.len {
+			value := r.rows[i].get_column(lookup.columns[j])!
+			part := join_hash_value(value) or {
+				drop_error(err)
 				return WithHashTable{
 					all: true
 				}
 			}
-			if !ok {
+			if !part.ok {
 				break
 			}
-			parts << part
+			parts << part.hash
 		}
 		if parts.len == lookup.columns.len {
-			table.rows[parts.join('\x00')] << i
+			key := parts.join('\x00')
+			table.rows[key] << i
 		}
 	}
 	lookup.conn.add_evaluations(r.rows.len * lookup.columns.len)

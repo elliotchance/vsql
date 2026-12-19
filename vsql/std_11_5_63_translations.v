@@ -38,19 +38,15 @@ fn (mut catalog CatalogConnection) register_translations_view() ! {
 		TRANSLATION_SOURCE_NAME ${id} NOT NULL
 	)',
 		fn [mut c] (mut t VirtualTable) ! {
-			mut translations := builtin_transliterations.map(Translation{
-				name:            Identifier{
-					schema_name: information_schema_name
-					entity_name: it
-				}
-				function_schema: information_schema_name
-				function_name:   it
-			})
-			translations << c.storage.translations()!
+			translations := c.all_translations()!
 			for translation in translations {
 				source := type_character_set(translation.source)
 				target := type_character_set(translation.target)
-				t.next_values([
+				source_name := translation_source_name(t.conn, translation)
+				// A local, because -autofree frees a local after next_values,
+				// but not a call result or an array literal (next_values copies
+				// the values).
+				view_row := [
 					new_varchar_value(c.catalog_name), // TRANSLATION_CATALOG
 					new_varchar_value(translation.name.schema_name), // TRANSLATION_SCHEMA
 					new_varchar_value(translation.name.entity_name), // TRANSLATION_NAME
@@ -62,11 +58,34 @@ fn (mut catalog CatalogConnection) register_translations_view() ! {
 					new_varchar_value(target.name), // TARGET_CHARACTER_SET_NAME
 					new_varchar_value(c.catalog_name), // TRANSLATION_SOURCE_CATALOG
 					new_varchar_value(translation.function_schema), // TRANSLATION_SOURCE_SCHEMA
-					new_varchar_value(translation_source_name(t.conn, translation)), // TRANSLATION_SOURCE_NAME
-				])
+					new_varchar_value(source_name), // TRANSLATION_SOURCE_NAME
+				]
+				t.next_values(view_row)
 			}
 			t.done()
 		})!
+}
+
+// all_translations are the transliterations of the INFORMATION_SCHEMA, and then
+// the translations of the catalog. It is not part of the closure, and has a
+// loop and not a map(), because -autofree does not free those.
+fn (mut c CatalogConnection) all_translations() ![]Translation {
+	created := c.storage.translations()!
+	mut translations := []Translation{cap: builtin_transliterations.len + created.len}
+	for name in builtin_transliterations {
+		translations << Translation{
+			name:            Identifier{
+				schema_name: information_schema_name
+				entity_name: name
+			}
+			function_schema: information_schema_name
+			function_name:   name
+		}
+	}
+	for translation in created {
+		translations << translation
+	}
+	return translations
 }
 
 // translation_source_name is the specific name of the routine of a
@@ -79,7 +98,10 @@ fn translation_source_name(conn &Connection, translation Translation) string {
 				entity_name: translation.function_name
 			}
 			arg_types: translation.arg_types
-		}) or { return translation.function_name }
+		}) or {
+			drop_error(err)
+			return translation.function_name
+		}
 
 		return conn.vsql_routine_specific_name(f)
 	}

@@ -150,6 +150,14 @@ fn (mut l IsolationLock) close() {
 	l.close_file()
 	if !isnil(l.queue) {
 		l.queue.close()
+		// The queue was made when it was first needed (see acquire_cancelable).
+		$if autofree {
+			unsafe {
+				l.queue.path.free()
+				free(l.queue)
+			}
+			l.queue = unsafe { nil }
+		}
 	}
 }
 
@@ -226,7 +234,13 @@ fn (mut conn Connection) check_direct_query() ! {
 		}
 
 		before := conn.direct_query_headers[name] or {
-			conn.direct_query_headers[name] = catalog.storage.header
+			// The header outlives the statement. It is copied without "...",
+			// because -autofree then also copies reserved.
+			mut header := Header{}
+			unsafe { vmemcpy(&header, &catalog.storage.header, int(sizeof(Header))) }
+			reserved := catalog.storage.header.reserved.clone()
+			unsafe { vmemcpy(&header.reserved, &reserved, int(sizeof([]u8))) }
+			conn.direct_query_headers[name] = header
 			continue
 		}
 		if catalog.storage.header.has_ended_since(before) {

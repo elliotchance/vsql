@@ -20,7 +20,7 @@ const json_index_file_format_version = u16(7)
 // of each row. The copy is in the order of those values. It is stored as an
 // index object (the definition) and an index entry object for each row. See
 // "File Format" in the docs.
-pub struct Index {
+pub struct Index implements IClone {
 mut:
 	// tid is the transaction ID that created this index.
 	tid u64
@@ -71,19 +71,45 @@ pub fn (c IndexColumn) str() string {
 // table. vsql finds the table by the table ID in the key (see
 // index_object_key), not by the name.
 fn (i Index) bytes() []u8 {
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	definition := i.definition()
+	return definition.bytes()
+}
+
+// definition is the CREATE INDEX statement, without the semicolon (see bytes).
+// The parts are locals, because -autofree does not free every call result in
+// an interpolation.
+fn (i Index) definition() string {
 	unique := if i.unique { 'UNIQUE ' } else { '' }
-	return 'CREATE ${unique}INDEX ${delimit_identifier(i.name.entity_name)} ON ${i.table_name.storage_sql()} (${i.columns.map(it.str()).join(', ')})'.bytes()
+	name := delimit_identifier(i.name.entity_name)
+	table := i.table_name.storage_sql()
+	mut parts := []string{cap: i.columns.len}
+	for j in 0 .. i.columns.len {
+		parts << i.columns[j].str()
+	}
+	columns := parts.join(', ')
+
+	return 'CREATE ${unique}INDEX ${name} ON ${table} (${columns})'
 }
 
 // str returns the CREATE INDEX statement, with the semicolon at the end. It is
 // the same as the definition that is stored in the file.
 pub fn (i Index) str() string {
-	return i.bytes().bytestr() + ';'
+	return i.definition() + ';'
 }
 
 // sort_key sorts indexes by the name of their table, then their name.
 fn (i Index) sort_key() string {
 	return '${i.table_name.entity_name}\0${i.name.entity_name}'
+}
+
+// compare_sort_keys compares two indexes by their sort_key. The keys are
+// locals, because -autofree does not free a call result that is an operand.
+fn compare_sort_keys(a &Index, b &Index) int {
+	a_key := a.sort_key()
+	b_key := b.sort_key()
+	return a_key.compare(b_key)
 }
 
 // index_object_key is the key of the definition of an index. The index objects
@@ -329,6 +355,7 @@ fn new_index_from_bytes(key []u8, data []u8, tid u64, table Table) !Index {
 // check the index of a UNIQUE constraint here, because it checks the
 // constraint (and a constraint can be DEFERRABLE).
 fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! {
+	// The definitions stay as long as the catalog (see definitions_begin).
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -336,11 +363,19 @@ fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! 
 
 	mut rows := []Row{}
 	mut seen := map[string]bool{}
-	for object in f.read_objects(row_key_prefix(t.id), row_key_prefix(t.id + 1))! {
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	rows_start := row_key_prefix(t.id)
+	rows_end := row_key_prefix(t.id + 1)
+	for object in f.read_objects(rows_start, rows_end)! {
 		mut decoded := new_row_from_bytes(t, object.value, object.tid)
-		row := f.resolve_row(mut decoded)!.for_storage()
+		f.resolve_row(mut decoded)!
+		row := decoded.for_storage()
 		if check_unique && definition.unique && !definition.has_null(row) {
-			values := definition.entry_values(t, row)!.bytestr()
+			// A local, because -autofree does not free a call result that is
+			// a receiver.
+			entry := definition.entry_values(t, row)!
+			values := entry.bytestr()
 			if values in seen {
 				return definition.unique_violation(t)
 			}
@@ -361,7 +396,7 @@ fn (mut f Storage) create_index(definition Index, t Table, check_unique bool) ! 
 	// Version. The index of a UNIQUE constraint also does this, but it does not
 	// need to, because an older version rejects the definition of its table.
 	for column in definition.columns {
-		if t.column(column.name)!.typ.typ == .is_json {
+		if t.column_ref(column.name)!.typ.typ == .is_json {
 			if f.header.read_version < json_index_file_format_version {
 				f.header.read_version = json_index_file_format_version
 			}
@@ -410,8 +445,26 @@ fn (mut f Storage) delete_index(index Index) ! {
 
 // expire_objects expires each visible object from start to end (inclusive).
 fn (mut f Storage) expire_objects(start []u8, end []u8) ! {
-	for object in f.read_objects_with(mut f.btree.new_peek_iterator(start, end))! {
-		f.btree.expire(object.key, object.tid, f.transaction_id)!
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	mut iter := f.btree.new_peek_iterator(start, end)
+	// The objects are expired after the walk, because an expire replaces the
+	// page that the iterator reads in place, and frees the old page. The keys
+	// are copies, because they are in the page.
+	mut keys := [][]u8{}
+	mut tids := []u64{}
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			keys << object.key.clone()
+			tids << object.tid
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+	for i in 0 .. keys.len {
+		f.btree.expire(keys[i], tids[i], f.transaction_id)!
 	}
 }
 
@@ -419,9 +472,14 @@ fn (mut f Storage) expire_objects(start []u8, end []u8) ! {
 // which has an id) to each index of t. If the entry already exists, because
 // the current transaction expired it, the entry gets a new version.
 fn (mut f Storage) add_index_entries(t Table, row Row) ! {
-	for index in f.table_indexes(t.id)! {
-		f.btree.update(new_page_object(index.entry_key(t, row)!, f.transaction_id, 0,
-			[]u8{}))!
+	// A local, because -autofree does not free the array of a for-in over a call.
+	table_indexes := f.table_indexes(t.id)!
+	for index in table_indexes {
+		// Locals, because -autofree does not free a call result that is an
+		// argument of a ! call.
+		key := index.entry_key(t, row)!
+		object := new_page_object(key, f.transaction_id, 0, []u8{})
+		f.btree.update(object)!
 	}
 }
 
@@ -439,15 +497,21 @@ fn (mut f Storage) delete_index_entries(t Table, row Row) ! {
 // where the two entries are different. If they are the same, it does not change
 // the entry.
 fn (mut f Storage) update_index_entries(t Table, old Row, new Row) ! {
-	for index in f.table_indexes(t.id)! {
-		old_key := index.entry_key(t, Row{
-			...old
-			id: new.id
-		})!
-		new_key := index.entry_key(t, new)!
+	// Locals and indexes, because -autofree does not free a call result or a
+	// struct literal that is an argument. It also copies each value of a for
+	// loop.
+	indexes := f.table_indexes(t.id)!
+	old_row := Row{
+		...old
+		id: new.id
+	}
+	for i in 0 .. indexes.len {
+		old_key := indexes[i].entry_key(t, old_row)!
+		new_key := indexes[i].entry_key(t, new)!
 		if old_key != new_key {
 			f.expire_objects(old_key, old_key)!
-			f.btree.update(new_page_object(new_key, f.transaction_id, 0, []u8{}))!
+			object := new_page_object(new_key, f.transaction_id, 0, []u8{})
+			f.btree.update(object)!
 		}
 	}
 }
@@ -455,7 +519,15 @@ fn (mut f Storage) update_index_entries(t Table, old Row, new Row) ! {
 // has_null is true when a column of the index is NULL in row. A UNIQUE index
 // can have many rows like that.
 fn (i Index) has_null(row Row) bool {
-	return i.columns.any(row.data.value(it.name).is_null)
+	// Each value is a local, because -autofree does not free a call result
+	// that the code reads a field of.
+	for j in 0 .. i.columns.len {
+		value := row.data.value(i.columns[j].name)
+		if value.is_null {
+			return true
+		}
+	}
+	return false
 }
 
 // unique_violation is the error for a row that has the same values as another
@@ -546,8 +618,13 @@ fn (t Table) is_constraint_index(index Index) bool {
 // have this index until vsql needs it. Then vsql creates it.
 fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index {
 	name := t.constraint_identifier(constraint.name)
-	for index in f.table_indexes(t.id)! {
-		if index.name.storage_id() == name.storage_id() {
+	// Locals, because -autofree does not free the array of a for-in over a
+	// call, or a call result that is an operand.
+	name_id := name.storage_id()
+	indexes := f.table_indexes(t.id)!
+	for index in indexes {
+		index_id := index.name.storage_id()
+		if index_id == name_id {
 			return index
 		}
 	}
@@ -566,7 +643,7 @@ fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index
 // the rows of t to find the rows that reference a row (see
 // scan_referencing_rows). vsql does this only when a referenced row is
 // deleted, or when its key changes.
-fn (f Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
+fn (f &Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
 	mut columns := key.columns.clone()
 	columns.sort()
 	// Without the index (if vsql cannot read it), vsql reads all of the rows.
@@ -597,8 +674,12 @@ fn (f Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
 // A new UNIQUE constraint cannot have the same name as an index in the schema
 // of the table, because its index needs the name.
 fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
-	for constraint in old.unique_constraints_to_check() {
-		if t.unique_constraints_to_check().any(it.name == constraint.name) {
+	// Locals, because -autofree does not free a call result that is a
+	// receiver or a loop container.
+	old_constraints := old.unique_constraints_to_check()
+	new_constraints := t.unique_constraints_to_check()
+	for constraint in old_constraints {
+		if new_constraints.any(it.name == constraint.name) {
 			continue
 		}
 
@@ -610,8 +691,8 @@ fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 		}
 	}
 
-	for constraint in t.unique_constraints_to_check() {
-		if !old.unique_constraints_to_check().any(it.name == constraint.name) {
+	for constraint in new_constraints {
+		if !old_constraints.any(it.name == constraint.name) {
 			f.create_constraint_index(t, t.constraint_identifier(constraint.name), constraint.columns,
 				true)!
 		}
@@ -623,7 +704,10 @@ fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 // wrote or deleted a row of t, it is an error. This is because the index
 // cannot have the entry of that row.
 fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []string, unique bool) !Index {
-	if name.storage_id() in f.all_indexes()! {
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	index_id := name.storage_id()
+	if f.has_index(index_id)! {
 		return sqlstate_42p07('index', name.str()) // duplicate index
 	}
 
@@ -633,14 +717,25 @@ fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []s
 	}
 
 	f.check_concurrent_rows(t)!
-	f.create_index(Index{
+	// A loop and a local, because -autofree does not free the result of a
+	// map(), or a struct literal that is an argument.
+	mut index_columns := []IndexColumn{cap: columns.len}
+	for column in columns {
+		index_columns << IndexColumn{
+			name: column
+		}
+	}
+	index := Index{
 		name:       name
 		table_name: t.name
-		columns:    columns.map(IndexColumn{ name: it })
+		columns:    index_columns
 		unique:     unique
-	}, t, false)!
+	}
+	f.create_index(index, t, false)!
 
-	return f.lazy.indexes[name.storage_id()]
+	// A local, because -autofree does not free a call result that is a key.
+	storage_id := name.storage_id()
+	return f.lazy.indexes[storage_id]
 }
 
 // check_drop_index returns an error if the index is the index of a UNIQUE
@@ -689,23 +784,53 @@ fn (mut f Storage) check_indexes() ! {
 		f.end_isolation()
 	}
 
-	for _, index in f.all_indexes()! {
+	// A local, because -autofree does not free the map of a for-in over a
+	// call.
+	indexes := f.all_indexes()!
+	for _, index in indexes {
 		table := f.tables[index.table_name.storage_id()] or {
 			return sqlstate_xx001('index ${index.name} is on table ${index.table_name}, which does not exist')
 		}
-		mut expected := []string{}
-		for object in f.read_objects(row_key_prefix(table.id), row_key_prefix(table.id + 1))! {
-			mut decoded := new_row_from_bytes(table, object.value, object.tid)
-			row := f.resolve_row(mut decoded)!.for_storage()
-			expected << index.entry_key(table, row)!.hex()
-		}
-		expected.sort()
-
-		actual := f.read_objects(index_entry_prefix(index.id), index_entry_prefix(index.id + 1))!.map(it.key.hex())
+		expected := f.expected_index_entries(table, index)!
+		actual := f.index_entries(index)!
 		if actual != expected {
 			return sqlstate_xx001('index ${index.name} has entries ${actual}, but the rows of ${table.name} need ${expected}')
 		}
 	}
+}
+
+// expected_index_entries is the key of the entry of each row of table in index,
+// in hex and sorted (see check_indexes). The objects and keys are locals.
+// -autofree does not free a call result that is an argument, the receiver of a
+// call, or the list of a for-in loop.
+fn (mut f Storage) expected_index_entries(table Table, index Index) ![]string {
+	start := row_key_prefix(table.id)
+	end := row_key_prefix(table.id + 1)
+	objects := f.read_objects(start, end)!
+	mut expected := []string{cap: objects.len}
+	for i in 0 .. objects.len {
+		mut decoded := new_row_from_bytes(table, objects[i].value, objects[i].tid)
+		f.resolve_row(mut decoded)!
+		row := decoded.for_storage()
+		key := index.entry_key(table, row)!
+		expected << key.hex()
+	}
+	expected.sort()
+
+	return expected
+}
+
+// index_entries is the key of each entry of index, in hex (see check_indexes).
+fn (mut f Storage) index_entries(index Index) ![]string {
+	start := index_entry_prefix(index.id)
+	end := index_entry_prefix(index.id + 1)
+	objects := f.read_objects(start, end)!
+	mut entries := []string{cap: objects.len}
+	for i in 0 .. objects.len {
+		entries << objects[i].key.hex()
+	}
+
+	return entries
 }
 
 // CREATE [UNIQUE] INDEX name ON table (column [ASC | DESC], ...)
@@ -730,14 +855,14 @@ fn (stmt CreateIndexStatement) execute(mut conn Connection, _ map[string]Value, 
 	// end.
 	mut created := false
 	for {
-		done, ok, timeout := stmt.create(mut conn)!
-		if done {
-			created = ok
+		result := stmt.create(mut conn)!
+		if result.done {
+			created = result.created
 			break
 		}
 
 		conn.finish_write(false)!
-		if t.elapsed() >= timeout {
+		if t.elapsed() >= result.timeout {
 			return sqlstate_55p03('cannot create index ${stmt.index_name.entity_name} while another transaction has changes to ${stmt.table_name}')
 		}
 		time.sleep(10 * time.millisecond)
@@ -746,14 +871,24 @@ fn (stmt CreateIndexStatement) execute(mut conn Connection, _ map[string]Value, 
 	return new_result_msg('CREATE INDEX ${int(created)}', elapsed_parse, t.elapsed())
 }
 
-// create creates the index and returns true, true. It can also return:
+// CreateIndexResult is the result of CreateIndexStatement.create. It is a
+// struct, because -autofree does not free the locals of a function that has a
+// multiple return.
+struct CreateIndexResult {
+	done    bool
+	created bool
+	timeout time.Duration
+}
+
+// create creates the index, and done and created are true. It can also return:
 //
-// - true, false with IF NOT EXISTS, if an index with the same name (in the
-//   schema of the table) exists. It does not check the remaining statement.
-// - false (and the time to wait) when a different transaction has changes to
-//   the table (see Storage.has_concurrent_changes). Then the statement did not
-//   change data, but the file stays locked until finish_write.
-fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Duration) {
+// - done and not created with IF NOT EXISTS, if an index with the same name
+//   (in the schema of the table) exists. It does not check the remaining
+//   statement.
+// - not done (and the time to wait) when a different transaction has changes
+//   to the table (see Storage.has_concurrent_changes). Then the statement did
+//   not change data, but the file stays locked until finish_write.
+fn (stmt CreateIndexStatement) create(mut conn Connection) !CreateIndexResult {
 	conn.open_write_connection()!
 	defer {
 		conn.release_write_connection()
@@ -761,16 +896,27 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 
 	table_name := conn.resolve_table_identifier(stmt.table_name, false)!
 	mut catalog := conn.catalog_for(table_name)
-	table := catalog.storage.table(table_name.storage_id())
+	table := catalog.storage.table_named(table_name)
+	// -autofree does not free a local that is an argument of a call.
+	defer {
+		$if autofree {
+			unsafe { table.free() }
+		}
+	}
 
 	name := Identifier{
 		catalog_name: table_name.catalog_name
 		schema_name:  table_name.schema_name
 		entity_name:  stmt.index_name.entity_name
 	}
-	if name.storage_id() in catalog.storage.all_indexes()! {
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	storage_id := name.storage_id()
+	if catalog.storage.has_index(storage_id)! {
 		if stmt.if_not_exists {
-			return true, false, 0
+			return CreateIndexResult{
+				done: true
+			}
 		}
 
 		return sqlstate_42p07('index', name.str()) // duplicate index
@@ -781,7 +927,7 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 		// A large object has no order, so it cannot be in an index.
 		//
 		// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 3
-		typ := table.column(column.name)!.typ
+		typ := table.column_ref(column.name)!.typ
 		if typ.typ in [.is_clob, .is_blob] {
 			return sqlstate_42601('column ${requote_identifier(column.name)} in index ${name} cannot be a ${typ.typ}')
 		}
@@ -792,17 +938,30 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 	}
 
 	if catalog.storage.has_concurrent_changes(table)! {
-		return false, false, catalog.options.create_index_timeout
+		return CreateIndexResult{
+			timeout: catalog.options.create_index_timeout
+		}
 	}
 
-	catalog.storage.create_index(Index{
+	index := Index{
 		name:       name
 		table_name: table_name
 		columns:    stmt.columns
 		unique:     stmt.unique
-	}, table, true)!
+	}
+	// -autofree does not free a struct literal, or a local, that is an
+	// argument. create_index keeps a copy.
+	defer {
+		$if autofree {
+			unsafe { index.free() }
+		}
+	}
+	catalog.storage.create_index(index, table, true)!
 
-	return true, true, 0
+	return CreateIndexResult{
+		done:    true
+		created: true
+	}
 }
 
 fn (stmt CreateIndexStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
@@ -826,21 +985,25 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 	// An index cannot be in a schema that does not exist.
 	name := conn.resolve_schema_identifier(stmt.index_name) or {
 		if stmt.if_exists && err is SQLState3F000 {
+			drop_error(err)
 			return new_result_msg('DROP INDEX 0', elapsed_parse, t.elapsed())
 		}
 
 		return err
 	}
 	mut catalog := conn.catalog_for(name)
-	index := catalog.storage.all_indexes()![name.storage_id()] or {
+	// Locals, because -autofree does not free a call result that is indexed.
+	indexes := catalog.storage.all_indexes()!
+	storage_id := name.storage_id()
+	index := indexes[storage_id] or {
 		if stmt.if_exists {
 			return new_result_msg('DROP INDEX 0', elapsed_parse, t.elapsed())
 		}
 
 		return sqlstate_42704('index', name.str())
 	}
-	catalog.storage.check_drop_index(catalog.storage.table(index.table_name.storage_id()),
-		index)!
+	table := catalog.storage.table_named(index.table_name)
+	catalog.storage.check_drop_index(table, index)!
 	catalog.storage.delete_index(index)!
 
 	return new_result_msg('DROP INDEX 1', elapsed_parse, t.elapsed())
@@ -885,18 +1048,19 @@ fn (mut p Parser) create_index_statement() !Stmt {
 }
 
 // index_column is a column of an index, which is ASC or DESC.
+//
+// The name is not a local, because -autofree does not free a local string
+// that it copies into the result.
 fn (mut p Parser) index_column() !IndexColumn {
-	name := p.column_name()!.sub_entity_name
-	if p.accept(token_desc) {
-		return IndexColumn{
-			name: name
-			desc: true
-		}
+	column := p.column_name()!
+	desc := p.accept(token_desc)
+	if !desc {
+		p.accept(token_asc)
 	}
-	p.accept(token_asc)
 
 	return IndexColumn{
-		name: name
+		name: column.sub_entity_name
+		desc: desc
 	}
 }
 

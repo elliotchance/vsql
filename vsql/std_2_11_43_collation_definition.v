@@ -133,13 +133,17 @@ fn (mut p Parser) collation_definition() !CollationDefinition {
 	}
 	p.flag('F690')
 
+	// A local, because -autofree does not free the fields of a struct when a
+	// later field fails.
+	collation := if from.schema_name == 'INFORMATION_SCHEMA' {
+		builtin_collation(from)!
+	} else {
+		new_collation(from, collation_unresolved)
+	}
+
 	return CollationDefinition{
 		name: name
-		from: if from.schema_name == 'INFORMATION_SCHEMA' {
-			builtin_collation(from)!
-		} else {
-			new_collation(from, collation_unresolved)
-		}
+		from: collation
 		pad:  pad
 	}
 }

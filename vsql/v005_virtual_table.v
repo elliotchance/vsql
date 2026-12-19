@@ -13,22 +13,26 @@ fn virtual_table_not_a_statement() IError {
 
 // parse_virtual_table parses the CREATE VIRTUAL TABLE of a virtual table. It
 // returns an error for a CREATE TABLE, and for the form of SQLite, which has
-// USING and a module instead of columns.
-fn parse_virtual_table(create_table string) !TableDefinition {
+// USING and a module instead of columns. The statement is a TableDefinition.
+// The caller frees its nodes with free_ast_boxes after it copies them.
+fn parse_virtual_table(create_table string) !ParsedSQL {
 	tokens := tokenize(create_table)!
-	stmt, _ := parse_statement(tokens, create_table, create_table) or {
+	parsed := parse_statement_boxes(tokens, create_table, create_table, true) or {
 		if tokens.len > 4 && tokens[0].token == token_create && tokens[1].token == token_virtual
 			&& tokens[2].token == token_table && tokens.any(it.token == token_using) {
+			drop_error(err)
 			return sqlstate_42601('CREATE VIRTUAL TABLE has columns rather than USING, such as CREATE VIRTUAL TABLE t (x INTEGER)')
 		}
 
 		return err
 	}
+	stmt := parsed.stmt
 	if stmt is TableDefinition {
 		if stmt.is_virtual {
-			return stmt
+			return parsed
 		}
 	}
+	free_ast_boxes(parsed.ast_boxes)
 
 	return sqlstate_42601('must provide a CREATE VIRTUAL TABLE statement')
 }
@@ -44,9 +48,12 @@ fn (mut p Parser) virtual_table_definition() !Stmt {
 	mut elements := []TableElement{}
 	for {
 		name := p.column_name()!
+		// A local, because -autofree does not free the fields of a struct when a
+		// later field fails.
+		typ := p.data_type()!
 		elements << TableElement(Column{
 			name: name
-			typ:  p.data_type()!
+			typ:  typ
 		})
 		if !p.accept(token_operator_comma) {
 			break

@@ -61,11 +61,11 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 	context := p.value_expression()!
 	format := p.json_input_clause()!
 	p.expect(token_operator_comma)!
-	text := p.character_string_literal()!.string_value()
+	text := p.character_string_text()!
 	p.flag('T821')
 	mut path_name := ''
 	if in_table && p.accept(token_as) {
-		path_name = p.column_name()!.sub_entity_name
+		path_name = p.column_name_part()!
 	}
 
 	mut passing := []JsonArgument{}
@@ -79,19 +79,24 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 			if passing.any(it.name == name) {
 				return sqlstate_42601('${requote_identifier(name)} is in PASSING more than once')
 			}
-			passing << JsonArgument{new_ref[ValueExpression](value), arg_format, name}
+			passing << JsonArgument{p.box[ValueExpression](value), arg_format, name}
 			if !p.accept(token_operator_comma) {
 				break
 			}
 		}
 	}
 
-	path := parse_json_path(text, passing.map(it.name))!
+	// A loop, because -autofree does not free the result of a map().
+	mut names := []string{cap: passing.len}
+	for arg in passing {
+		names << arg.name
+	}
+	path := parse_json_path(text, names)!
 	for feature in path.features {
 		p.flag(feature)
 	}
 
-	return JsonApiCommonSyntax{new_ref[ValueExpression](context), format, path, passing, path_name}
+	return JsonApiCommonSyntax{p.box[ValueExpression](context), format, path, passing, path_name}
 }
 
 // CompiledJsonApiCommonSyntax is the compiled context item and <JSON
@@ -117,7 +122,34 @@ struct JsonApiInput {
 	context       Value
 	context_error ?IError
 	vars          map[string][][]u8
-	errors        map[string]IError
+	errors        &JsonVariableErrors = unsafe { nil }
+}
+
+// JsonVariableErrors is the errors of the variables of the PASSING clause. It
+// is a reference, because -autofree copies the errors of a map each time the
+// map is copied or read. V never frees an error
+// (https://github.com/vlang/v/issues/33843). It is nil when there are no
+// errors.
+@[heap]
+struct JsonVariableErrors {
+mut:
+	names []string
+	list  []IError
+}
+
+// add keeps the error of a variable. The list owns err.
+fn (mut e JsonVariableErrors) add(name string, err IError) {
+	e.names << name
+	unsafe { e.list.push_many(&err, 1) }
+}
+
+// find returns a copy of the error of a variable, or none if it has no error.
+fn (e &JsonVariableErrors) find(name string) ?IError {
+	if isnil(e) {
+		return none
+	}
+	i := e.names.index(name)
+	return if i < 0 { none } else { copy_error(e.list[i]) }
 }
 
 // compile compiles the context item and the value of each <JSON argument>.
@@ -138,7 +170,8 @@ struct JsonApiInput {
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 4.a, 7 and 8
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 8
 fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApiCommonSyntax {
-	context := c.with_type(e.context.compile(mut c)!, json_type)
+	mut context := e.context.compile(mut c)!
+	c.set_type(mut context, json_type)
 	c.check_json_input(context, e.format, 'in ${name}')!
 
 	mut args := []BoundExpr{}
@@ -172,7 +205,12 @@ fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApi
 
 // eval is the values of the context item and the variables for the row (see
 // eval_json_api_input).
-fn (e CompiledJsonApiCommonSyntax) eval(mut conn Connection, data Row, params map[string]Value) !JsonApiInput {
+//
+// The receiver is a reference. -autofree copies a value receiver and does not
+// free the copy. eval_folded keeps the value of a constant context item in the
+// expression, so in a copy it leaked. The other methods keep value receivers,
+// because their results need copies of the arrays.
+fn (e &CompiledJsonApiCommonSyntax) eval(mut conn Connection, data Row, params map[string]Value) !JsonApiInput {
 	return eval_json_api_input(mut conn, e.context, e.args, e.vars(), data, params)!
 }
 
@@ -193,11 +231,33 @@ fn (e CompiledJsonApiCommonSyntax) vars() JsonApiVars {
 	return JsonApiVars{e.context_encoding, e.formats, e.encodings, e.names}
 }
 
+// JsonApiData is the path and the variables of a JSON function, which it keeps
+// in its BoundData. The BoundData has it in an array of one element, and not as
+// a reference. Thus, the expression owns it: a copy of the expression copies
+// it, and -autofree frees it with the expression. A reference is never freed,
+// because the copies share it. The BoundData stays small (see BoundData).
+struct JsonApiData {
+	path JsonPath
+	vars JsonApiVars
+}
+
+// api_data is the JsonApiData of a JSON function, with path.
+fn (e CompiledJsonApiCommonSyntax) api_data(path JsonPath) []JsonApiData {
+	return [JsonApiData{path, e.vars()}]
+}
+
 // bound_args is the context item and then the value of each variable. They are
 // the first operands of a JSON function.
 fn (e CompiledJsonApiCommonSyntax) bound_args() []BoundExpr {
-	mut args := [e.context]
-	args << e.args
+	// The list also has room for the DEFAULT of ON EMPTY and ON ERROR, which
+	// JSON_VALUE and JSON_QUERY add (see compile_json_behavior_arg). -autofree
+	// does not free the buffer that a list outgrows. Copies, because the caller
+	// frees e and the list.
+	mut args := []BoundExpr{cap: e.args.len + 3}
+	args << own_value(e.context)
+	for i in 0 .. e.args.len {
+		args << own_value(e.args[i])
+	}
 	return args
 }
 
@@ -212,19 +272,29 @@ fn eval_json_api_input(mut conn Connection, context_expr &BoundExpr, args []Boun
 	mut context := context_expr.eval(mut conn, data, params)!
 	mut context_error := ?IError(none)
 	mut values := map[string][][]u8{}
-	mut errors := map[string]IError{}
+	mut errors := unsafe { &JsonVariableErrors(nil) }
 	if !context.is_null {
 		if context.typ.typ != .is_json {
-			if root := json_input_root(context, vars.context_encoding) {
-				context = new_json_value(json_encoding(root))
-			} else {
+			// Not an "if" guard, because -autofree does not free its value.
+			root := json_input_root(context, vars.context_encoding) or {
+				// The option has a copy of the error (-autofree copies an error
+				// that is assigned to a ?IError), so this one is freed.
 				context_error = err
+				drop_error(err)
+				[]u8{}
+			}
+			if context_error == none {
+				encoded := json_encoding(root)
+				context = new_json_value(encoded)
 			}
 		}
 		for i in 0 .. vars.names.len {
 			value := args[i].eval(mut conn, data, params)!
 			values[vars.names[i]] = json_path_variable(mut conn, value, vars.formats[i], vars.encodings[i]) or {
-				errors[vars.names[i]] = err
+				if isnil(errors) {
+					errors = &JsonVariableErrors{}
+				}
+				errors.add(vars.names[i], err)
 				continue
 			}
 		}

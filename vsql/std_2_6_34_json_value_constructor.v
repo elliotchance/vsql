@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 6.34, <JSON value constructor>
 //
 // This file contains JSON_OBJECT and JSON_ARRAY, which make a JSON object or a
@@ -26,7 +28,8 @@ fn (e JsonNameAndValue) pstr(params map[string]Value) string {
 // place is where they are, for the error. A dynamic parameter in a name is a
 // character string.
 fn (e JsonNameAndValue) compile(mut c Compiler, place string) !(BoundExpr, CompiledJsonInput) {
-	name := c.with_type(e.name.compile(mut c)!, json_value_type)
+	mut name := e.name.compile(mut c)!
+	c.set_type(mut name, json_value_type)
 	if !name.null_parameter && !name.typ.typ.is_string() {
 		return sqlstate_42804(place, 'character string', name.typ.str())
 	}
@@ -72,12 +75,49 @@ fn (e JsonObjectConstructor) compile(mut c Compiler) !BoundExpr {
 	null_on_null := e.null_clause != .absent_on_null
 	unique := e.uniqueness == .with_unique
 
-	return BoundExpr{
-		...bound_expr('JSON_OBJECT ${null_on_null} ${unique} ${formats} ${encodings} RETURNING ${to} ${encoding}',
-			to, args, JsonConstructorData{formats, encodings, null_on_null, unique, encoding},
-			eval_json_object)
-		contains_agg: contains_agg
+	// Locals, because -autofree does not free a string that is an argument
+	// (bound_expr copies it).
+	prefix := 'JSON_OBJECT ${null_on_null} ${unique}'
+	bound_op := json_constructor_op(prefix, formats, encodings, to, encoding)
+	// A local and assignments, and not a struct update of the call. -autofree
+	// frees the result of the call after a struct update copies its fields.
+	mut bound := bound_expr(bound_op,
+		to, args, JsonConstructorData{formats, encodings, null_on_null, unique, encoding},
+		eval_json_object)
+	unsafe {
+		bound.contains_agg = contains_agg
 	}
+	return bound
+}
+
+// json_constructor_op is the BoundExpr.op of JSON_OBJECT and JSON_ARRAY:
+// "<prefix> <formats> <encodings> RETURNING <to> <encoding>". It does not
+// interpolate the arrays, because -autofree does not free the strings that an
+// array str() makes in an interpolation.
+fn json_constructor_op(prefix string, formats []bool, encodings []JsonEncoding, to Type, encoding JsonEncoding) string {
+	mut sb := strings.new_builder(64)
+	sb.write_string(prefix)
+	sb.write_string(' [')
+	for i, format in formats {
+		if i > 0 {
+			sb.write_string(', ')
+		}
+		sb.write_string(if format { 'true' } else { 'false' })
+	}
+	sb.write_string('] [')
+	for i, e in encodings {
+		if i > 0 {
+			sb.write_string(', ')
+		}
+		sb.write_string(e.str())
+	}
+	sb.write_string('] RETURNING ')
+	to_str := to.str()
+	sb.write_string(to_str)
+	sb.write_string(' ')
+	sb.write_string(encoding.str())
+
+	return builder_string(mut sb)
 }
 
 // JsonConstructorData is the BoundData of JSON_OBJECT and JSON_ARRAY. formats
@@ -107,16 +147,21 @@ fn eval_json_object(mut conn Connection, e &BoundExpr, data Row, params map[stri
 		if key.is_null {
 			return sqlstate_22004('key of a JSON object member')
 		}
-		check_unique_json_key(mut keys, d.unique, key.string_value())!
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		key_text := key.string_value()
+		check_unique_json_key(mut keys, d.unique, key_text)!
 		v := e.args[i * 2 + 1].eval(mut conn, data, params)!
 		item := json_constructor_item(mut conn, v, format, d.encodings[i], d.unique)!
 		if d.null_on_null || item[0] != jsonb_null {
-			members << JsonbMember{key.string_value(), item}
+			members << JsonbMember{key_text, item}
 		}
 	}
 
 	// - GR 2.e and 5
-	return json_constructor_result(mut conn, jsonb_object_node(members), e.typ, d.encoding)!
+	// A local, because -autofree does not free a call result that is an argument.
+	node := jsonb_object_node(members)
+	return json_constructor_result(mut conn, node, e.typ, d.encoding)!
 }
 
 // json_object_constructor is a <JSON object constructor>, which is flagged
@@ -173,7 +218,7 @@ fn (mut p Parser) json_name_and_value() !JsonNameAndValue {
 	}
 	value := p.json_input_expression()!
 
-	return JsonNameAndValue{new_ref[CharacterValueExpression](name), value, colon}
+	return JsonNameAndValue{p.box[CharacterValueExpression](name), value, colon}
 }
 
 // json_separator_colons returns the start of each ":" in tokens that is the
@@ -292,12 +337,15 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !BoundExpr {
 		format := e.query_format.explicit
 		input_encoding := e.query_format.encoding
 
-		// A query can have a different value each time, so op is empty.
-		return BoundExpr{
-			...bound_expr('', to, [], JsonArrayQueryData{&SubqueryPlan{ ...plan }, format, input_encoding, null_on_null, encoding},
-				eval_json_array_query)
-			contains_agg: plan.contains_agg
+		// A query can have a different value each time, so op is empty. A local
+		// and assignments, and not a struct update of the call. -autofree frees
+		// the result of the call after a struct update copies its fields.
+		mut bound := bound_expr('', to, [], JsonArrayQueryData{box_subquery_plan(plan), format, input_encoding, null_on_null, encoding},
+			eval_json_array_query)
+		unsafe {
+			bound.contains_agg = plan.contains_agg
 		}
+		return bound
 	}
 
 	mut values := []BoundExpr{cap: e.elements.len}
@@ -315,12 +363,19 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !BoundExpr {
 	}
 	to := c.json_constructor_type(e.returning, has_json)!
 
-	return BoundExpr{
-		...bound_expr('JSON_ARRAY ${null_on_null} ${formats} ${encodings} RETURNING ${to} ${encoding}',
-			to, values, JsonConstructorData{formats, encodings, null_on_null, false, encoding},
-			eval_json_array)
-		contains_agg: contains_agg
+	// Locals, because -autofree does not free a string that is an argument
+	// (bound_expr copies it).
+	prefix := 'JSON_ARRAY ${null_on_null}'
+	bound_op := json_constructor_op(prefix, formats, encodings, to, encoding)
+	// A local and assignments, and not a struct update of the call. -autofree
+	// frees the result of the call after a struct update copies its fields.
+	mut bound := bound_expr(bound_op,
+		to, values, JsonConstructorData{formats, encodings, null_on_null, false, encoding},
+		eval_json_array)
+	unsafe {
+		bound.contains_agg = contains_agg
 	}
+	return bound
 }
 
 // eval_json_array is JSON_ARRAY with elements. The operands are the elements.
@@ -339,7 +394,9 @@ fn eval_json_array(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	}
 
 	// - GR 3.d and 5
-	return json_constructor_result(mut conn, jsonb_array_node(items), e.typ, d.encoding)!
+	// A local, because -autofree does not free a call result that is an argument.
+	node := jsonb_array_node(items)
+	return json_constructor_result(mut conn, node, e.typ, d.encoding)!
 }
 
 // JsonArrayQueryData is the BoundData of JSON_ARRAY with a query. format is
@@ -358,14 +415,24 @@ fn eval_json_array_query(mut conn Connection, e &BoundExpr, data Row, params map
 
 	// - GR 4
 	mut items := [][]u8{}
-	for v in subquery_values(mut conn, d.plan, data)! {
+	// A local, because -autofree does not free the array of a for-in over a call.
+	values := subquery_values(mut conn, d.plan, data)!
+	for v in values {
 		item := json_constructor_item(mut conn, v, d.format, d.input_encoding, false)!
 		if d.null_on_null || item[0] != jsonb_null {
 			items << item
 		}
 	}
 
-	return json_constructor_result(mut conn, jsonb_array_node(items), e.typ, d.encoding)!
+	// A local, because -autofree does not free a call result that is an argument.
+	node := jsonb_array_node(items)
+	return json_constructor_result(mut conn, node, e.typ, d.encoding)!
+}
+
+// is_subquery_value is true if e is only a subquery.
+fn is_subquery_value(e ValueExpression) bool {
+	primary := value_primary_of(e) or { return false }
+	return primary is Subquery
 }
 
 // json_array_constructor is a <JSON array constructor>, which is flagged with
@@ -382,7 +449,10 @@ fn (mut p Parser) json_array_constructor() !JsonArrayConstructor {
 	mut query_format := JsonFormat{}
 	mut null_clause := JsonNullClause.unspecified
 	if p.peek() in [token_select, token_values, token_table, token_with] {
-		query = new_subquery(p.query_expression()!)
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		expression := p.query_expression()!
+		query = p.new_subquery(expression)
 		query_format = p.json_input_clause()!
 		null_clause = p.json_constructor_null_clause()!
 	} else if p.peek() !in [token_operator_right_paren, token_returning] {
@@ -392,7 +462,9 @@ fn (mut p Parser) json_array_constructor() !JsonArrayConstructor {
 				break
 			}
 		}
-		if elements.len == 1 {
+		// is_subquery_value first, because -autofree does not free the copy
+		// that an if-unwrap of value_primary_of makes.
+		if elements.len == 1 && is_subquery_value(*elements[0].value) {
 			if primary := value_primary_of(*elements[0].value) {
 				if primary is Subquery {
 					query = primary

@@ -120,7 +120,7 @@ fn (s DistinctSketch) population_estimate(scale f64) i64 {
 // ANALYZE reads its rows (see VacuumAnalysis.leaf).
 struct StatisticsCollector {
 	table Table
-	ids   []string
+	ids   &RowKeys = empty_row_keys
 mut:
 	rows int
 	// decoded is the number of rows that the collector read the values of. A
@@ -138,7 +138,7 @@ fn new_statistics_collector(table Table) StatisticsCollector {
 	n := table.columns.len
 	return StatisticsCollector{
 		table:    table
-		ids:      table.column_ids()
+		ids:      table.column_keys()
 		nulls:    []i64{len: n}
 		sketches: []DistinctSketch{len: n}
 		ranges:   []bool{len: n}
@@ -287,8 +287,15 @@ fn (f &Storage) table_statistics(table_id u64) !(TableStatistics, bool) {
 		lazy.statistics_tables[table_id] = true
 	}
 
-	if statistics := lazy.statistics[table_id] {
-		return statistics, true
+	if table_id in lazy.statistics {
+		// A reference and a copy, because the cache owns the statistics, and
+		// -autofree frees a copy of them and the result.
+		statistics := unsafe { &lazy.statistics[table_id] }
+		return TableStatistics{
+			rows:    statistics.rows
+			layout:  statistics.layout
+			columns: statistics.columns.clone()
+		}, true
 	}
 
 	return TableStatistics{}, false

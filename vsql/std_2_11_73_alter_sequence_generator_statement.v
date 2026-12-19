@@ -60,9 +60,13 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 				// Not possible.
 			}
 			SequenceGeneratorRestartOption {
-				if v := option.restart_value {
-					value := (v.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!).as_int()
-					restart_value = value
+				// A local, because -autofree does not free a value that is an
+				// argument. It is before the if, because -autofree makes C that
+				// does not compile when it is in the if
+				// (https://github.com/vlang/v/issues/34359).
+				given := option.restart_value or { Value{} }
+				if option.restart_value != none {
+					restart_value = sequence_option_value(mut c, mut conn, given)!
 					restart_name = 'RESTART WITH'
 				} else {
 					restart_value = sequence.start_value
@@ -70,8 +74,7 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 				}
 			}
 			SequenceGeneratorIncrementByOption {
-				sequence.increment_by = (option.increment_by.compile(mut c)!.eval(mut conn, Row{},
-					map[string]Value{})!).as_int()
+				sequence.increment_by = sequence_option_value(mut c, mut conn, option.increment_by)!
 			}
 			SequenceGeneratorMinvalueOption {
 				if option.min_value != none {
@@ -160,7 +163,11 @@ fn alter_sequence(mut conn Connection, params map[string]Value, old_sequence Seq
 // sequence_option_value is the integer of an option of ALTER SEQUENCE that has
 // a value, such as RESTART WITH.
 fn sequence_option_value(mut c Compiler, mut conn Connection, value Value) !i64 {
-	return (value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!).as_int()
+	compiled_expr := value.compile(mut c)!
+	// A local, because -autofree does not always free a map literal that
+	// is an argument (as_table_elements leaked it).
+	empty_params := map[string]Value{}
+	return (compiled_expr.eval(mut conn, Row{}, empty_params)!).as_int()
 }
 
 // alter_sequence_generator_statement is an

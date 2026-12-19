@@ -46,7 +46,10 @@ fn (mut catalog CatalogConnection) register_schemata_view() ! {
 				// A schema without a DEFAULT CHARACTER SET (and a system schema)
 				// has UTF8.
 				character_set := type_character_set(c.storage.schemas[name].character_set)
-				t.next_values([
+
+				// A local, because -autofree does not free an array literal that is
+				// an argument (https://github.com/vlang/v/issues/33491).
+				row_values := [
 					new_varchar_value(c.catalog_name), // CATALOG_NAME
 					new_varchar_value(name), // SCHEMA_NAME
 					new_varchar_value('_SYSTEM'), // SCHEMA_OWNER
@@ -54,7 +57,8 @@ fn (mut catalog CatalogConnection) register_schemata_view() ! {
 					new_varchar_value(character_set.schema), // DEFAULT_CHARACTER_SET_SCHEMA
 					new_varchar_value(character_set.name), // DEFAULT_CHARACTER_SET_NAME
 					new_null_value(.is_varchar), // SQL_PATH
-				])
+				]
+				t.next_values(row_values)
 			}
 			t.done()
 		})!

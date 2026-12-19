@@ -55,17 +55,21 @@ fn (e RegexLikePredicate) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	has_flag := e.flag != none
-	compiled_l, compiled_right, compiled_flag = c.with_pattern_types(compiled_l, compiled_right,
-		compiled_flag, has_flag)
+	c.set_pattern_types(mut compiled_l, mut compiled_right, mut compiled_flag, has_flag)
 	check_string_operands('LIKE_REGEX', compiled_l, compiled_right)!
 	if has_flag {
 		check_string_operands('LIKE_REGEX', compiled_l, compiled_flag)!
 	}
 
-	op := if e.not { 'NOT LIKE_REGEX' } else { 'LIKE_REGEX' }
+	mut op := if e.not { 'NOT LIKE_REGEX' } else { 'LIKE_REGEX' }
+	if has_flag {
+		op = if e.not { 'NOT LIKE_REGEX FLAG' } else { 'LIKE_REGEX FLAG' }
+	}
 
-	return bound_expr(if has_flag { op + ' FLAG' } else { op }, new_type('BOOLEAN', 0, 0),
-		like_args(compiled_l, compiled_right, compiled_flag, has_flag), e.not, eval_like_regex)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	args := like_args(compiled_l, compiled_right, compiled_flag, has_flag)
+	return bound_expr(op, new_type('BOOLEAN', 0, 0), args, e.not, eval_like_regex)
 }
 
 // eval_like_regex is LIKE_REGEX. Its data is true for NOT LIKE_REGEX. The args
@@ -110,7 +114,7 @@ fn (mut p Parser) regex_like_predicate_part_2(left RowValueConstructorPredicand)
 	pattern := p.character_value_expression()!
 	mut flag := ?&CharacterValueExpression(none)
 	if p.accept(token_flag) {
-		flag = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		flag = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	}
 	mut operands := [pattern]
 	if f := flag {

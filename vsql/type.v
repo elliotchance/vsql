@@ -12,6 +12,17 @@ import math
 // ISO/IEC 9075-2:2023, 4.8, JSON types
 // ISO/IEC 9075-2:2023, 4.8.1, Introduction to JSON types
 
+// types_str joins the names of types with separator. It is a loop, because
+// -autofree does not free the result of map
+// (https://github.com/vlang/v/issues/33831).
+fn types_str(types []Type, separator string) string {
+	mut names := []string{cap: types.len}
+	for i in 0 .. types.len {
+		names << types[i].str()
+	}
+	return names.join(separator)
+}
+
 // Type is a fully-qualified SQL type, such as the type of a column or a value.
 pub struct Type {
 pub mut:

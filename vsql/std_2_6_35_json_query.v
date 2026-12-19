@@ -68,20 +68,24 @@ fn (e JsonQuery) compile(mut c Compiler) !BoundExpr {
 	on_error := e.on_error or { JsonQueryBehavior.is_null }
 	c.check_deterministic('JSON_QUERY')!
 
-	d := JsonQueryData{&JsonPath{ ...e.common.path }, &JsonApiVars{ ...common.vars() }, encoding, wrapper, omit_quotes, on_empty, on_error}
+	d := JsonQueryData{common.api_data(e.common.path), encoding, wrapper, omit_quotes, on_empty, on_error}
 
-	// JSON_QUERY is possibly not deterministic, so op is empty.
-	return BoundExpr{
-		...bound_expr('', to, common.bound_args(), d, eval_json_query)
-		contains_agg: common.contains_agg
+	// JSON_QUERY is possibly not deterministic, so op is empty. A local and
+	// assignments, and not a struct update of the call. -autofree frees the
+	// result of the call after a struct update copies its fields. A local,
+	// because -autofree does not free a call result that is an argument.
+	args := common.bound_args()
+	mut bound := bound_expr('', to, args, d, eval_json_query)
+	unsafe {
+		bound.contains_agg = common.contains_agg
 	}
+	return bound
 }
 
 // JsonQueryData is the BoundData of JSON_QUERY. The operands are the context
 // item and the variables.
 struct JsonQueryData {
-	path        &JsonPath
-	vars        &JsonApiVars
+	api         []JsonApiData
 	encoding    JsonEncoding
 	wrapper     JsonWrapper
 	omit_quotes bool
@@ -91,7 +95,8 @@ struct JsonQueryData {
 
 fn eval_json_query(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as JsonQueryData)
-	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], d.vars, data, params)!
+	api := &d.api[0]
+	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], api.vars, data, params)!
 	to := e.typ
 
 	// - GR 1
@@ -105,12 +110,12 @@ fn eval_json_query(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	// - GR 2 to 6. An error of the path, or of the sequence, is the result of
 	// the ON ERROR behavior.
 	if to.typ == .is_json {
-		seq := eval_json_path(mut conn, d.path, input) or { return d.on_error.result(err)! }
+		seq := eval_json_path(mut conn, api.path, input) or { return d.on_error.result(err)! }
 		return json_sequence_item(seq, d.wrapper, d.on_empty) or {
 			return d.on_error.result(err)!
 		}
 	}
-	seq := eval_json_path(mut conn, d.path, input) or {
+	seq := eval_json_path(mut conn, api.path, input) or {
 		return d.on_error.text_result(mut conn, to, d.encoding, err)!
 	}
 	return serialize_json_sequence(mut conn, seq, d.wrapper, d.omit_quotes, d.on_empty,

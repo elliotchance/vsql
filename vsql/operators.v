@@ -190,10 +190,9 @@ fn binary_concatenation_result_type(left Type, right Type, _ string) !Type {
 
 // find_operator returns the first entry of operators for the symbol and the
 // declared types of the operands. A unary operator has one type.
-fn find_operator(symbol string, types []Type) ?Operator {
+fn find_operator(symbol string, left_type Type, right_type Type, unary bool) ?Operator {
 	for op in operators {
-		if op.symbol == symbol && op.unary == (types.len == 1)
-			&& op.accepts(types[0], types.last()) {
+		if op.symbol == symbol && op.unary == unary && op.accepts(left_type, right_type) {
 			return op
 		}
 	}
@@ -201,9 +200,14 @@ fn find_operator(symbol string, types []Type) ?Operator {
 	return none
 }
 
-// compile_operator compiles the operator symbol with the operands args. types
-// are the declared types that vsql finds the entry with (see find_operator).
-// Usually, they are the types of args.
+// compile_operator compiles the operator symbol with the operands args.
+// left_type and right_type are the declared types that vsql finds the entry
+// with (see find_operator). Usually, they are the types of args. A unary
+// operator has one operand, and both types are its type.
+//
+// The types are not in an array. -autofree counts an element that is an
+// argument of a function value (such as Operator.accepts) as kept, and then
+// does not free the array.
 //
 // The expression is constant when all of its operands are constant, and the
 // entry is deterministic and cannot add a warning.
@@ -212,16 +216,25 @@ fn find_operator(symbol string, types []Type) ?Operator {
 // the name and the type missing_type, and it raises an error when it runs.
 // Thus, as for an error of a constant expression, the error occurs only if
 // there is a row.
-fn (mut c Compiler) compile_operator(name string, symbol string, args []BoundExpr, types []Type, missing_type Type) !BoundExpr {
-	op := find_operator(symbol, types) or {
+fn (mut c Compiler) compile_operator(name string, symbol string, args []BoundExpr, left_type Type, right_type Type, missing_type Type) !BoundExpr {
+	op := find_operator(symbol, left_type, right_type, args.len == 1) or {
 		return bound_expr(name, missing_type, args, MissingOperator{symbol}, eval_missing_operator)
 	}
 
-	return BoundExpr{
-		...bound_expr(op.name, op.result_type(types[0], types.last(), symbol)!, args,
-			op, eval_operator)
-		constant: op.deterministic && args.all(it.constant)
-	}.fold(mut c)
+	// A local, because -autofree does not free a call result that is the
+	// receiver. A folded expression has its own copy of the local (see fold).
+	// Not a struct update of the call result, because -autofree then copies
+	// the data and does not free the call result.
+	result_type := op.result_type(left_type, right_type, symbol)!
+	mut expr := bound_expr(op.name, result_type, args, op, eval_operator)
+	unsafe {
+		expr.constant = op.deterministic && args.all(it.constant)
+	}
+	if !c.folds_expr(expr) {
+		return expr
+	}
+	// The folded expression has its own copy of expr. -autofree frees expr.
+	return expr.fold_always(mut c)
 }
 
 fn eval_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -266,8 +279,8 @@ type BinaryOperatorFunc = fn (conn &Connection, a Value, b Value) !Value
 // the declared types of the operands.
 fn eval_numbers(mut conn Connection, x Value, y Value, func fn (SQLType) BinaryOperatorFunc) !Value {
 	supertype := arithmetic_supertype(x.typ, y.typ)!
-	a := cast(mut conn, '', x, implicit_cast_type(x, supertype))!
-	b := cast(mut conn, '', y, implicit_cast_type(y, supertype))!
+	a := cast(mut conn, x, implicit_cast_type(x, supertype))!
+	b := cast(mut conn, y, implicit_cast_type(y, supertype))!
 
 	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 1
 	if a.is_null || b.is_null {
@@ -351,15 +364,17 @@ fn division(t SQLType) BinaryOperatorFunc {
 	}
 }
 
+// It is a copy, because the caller frees x and the result.
 fn unary_plus(mut _ Connection, _ Type, x Value, _ Value) !Value {
-	return x
+	return x.clone()
 }
 
 // unary_minus is the negative of a number or an interval. A NULL keeps its
 // type, which is not always the declared type (see eval_numbers).
 fn unary_minus(mut conn Connection, _ Type, x Value, _ Value) !Value {
 	if x.is_null {
-		return x
+		// A copy, because the caller frees x and the result.
+		return x.clone()
 	}
 
 	return match x.typ.typ {
@@ -380,7 +395,7 @@ fn unary_negate_numeric(_ &Connection, v Value) !Value {
 }
 
 fn unary_negate_decimal(_ &Connection, v Value) !Value {
-	return new_decimal_value_from_numeric(v.numeric_value().neg())
+	return new_decimal_value_from_numeric(v.numeric_in_place().neg())
 }
 
 fn unary_negate_bigint(_ &Connection, v Value) !Value {
@@ -606,15 +621,15 @@ fn binary_real_divide_real(_ &Connection, a Value, b Value) !Value {
 }
 
 fn binary_decimal_plus_decimal(_ &Connection, a Value, b Value) !Value {
-	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_value().add(b.numeric_value()))!)
+	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_in_place().add(b.numeric_in_place()))!)
 }
 
 fn binary_decimal_minus_decimal(_ &Connection, a Value, b Value) !Value {
-	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_value().subtract(b.numeric_value()))!)
+	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_in_place().subtract(b.numeric_in_place()))!)
 }
 
 fn binary_decimal_multiply_decimal(_ &Connection, a Value, b Value) !Value {
-	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_value().multiply(b.numeric_value()))!)
+	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_in_place().multiply(b.numeric_in_place()))!)
 }
 
 fn binary_decimal_divide_decimal(_ &Connection, a Value, b Value) !Value {
@@ -622,7 +637,7 @@ fn binary_decimal_divide_decimal(_ &Connection, a Value, b Value) !Value {
 		return sqlstate_22012() // division by zero
 	}
 
-	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_value().divide(b.numeric_value())!)!)
+	return new_decimal_value_from_numeric(check_numeric_precision(a.numeric_in_place().divide(b.numeric_in_place())!)!)
 }
 
 // Before a DECFLOAT operator, vsql casts the operands to the same DECFLOAT
@@ -632,23 +647,23 @@ fn binary_decimal_divide_decimal(_ &Connection, a Value, b Value) !Value {
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 7
 
 fn unary_negate_decfloat(_ &Connection, v Value) !Value {
-	return new_decfloat_value(v.typ, v.decfloat_value().neg())
+	return new_decfloat_value(v.typ, v.decfloat_in_place().neg())
 }
 
 fn binary_decfloat_plus_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().add(b.decfloat_value(), a.typ.size)!)
+	return new_decfloat_value(a.typ, a.decfloat_in_place().add(b.decfloat_in_place(), a.typ.size)!)
 }
 
 fn binary_decfloat_minus_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().subtract(b.decfloat_value(),
+	return new_decfloat_value(a.typ, a.decfloat_in_place().subtract(b.decfloat_in_place(),
 		a.typ.size)!)
 }
 
 fn binary_decfloat_multiply_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().multiply(b.decfloat_value(),
+	return new_decfloat_value(a.typ, a.decfloat_in_place().multiply(b.decfloat_in_place(),
 		a.typ.size)!)
 }
 
 fn binary_decfloat_divide_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().divide(b.decfloat_value(), a.typ.size)!)
+	return new_decfloat_value(a.typ, a.decfloat_in_place().divide(b.decfloat_in_place(), a.typ.size)!)
 }

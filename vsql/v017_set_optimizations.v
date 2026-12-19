@@ -32,7 +32,10 @@ fn (stmt SetOptimizationsStatement) execute(mut conn Connection, params map[stri
 			conn:   conn
 			params: params
 		}
-		v := value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!
+		// A local, because -autofree does not free a call result that is a
+		// receiver.
+		compiled := value.compile(mut c)!
+		v := compiled.eval(mut conn, Row{}, no_params)!
 		if !v.typ.typ.is_string() {
 			return sqlstate_42804('for SET OPTIMIZATIONS', 'character string', v.typ.str())
 		}

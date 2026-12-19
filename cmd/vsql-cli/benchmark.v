@@ -202,7 +202,9 @@ fn (mut b Benchmark) check() ! {
 fn (mut b Benchmark) query_value(query string) !string {
 	mut result := b.conn.query(query)!
 	row := result.next() or { return error('no rows from: ${query}') }
-	return row.get_string('COL1')!
+	value := row.get_string('COL1')!.clone()
+	result.free()
+	return value
 }
 
 // print_peak_memory prints the most memory the process used, see sample_memory.
@@ -266,4 +268,11 @@ fn (mut b Benchmark) run_transaction() ! {
 // random returns a number from min to max (min and max are possible).
 fn (b Benchmark) random(min int, max int) int {
 	return (rand.int31() % (max - min + 1)) + min
+}
+
+// exec runs a statement when the benchmark does not use its result, and frees
+// the result (see Result.free).
+fn (mut b Benchmark) exec(sql_stmt string) ! {
+	mut result := b.conn.query(sql_stmt)!
+	result.free()
 }

@@ -105,7 +105,10 @@ fn (mut c Compiler) json_constructor_type(returning ?JsonOutputClause, has_json 
 // ISO/IEC 9075-2:2023, 9.43, Serializing an SQL/JSON item, General Rules, 2.a
 fn json_constructor_result(mut conn Connection, node []u8, to Type, encoding JsonEncoding) !Value {
 	if to.typ == .is_json {
-		return new_json_value(json_encoding(node))
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		encoded := json_encoding(node)
+		return new_json_value(encoded)
 	}
 
 	return json_text_value(mut conn, jsonb_node_text(node, 0), to, encoding)!

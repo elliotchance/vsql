@@ -1,5 +1,7 @@
 module vsql
 
+import v.util.version as v_util_version
+
 // The functions that return how vsql was built (V411-01 to V411-06). They have
 // the same names as the build functions in V (see version.v). They return the
 // same values as the BUILD items of SQL_IMPLEMENTATION_INFO. Thus, the version
@@ -59,7 +61,8 @@ fn func_build_date(_ FunctionContext, _ []Value) !Value {
 
 // BUILD_V_VERSION() CHARACTER VARYING
 fn func_build_v_version(_ FunctionContext, _ []Value) !Value {
-	return build_value(build_v_version())
+	// Not build_v_version, because -autofree does not free its result.
+	return build_value(v_util_version.v_version)
 }
 
 // BUILD_V_COMMIT() CHARACTER VARYING

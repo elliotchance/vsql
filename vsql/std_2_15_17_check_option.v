@@ -43,23 +43,38 @@ fn (mut conn Connection) check_view_option(target UpdatableView, rows []Row) ! {
 	// The names in checked_views are of views that exist, see updatable_view.
 	mut seen := []map[string]bool{}
 	for name in target.checked_views {
-		view, _ := conn.catalog_for(name).storage.find_view(name.storage_id())!
+		// A local, because -autofree does not free a call result that is an
+		// argument of a call that returns an error.
+		view_id := name.storage_id()
+		view, _ := conn.catalog_for(name).storage.find_view(view_id)!
 		seen << conn.view_row_ids(name, view)!
 		if view.check_option == 'CASCADED' {
 			break
 		}
 	}
 
-	table := conn.catalog_for(target.table).storage.table(target.table.storage_id())
+	table := conn.catalog_for(target.table).storage.table_named(target.table)
 	for row in rows {
 		// The id of a row of a table with a PRIMARY KEY is its key, which the
 		// statement can change.
 		mut new_row := row
-		new_row.object_key(table)!
-		for i, ids in seen {
-			if new_row.id.hex() !in ids {
+		// A local, because -autofree does not free an unused call result.
+		new_key := new_row.object_key(table)!
+		_ = new_key
+		// Indexes and a local, because -autofree does not free the copy of
+		// each map of a for-in loop, or a call result in an expression.
+		key := new_row.id.hex()
+		for i in 0 .. seen.len {
+			if key !in seen[i] {
+				$if autofree {
+					unsafe { key.free() }
+				}
 				return sqlstate_44000(target.checked_views[i])
 			}
+		}
+		// -autofree does not free a local that is only a key.
+		$if autofree {
+			unsafe { key.free() }
 		}
 	}
 }
@@ -73,10 +88,25 @@ fn (mut conn Connection) view_row_ids(name Identifier, view View) !map[string]bo
 		conn.without_view_where = without_view_where
 	}
 
-	mut plan := view_query_plan(mut conn, name, view.query_expression()!, map[string]Value{})!
+	query, boxes := view.query_expression()!
+	defer {
+		free_ast_boxes(boxes)
+	}
+	mut plan := view_query_plan(mut conn, name, query, no_params)!
 	mut ids := map[string]bool{}
-	for row in plan.execute([]Row{})! {
-		ids[row.id.hex()] = true
+	// A local, because -autofree copies each row of a call result in a for
+	// loop and does not free the copies.
+	plan_rows := plan.execute([]Row{})!
+	// Indexes and a local, because -autofree does not free the copy of each
+	// row of a for-in loop, or a call result in an expression.
+	for i in 0 .. plan_rows.len {
+		key := plan_rows[i].id.hex()
+		ids[key] = true
+		// -autofree does not free a local that is only a key (the map has a
+		// copy).
+		$if autofree {
+			unsafe { key.free() }
+		}
 	}
 
 	return ids

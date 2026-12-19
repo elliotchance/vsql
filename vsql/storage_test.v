@@ -832,7 +832,7 @@ fn test_row_data_merged() {
 		'Z': new_integer_value(4)
 	})
 	merged := a.merged(b)
-	assert merged.keys == ['X', 'Y', 'Z']
+	assert merged.keys.names == ['X', 'Y', 'Z']
 	assert merged.values.map(it.int_value()) == [i64(1), 3, 4]
 	assert a.value('Y').int_value() == 2
 }
@@ -852,17 +852,17 @@ fn test_row_merger() {
 	mut m := RowMerger{}
 	first := m.merge(a, b)
 	second := m.merge(a, c)
-	assert first.keys == ['T.X', 'U.Y']
+	assert first.keys.names == ['T.X', 'U.Y']
 	assert first.values.map(it.int_value()) == [i64(1), 2]
 	assert second.values.map(it.int_value()) == [i64(1), 3]
-	assert unsafe { first.keys.data == second.keys.data }
+	assert voidptr(first.keys) == voidptr(second.keys)
 
 	d := new_row_data_from_map({
 		'V.Z': new_integer_value(4)
 	})
 	third := m.merge(a, d)
-	assert third.keys == ['T.X', 'V.Z']
-	assert first.keys == ['T.X', 'U.Y']
+	assert third.keys.names == ['T.X', 'V.Z']
+	assert first.keys.names == ['T.X', 'U.Y']
 }
 
 // A row has only the columns that the table had when vsql wrote it, so the

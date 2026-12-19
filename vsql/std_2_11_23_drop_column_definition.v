@@ -45,8 +45,13 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	mut generated_columns := []Column{}
 	for generated_column in table.columns {
 		generated := generated_column.generated or { continue }
-		if generated_column.name.sub_entity_name != name
-			&& name in generated.columns(mut conn, table, generated_column)! {
+		if generated_column.name.sub_entity_name == name {
+			continue
+		}
+		// A local, because -autofree does not free a call result that is the
+		// right side of "in".
+		used := generated.columns(mut conn, table, generated_column)!
+		if name in used {
 			generated_columns << generated_column
 		}
 	}
@@ -56,17 +61,25 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	if table.columns.len - generated_columns.len == 1 {
 		return sqlstate_42601('cannot drop the only column of ${table.name}')
 	}
-	column_id := Identifier{
+	// A local, because -autofree does not free a struct literal that
+	// is a receiver.
+	column_id_literal := Identifier{
 		schema_name:     table.name.schema_name
 		entity_name:     table.name.entity_name
 		sub_entity_name: name
-	}.storage_id()
-	dependents := conn.dependent_views(catalog, [], [column_id])!
+	}
+	column_id := column_id_literal.storage_id()
+	// Locals, because -autofree does not free an array literal that is an
+	// argument.
+	no_tables := []string{}
+	column_ids := [column_id]
+	dependents := conn.dependent_views(catalog, no_tables, column_ids)!
 	if dependents.len > 0 && d.behavior == 'RESTRICT' {
-		return sqlstate_2bp01('view ${Identifier{
-			...dependents[0].name
-			catalog_name: catalog.catalog_name
-		}}')
+		// Locals, because -autofree does not free a call result in an
+		// interpolation.
+		view_name := dependents[0].name.with_catalog_name(catalog.catalog_name)
+		view_text := view_name.str()
+		return sqlstate_2bp01('view ${view_text}')
 	}
 	for dependent in dependents {
 		catalog.storage.delete_view(dependent)!
@@ -74,28 +87,27 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	for generated_column in generated_columns {
 		DropColumnDefinition{generated_column.name, 'CASCADE'}.execute(mut conn, mut catalog,
 			table)!
-		table = catalog.storage.table(table.name.storage_id())
+		table = catalog.storage.table_named(table.name)
 	}
 
-	// The constraints that need CASCADE, as the table and constraint names.
-	mut dependent := [][]string{}
-
-	mut primary_key := table.primary_key.clone()
-	mut primary_key_name := table.primary_key_name
-	if name in table.primary_key {
-		if table.primary_key.len > 1 {
-			dependent << [table.name.str(), table.primary_key_name]
-		}
-		primary_key = []string{}
-		primary_key_name = ''
+	// A constraint that also uses other columns needs CASCADE. With RESTRICT,
+	// the error is about the first one.
+	is_restrict := d.behavior == 'RESTRICT'
+	in_primary_key := name in table.primary_key
+	if in_primary_key && table.primary_key.len > 1 && is_restrict {
+		return drop_column_restrict_error(table.name, table.primary_key_name)
 	}
+	// The list is only copied when it stays, because -autofree does not free
+	// the old value of a variable that is assigned.
+	primary_key := if in_primary_key { []string{} } else { table.primary_key.clone() }
+	primary_key_name := if in_primary_key { '' } else { table.primary_key_name }
 
 	mut unique_constraints := []UniqueConstraint{}
 	for constraint in table.unique_constraints {
 		if name !in constraint.columns {
 			unique_constraints << constraint
-		} else if constraint.columns.len > 1 {
-			dependent << [table.name.str(), constraint.name]
+		} else if constraint.columns.len > 1 && is_restrict {
+			return drop_column_restrict_error(table.name, constraint.name)
 		}
 	}
 
@@ -104,8 +116,8 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 		check_columns := constraint.columns(mut conn, table)!
 		if name !in check_columns {
 			check_constraints << constraint
-		} else if check_columns.len > 1 {
-			dependent << [table.name.str(), constraint.name.entity_name]
+		} else if check_columns.len > 1 && is_restrict {
+			return drop_column_restrict_error(table.name, constraint.name.entity_name)
 		}
 	}
 
@@ -130,21 +142,20 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 			// Only a FOREIGN KEY of the table that references the same column
 			// of the table does not use other columns.
 			if !(is_table && is_referenced && key.columns.all(it == name)
-				&& key.referenced_columns.all(it == name)) {
-				dependent << [referencing.name.str(), key.name]
+				&& key.referenced_columns.all(it == name)) && is_restrict {
+				return drop_column_restrict_error(referencing.name, key.name)
 			}
 		}
 
 		if is_table {
+			// A copy, because -autofree frees keys at the end of the loop.
 			foreign_keys = keys.clone()
 		} else if keys.len != referencing.foreign_keys.len {
-			referencing.foreign_keys = keys
+			// The table is a copy (see Storage.table). The assignment frees the
+			// old keys, and -autofree frees keys, so the field gets a copy.
+			referencing.foreign_keys = keys.clone()
 			referencing_tables << referencing
 		}
-	}
-
-	if dependent.len > 0 && d.behavior == 'RESTRICT' {
-		return sqlstate_2bp01('constraint ${requote_identifier(dependent[0][1])} on ${dependent[0][0]}')
 	}
 
 	// The index of a UNIQUE constraint is dropped with the constraint.
@@ -154,30 +165,48 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 			indexes << index
 		}
 	}
-	user_indexes := indexes.filter(!table.is_constraint_index(it))
-	if user_indexes.len > 0 && d.behavior == 'RESTRICT' {
-		return sqlstate_2bp01('index ${user_indexes[0].name}')
+	// A loop, because -autofree does not free the result of filter() in a
+	// variable (https://github.com/vlang/v/issues/33831).
+	if d.behavior == 'RESTRICT' {
+		for i in 0 .. indexes.len {
+			if !table.is_constraint_index(indexes[i]) {
+				return sqlstate_2bp01('index ${indexes[i].name}')
+			}
+		}
 	}
 	for index in indexes {
 		catalog.storage.delete_index(index)!
 	}
 
-	columns := table.columns.filter(it.name.sub_entity_name != name)
+	mut columns := []Column{cap: table.columns.len}
+	for i in 0 .. table.columns.len {
+		if table.columns[i].name.sub_entity_name != name {
+			columns << table.columns[i]
+		}
+	}
 	mut not_null_names := table.not_null_names.clone()
 	not_null_names.delete(name)
 	mut deferrable_not_nulls := table.deferrable_not_nulls.clone()
 	deferrable_not_nulls.delete(name)
-	new_table := Table{
-		...table
-		columns:              columns
-		primary_key:          primary_key
-		primary_key_name:     primary_key_name
-		deferrable_not_nulls: deferrable_not_nulls
-		not_null_names:       not_null_names
-		unique_constraints:   unique_constraints
-		check_constraints:    check_constraints
-		foreign_keys:         foreign_keys
+	// Assignments to the fields of a clone, and not a struct update of the
+	// clone. Each assignment frees the old value of its field.
+	mut new_table := table.clone()
+	// The assignment does not free the columns of the clone.
+	$if autofree {
+		unsafe { new_table.columns.free() }
 	}
+	new_table.columns = columns
+	new_table.primary_key = primary_key
+	new_table.primary_key_name = primary_key_name
+	new_table.deferrable_not_nulls = deferrable_not_nulls
+	new_table.not_null_names = not_null_names
+	new_table.unique_constraints = unique_constraints
+	// The assignment does not free the check constraints of the clone.
+	$if autofree {
+		unsafe { new_table.check_constraints.free() }
+	}
+	new_table.check_constraints = check_constraints
+	new_table.foreign_keys = foreign_keys
 
 	for referencing in referencing_tables {
 		catalog.storage.update_table(referencing)!
@@ -186,4 +215,13 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	if _ := column.identity {
 		catalog.storage.delete_identity(table.id)!
 	}
+}
+
+// drop_column_restrict_error is the error of a DROP COLUMN with RESTRICT, when
+// a constraint also uses other columns. Locals, because -autofree does not free
+// a call result in an interpolation.
+fn drop_column_restrict_error(table_name Identifier, constraint string) IError {
+	quoted := requote_identifier(constraint)
+	table := table_name.str()
+	return sqlstate_2bp01('constraint ${quoted} on ${table}')
 }

@@ -19,8 +19,12 @@ fn (c DropColumnGenerationExpressionClause) execute(column Column) !Column {
 		return sqlstate_42601('column ${column.name.sub_entity_name} is not a generated column')
 	}
 
-	return Column{
-		...column
-		generated: none
+	// A deep copy, and not a struct update, because with -autofree a struct
+	// update shares the fields of column, and both free them. Each assignment
+	// frees the field that it replaces.
+	mut new_column := column.clone()
+	unsafe {
+		new_column.generated = none
 	}
+	return new_column
 }

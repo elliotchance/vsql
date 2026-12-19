@@ -85,7 +85,10 @@ fn (mut t ModuleTokens) descriptor_name(p ExternallyInvokedProcedure) !string {
 			//
 			// ISO/IEC 9075-2:2023, 20.2, <allocate descriptor statement>, General Rules, 1.a
 			mut n := new_module_tokens(tok.text.trim(' '))!
-			name := n.identifier('descriptor name') or { '' }
+			name := n.identifier('descriptor name') or {
+				drop_error(err)
+				''
+			}
 			if name == '' || n.pos < n.tokens.len {
 				return sqlstate_42601("procedure ${p.name}: '${tok.text}' is not a valid descriptor name")
 			}

@@ -47,10 +47,11 @@ fn date_trunc_type(mut c Compiler, field BoundExpr, source Type) !Type {
 		return sqlstate_42601("the field of DATE_TRUNC must be a constant that isn't NULL")
 	}
 
-	name := value.string_value().to_upper()
+	text := value.string_value()
+	name := text.to_upper()
 	index := date_trunc_fields.index(name)
 	if index < 0 {
-		return sqlstate_42601('DATE_TRUNC has no field ${value.string_value()}')
+		return sqlstate_42601('DATE_TRUNC has no field ${text}')
 	}
 
 	if source.typ == .is_date && index < date_trunc_hour + 1 {
@@ -65,7 +66,11 @@ fn date_trunc_type(mut c Compiler, field BoundExpr, source Type) !Type {
 }
 
 fn func_date_trunc(_ FunctionContext, args []Value) !Value {
-	index := date_trunc_fields.index(args[0].string_value().to_upper())
+	// Locals, because -autofree does not free a call result that is the
+	// receiver of a call or an argument.
+	text := args[0].string_value()
+	field := text.to_upper()
+	index := date_trunc_fields.index(field)
 	t := args[1].time_value()
 	mut year, mut month, mut day := t.t.year, t.t.month, t.t.day
 	mut hour, mut minute, mut second, mut nanosecond := t.t.hour, t.t.minute, t.t.second, t.t.nanosecond

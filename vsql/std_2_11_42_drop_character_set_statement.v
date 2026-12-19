@@ -57,14 +57,20 @@ fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, chara
 	// types, fields, collations or SQL routines in the file.
 	//
 	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Syntax Rules, 4, 4.a, 4.e, 4.f and 4.h
-	type_name := CharacterSetName{name.schema_name, name.entity_name}.type_name()
+	// Copies, because -autofree frees the CharacterSetName.
+	character_set_name := CharacterSetName{name.schema_name.clone(), name.entity_name.clone()}
+	type_name := character_set_name.type_name()
 	for _, schema in catalog.storage.schemas {
 		if schema.name != dropped_schema && schema.character_set == type_name {
 			return sqlstate_2bp01('character set ${name}: schema ${requote_identifier(schema.name)}')
 		}
 	}
 	for _, table in catalog.storage.tables {
-		if references_character_set(table.bytes().bytestr(), name)! {
+		// Locals, because -autofree does not free a call result that is a
+		// receiver or an argument.
+		table_bytes := table.bytes()
+		table_text := table_bytes.bytestr()
+		if references_character_set(table_text, name)! {
 			return sqlstate_2bp01('character set ${name}: table ${table.name}')
 		}
 	}
@@ -74,12 +80,14 @@ fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, chara
 		}
 	}
 	for translation in catalog.storage.translations()! {
-		if [translation.source, translation.target].map(type_character_set(it)).any(it.schema == name.schema_name
-			&& it.name == name.entity_name) {
-			return sqlstate_2bp01('character set ${name}: translation ${Identifier{
-				...translation.name
-				catalog_name: catalog.catalog_name
-			}}')
+		// Locals, and not an array literal of the strings of translation,
+		// because -autofree frees the array and its strings.
+		source := type_character_set(translation.source)
+		target := type_character_set(translation.target)
+		if (source.schema == name.schema_name && source.name == name.entity_name)
+			|| (target.schema == name.schema_name && target.name == name.entity_name) {
+			translation_name := translation.name.with_catalog_name(catalog.catalog_name)
+			return sqlstate_2bp01('character set ${name}: translation ${translation_name}')
 		}
 	}
 

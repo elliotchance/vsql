@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 6.43, <datetime value function>
 //
 // This file contains the datetime functions, such as CURRENT_DATE and
@@ -143,18 +145,26 @@ struct LocalTimestamp {
 fn time_value(conn &Connection, prec int, include_offset bool) string {
 	now := local_now(conn)
 
-	mut s := now.strftime('%H:%M:%S')
-
+	// A builder, because -autofree frees neither the old value of "+=" nor a
+	// call result that is an argument or an operand.
+	whole := now.strftime('%H:%M:%S')
+	mut sb := strings.new_builder(32)
+	sb.write_string(whole)
 	if prec > 0 {
-		microseconds := left_pad(int(now.nanosecond / 1000).str(), '0', 6)
-		s += '.' + microseconds.substr(0, prec)
+		// The first prec digits of the microseconds.
+		mut fraction := i64(now.nanosecond / 1000)
+		for _ in prec .. 6 {
+			fraction /= 10
+		}
+		sb.write_u8(`.`)
+		write_zpad(mut sb, fraction, prec)
 	}
-
 	if include_offset {
-		s += time_zone_str(conn.statement_time_zone)
+		offset := time_zone_str(conn.statement_time_zone)
+		sb.write_string(offset)
 	}
 
-	return s
+	return sb.str()
 }
 
 // is_datetime_value_function reports whether token starts a <datetime value

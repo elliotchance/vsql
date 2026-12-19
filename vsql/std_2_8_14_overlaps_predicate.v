@@ -22,7 +22,10 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !BoundExpr {
 	// is the type of the other start or end of a period.
 	//
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxiv
-	mut rows := [e.left.compile_fields(mut c)!, e.right.compile_fields(mut c)!]
+	// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+	left_fields := e.left.compile_fields(mut c)!
+	right_fields := e.right.compile_fields(mut c)!
+	mut rows := [left_fields, right_fields]
 	c.set_row_types(mut rows)
 
 	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, Syntax Rules, 1
@@ -69,8 +72,10 @@ fn (e OverlapsPredicate) compile(mut c Compiler) !BoundExpr {
 }
 
 fn eval_overlaps(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	left := overlaps_end(run_fields(mut conn, e.args[..2], data, params)!)!
-	right := overlaps_end(run_fields(mut conn, e.args[2..], data, params)!)!
+	mut left := run_fields(mut conn, e.args[..2], data, params)!
+	mut right := run_fields(mut conn, e.args[2..], data, params)!
+	overlaps_end(mut left)!
+	overlaps_end(mut right)!
 
 	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
 	// Rules, 1: a row that is the null value (each field is NULL) makes
@@ -82,8 +87,8 @@ fn eval_overlaps(mut conn Connection, e &BoundExpr, data Row, params map[string]
 	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
 	// Rules, 2 to 6: vsql puts each period in order. A NULL start
 	// becomes the end.
-	s1, t1 := overlaps_period(conn, left[0], left[1])!
-	s2, t2 := overlaps_period(conn, right[0], right[1])!
+	order_period(conn, mut left)!
+	order_period(conn, mut right)!
 
 	// ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General
 	// Rules, 7:
@@ -94,48 +99,53 @@ fn eval_overlaps(mut conn Connection, e &BoundExpr, data Row, params map[string]
 	//
 	// Periods that share only an endpoint do not overlap, but a period
 	// that is one point at the start of the other period overlaps it.
-	a := truth_and(overlaps_truth(conn, .greater_than, s1, s2)!, truth_not(truth_and(overlaps_truth(conn,
-		.greater_than_or_equal, s1, t2)!, overlaps_truth(conn, .greater_than_or_equal,
-		t1, t2)!)))
-	b := truth_and(overlaps_truth(conn, .greater_than, s2, s1)!, truth_not(truth_and(overlaps_truth(conn,
-		.greater_than_or_equal, s2, t1)!, overlaps_truth(conn, .greater_than_or_equal,
-		t2, t1)!)))
-	d := truth_and(overlaps_truth(conn, .equal, s1, s2)!, truth_or(overlaps_truth(conn,
-		.not_equal, t1, t2)!, overlaps_truth(conn, .equal, t1, t2)!))
+	a := truth_and(overlaps_truth(conn, .greater_than, left[0], right[0])!, truth_not(truth_and(overlaps_truth(conn,
+		.greater_than_or_equal, left[0], right[1])!, overlaps_truth(conn, .greater_than_or_equal,
+		left[1], right[1])!)))
+	b := truth_and(overlaps_truth(conn, .greater_than, right[0], left[0])!, truth_not(truth_and(overlaps_truth(conn,
+		.greater_than_or_equal, right[0], left[1])!, overlaps_truth(conn, .greater_than_or_equal,
+		right[1], left[1])!)))
+	d := truth_and(overlaps_truth(conn, .equal, left[0], right[0])!, truth_or(overlaps_truth(conn,
+		.not_equal, left[1], right[1])!, overlaps_truth(conn, .equal, left[1], right[1])!))
 
 	return truth_or(truth_or(a, b), d).value()
 }
 
-// overlaps_end is the row (D, E) of a period, where E is D + I when the second
-// field is an interval I (and NULL if either is NULL).
+// overlaps_end makes row the row (D, E) of a period, where E is D + I when the
+// second field is an interval I (and NULL if either is NULL).
 //
 // ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General Rules, 3.b and 5.b
-fn overlaps_end(row []Value) ![]Value {
+fn overlaps_end(mut row []Value) ! {
 	if !row[1].typ.typ.is_interval() {
-		return row
+		return
 	}
 
 	typ := datetime_plus_interval_type(row[0].typ, row[1].typ) or { row[0].typ }
-	if row[0].is_null || row[1].is_null {
-		return [row[0], Value{
+	end := if row[0].is_null || row[1].is_null {
+		Value{
 			typ:     typ
 			is_null: true
-		}]
+		}
+	} else {
+		datetime_plus_interval(row[0], row[1], false, typ)!
 	}
-
-	return [row[0], datetime_plus_interval(row[0], row[1], false, typ)!]
+	// -autofree does not free the old element of an array that is assigned.
+	$if autofree {
+		unsafe { row[1].free() }
+	}
+	row[1] = end
 }
 
-// overlaps_period returns the start and end of a period given as (D, E). If D
-// is NULL or E < D, they are swapped.
+// order_period puts the start and end of a period given as (D, E) in order. If
+// D is NULL or E < D, they are swapped.
 //
 // ISO/IEC 9075-2:2023, 8.14, <overlaps predicate>, General Rules, 4 and 6
-fn overlaps_period(conn &Connection, d Value, e Value) !(Value, Value) {
-	if d.is_null || overlaps_truth(conn, .less_than, e, d)! == .is_true {
-		return e, d
+fn order_period(conn &Connection, mut period []Value) ! {
+	if period[0].is_null || overlaps_truth(conn, .less_than, period[1], period[0])! == .is_true {
+		// It moves the values, because -autofree does not free the old element
+		// that an assignment replaces.
+		period.reverse_in_place()
 	}
-
-	return d, e
 }
 
 // overlaps_truth is the result of "X <op> Y".
@@ -151,8 +161,10 @@ fn (mut p Parser) overlaps_predicate_part_2(left RowValueConstructorPredicand) !
 	p.expect(token_overlaps)!
 	p.flag('F053')
 
+	right_operand := p.operand()!
+	right := p.row_value_predicand(right_operand)!
 	return OverlapsPredicate{
 		left:  left
-		right: p.row_value_predicand(p.operand()!)!
+		right: right
 	}
 }

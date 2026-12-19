@@ -36,16 +36,25 @@ fn (e AggregateFunction) compile(mut c Compiler) !BoundExpr {
 		AggregateFunctionCount {
 			// COUNT(*) has no argument, so its filter does not change the query
 			// that it is an aggregate of (this query).
-			aggregated_columns := c.aggregated_columns
-			c.aggregated_columns = []
-			filter := compile_filter(mut c, e.filter, e.pstr(c.params))!
-			c.aggregated_columns = aggregated_columns
-			key := aggregate_key('COUNT(*)', [], filter, e.pstr(c.params))
-
-			compiled := Identifier{
-				custom_id:  key
+			aggregated_start := c.begin_aggregated_columns()
+			// A local, because -autofree does not free a call result that is an
+			// argument.
+			filter_text := e.pstr(c.params)
+			filter := compile_filter(mut c, e.filter, filter_text) or {
+				c.end_aggregated_columns(aggregated_start)
+				return err
+			}
+			c.end_aggregated_columns(aggregated_start)
+			// Locals, because -autofree does not free a call result or a
+			// struct literal that is an argument or a receiver.
+			no_args := []BoundExpr{}
+			text := e.pstr(c.params)
+			key := aggregate_key('COUNT(*)', no_args, filter, text)
+			identifier := Identifier{
+				custom_id:  key.clone()
 				custom_typ: new_type('INTEGER', 0, 0)
-			}.compile(mut c)!
+			}
+			compiled := identifier.compile(mut c)!
 
 			// The outer query calculates an aggregate function of the outer
 			// query (see Subquery.plan), and the result is a value of its row.
@@ -60,7 +69,7 @@ fn (e AggregateFunction) compile(mut c Compiler) !BoundExpr {
 					return sqlstate_42601('nested set function: ${e.pstr(c.params)}')
 				}
 
-				c.conn.subquery_scopes[scope].aggregates << GroupAggregate{e, key}
+				c.conn.subquery_scopes[scope].aggregates << GroupAggregate{e, key.clone()}
 
 				return BoundExpr{
 					eval_fn:      eval_outer_aggregate
@@ -71,7 +80,7 @@ fn (e AggregateFunction) compile(mut c Compiler) !BoundExpr {
 				}
 			}
 
-			c.aggregates << GroupAggregate{e, key}
+			c.aggregates << GroupAggregate{e, key.clone()}
 
 			return BoundExpr{
 				eval_fn:      eval_count_star
@@ -119,49 +128,45 @@ struct AggregateFunctionCount {
 }
 
 // with_filter adds the <search condition> of a <filter clause> to a general set
-// function or an ordered set function.
-fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunction {
+// function or an ordered set function. The filter is a node of the statement
+// (see Parser.box), so that vsql frees it with the statement. Each result is a
+// copy of e, and not a struct update of e, because the caller frees e.
+fn (mut p Parser) with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunction {
 	if e is JsonArrayAggregate {
-		return JsonArrayAggregate{
-			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+		mut f := own_value(e)
+		unsafe {
+			f.filter = p.box(filter)
 		}
+		return f
 	}
 	if e is JsonObjectAggregate {
-		return JsonObjectAggregate{
-			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+		mut f := own_value(e)
+		unsafe {
+			f.filter = p.box(filter)
 		}
+		return f
 	}
 	if e is ListaggSetFunction {
-		return ListaggSetFunction{
-			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+		mut f := own_value(e)
+		unsafe {
+			f.filter = p.box(filter)
 		}
+		return f
 	}
 	if e is OrderedSetFunction {
-		return OrderedSetFunction{
-			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+		mut f := own_value(e)
+		unsafe {
+			f.filter = p.box(filter)
 		}
+		return f
 	}
 
 	f := e as RoutineInvocation
 	return RoutineInvocation{
-		function_name: f.function_name
-		args:          f.args
+		function_name: own_string(f.function_name)
+		args:          own_array(f.args)
 		distinct:      f.distinct
-		filter:        &BooleanValueExpression{
-			...filter
-		}
+		filter:        p.box(filter)
 	}
 }
 
@@ -206,10 +211,15 @@ fn sorted_aggregate_key(name string, args []BoundExpr, order []SortSpecification
 	for i, spec in order {
 		direction := if spec.is_asc { 'ASC' } else { 'DESC' }
 		nulls := if spec.nulls_first { 'FIRST' } else { 'LAST' }
-		parts << '${keys[i].key() or { return text }} ${direction} NULLS ${nulls}'
+		// Locals, as in aggregate_key. The result is always a new string.
+		key := keys[i].key() or { return text.clone() }
+		part := '${key} ${direction} NULLS ${nulls}'
+		parts << part
 	}
+	joined := parts.join(', ')
+	ordered_name := '${name} ORDER BY (${joined})'
 
-	return aggregate_key('${name} ORDER BY (${parts.join(', ')})', args, filter, text)
+	return aggregate_key(ordered_name, args, filter, text)
 }
 
 // aggregate_result returns the result of the aggregate function e, after the
@@ -218,10 +228,13 @@ fn sorted_aggregate_key(name string, args []BoundExpr, order []SortSpecification
 // aggregate function. GroupOperation calculates the result for each group, and
 // keeps it in the row with the name of the function.
 fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate bool, key string) !BoundExpr {
-	compiled := Identifier{
-		custom_id:  key
+	// A local, because -autofree does not free a struct literal that is a
+	// receiver.
+	identifier := Identifier{
+		custom_id:  key.clone()
 		custom_typ: typ
-	}.compile(mut c)!
+	}
+	mut compiled := identifier.compile(mut c)!
 
 	// The outer query calculates an aggregate function of the outer query (see
 	// Subquery.plan), and the result is a value of its row.
@@ -248,7 +261,12 @@ fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate 
 
 	c.aggregates << GroupAggregate{e, key}
 
-	return compiled.with_agg(true)
+	// Set in place, because -autofree frees compiled, and a struct update of
+	// compiled would share its fields.
+	unsafe {
+		compiled.contains_agg = true
+	}
+	return compiled
 }
 
 fn filter_pstr(filter ?&BooleanValueExpression, params map[string]Value) string {
@@ -280,7 +298,7 @@ fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) !
 	columns := c.aggregated_columns.len
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = c.aggregated_columns[..columns]
+		c.truncate_aggregated_columns(columns)
 	}
 
 	scope := c.aggregation_scope()!
@@ -289,17 +307,19 @@ fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) !
 		return sqlstate_42601('nested set function: ${agg}')
 	}
 
-	for column in c.aggregated_columns[columns..] {
-		if column.scope == scope {
+	// An index, because -autofree copies each value of a for loop.
+	for i in columns .. c.aggregated_columns.len {
+		column_scope := c.aggregated_columns[i].scope
+		if column_scope == scope {
 			continue
 		}
 
 		// Outer queries have lower scopes, and this query is -1.
-		if scope < 0 || (column.scope >= 0 && column.scope < scope) {
-			return sqlstate_42601('outer reference in FILTER: ${column.name}')
+		if scope < 0 || (column_scope >= 0 && column_scope < scope) {
+			return sqlstate_42601('outer reference in FILTER: ${c.aggregated_columns[i].name}')
 		}
 
-		return sqlstate_42601('inner reference in FILTER: ${column.name}')
+		return sqlstate_42601('inner reference in FILTER: ${c.aggregated_columns[i].name}')
 	}
 
 	if compiled.typ.typ != .is_boolean {
@@ -314,18 +334,42 @@ fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) !
 // is True.
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 4
-fn filter_rows(mut c Compiler, filter ?&BooleanValueExpression, rows []Row) ![]Row {
-	f := filter or { return rows }
+fn filter_rows(mut c Compiler, filter ?&BooleanValueExpression, rows []Row) !FilteredRows {
+	mut result := FilteredRows{
+		rows: []Row{cap: rows.len}
+	}
+	f := filter or {
+		for i in 0 .. rows.len {
+			result.add(&rows[i])
+		}
+		return result
+	}
 
 	compiled := f.compile(mut c)!
-	mut result := []Row{}
-	for row in rows {
-		if compiled.eval(mut c.conn, row, c.params)!.is_true() {
-			result << row
+	for i in 0 .. rows.len {
+		if compiled.eval(mut c.conn, rows[i], c.params)!.is_true() {
+			result.add(&rows[i])
 		}
 	}
 
 	return result
+}
+
+// FilteredRows is the rows that a set function reads (see filter_rows). It
+// shares the rows with the group, so free frees only the array. With
+// -autofree, V calls only that free when it frees a FilteredRows.
+struct FilteredRows {
+mut:
+	rows []Row
+}
+
+// add adds a row that the set shares. The array has the capacity for all of
+// the rows of the group, so it never grows.
+fn (mut s FilteredRows) add(row &Row) {
+	unsafe {
+		vmemcpy(&u8(s.rows.data) + s.rows.len * int(sizeof(Row)), row, int(sizeof(Row)))
+		s.rows.len++
+	}
 }
 
 // non_null_values removes NULLs before a general set function is applied. If
@@ -351,13 +395,18 @@ fn non_null_values(values []Value) []Value {
 fn distinct_values(mut conn Connection, values []Value, typ Type) ![]Value {
 	mut seen := map[string]bool{}
 	mut result := []Value{}
-	for value in non_null_values(values) {
+	// Locals and an index, because -autofree does not free a call result that
+	// is an argument. It also does not free the copy of each value of a for
+	// loop.
+	non_null := non_null_values(values)
+	for i in 0 .. non_null.len {
 		mut key := new_empty_bytes()
-		write_key_value(mut key, cast(mut conn, '', value, typ)!, typ)
-		k := key.bytes().bytestr()
+		key_value := cast(mut conn, non_null[i], typ)!
+		write_key_value(mut key, key_value, typ)
+		k := key.data.bytestr()
 		if k !in seen {
 			seen[k] = true
-			result << value
+			result << non_null[i]
 		}
 	}
 
@@ -445,6 +494,16 @@ fn set_function_type(name string, t Type) Type {
 	return Type{ typ: t.typ, size: t.size, scale: t.scale, collation: t.collation }
 }
 
+// sum_f64 is the sum of values as DOUBLE PRECISION.
+fn sum_f64(values []Value) f64 {
+	mut sum := 0.0
+	for value in values {
+		sum += value.f64_value()
+	}
+
+	return sum
+}
+
 // eval_set_function returns the result of the general set function (such as
 // SUM) for the values of one group, where t is the declared type of the
 // argument.
@@ -528,16 +587,26 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 3.a
 	if typ.typ.is_interval() {
-		mut sum := big.zero_int
-		for value in values {
-			sum += big.integer_from_i64(value.int_value())
+		// add_integer and locals, because -autofree does not free the old
+		// value of a sum or the operands of an operator.
+		mut total := big.zero_int
+		for i in 0 .. values.len {
+			// A local, because -autofree does not free a call result that is
+			// an argument.
+			x := big.integer_from_i64(values[i].int_value())
+			add_integer(mut total, x)
 		}
-		if name == 'AVG' {
-			sum /= big.integer_from_int(values.len)
-		}
+		count := big.integer_from_int(values.len)
+		sum := if name == 'AVG' { total / count } else { total * big.one_int }
 		q := typ.interval_qualifier()
-		x := interval_from_big(sum, q) or { return sqlstate_2200p() }
-		q.check_leading(x) or { return sqlstate_2200p() }
+		x := interval_from_big(sum, q) or {
+			drop_error(err)
+			return sqlstate_2200p()
+		}
+		q.check_leading(x) or {
+			drop_error(err)
+			return sqlstate_2200p()
+		}
 
 		return new_interval_value(typ, x)
 	}
@@ -546,15 +615,12 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 	// adds exact numerics exactly, and then casts the sum to the result type.
 	// The cast raises 22003 when the sum does not fit (GR 3.e and 7.d.v).
 	if typ.typ in approximate_types {
-		mut sum := 0.0
-		for value in values {
-			sum += value.f64_value()
-		}
+		mut result := sum_f64(values)
 		if name == 'AVG' {
-			sum /= values.len
+			result /= values.len
 		}
 
-		return approximate_value(sum, typ.typ)
+		return approximate_value(result, typ.typ)
 	}
 
 	// Integers are added as 64-bit integers, unless the sum overflows. This
@@ -576,7 +642,8 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 				exact = exact.divide(new_numeric_from_string(values.len.str()))!
 			}
 
-			return cast(mut conn, name, new_numeric_value_from_numeric(exact), typ)!
+			value := new_numeric_value_from_numeric(exact)
+			return cast(mut conn, value, typ)!
 		}
 	}
 
@@ -585,10 +652,12 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		sum = sum.add(value.as_numeric()!)
 	}
 	if name == 'AVG' {
-		sum = sum.divide(new_numeric_from_string(values.len.str()))!
+		count := new_numeric_from_string(values.len.str())
+		sum = sum.divide(count)!
 	}
 
-	return cast(mut conn, name, new_numeric_value_from_numeric(sum), typ)!
+	value := new_numeric_value_from_numeric(sum)
+	return cast(mut conn, value, typ)!
 }
 
 // named_aggregate_functions are the general set functions that have an
@@ -668,14 +737,21 @@ fn eval_bitwise(name string, values []Value, typ Type) Value {
 // so that it does not truncate the median of an even number of integers. For
 // example, the median of 1 and 2 is 1.5.
 fn eval_median(mut conn Connection, values []Value) !Value {
-	mut xs := []f64{}
+	mut xs := []f64{cap: values.len}
 	for value in values {
 		xs << value.as_f64()!
 	}
 	xs.sort()
 
-	result, _ := inverse_distribution_function(mut conn, 'MEDIAN', new_numeric_value('0.5'),
-		xs.map(new_double_precision_value(it)), new_type('DOUBLE PRECISION', 0, 0))!
+	// A loop, and not map(), because -autofree does not free the array of a
+	// map() that is an argument.
+	mut doubles := []Value{cap: xs.len}
+	for x in xs {
+		doubles << new_double_precision_value(x)
+	}
+	half := new_numeric_value('0.5')
+	result, _ := inverse_distribution_function(mut conn, 'MEDIAN', half, doubles, new_type('DOUBLE PRECISION',
+		0, 0))!
 
 	return result
 }
@@ -861,8 +937,8 @@ fn null_double_precision() Value {
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.ix
 fn eval_variance(name string, values []Value) !Value {
 	mut xs := []f64{}
-	for value in values {
-		xs << value.as_f64()!
+	for i in 0 .. values.len {
+		xs << values[i].as_f64()!
 	}
 	m := new_moments(xs, xs)
 
@@ -911,9 +987,11 @@ fn eval_binary_set_function(mut conn Connection, name string, ys []Value, xs []V
 
 	mut fxs := []f64{}
 	mut fys := []f64{}
-	for i, y in ys {
+	// Indexes, because -autofree does not free the copy of each value of a
+	// for-in loop.
+	for i in 0 .. ys.len {
 		fxs << xs[i].as_f64()!
-		fys << y.as_f64()!
+		fys << ys[i].as_f64()!
 	}
 	m := new_moments(fxs, fys)
 
@@ -983,27 +1061,28 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 		return null
 	}
 
-	cy, ey := decfloat_coefficients(mut conn, name, ys)!
-	cx, ex := decfloat_coefficients(mut conn, name, xs)!
+	cy, ey := decfloat_coefficients(mut conn, ys)!
+	cx, ex := decfloat_coefficients(mut conn, xs)!
 	mut sx := big.zero_int
 	mut sy := big.zero_int
 	mut sxx := big.zero_int
 	mut syy := big.zero_int
 	mut sxy := big.zero_int
-	for i, x in cx {
-		y := cy[i]
-		sx += x
-		sy += y
-		sxx += x * x
-		syy += y * y
-		sxy += x * y
+	// Indexes, and helpers instead of +=, because -autofree frees neither the
+	// copy of each element nor the old value of a sum.
+	for i in 0 .. cx.len {
+		add_integer(mut sx, cx[i])
+		add_integer(mut sy, cy[i])
+		add_product(mut sxx, cx[i], cx[i])
+		add_product(mut syy, cy[i], cy[i])
+		add_product(mut sxy, cx[i], cy[i])
 	}
 
 	// N times REGR_SXX, REGR_SYY and REGR_SXY, which are exact integers.
 	n := big.integer_from_int(ys.len)
-	dxx := n * sxx - sx * sx
-	dyy := n * syy - sy * sy
-	dxy := n * sxy - sx * sy
+	dxx := cross_difference(n, sxx, sx, sx)
+	dyy := cross_difference(n, syy, sy, sy)
+	dxy := cross_difference(n, sxy, sx, sy)
 
 	// All of the x values (or y values) are the same, so no line fits.
 	if dxx.signum == 0 && name in ['CORR', 'REGR_R2', 'REGR_SLOPE', 'REGR_INTERCEPT'] {
@@ -1014,27 +1093,31 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 	}
 
 	p := typ.size
+	// Each DecFloat has a copy of a sum (and of n), because -autofree does
+	// not free a value that only some branches move.
 	result := match name {
 		'REGR_SXX' {
-			DecFloat{dxx, 2 * ex}.divide(DecFloat{n, 0}, p)!
+			DecFloat{dxx + big.zero_int, 2 * ex}.divide(DecFloat{n + big.zero_int, 0}, p)!
 		}
 		'REGR_SYY' {
-			DecFloat{dyy, 2 * ey}.divide(DecFloat{n, 0}, p)!
+			DecFloat{dyy + big.zero_int, 2 * ey}.divide(DecFloat{n + big.zero_int, 0}, p)!
 		}
 		'REGR_SXY' {
-			DecFloat{dxy, ex + ey}.divide(DecFloat{n, 0}, p)!
+			DecFloat{dxy + big.zero_int, ex + ey}.divide(DecFloat{n + big.zero_int, 0}, p)!
 		}
+		// Copies of the sums, because -autofree does not free a sum that only
+		// some branches move.
 		'REGR_AVGX' {
-			DecFloat{sx, ex}.divide(DecFloat{n, 0}, p)!
+			DecFloat{sx + big.zero_int, ex}.divide(DecFloat{n + big.zero_int, 0}, p)!
 		}
 		'REGR_AVGY' {
-			DecFloat{sy, ey}.divide(DecFloat{n, 0}, p)!
+			DecFloat{sy + big.zero_int, ey}.divide(DecFloat{n + big.zero_int, 0}, p)!
 		}
 		'COVAR_POP' {
-			DecFloat{dxy, ex + ey}.divide(DecFloat{n * n, 0}, p)!
+			DecFloat{dxy + big.zero_int, ex + ey}.divide(DecFloat{n * n, 0}, p)!
 		}
 		'COVAR_SAMP' {
-			DecFloat{dxy, ex + ey}.divide(DecFloat{n * (n - big.one_int), 0}, p)!
+			DecFloat{dxy + big.zero_int, ex + ey}.divide(DecFloat{n * (n - big.one_int), 0}, p)!
 		}
 		// The square root of REGR_R2, with a few more digits, and the sign of
 		// the covariance.
@@ -1051,12 +1134,16 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 			}
 		}
 		'REGR_SLOPE' {
-			DecFloat{dxy, ex + ey}.divide(DecFloat{dxx, 2 * ex}, p) or { return null }
+			DecFloat{dxy + big.zero_int, ex + ey}.divide(DecFloat{dxx + big.zero_int, 2 * ex}, p) or {
+				drop_error(err)
+				return null
+			}
 		}
 		// REGR_INTERCEPT is AVG(y) - REGR_SLOPE * AVG(x), which is
 		// (Sy * Sxx - Sx * Sxy) / (N * Sxx - Sx * Sx).
 		else {
-			DecFloat{sy * sxx - sx * sxy, ey + 2 * ex}.divide(DecFloat{dxx, 2 * ex}, p) or {
+			DecFloat{sy * sxx - sx * sxy, ey + 2 * ex}.divide(DecFloat{dxx + big.zero_int, 2 * ex}, p) or {
+				drop_error(err)
 				return null
 			}
 		}
@@ -1067,11 +1154,14 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 
 // decfloat_coefficients is the values cast to DECFLOAT, as coefficients that
 // all have the same exponent (the smallest one), which is also returned.
-fn decfloat_coefficients(mut conn Connection, name string, values []Value) !([]big.Integer, int) {
+fn decfloat_coefficients(mut conn Connection, values []Value) !([]big.Integer, int) {
 	decfloat := Type{ typ: .is_decfloat, size: max_decfloat_precision }
 	mut ds := []DecFloat{}
 	for value in values {
-		ds << cast(mut conn, name, value, decfloat)!.decfloat_value()
+		// A local, because -autofree does not free a call result that is a
+		// receiver.
+		typed := cast(mut conn, value, decfloat)!
+		ds << typed.decfloat_value()
 	}
 
 	mut e := ds[0].exponent
@@ -1079,7 +1169,14 @@ fn decfloat_coefficients(mut conn Connection, name string, values []Value) !([]b
 		e = int_min(e, d.exponent)
 	}
 
-	return ds.map(it.coefficient * pow10(it.exponent - e)), e
+	// A loop with a local, because -autofree does not free the result of
+	// pow10 in map().
+	mut coefficients := []big.Integer{cap: ds.len}
+	for d in ds {
+		scale := pow10(d.exponent - e)
+		coefficients << d.coefficient * scale
+	}
+	return coefficients, e
 }
 
 // ListaggSetFunction is a <listagg set function>, such as
@@ -1146,12 +1243,11 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !BoundExpr {
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.a
 	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
+	aggregated_start := c.begin_aggregated_columns()
 	c.in_aggregate = true
-	c.aggregated_columns = []
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregated_columns(aggregated_start)
 	}
 
 	name := e.pstr(c.params)
@@ -1194,11 +1290,12 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !BoundExpr {
 	if e.overflow.truncate {
 		options += ' TRUNCATE ${e.overflow.filler.pstr(c.params)} WITH COUNT ${e.overflow.with_count}'
 	}
-	key := sorted_aggregate_key('LISTAGG${quantifier}${options}', [value], e.order, keys,
-		filter, name)
+	// Locals, because -autofree does not free them as arguments.
+	key_name := 'LISTAGG${quantifier}${options}'
+	key_args := [value]
+	key := sorted_aggregate_key(key_name, key_args, e.order, keys, filter, name)
 
-	return aggregate_result(mut c, AggregateFunction(e), listagg_type(), in_aggregate,
-		key)!
+	return aggregate_result(mut c, AggregateFunction(e), listagg_type(), in_aggregate, key)!
 }
 
 // check_listagg_literal checks that the separator or the filler of a LISTAGG
@@ -1226,18 +1323,30 @@ fn check_listagg_literal(literal Value) ! {
 //
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.b
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 11
-fn (e ListaggSetFunction) eval(mut c Compiler, rows []Row) !(Value, bool) {
-	mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
-		map[string][]ValueExpression{})
+//
+// null_eliminated is set when a value is NULL. It is not a second result,
+// because -autofree copies a value of a multi-return and does not free the
+// original.
+fn (e ListaggSetFunction) eval(mut c Compiler, rows []Row, null_eliminated &bool) !Value {
+	mut order := new_aggregate_order_operation(e.order, mut c)
+	// -autofree does not free a reference, so the defer frees it.
+	defer {
+		$if autofree {
+			free_order_operation(order)
+		}
+	}
 	sorted := order.execute(rows)!
 
 	compiled := e.value.compile(mut c)!
-	mut values := []Value{}
-	mut null_eliminated := false
+	// The capacity, so that the array never grows (-autofree does not free the
+	// buffer that it outgrows).
+	mut values := []Value{cap: sorted.len}
 	for row in sorted {
 		value := compiled.eval(mut c.conn, row, c.params)!
 		if value.is_null {
-			null_eliminated = true
+			unsafe {
+				*null_eliminated = true
+			}
 		}
 		values << value
 	}
@@ -1252,16 +1361,38 @@ fn (e ListaggSetFunction) eval(mut c Compiler, rows []Row) !(Value, bool) {
 		return Value{
 			typ:     listagg_type()
 			is_null: true
-		}, null_eliminated
+		}
 	}
 
-	result := listagg_result(values.map(it.string_value()), e.separator.string_value(),
-		e.overflow, max_character_length)!
+	// Locals and a loop, because -autofree does not free a call result that
+	// is an argument, or the result of map
+	// (https://github.com/vlang/v/issues/33831).
+	mut strings := []string{cap: values.len}
+	for i in 0 .. values.len {
+		strings << values[i].string_value()
+	}
+	separator := e.separator.string_value()
+	result := listagg_result(strings, separator, e.overflow, max_character_length)!
+	// Set in place, because -autofree frees value, which a struct update of
+	// it would share.
+	mut value := new_varchar_value(result)
+	value.set_type(listagg_type())
+	return value
+}
 
-	return Value{
-		...new_varchar_value(result)
-		typ: listagg_type()
-	}, null_eliminated
+// new_aggregate_order_operation is the sort of the rows of an aggregate
+// function with an ORDER BY, such as LISTAGG. Its columns and result columns
+// are empty, and they are made here. -autofree does not free a literal that is
+// an argument which the function keeps.
+fn new_aggregate_order_operation(order []SortSpecification, mut c Compiler) &OrderOperation {
+	return &OrderOperation{
+		order:          order
+		params:         c.params
+		conn:           c.conn
+		columns:        []Column{}
+		tables:         c.tables
+		result_columns: map[string][]ValueExpression{}
+	}
 }
 
 // listagg_result joins the values with the separator. If the result is longer
@@ -1389,6 +1520,16 @@ fn ordered_set_function_type(name string) Type {
 	return new_type('DOUBLE PRECISION', 0, 0)
 }
 
+// ordered_set_not_found is the error 42883 of an ordered set function that
+// does not exist for its types. It is a function, so that vsql makes the error
+// only when it returns it, because -autofree does not free an error
+// (https://github.com/vlang/v/issues/33843).
+fn ordered_set_not_found(name string, arg_types []Type, key_types []Type) IError {
+	args := types_str(arg_types, ', ')
+	keys := types_str(key_types, ', ')
+	return sqlstate_42883('function does not exist: ${name}(${args}) WITHIN GROUP (ORDER BY ${keys})')
+}
+
 fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 	name := e.pstr(c.params)
 
@@ -1414,12 +1555,11 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 10.a and 12.b
 	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
+	aggregated_start := c.begin_aggregated_columns()
 	c.in_aggregate = true
-	c.aggregated_columns = []
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregated_columns(aggregated_start)
 	}
 
 	mut keys := []BoundExpr{cap: e.order.len}
@@ -1436,7 +1576,6 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42601('nested set function: ${name}')
 	}
 
-	not_found := sqlstate_42883('function does not exist: ${e.name}(${arg_types.map(it.str()).join(', ')}) WITHIN GROUP (ORDER BY ${key_types.map(it.str()).join(', ')})')
 	mut typ := ordered_set_function_type(e.name)
 	if e.is_hypothetical() {
 		// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 10.b and 10.c
@@ -1445,7 +1584,7 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		}
 		for i, arg_type in arg_types {
 			if !comparable_types(arg_type.typ, key_types[i].typ) {
-				return not_found
+				return ordered_set_not_found(e.name, arg_types, key_types)
 			}
 		}
 	} else if e.name in ['PERCENTILE_CONT', 'PERCENTILE_DISC', 'MODE'] {
@@ -1458,15 +1597,15 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		// type of the result, like MAX.
 		if e.name == 'MODE' {
 			if arg_types.len != 0 {
-				return not_found
+				return ordered_set_not_found(e.name, arg_types, key_types)
 			}
 			typ = Type{ typ: key_types[0].typ, size: key_types[0].size, scale: key_types[0].scale, octets: key_types[0].octets }
 		} else if arg_types.len != 1 || !arg_types[0].typ.is_number()
 			|| !key_types[0].typ.is_number() {
-			return not_found
+			return ordered_set_not_found(e.name, arg_types, key_types)
 		}
 	} else {
-		return not_found
+		return ordered_set_not_found(e.name, arg_types, key_types)
 	}
 
 	filter := compile_filter(mut c, e.filter, name)!
@@ -1482,21 +1621,29 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Value, bool) {
 	mut args := []Value{}
 	for arg in e.args {
-		args << arg.compile(mut c)!.eval(mut c.conn, group_row, c.params)!
+		compiled_expr := arg.compile(mut c)!
+		args << compiled_expr.eval(mut c.conn, group_row, c.params)!
 	}
 
 	// The rows are sorted first, so their sort keys are in order. Rows that are
 	// equal for every sort key are peers.
-	mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
-		map[string][]ValueExpression{})
+	mut order := new_aggregate_order_operation(e.order, mut c)
+	// -autofree does not free a reference, so the defer frees it.
+	defer {
+		$if autofree {
+			free_order_operation(order)
+		}
+	}
 	sorted := order.execute(rows)!
-	mut compiled := []BoundExpr{}
+	// Enough capacity, because -autofree does not free the old buffer of an
+	// array that grows.
+	mut compiled := []BoundExpr{cap: e.order.len}
 	for spec in e.order {
 		compiled << spec.expr.compile(mut c)!
 	}
-	mut keys := [][]Value{}
+	mut keys := [][]Value{cap: sorted.len}
 	for row in sorted {
-		mut key := []Value{}
+		mut key := []Value{cap: compiled.len}
 		for k in compiled {
 			key << k.eval(mut c.conn, row, c.params)!
 		}
@@ -1507,11 +1654,16 @@ fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Valu
 		return hypothetical_set_function(c.conn, e.name, args, keys, e.order)!, false
 	}
 
+	// A loop, because -autofree does not free the result of a map().
+	mut first_keys := []Value{cap: keys.len}
+	for i in 0 .. keys.len {
+		first_keys << keys[i][0]
+	}
 	if e.name == 'MODE' {
-		return mode_function(c.conn, keys.map(it[0]), compiled[0].typ)!
+		return mode_function(c.conn, first_keys, compiled[0].typ)!
 	}
 
-	return inverse_distribution_function(mut c.conn, e.name, args[0], keys.map(it[0]),
+	return inverse_distribution_function(mut c.conn, e.name, args[0], first_keys,
 		compiled[0].typ)!
 }
 
@@ -1646,7 +1798,7 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 				continue
 			}
 			if !new_numeric_from_string((i + 1).str()).less_than(at_least) {
-				return cast(mut conn, name, value, result_type)!, null_eliminated
+				return cast(mut conn, value, result_type)!, null_eliminated
 			}
 		}
 	}
@@ -1658,7 +1810,7 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	factor := position.subtract(row0).f64()
 	y0 := values[row0.i64()]
 	if factor == 0 {
-		return cast(mut conn, name, y0, result_type)!, null_eliminated
+		return cast(mut conn, y0, result_type)!, null_eliminated
 	}
 
 	// The difference of two values can be too large for a DOUBLE PRECISION,
@@ -1673,9 +1825,9 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	} else {
 		f0 + factor * diff
 	}
-	exact := cast(mut conn, name, new_double_precision_value(interpolated), typ)!
+	exact := cast(mut conn, new_double_precision_value(interpolated), typ)!
 
-	return cast(mut conn, name, exact, result_type)!, null_eliminated
+	return cast(mut conn, exact, result_type)!, null_eliminated
 }
 
 // eval_decfloat_set_function returns SUM, AVG, STDDEV_POP, STDDEV_SAMP,
@@ -1687,28 +1839,34 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.v, 7.d.vi and 7.d.ix
 fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 	p := typ.size
-	mut e := values[0].decfloat_value().exponent
-	for value in values {
-		e = int_min(e, value.decfloat_value().exponent)
+	// A local for each value, because -autofree does not free a call result
+	// that only gives a field.
+	mut e := max_int
+	for i in 0 .. values.len {
+		d := values[i].decfloat_value()
+		e = int_min(e, d.exponent)
 	}
 
 	// Each value is a coefficient with the exponent e.
 	mut s1 := big.zero_int
 	mut s2 := big.zero_int
-	for value in values {
-		d := value.decfloat_value()
-		c := d.coefficient * pow10(d.exponent - e)
-		s1 += c
-		s2 += c * c
+	for i in 0 .. values.len {
+		d := values[i].decfloat_value()
+		scale := pow10(d.exponent - e)
+		c := d.coefficient * scale
+		add_integer(mut s1, c)
+		add_product(mut s2, c, c)
 	}
 
 	n := big.integer_from_int(values.len)
+	// Each DecFloat has a copy of a value, because -autofree does not free a
+	// value that only some branches move.
 	result := match name {
 		'SUM' {
 			round_decfloat(s1, e, false, p)!
 		}
 		'AVG' {
-			DecFloat{s1, e}.divide(DecFloat{n, 0}, p)!
+			DecFloat{s1 + big.zero_int, e}.divide(DecFloat{n + big.zero_int, 0}, p)!
 		}
 		else {
 			if name.ends_with('_SAMP') && values.len == 1 {
@@ -1720,16 +1878,32 @@ fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 
 			// The variance is (n * s2 - s1^2) / (n * n) for the population, or
 			// divided by n * (n - 1) for a sample. Its exponent is 2e.
-			d := if name.ends_with('_POP') { n * n } else { n * (n - big.one_int) }
+			m := if name.ends_with('_POP') { n * big.one_int } else { n - big.one_int }
+			d := n * m
+			variance := cross_difference(n, s2, s1, s1)
 			if name.starts_with('VAR') {
-				DecFloat{n * s2 - s1 * s1, 2 * e}.divide(DecFloat{d, 0}, p)!
+				DecFloat{variance + big.zero_int, 2 * e}.divide(DecFloat{d + big.zero_int, 0}, p)!
 			} else {
-				DecFloat{n * s2 - s1 * s1, 2 * e}.divide(DecFloat{d, 0}, p + 5)!.sqrt(p)!
+				squared := DecFloat{variance + big.zero_int, 2 * e}.divide(DecFloat{d + big.zero_int, 0}, p + 5)!
+				squared.sqrt(p)!
 			}
 		}
 	}
 
 	return new_decfloat_value(typ, result)
+}
+
+// register_all_general_set_functions registers the general set functions for
+// each SQLType (see register_aggregate_funcs). The $for is in its own function,
+// because -autofree frees the wrong locals in the scopes of a function after a
+// $for (https://github.com/vlang/v/issues/34803). Each $for body is a function
+// call, because V does not free the locals of a $for body under -autofree.
+fn register_all_general_set_functions(mut conn Connection) ! {
+	$for typ in SQLType.values {
+		if typ.value !in [SQLType.is_character, .is_binary] {
+			register_general_set_functions(mut conn, typ.value)!
+		}
+	}
 }
 
 // register_aggregate_funcs registers the aggregate functions, and also the
@@ -1760,37 +1934,7 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 7.d, 7.e, 7.g.i and 7.h
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.i
-	$for typ in SQLType.values {
-		if typ.value !in [SQLType.is_character, .is_binary] {
-			arg := Type{ typ: typ.value }
-			mut names := ['ANY_VALUE', 'COUNT']
-			if typ.value !in [SQLType.is_clob, .is_blob] {
-				names << ['MAX', 'MIN']
-			}
-			if typ.value.is_number() {
-				names << ['AVG', 'SUM', 'STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP', 'VAR_SAMP', 'PRODUCT',
-					'MEDIAN']
-			}
-			if typ.value in [SQLType.is_smallint, .is_integer, .is_bigint] {
-				names << ['BIT_AND', 'BIT_OR', 'BIT_XOR']
-			}
-			if typ.value == SQLType.is_boolean {
-				names << ['EVERY', 'ANY', 'SOME']
-			}
-			if typ.value.is_interval() {
-				names << ['AVG', 'SUM']
-			}
-			for name in names {
-				conn.register_func(Func{
-					name:        name
-					arg_types:   [arg]
-					is_agg:      true
-					return_type: set_function_type(name, arg)
-					features:    named_aggregate_features[name] or { []string{} }
-				})!
-			}
-		}
-	}
+	register_all_general_set_functions(mut conn)!
 
 	// The binary set functions accept two numbers of all types. vsql uses them
 	// as DOUBLE PRECISION values, or as DECFLOAT values if one of them is a
@@ -1800,12 +1944,15 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Format
 	for name in binary_set_functions {
-		conn.register_func(Func{
+		// A local, because -autofree does not free a struct literal that is an
+		// argument of a ! call.
+		func := Func{
 			name:        name
 			arg_types:   [double_precision, double_precision]
 			is_agg:      true
 			return_type: set_function_type(name, double_precision)
-		})!
+		}
+		conn.register_func(func)!
 	}
 
 	// ARG_MIN and ARG_MAX accept a value and a key of all types. Thus, vsql
@@ -1823,6 +1970,43 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 	}
 }
 
+// register_general_set_functions registers the general set functions for an
+// argument of type typ (see register_aggregate_funcs).
+fn register_general_set_functions(mut conn Connection, typ SQLType) ! {
+	arg := Type{
+		typ: typ
+	}
+	mut names := ['ANY_VALUE', 'COUNT']
+	if typ !in [SQLType.is_clob, .is_blob] {
+		names << ['MAX', 'MIN']
+	}
+	if typ.is_number() {
+		names << ['AVG', 'SUM', 'STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP', 'VAR_SAMP', 'PRODUCT',
+			'MEDIAN']
+	}
+	if typ in [SQLType.is_smallint, .is_integer, .is_bigint] {
+		names << ['BIT_AND', 'BIT_OR', 'BIT_XOR']
+	}
+	if typ == SQLType.is_boolean {
+		names << ['EVERY', 'ANY', 'SOME']
+	}
+	if typ.is_interval() {
+		names << ['AVG', 'SUM']
+	}
+	for name in names {
+		// A local, because -autofree does not free a struct literal argument
+		// with a loop variable field (https://github.com/vlang/v/issues/34979).
+		func := Func{
+			name:        name
+			arg_types:   [arg]
+			is_agg:      true
+			return_type: set_function_type(name, arg)
+			features:    named_aggregate_features[name] or { []string{} }
+		}
+		conn.register_func(func)!
+	}
+}
+
 // aggregate_function is an <aggregate function> that starts with a reserved
 // word (see routine_aggregate_function for the others), which is the only <set
 // function specification>.
@@ -1836,8 +2020,9 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 		p.expect(token_operator_right_paren)!
 		p.sort_key_parts << .set_function
 		if p.peek() == token_filter {
+			filter := p.filter_clause()!
 			return AggregateFunction(AggregateFunctionCount{
-				filter: new_ref(p.filter_clause()!)
+				filter: p.box(filter)
 			})
 		}
 		return AggregateFunction(AggregateFunctionCount{})
@@ -1849,7 +2034,8 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 	match token {
 		token_listagg {
 			distinct := p.set_quantifier() or { false }
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value_node := p.character_value_expression()!
+			value := p.box[CharacterValueExpression](value_node)
 			p.expect(token_operator_comma)!
 			separator := p.character_string_literal()!
 			mut overflow := ListaggOverflow{}
@@ -1949,24 +2135,31 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 	}
 	p.sort_key_parts << .set_function
 	if p.peek() == token_filter {
-		return with_filter(e, p.filter_clause()!)
+		return p.with_filter(e, p.filter_clause()!)
 	}
 
 	return e
+}
+
+// new_routine_aggregate is a copy of routine as an AggregateFunction.
+fn new_routine_aggregate(routine RoutineInvocation) AggregateFunction {
+	return AggregateFunction(own_value(routine))
 }
 
 // routine_aggregate_function is a routine_invocation that is an
 // <aggregate function>, because a FILTER or a WITHIN GROUP comes after it (see
 // new_named_ordered_set_function).
 fn (mut p Parser) routine_aggregate_function(routine RoutineInvocation) !AggregateFunction {
-	mut e := AggregateFunction(routine)
+	// A call, because -autofree does not free the copy of routine that a cast in
+	// a local makes.
+	mut e := new_routine_aggregate(routine)
 	if p.peek() == token_within {
 		order := p.within_group_specification()!
 		e = AggregateFunction(p.new_named_ordered_set_function(routine, order))
 	}
 	p.sort_key_parts << .set_function
 	if p.peek() == token_filter {
-		return with_filter(e, p.filter_clause()!)
+		return p.with_filter(e, p.filter_clause()!)
 	}
 
 	return e

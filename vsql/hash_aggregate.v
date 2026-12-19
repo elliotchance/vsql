@@ -31,11 +31,11 @@ fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 	// (see duplicate_key) are the same for equal values.
 	mut sets := [][]Row{}
 	mut groups := RowSet{}
-	for row in rows {
+	for i in 0 .. rows.len {
 		mut values := []Value{cap: compiled.len}
 		o.conn.add_evaluations(compiled.len)
-		for key in compiled {
-			values << key.eval(mut o.conn, row, o.params)!
+		for j in 0 .. compiled.len {
+			values << compiled[j].eval(mut o.conn, rows[i], o.params)!
 		}
 		mut found := groups.find(o.conn, values)!
 		if found < 0 {
@@ -43,23 +43,39 @@ fn (mut o GroupOperation) group_rows(rows []Row) ![][]Row {
 			sets << []Row{}
 			groups.add(values)
 		}
-		sets[found] << row
+		sets[found] << rows[i]
 	}
 
 	// Sort the groups by their first rows. Row.id has the number of the group,
 	// so that the group of each sorted row is known.
 	mut order := o.order or { return sets }
 	mut firsts := []Row{cap: sets.len}
-	for i, set in sets {
+	for i in 0 .. sets.len {
 		firsts << Row{
-			id:   i.str().bytes()
-			data: set[0].data
+			id:   group_number_id(i)
+			data: sets[i][0].data
 		}
 	}
+	sorted_firsts := order.execute(firsts)!
 	mut sorted := [][]Row{cap: sets.len}
-	for row in order.execute(firsts)! {
-		sorted << sets[row.id.bytestr().int()]
+	for i in 0 .. sorted_firsts.len {
+		number := sorted_firsts[i].id.bytestr()
+		sorted << sets[number.int()]
 	}
 
 	return sorted
+}
+
+// group_number_id is the id of the first row of group i (see
+// GroupOperation.group_rows). It is manualfree, because -autofree does not
+// free a string when the function returns its bytes
+// (https://github.com/vlang/v/issues/33890).
+@[manualfree]
+fn group_number_id(i int) []u8 {
+	number := i.str()
+	id := number.bytes()
+	$if autofree {
+		unsafe { number.free() }
+	}
+	return id
 }

@@ -55,9 +55,9 @@ fn (e CharacterLikePredicate) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 1
 fn (e CharacterLikePredicate) compile(mut c Compiler) !BoundExpr {
-	mut compiled_right := e.right.compile(mut c)!
-	mut compiled_l := e.left.compile(mut c)!
-	mut compiled_escape := if escape := e.escape {
+	mut untyped_right := e.right.compile(mut c)!
+	mut untyped_l := e.left.compile(mut c)!
+	mut untyped_escape := if escape := e.escape {
 		escape.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -66,25 +66,29 @@ fn (e CharacterLikePredicate) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	has_escape := e.escape != none
-	compiled_l, compiled_right, compiled_escape = c.with_pattern_types(compiled_l, compiled_right,
-		compiled_escape, has_escape)
-	if compiled_l.typ.typ.is_binary_string() && !e.insensitive {
-		return e.compile_octet_like(mut c, compiled_l, compiled_right, compiled_escape,
+	// The operands are typed in place (see set_pattern_types).
+	c.set_pattern_types(mut untyped_l, mut untyped_right, mut untyped_escape, has_escape)
+	if untyped_l.typ.typ.is_binary_string() && !e.insensitive {
+		return e.compile_octet_like(mut c, untyped_l, untyped_right, untyped_escape,
 			has_escape)
 	}
-	check_string_operands(e.operator(), compiled_l, compiled_right)!
+	check_string_operands(e.operator(), untyped_l, untyped_right)!
 	if has_escape {
-		check_string_operands(e.operator(), compiled_l, compiled_escape)!
+		check_string_operands(e.operator(), untyped_l, untyped_escape)!
 	}
-	c.flag_lob_pattern(compiled_l, compiled_right)
+	c.flag_lob_pattern(untyped_l, untyped_right)
 
 	// A case-insensitive collation matches the characters like ILIKE.
-	collation := session_compare_collation(comparison_collation(compiled_l.typ.collation,
-		compiled_right.typ.collation)!, c.conn.session_collation)
+	collation := session_compare_collation(comparison_collation(untyped_l.typ.collation,
+		untyped_right.typ.collation)!, c.conn.session_collation)
 	insensitive := e.insensitive || collation & collation_case_insensitive != 0
 
-	return bound_expr(e.like_op(''), new_type('BOOLEAN', 0, 0), like_args(compiled_l,
-		compiled_right, compiled_escape, has_escape), LikeData{e.not, insensitive}, eval_like)
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	op := e.like_op('')
+	boolean := new_type('BOOLEAN', 0, 0)
+	args := like_args(untyped_l, untyped_right, untyped_escape, has_escape)
+	return bound_expr(op, boolean, args, LikeData{e.not, insensitive}, eval_like)
 }
 
 // LikeData is the BoundData of LIKE and ILIKE. The args are the value, the
@@ -110,12 +114,19 @@ fn (e CharacterLikePredicate) like_op(kind string) string {
 
 // like_args is the args of a LIKE or SIMILAR TO. The escape character is an
 // arg only if there is an ESCAPE.
+//
+// Pushes, not an array literal. -autofree thinks that a literal of the
+// parameters is a part of them, and so does not free the result
+// (https://github.com/vlang/v/issues/35827).
 fn like_args(value BoundExpr, pattern BoundExpr, escape BoundExpr, has_escape bool) []BoundExpr {
+	mut args := []BoundExpr{cap: 3}
+	args << value
+	args << pattern
 	if has_escape {
-		return [value, pattern, escape]
+		args << escape
 	}
 
-	return [value, pattern]
+	return args
 }
 
 fn eval_like(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -188,8 +199,12 @@ fn (e CharacterLikePredicate) compile_octet_like(mut c Compiler, compiled_l Boun
 		c.conn.flag('T022')
 	}
 
-	return bound_expr(e.like_op('OCTET '), new_type('BOOLEAN', 0, 0), like_args(compiled_l,
-		compiled_right, compiled_escape, has_escape), LikeData{e.not, false}, eval_octet_like)
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	op := e.like_op('OCTET ')
+	boolean := new_type('BOOLEAN', 0, 0)
+	args := like_args(compiled_l, compiled_right, compiled_escape, has_escape)
+	return bound_expr(op, boolean, args, LikeData{e.not, false}, eval_octet_like)
 }
 
 fn eval_octet_like(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -218,9 +233,21 @@ fn eval_octet_like(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	// LIKE of character strings matches them the same way.
 	//
 	// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.b-4.f
-	pattern := like_pattern_runes(right.string_value().bytes().map(rune(it)), escape)!
-	result := like_matches(left.string_value().bytes().map(LikeValueChar{rune(it), false}),
-		pattern)
+	//
+	// Locals and loops, because -autofree does not free a call result that is
+	// a receiver, or the result of a map().
+	right_octets := right.string_value()
+	mut pattern_runes := []rune{cap: right_octets.len}
+	for octet in right_octets {
+		pattern_runes << rune(octet)
+	}
+	pattern := like_pattern_runes(pattern_runes, escape)!
+	left_octets := left.string_value()
+	mut value_chars := []LikeValueChar{cap: left_octets.len}
+	for octet in left_octets {
+		value_chars << LikeValueChar{rune(octet), false}
+	}
+	result := like_matches(value_chars, pattern)
 
 	// ISO/IEC 9075-2:2023, 8.5, <like predicate>, Syntax Rules, 4.b and 4.c
 	if d.not {
@@ -449,7 +476,7 @@ fn (mut p Parser) character_like_predicate_part_2(left RowValueConstructorPredic
 		if !is_character_value_specification(e) {
 			p.flag('F281')
 		}
-		escape = new_ref[CharacterValueExpression](e)
+		escape = p.box[CharacterValueExpression](e)
 	}
 
 	return CharacterLikePredicate{left, pattern, escape, not, insensitive}

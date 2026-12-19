@@ -95,6 +95,13 @@ fn (mut conn Connection) calibrate_costs() !CostCalibration {
 	}
 	catalog := conn.catalog()
 	mut options := default_connection_options()
+	defer {
+		$if autofree {
+			// Each connection closed before it.
+			options.mutex.destroy()
+			unsafe { free(options.mutex) }
+		}
+	}
 	options.page_size = if catalog.path == ':memory:' {
 		catalog.options.page_size
 	} else {
@@ -108,11 +115,18 @@ fn (mut conn Connection) calibrate_costs() !CostCalibration {
 
 	mut samples := []CalibrationSample{}
 	for size in settings.sizes {
-		samples << calibration_samples(path, options, size, settings)!
+		size_samples := calibration_samples(path, options, size, settings)!
+		// The loop is by index, because -autofree does not free the elements
+		// that filter leaves out.
+		for i in 0 .. size_samples.len {
+			if size_samples[i].time_ms > settings.min_time_ms {
+				samples << size_samples[i]
+			}
+		}
 	}
-	samples = samples.filter(it.time_ms > settings.min_time_ms)
 	if fault_reached('calibration_time') {
-		samples.clear()
+		// Not clear, which does not free the elements with -autofree.
+		samples = []CalibrationSample{}
 	}
 
 	// Each sample is divided by its time, so the fit is of the relative error.
@@ -160,7 +174,10 @@ fn calibration_samples(path string, options ConnectionOptions, size int, setting
 		'INSERT INTO small (id) SELECT n * 3 FROM GENERATE_SERIES(1, ${size / 10}) AS g (n)',
 	]
 	for sql in setup {
-		db.query(sql)!
+		// A local, because -autofree does not free the result of a ! call that
+		// is a statement.
+		result := db.query(sql)!
+		_ = result
 	}
 
 	half := size / 2
@@ -191,9 +208,13 @@ fn calibration_samples(path string, options ConnectionOptions, size int, setting
 		mut times := [][]f64{}
 		mut last := []Row{}
 		for _ in 0 .. settings.repeats {
-			db.query(query)!
+			// Locals, because -autofree does not free the result of a ! call
+			// that is a statement, or that a loop reads.
+			result := db.query(query)!
+			_ = result
 			last = []Row{}
-			for row in db.query('SELECT * FROM vsql.last_explain ORDER BY step')! {
+			explained := db.query('SELECT * FROM vsql.last_explain ORDER BY step')!
+			for row in explained {
 				last << row
 			}
 			for i, row in last {
@@ -321,7 +342,12 @@ fn least_squares(a [][]f64, b []f64, passive []bool) []f64 {
 		}
 	}
 	k := columns.len
-	mut m := [][]f64{len: k, init: []f64{len: k + 1}}
+	// A loop, and not init, because -autofree does not free the array of init.
+	mut m := [][]f64{cap: k}
+	for _ in 0 .. k {
+		equation := []f64{len: k + 1}
+		m << equation
+	}
 	for i, row in a {
 		for p in 0 .. k {
 			for q in 0 .. k {
@@ -342,7 +368,13 @@ fn least_squares(a [][]f64, b []f64, passive []bool) []f64 {
 				pivot = r
 			}
 		}
-		m[p], m[pivot] = m[pivot], m[p]
+		// Each value, because a swap of the rows copies them with -autofree,
+		// which does not free the rows that it replaces.
+		if pivot != p {
+			for c in 0 .. k + 1 {
+				m[p][c], m[pivot][c] = m[pivot][c], m[p][c]
+			}
+		}
 		for r in 0 .. k {
 			if r != p {
 				f := m[r][p] / m[p][p]

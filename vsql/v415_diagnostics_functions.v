@@ -43,11 +43,17 @@ struct DiagnosticsArea {
 // vsql keeps the warnings (and more_conditions) of the connection from before
 // the statement until the statement finishes. This is because
 // Connection.warnings collects the warnings of each statement until
-// clear_warnings.
+// clear_warnings. With -autofree, vsql does not move the warnings. Instead,
+// first_warning is the position in Connection.warnings of the first warning of
+// the statement. dropped_warnings is Connection.total_dropped_warnings when the
+// statement started. When vsql drops warnings because of the limit, the
+// position of the first warning of the statement goes down by the same number.
 struct StatementDiagnostics {
 mut:
 	depth                 int
 	warnings              []IError
+	first_warning         int
+	dropped_warnings      int
 	more                  bool
 	was_active            bool
 	command_function      string
@@ -60,13 +66,21 @@ mut:
 // when it finishes.
 fn (mut conn Connection) begin_diagnostics() {
 	if conn.statement_diagnostics.depth == 0 {
-		conn.statement_diagnostics = StatementDiagnostics{
-			warnings:   conn.warnings
-			more:       conn.more_conditions
-			was_active: conn.in_transaction()
+		$if autofree {
+			conn.statement_diagnostics = StatementDiagnostics{
+				first_warning:    conn.warnings.len
+				dropped_warnings: conn.total_dropped_warnings
+				was_active:       conn.in_transaction()
+			}
+		} $else {
+			conn.statement_diagnostics = StatementDiagnostics{
+				warnings:   conn.warnings
+				more:       conn.more_conditions
+				was_active: conn.in_transaction()
+			}
+			conn.warnings = []IError{}
+			conn.more_conditions = false
 		}
-		conn.warnings = []IError{}
-		conn.more_conditions = false
 	}
 	conn.statement_diagnostics.depth++
 }
@@ -101,28 +115,72 @@ fn (mut conn Connection) end_diagnostics(row_count i64, err ?IError) {
 		return
 	}
 
-	s := conn.statement_diagnostics
-	warnings := conn.warnings
-	more := conn.more_conditions
-	conn.warnings = s.warnings
-	conn.more_conditions = s.more || more
-	for warning in warnings {
-		conn.add_warning(warning)
-	}
+	conn.replace_diagnostics(row_count, err)
+	conn.statement_diagnostics = StatementDiagnostics{}
+}
 
+// replace_diagnostics replaces the diagnostics area with the area of the
+// statement that finished (see end_diagnostics).
+fn (mut conn Connection) replace_diagnostics(row_count i64, err ?IError) {
+	s := &conn.statement_diagnostics
+	$if autofree {
+		dropped := conn.total_dropped_warnings - s.dropped_warnings
+		first := math.max(0, s.first_warning - dropped)
+		warnings := conn.warnings[first..].clone()
+		area := diagnostics_area(s, warnings, dropped > s.first_warning, row_count, err,
+			conn.condition_area_limit, conn.in_transaction())
+		old := DiagnosticsAreaBox{unsafe { *(&conn.diagnostics) }}
+		_ = old
+		conn.diagnostics = area
+	} $else {
+		warnings := conn.warnings
+		more := conn.more_conditions
+		conn.warnings = s.warnings
+		conn.more_conditions = s.more || more
+		for warning in warnings {
+			conn.add_warning(warning)
+		}
+		conn.diagnostics = diagnostics_area(s, warnings, more, row_count, err, conn.condition_area_limit,
+			conn.in_transaction())
+	}
+}
+
+// DiagnosticsAreaBox holds a diagnostics area, so that -autofree frees it (see
+// replace_diagnostics).
+struct DiagnosticsAreaBox {
+	area DiagnosticsArea
+}
+
+// diagnostics_area is the diagnostics area of the statement s, which has the
+// warnings. more is true if vsql dropped warnings of the statement. With
+// -autofree, the area has copies of err and of the warnings. limit is the
+// DIAGNOSTICS SIZE, and active is true if an SQL-transaction is active now.
+fn diagnostics_area(s &StatementDiagnostics, warnings []IError, more bool, row_count i64, err ?IError, limit int, active bool) DiagnosticsArea {
 	mut conditions := []IError{}
 	if e := err {
-		conditions << e
+		conditions << copy_error(e)
 	}
-	mut ordered := warnings.filter(sqlstate_from_int(it.code()).starts_with('02'))
-	ordered << warnings.filter(!sqlstate_from_int(it.code()).starts_with('02'))
-	keep := math.min(ordered.len, conn.condition_area_limit - conditions.len)
-	conditions << ordered[ordered.len - keep..]
+	// The indexes of the warnings, with no data (class 02) first. Indexes,
+	// because filter() copies each error, and -autofree does not free the
+	// result of filter() in a variable
+	// (https://github.com/vlang/v/issues/33831).
+	mut ordered := []int{cap: warnings.len}
+	for no_data in [true, false] {
+		for i in 0 .. warnings.len {
+			sqlstate := sqlstate_from_int(warnings[i].code())
+			if sqlstate.starts_with('02') == no_data {
+				ordered << i
+			}
+		}
+	}
+	keep := math.min(ordered.len, limit - conditions.len)
+	for i in ordered.len - keep .. ordered.len {
+		conditions << copy_error(warnings[ordered[i]])
+	}
 
 	failed := err != none
-	active := conn.in_transaction()
-	conn.diagnostics = DiagnosticsArea{
-		command_function:         s.command_function
+	return DiagnosticsArea{
+		command_function:         s.command_function.clone()
 		command_function_code:    s.command_function_code
 		row_count:                row_count
 		transactions_committed:   if !failed && s.command_function_code == 11 { 1 } else { 0 }
@@ -136,7 +194,6 @@ fn (mut conn Connection) end_diagnostics(row_count i64, err ?IError) {
 		conditions:               conditions
 		more:                     more || keep < ordered.len
 	}
-	conn.statement_diagnostics = StatementDiagnostics{}
 }
 
 // diagnostics_arg_names are the names of the parameters of the functions in
@@ -214,7 +271,12 @@ fn new_diagnostics_function(mut p Parser, item IdentifierChain, number ?ValueExp
 	}
 	p.flag('V415-${index + 5:02}')
 
-	return DiagnosticsFunction{name, number}
+	// A copy of the number, because -autofree does not copy an option field,
+	// and the caller frees number.
+	if n := number {
+		return DiagnosticsFunction{name, own_value(n)}
+	}
+	return DiagnosticsFunction{name, none}
 }
 
 fn (e DiagnosticsFunction) pstr(params map[string]Value) string {
@@ -316,7 +378,8 @@ fn func_returned_sqlstate(ctx FunctionContext, args []Value) !Value {
 		return new_null_value(.is_varchar)
 	}
 
-	return new_varchar_value(sqlstate_from_int(ctx.conn.diagnostics.conditions[n - 1].code()))
+	text := sqlstate_from_int(ctx.conn.diagnostics.conditions[n - 1].code())
+	return new_varchar_value(text)
 }
 
 // MESSAGE_TEXT([n]) CHARACTER VARYING
@@ -326,7 +389,32 @@ fn func_message_text(ctx FunctionContext, args []Value) !Value {
 		return new_null_value(.is_varchar)
 	}
 
-	return new_varchar_value(ctx.conn.diagnostics.conditions[n - 1].msg())
+	return message_text_value(ctx.conn.diagnostics.conditions[n - 1])
+}
+
+// message_text_value is the message of condition as a VARCHAR. msg() returns a
+// copy (see SQLState.msg), and -autofree does not free it, even in a local.
+// new_varchar_value copies it again, thus it is freed here.
+@[manualfree]
+fn message_text_value(condition IError) Value {
+	msg := condition.msg()
+	value := new_varchar_value(msg)
+	$if autofree {
+		unsafe { msg.free() }
+	}
+	return value
+}
+
+// message_length is the length of the message of condition, in characters or
+// octets. It frees the copy of msg() (see message_text_value).
+@[manualfree]
+fn message_length(condition IError, octets bool) int {
+	msg := condition.msg()
+	length := if octets { msg.len } else { msg.len_utf8() }
+	$if autofree {
+		unsafe { msg.free() }
+	}
+	return length
 }
 
 // diagnostics_item is an item of the diagnostics area, the same as
@@ -371,9 +459,9 @@ fn diagnostics_item(conn &Connection, item string, number i64) !Value {
 
 	return match item {
 		'RETURNED_SQLSTATE' { new_varchar_value(sqlstate) }
-		'MESSAGE_TEXT' { new_varchar_value(condition.msg()) }
-		'MESSAGE_LENGTH' { new_bigint_value(condition.msg().runes().len) }
-		'MESSAGE_OCTET_LENGTH' { new_bigint_value(condition.msg().len) }
+		'MESSAGE_TEXT' { message_text_value(condition) }
+		'MESSAGE_LENGTH' { new_bigint_value(message_length(condition, false)) }
+		'MESSAGE_OCTET_LENGTH' { new_bigint_value(message_length(condition, true)) }
 		'CONDITION_NUMBER' { new_bigint_value(n) }
 		'CLASS_ORIGIN' { new_varchar_value(sqlstate_origin(sqlstate[0])) }
 		'SUBCLASS_ORIGIN' { new_varchar_value(sqlstate_origin(sqlstate[2])) }
@@ -385,7 +473,13 @@ fn diagnostics_item(conn &Connection, item string, number i64) !Value {
 		'TABLE_NAME' { new_varchar_value(table.entity_name) }
 		'COLUMN_NAME' { new_varchar_value(table.sub_entity_name) }
 		'CURSOR_NAME' {
-			new_varchar_value(invalid_cursor(condition) or { conflicting_cursor(condition) or { '' } })
+			// Locals, because -autofree does not free a call result that is an
+			// argument.
+			mut cursor_name := invalid_cursor(condition) or { '' }
+			if cursor_name == '' {
+				cursor_name = conflicting_cursor(condition) or { '' }
+			}
+			new_varchar_value(cursor_name)
 		}
 		// The routine, trigger and parameter items, CONNECTION_NAME and
 		// SERVER_NAME.

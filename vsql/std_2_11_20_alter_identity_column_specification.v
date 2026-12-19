@@ -15,20 +15,24 @@ struct AlterIdentityColumnSpecification {
 }
 
 // execute changes the sequence of the column with the options, like an ALTER
-// SEQUENCE. It returns the column with the changed sequence, and the sequence
-// with its new current value. After NO MINVALUE or NO MAXVALUE, the limit is
-// the default for the column again (see new_identity_sequence). SET GENERATED
-// changes only whether a statement can set a value of the column. The rows and
+// SEQUENCE. It returns the column with the changed sequence, and sets
+// new_sequence to the sequence with its new current value. After NO MINVALUE or
+// NO MAXVALUE, the limit is the default for the column again (see
+// new_identity_sequence). SET GENERATED changes only whether a statement can
+// set a value of the column. The rows and
 // the sequence do not change.
 //
 // ISO/IEC 9075-2:2023, 11.20, <alter identity column specification>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 11.20, <alter identity column specification>, General Rules, 1 and 2
-fn (s AlterIdentityColumnSpecification) execute(mut conn Connection, table Table, column Column) !(Column, Sequence) {
+fn (s AlterIdentityColumnSpecification) execute(mut conn Connection, table Table, column Column, mut new_sequence Sequence) !Column {
 	check_sequence_options(s.options)!
 	identity := column.identity or { return error('not an identity column') }
 	mut catalog := conn.catalog_for(table.name)
-	mut sequence := alter_sequence(mut conn, map[string]Value{}, catalog.storage.identity_sequence(table)!,
-		s.options)!
+	// Locals, because -autofree does not free a map literal or a call result
+	// that is an argument.
+	empty_params := map[string]Value{}
+	current := catalog.storage.identity_sequence(table)!
+	mut sequence := alter_sequence(mut conn, empty_params, current, s.options)!
 	min, max := identity_range(column.typ, sequence.increment_by)
 	if !sequence.has_min_value {
 		sequence.has_min_value = true
@@ -40,15 +44,20 @@ fn (s AlterIdentityColumnSpecification) execute(mut conn Connection, table Table
 	}
 	check_identity_sequence(column.typ, sequence)!
 
-	return Column{
-		...column
-		identity: &IdentityColumn{
-			...identity
-			always:   s.always or { identity.always }
+	// Each field, and not ...identity, because -autofree does not free
+	// identity after a struct update of it.
+	always := s.always or { identity.always }
+	mut new_column := column.without_identity()
+	unsafe {
+		// A copy of sequence, because the result also has sequence.
+		new_column.identity = IdentityColumn{
+			always:   always
 			options:  sequence.identity_options()
-			sequence: sequence
+			sequence: own_value(sequence)
 		}
-	}, sequence
+	}
+	new_sequence = own_value(sequence)
+	return new_column
 }
 
 // alter_identity_column_specification is an

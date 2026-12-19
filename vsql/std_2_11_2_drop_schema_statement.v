@@ -81,7 +81,9 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	if functions.len > 0 {
 		mut routines := functions.map(it.routine_id())
 		_, callers := conn.dependents(catalog, [], [], routines)!
-		routines << callers.map(it.routine_id())
+		for caller in callers {
+			routines << caller.routine_id()
+		}
 		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names)!
 	}
 
@@ -98,8 +100,12 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
 	mut used := table_names.clone()
-	used << views.map(it.name.storage_id())
-	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
+	for view in views {
+		used << view.name.storage_id()
+	}
+	// A local, because -autofree does not free a call result that is an argument.
+	function_ids := functions.map(it.routine_id())
+	dependent_views, dependent_functions := conn.dependents(catalog, used, [], function_ids)!
 	for dependent in dependent_views {
 		catalog.storage.delete_view(dependent)!
 	}
@@ -110,7 +116,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	}
 
 	for table_name in table_names {
-		catalog.storage.delete_table(table_name, catalog.storage.table(table_name).tid)!
+		// A local, because -autofree does not free a call result when an
+		// argument is a field of it.
+		table := catalog.storage.table(table_name)
+		catalog.storage.delete_table(table_name, table.tid)!
 	}
 
 	for view in views {

@@ -57,7 +57,9 @@ fn (e TimeZoneExpression) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Syntax Rules, 1, 3, 4.a and 6
 fn (e TimeZoneExpression) compile(mut c Compiler) !BoundExpr {
 	mut compiled := e.expr.compile(mut c)!
-	compiled = c.with_type(compiled, new_type('TIMESTAMP WITH TIME ZONE', 6, 0))
+	// This is in place, because V does not free compiled when it gets a new value
+	// from a call that reads it.
+	c.set_type(mut compiled, new_type('TIMESTAMP WITH TIME ZONE', 6, 0))
 	typ := match compiled.typ.typ {
 		.is_time_with_time_zone, .is_time_without_time_zone {
 			new_type('TIME WITH TIME ZONE', compiled.typ.size, 0)
@@ -74,7 +76,8 @@ fn (e TimeZoneExpression) compile(mut c Compiler) !BoundExpr {
 	// The time zone is an INTERVAL HOUR TO MINUTE (Syntax Rule 6).
 	mut compiled_zone := ?BoundExpr(none)
 	if zone := e.specifier.zone {
-		z := c.with_type(zone.compile(mut c)!, hour_to_minute_type)
+		mut z := zone.compile(mut c)!
+		c.set_type(mut z, hour_to_minute_type)
 		if !z.null_parameter && (z.typ.typ != .is_interval_day_time
 			|| z.typ.interval_qualifier().start != .hour
 			|| z.typ.interval_qualifier().end != .minute) {
@@ -88,7 +91,10 @@ fn (e TimeZoneExpression) compile(mut c Compiler) !BoundExpr {
 	//
 	// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.i
 	if !compiled.typ.has_time_zone() {
-		c.check_deterministic(e.pstr(c.params))!
+		// A local, because -autofree does not free a call result that is an
+		// argument of a ! call.
+		text := e.pstr(c.params)
+		c.check_deterministic(text)!
 	}
 
 	mut args := [compiled]
@@ -306,18 +312,19 @@ fn (mut p Parser) time_zone(e DatetimePrimary) !DatetimePrimary {
 	p.expect(token_at)!
 	p.flag('F411')
 	if p.accept(token_local) {
-		return DatetimePrimary(new_ref(TimeZoneExpression{e, TimeZoneSpecifier{}}))
+		return DatetimePrimary(p.box(TimeZoneExpression{e, TimeZoneSpecifier{}}))
 	}
 	p.expect(token_time)!
 	p.expect(token_zone)!
 	primary := p.value_expression_primary()!
 	zone := if p.peek() in [token_year, token_month, token_day, token_hour, token_minute, token_second] {
-		new_ref[NumericPrimary](p.interval_qualified_primary(primary)!)
+		interval := p.interval_qualified_primary(primary)!
+		p.box[NumericPrimary](interval)
 	} else {
-		new_ref[NumericPrimary](NumericPrimary(primary))
+		p.box[NumericPrimary](NumericPrimary(primary))
 	}
 
-	return DatetimePrimary(new_ref(TimeZoneExpression{e, TimeZoneSpecifier{
+	return DatetimePrimary(p.box(TimeZoneExpression{e, TimeZoneSpecifier{
 		zone: zone
 	}}))
 }

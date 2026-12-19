@@ -49,12 +49,22 @@ mut:
 }
 
 fn session_lock(path string) !SessionLock {
-	mut l := SessionLock{
-		path: path
+	// A file on the heap that the defer frees. -autofree copies a local whose
+	// address is taken to the heap, and never frees the copy
+	// (https://github.com/vlang/v/issues/33845). os.File has no fields that it
+	// must free.
+	mut file := &os.File{}
+	defer {
+		$if autofree {
+			unsafe { free(file) }
+		}
 	}
-	lock_path_file(mut l.file, path, C.LOCK_SH)!
+	lock_path_file(mut file, path, C.LOCK_SH)!
 
-	return l
+	return SessionLock{
+		path: path
+		file: *file
+	}
 }
 
 // try_lock_exclusive gets an exclusive lock on the session file, if no other

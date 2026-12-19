@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 7.6, <table reference>
 //
 // This file contains the table references in FROM.
@@ -33,32 +35,68 @@ fn (e TableReference) pstr(params map[string]Value) string {
 	match e {
 		QualifiedJoin {
 			natural := if e.specification is NaturalJoin { 'NATURAL ' } else { '' }
-			return '${e.left_table.pstr(params)} ${natural}${e.join_type} JOIN ${e.right_table.pstr(params)} ${e.specification.pstr(params)}'.trim_right(' ')
+			// Locals, because -autofree does not free a call result in an
+			// interpolation, or a string that is a receiver.
+			left := e.left_table.pstr(params)
+			right := e.right_table.pstr(params)
+			specification := e.specification.pstr(params)
+			text := '${left} ${natural}${e.join_type} JOIN ${right} ${specification}'
+			return text.trim_right(' ')
 		}
 		TablePrimary {
-			mut s := match e.body {
-				Identifier { e.body.str() }
-				QueryExpression { '(${e.body.pstr(params)})' }
-				TableFunction { e.body.pstr(params) }
-				JsonTable { e.body.pstr(params) }
-				RecursiveQueryReference { e.body.query.name.str() }
+			// A builder and locals, because -autofree frees neither the old
+			// value of "s +=" nor a call result in an interpolation.
+			mut sb := strings.new_builder(32)
+			body := table_primary_body_pstr(e.body, params)
+			sb.write_string(body)
+			// -autofree does not free body, although each branch of
+			// table_primary_body_pstr returns a new string (probably because
+			// of the recursion through QueryExpression.pstr). If V frees it
+			// later, this is a double free, which the leak test finds.
+			$if autofree {
+				unsafe { body.free() }
 			}
 
 			if e.correlation.name.sub_entity_name != '' {
-				s += ' AS ${e.correlation.name}'
+				name := e.correlation.name.str()
+				sb.write_string(' AS ')
+				sb.write_string(name)
 			}
 
 			if e.correlation.columns.len > 0 {
-				mut columns := []string{}
-				for column in e.correlation.columns {
-					columns << column.str()
+				sb.write_string(' (')
+				for i in 0 .. e.correlation.columns.len {
+					if i > 0 {
+						sb.write_string(', ')
+					}
+					column := e.correlation.columns[i].str()
+					sb.write_string(column)
 				}
-				s += ' (${columns.join(', ')})'
+				sb.write_string(')')
 			}
 
-			return s
+			return sb.str()
 		}
 	}
+}
+
+// table_primary_body_pstr is the text of the body of a TablePrimary.
+fn table_primary_body_pstr(body TablePrimaryBody, params map[string]Value) string {
+	return match body {
+		Identifier { body.str() }
+		QueryExpression { query_expression_pstr(body, params) }
+		TableFunction { body.pstr(params) }
+		JsonTable { body.pstr(params) }
+		RecursiveQueryReference { body.query.name.str() }
+	}
+}
+
+// query_expression_pstr is the text of a derived table, in parentheses.
+fn query_expression_pstr(query QueryExpression, params map[string]Value) string {
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	text := query.pstr(params)
+	return '(${text})'
 }
 
 enum JoinType {
@@ -105,26 +143,38 @@ fn (e JoinSpecification) pstr(params map[string]Value) string {
 			''
 		}
 		[]Identifier {
-			'USING (${e.map(it.str()).join(', ')})'
+			// A local, because -autofree does not free a call result in an
+			// interpolation.
+			joined := join_strings(e.map(it.str()), ', ')
+			'USING (${joined})'
 		}
 	}
-}
-
-fn new_qualified_join(left_table &TableReference, join_type JoinType, right_table &TableReference, specification JoinSpecification) QualifiedJoin {
-	return QualifiedJoin{left_table, join_type, right_table, specification, false}
 }
 
 // new_cross_join is a comma in FROM: the same as an inner join with a condition
 // that is always true.
 //
 // ISO/IEC 9075-2:2023, 7.5, <from clause>, General Rules, 1.b
-fn new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
-	return QualifiedJoin{left_table, .inner, right_table, true_condition(), true}
+fn (mut p Parser) new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
+	return QualifiedJoin{left_table, .inner, right_table, true_condition(p.box(true_primary())), true}
 }
 
-// true_condition is a search condition that is always TRUE.
-fn true_condition() BooleanValueExpression {
-	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true))))))
+// new_cross_join is Parser.new_cross_join for the planner (see
+// comma_join_order). The connection owns the TRUE (see Connection.plan_ref).
+fn (mut conn Connection) new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
+	return QualifiedJoin{left_table, .inner, right_table, true_condition(conn.plan_ref(true_primary())), true}
+}
+
+// true_primary is the TRUE of true_condition. The caller puts it on the heap
+// with an owner (Parser.box or Connection.plan_ref), because nothing frees a
+// new_ref.
+fn true_primary() BooleanPrimary {
+	return BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true)))))
+}
+
+// true_condition is a search condition that is always TRUE. primary is a
+// true_primary.
+fn true_condition(primary &BooleanPrimary) BooleanValueExpression {
 	return BooleanValueExpression{
 		term: BooleanTerm{
 			factor: new_boolean_test(primary, false, none, false)
@@ -156,8 +206,9 @@ fn (mut p Parser) table_reference() !TableReference {
 				p.expect(token_join)!
 				// ISO/IEC 9075-2:2023, 7.10, <joined table>, Conformance Rules, 1
 				p.flag('F407')
-				right := new_ref[TableReference](p.table_factor_or_parenthesized_joined_table()!)
-				left = TableReference(new_cross_join(new_ref[TableReference](left), right))
+				right_node := p.table_factor_or_parenthesized_joined_table()!
+				right := p.box[TableReference](right_node)
+				left = TableReference(p.new_cross_join(p.box[TableReference](left), right))
 			}
 			token_natural {
 				p.pos++
@@ -165,16 +216,19 @@ fn (mut p Parser) table_reference() !TableReference {
 				p.expect(token_join)!
 				// ISO/IEC 9075-2:2023, 7.10, <joined table>, Conformance Rules, 2
 				p.flag('F405')
-				right := new_ref[TableReference](p.table_factor_or_parenthesized_joined_table()!)
-				left = TableReference(new_qualified_join(new_ref[TableReference](left), join_type, right,
-					NaturalJoin{}))
+				right_node := p.table_factor_or_parenthesized_joined_table()!
+				right := p.box[TableReference](right_node)
+				left = TableReference(QualifiedJoin{p.box[TableReference](left), join_type, right, NaturalJoin{}, false})
 			}
 			token_join, token_inner, token_left, token_right, token_full {
 				join_type := p.join_type() or { JoinType.inner }
 				p.expect(token_join)!
-				right := new_ref[TableReference](p.table_reference()!)
-				left = TableReference(new_qualified_join(new_ref[TableReference](left), join_type, right,
-					p.join_specification()!))
+				right_node := p.table_reference()!
+				right := p.box[TableReference](right_node)
+				// A literal, because -autofree copies the argument of a function that
+				// returns it, and the caller does not free the argument.
+				specification := p.join_specification()!
+				left = TableReference(QualifiedJoin{p.box[TableReference](left), join_type, right, specification, false})
 			}
 			else {
 				return left

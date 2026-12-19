@@ -40,6 +40,22 @@ mut:
 	idx int
 }
 
+// With -autofree, it frees the rows, columns and message.
+pub fn (mut r Result) free() {
+	$if autofree {
+		// The free of a typed array also frees each element. The fields are
+		// then empty, so a second free does nothing.
+		unsafe {
+			r.rows.free()
+			r.columns.free()
+			r.msg.free()
+			r.rows = []Row{}
+			r.columns = []Column{}
+			r.msg = ''
+		}
+	}
+}
+
 // new_result creates a Result with the columns and rows, and how long the
 // statement took to parse and to execute.
 pub fn new_result(columns Columns, rows []Row, elapsed_parse time.Duration, elapsed_exec time.Duration) Result {
@@ -76,6 +92,10 @@ fn (r Result) row_count() i64 {
 // next gives the iteration for V. Use it like::
 //
 //   for row in result { }
+//
+// A row is part of the result, so it can only be used until the result is
+// freed (see free). It is not a copy: -autofree can copy each row, but it
+// never frees the copies (https://github.com/vlang/v/issues/32980).
 pub fn (mut r Result) next() ?Row {
 	if r.idx >= r.rows.len {
 		return none
@@ -84,16 +104,21 @@ pub fn (mut r Result) next() ?Row {
 		r.idx++
 	}
 
-	return r.rows[r.idx]
+	mut row := Row{}
+	unsafe { vmemcpy(&row, &r.rows[r.idx], int(sizeof(Row))) }
+	return row
 }
 
-// with_waits is the result with the times that its statement waited (see
+// set_waits sets the times that the statement of r waited (see
 // elapsed_lock).
-fn (r Result) with_waits(waits WaitTimes) Result {
-	return Result{
-		...r
-		elapsed_lock:  time.Duration(i64(waits.lock_ns))
-		elapsed_io:    time.Duration(i64(waits.io_ns))
-		elapsed_sleep: time.Duration(i64(waits.sleep_ns))
+//
+// It changes r, and does not return a copy, because -autofree would free the
+// fields of both.
+fn (mut r Result) set_waits(waits WaitTimes) {
+	// unsafe, because the fields are read-only outside of vsql.
+	unsafe {
+		r.elapsed_lock = time.Duration(i64(waits.lock_ns))
+		r.elapsed_io = time.Duration(i64(waits.io_ns))
+		r.elapsed_sleep = time.Duration(i64(waits.sleep_ns))
 	}
 }

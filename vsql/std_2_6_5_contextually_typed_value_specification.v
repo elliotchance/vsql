@@ -56,7 +56,10 @@ struct DefaultSpecification {}
 fn (e DefaultSpecification) compile(mut c Compiler) !BoundExpr {
 	if table := c.identity {
 		mut catalog := c.conn.catalog_for(table.name)
-		start_value := ((table.identity_column() or { Column{} }).identity or { &IdentityColumn{} }).sequence.start_value
+		// A local, because -autofree does not free the result of a call in
+		// two nested or blocks (https://github.com/vlang/v/issues/35747).
+		column := table.identity_column() or { Column{} }
+		start_value := (column.identity or { IdentityColumn{} }).sequence.start_value
 
 		return BoundExpr{
 			eval_fn:      eval_default_identity
@@ -96,11 +99,11 @@ fn eval_default_identity(mut conn Connection, e &BoundExpr, data Row, params map
 	return new_bigint_value(next)
 }
 
-// identity_of returns the table when the column is its identity column, for
-// Compiler.identity.
+// identity_of returns a copy of the table when the column is its identity
+// column, for Compiler.identity. -autofree frees the Compiler and its copy.
 fn identity_of(table Table, column Column) ?Table {
 	if _ := column.identity {
-		return table
+		return table.clone()
 	}
 
 	return none

@@ -98,17 +98,32 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 	where := body.table_expression.where_clause or { return KeyOperationChoice{} }
 	mut factors := and_factors(where)
 	// A WHERE clause that is an OR is one factor (see key_or_condition).
+	mut whole := &BooleanPrimary(unsafe { nil })
 	if factors.len == 0 {
+		whole = new_ref(BooleanPrimary(BooleanPredicand(where)))
 		factors = [BooleanTest{
-			expr: new_ref(BooleanPrimary(BooleanPredicand(where)))
+			expr: whole
 		}]
+	}
+	// Only the memory of whole itself is freed, because its nodes belong to
+	// body. The choice does not keep a factor (see KeyCondition).
+	defer {
+		$if autofree {
+			if !isnil(whole) {
+				unsafe { free(whole) }
+			}
+		}
 	}
 	keys := KeyChoice{
 		primary_key: conn.optimization_enabled(optimization_primary_key_range)
 		indexes:     conn.optimization_enabled(optimization_index_range)
 	}
-	mut choice := best_key_operation(factors, base_table, table, map[string]&Table{},
-		from_clause_names(body.table_expression.from_clause), params, keys, mut conn)
+	// Locals, because -autofree does not free a call result (or a map literal)
+	// that is an argument.
+	no_tables := map[string]&Table{}
+	from_names := from_clause_names(body.table_expression.from_clause)
+	mut choice := best_key_operation(factors, base_table, table, no_tables, from_names,
+		params, keys, mut conn)
 	if conn.optimization_enabled(optimization_covered_conditions) {
 		if mut operation := choice.operation {
 			operation.covered = operation.covered_factors(factors)
@@ -120,7 +135,7 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 	// choice already has a key that reads more rows than a scan.
 	if choice.operation == none && !choice.scan_instead_of_index {
 		return KeyOperationChoice{
-			key_union: key_union_operation(factors, base_table, table, from_clause_names(body.table_expression.from_clause),
+			key_union: key_union_operation(factors, base_table, table, from_names,
 				params, keys, mut conn)
 		}
 	}
@@ -156,9 +171,12 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 
 	mut best := ?&KeyOperation(none)
 	mut best_score := 0
-	if keys.primary_key && base_table.key_columns().len > 0 {
-		conditions := key_conditions_of(factors, base_table, table, base_table.key_columns(),
-			value_tables, from_names, params, mut conn)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	key_columns := base_table.key_columns()
+	if keys.primary_key && key_columns.len > 0 {
+		conditions := key_conditions_of(factors, base_table, table, key_columns, value_tables,
+			from_names, params, mut conn)
 		best_score = key_score(conditions)
 		if best_score > 0 {
 			best = new_primary_key_operation(base_table, conditions, params, conn)
@@ -171,11 +189,25 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 	catalog := conn.catalog_for(base_table.name)
 	// An index that vsql cannot read is not used (the statement then fails
 	// when it reads the table).
-	for index in catalog.storage.table_indexes(base_table.id) or { []Index{} } {
-		conditions := key_conditions_of(factors, base_table, table, index.columns.map(it.name),
-			value_tables, from_names, params, mut conn)
+	// A local, because -autofree does not free the array of a for-in over a
+	// call.
+	indexes := catalog.storage.table_indexes(base_table.id) or {
+		drop_error(err)
+		[]Index{}
+	}
+	for index in indexes {
+		// A local, because -autofree does not free the result of map that is
+		// an argument.
+		index_names := index.columns.map(it.name)
+		conditions := key_conditions_of(factors, base_table, table, index_names, value_tables,
+			from_names, params, mut conn)
 		score := key_score(conditions)
 		if score > best_score {
+			// The index replaces the operation that was the best, which has
+			// no other owner.
+			if old := best {
+				free_key_operation(old)
+			}
 			best = new_index_operation(base_table, index, conditions, params, conn)
 			best_score = score
 		}
@@ -188,6 +220,7 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 	if operation := best {
 		if conn.optimization_enabled(optimization_scan_instead_of_index)
 			&& key_reads_more_than_scan(operation) {
+			free_key_operation(operation)
 			return KeyOperationChoice{ scan_instead_of_index: true }
 		}
 	}
@@ -203,14 +236,16 @@ fn and_factors(condition BooleanValueExpression) []BooleanTest {
 		return []
 	}
 
-	// The last part of an AND is first.
+	// The last part of an AND is first. The list is reversed at the end,
+	// because -autofree does not free the buffer that prepend() replaces.
 	mut factors := []BooleanTest{}
 	mut term := condition.term
 	for {
-		factors.prepend(term.factor)
+		factors << term.factor
 		next := term.term or { break }
 		term = *next
 	}
+	factors.reverse_in_place()
 
 	return factors
 }
@@ -220,8 +255,11 @@ fn and_factors(condition BooleanValueExpression) []BooleanTest {
 fn key_conditions_of(factors []BooleanTest, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) []KeyCondition {
 	mut conditions := []KeyCondition{}
 	for i, factor in factors {
-		for condition in key_conditions(factor, base_table, table, key_columns, value_tables,
-			from_names, params, mut conn) {
+		// A local, because -autofree does not free an array that a for loop
+		// reads from a call (https://github.com/vlang/v/issues/34958).
+		found := key_conditions(factor, base_table, table, key_columns, value_tables,
+			from_names, params, mut conn)
+		for condition in found {
 			conditions << KeyCondition{
 				...condition
 				factor: i
@@ -338,6 +376,17 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 	return conditions
 }
 
+// BooleanPrimaryBox holds an expression, so that drop_boolean_primary can free
+// it.
+struct BooleanPrimaryBox {
+	expr BooleanPrimary
+}
+
+// no_columns_table is the table of a key_condition that has no value_tables.
+// It is one table for all of the calls, because the map of the compiler does
+// not free the table that it points to.
+const no_columns_table = &Table{}
+
 // key_condition is "column op value", if column is one of key_columns (a column
 // of the PRIMARY KEY or an index) and value does not depend on the row. The
 // value can be an expression such as a literal, a parameter or "1 + 2". It
@@ -362,17 +411,24 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		return none
 	}
 	if value.has_known_value() {
-		v := value.eval(mut conn, Row{}, params) or { return none }
+		v := value.eval(mut conn, Row{}, params) or { return no_value[KeyCondition](err) }
 		if !v.is_null {
-			key_value_bytes(mut conn, v, column_type) or { return none }
+			// Only to find an error. A local, because -autofree does not free
+			// a call result that is not used.
+			bytes := key_value_bytes(mut conn, v, column_type) or { return none }
+			_ = bytes
 		}
 	}
 
+	// Locals, because -autofree does not free a call result in an
+	// interpolation.
+	column_side_text := column_side.pstr(params)
+	value_side_text := value_side.pstr(side.params)
 	return KeyCondition{
 		column: side.column
 		op:     op
 		value:  value
-		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(side.params)}'
+		text:   '${column_side_text} ${op} ${value_side_text}'
 		exact:  is_exact_key_value(mut conn, value, column_type, params)
 	}
 }
@@ -392,7 +448,15 @@ struct KeySide {
 // column is not in the key, or if vsql cannot compare the value with the key
 // (see key_condition).
 fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstructorPredicand, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeySide {
-	column := new_column_identifier(column_side.pstr(params)) or { return none }
+	// -autofree does not free column_text, which is only an argument of
+	// new_column_identifier. There is no small example of this problem yet.
+	column_text := column_side.pstr(params)
+	defer {
+		$if autofree {
+			unsafe { column_text.free() }
+		}
+	}
+	column := new_column_identifier(column_text) or { return no_value[KeySide](err) }
 	if column.custom_id != '' || !column.is_column_of_table(conn, table) {
 		return none
 	}
@@ -415,10 +479,24 @@ fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstru
 
 	// Remove the scopes of the queries that contain this query. Then a column
 	// of a different query is an unknown column, not an outer reference.
-	subquery_scopes := conn.keep_scopes(0)
+	// The scopes go to a different location, and go back after (see
+	// push_subquery_scope).
+	scopes := conn.subquery_scopes.len
+	// outer_key_value reads the scopes that this query moves away.
+	subquery_scopes := conn.subquery_scopes.clone()
+	moved := unsafe { malloc(int_max(scopes, 1) * int(sizeof(SubqueryScope))) }
+	if scopes > 0 {
+		unsafe { vmemcpy(moved, &conn.subquery_scopes[0], scopes * int(sizeof(SubqueryScope))) }
+	}
+	conn.cut_subquery_scopes(0)
 	subquery_tables := conn.subquery_tables.clone()
 	defer {
-		conn.subquery_scopes = subquery_scopes
+		conn.restore_subquery_scopes(0, moved, scopes)
+		// -autofree does not free the old value of a field that an
+		// assignment replaces.
+		$if autofree {
+			unsafe { conn.subquery_tables.free() }
+		}
 		conn.subquery_tables = subquery_tables
 	}
 
@@ -432,12 +510,13 @@ fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstru
 			value_tables
 		} else {
 			{
-				'': &Table{}
+				'': no_columns_table
 			}
 		}
 		clause: .where_clause
 	}
 	value := value_side.compile(mut c) or {
+		drop_error(err)
 		outer_key_value(value_side, from_names or { return none }, subquery_scopes,
 			params, mut conn) or { return none }
 	}
@@ -459,7 +538,13 @@ fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstru
 		return none
 	}
 
-	return KeySide{key_column, column_type, value, c.fold_params()}
+	// A copy with its own values, because text_params shares its values with c.
+	// Thus, vsql frees only the map of text_params.
+	text_params := c.fold_params()
+	side_params := text_params.clone()
+	unsafe { free_map(&text_params) }
+
+	return KeySide{key_column, column_type, value, side_params}
 }
 
 // has_known_value is true for a constant that vsql already has the value of,
@@ -488,7 +573,7 @@ fn shifted_key_condition(column_side RowValueConstructorPredicand, op Comparison
 	if column_side !is CommonValueExpression {
 		return none
 	}
-	value := value_term(value_side)?
+	value := value_term(value_side, mut conn)?
 	sum := column_side as CommonValueExpression
 	if sum !is NumericValueExpression {
 		return none
@@ -505,28 +590,32 @@ fn shifted_key_condition(column_side RowValueConstructorPredicand, op Comparison
 	mut shifted_op := op
 	mut shifted := NumericValueExpression{}
 	if is_integer_constant(right, params, mut conn) {
+		// The plan owns the nodes (see Connection.plan_ref).
+		minuend := NumericValueExpression{
+			term: value
+		}
 		shifted = NumericValueExpression{
-			n:    &NumericValueExpression{
-				term: value
-			}
+			n:    conn.plan_ref(minuend)
 			op:   if expr.op == '+' { '-' } else { '+' }
-			term: parenthesized_term(right)
+			term: parenthesized_term(right, mut conn)
 		}
 	} else if is_integer_constant(*left, params, mut conn) {
 		column = right
 		if expr.op == '+' {
+			minuend := NumericValueExpression{
+				term: value
+			}
 			shifted = NumericValueExpression{
-				n:    &NumericValueExpression{
-					term: value
-				}
+				n:    conn.plan_ref(minuend)
 				op:   '-'
-				term: parenthesized_term(*left)
+				term: parenthesized_term(*left, mut conn)
 			}
 		} else {
+			minuend := NumericValueExpression{
+				term: parenthesized_term(*left, mut conn)
+			}
 			shifted = NumericValueExpression{
-				n:    &NumericValueExpression{
-					term: parenthesized_term(*left)
-				}
+				n:    conn.plan_ref(minuend)
 				op:   '-'
 				term: value
 			}
@@ -562,11 +651,11 @@ fn is_integer_constant(e NumericValueExpression, params map[string]Value, mut co
 		conn:   conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': no_columns_table
 		}
 		clause: .where_clause
 	}
-	compiled := e.compile(mut c) or { return false }
+	compiled := e.compile(mut c) or { return ignored(err, false) }
 
 	return compiled.constant && !compiled.contains_agg
 		&& compiled.typ.typ in [.is_smallint, .is_integer, .is_bigint]
@@ -574,10 +663,10 @@ fn is_integer_constant(e NumericValueExpression, params map[string]Value, mut co
 
 // value_term is the value of a comparison as a term of a numeric value
 // expression, or none if it is not a value (such as a row).
-fn value_term(e RowValueConstructorPredicand) ?Term {
+fn value_term(e RowValueConstructorPredicand, mut conn Connection) ?Term {
 	match e {
 		CommonValueExpression {
-			return parenthesized_term(e)
+			return parenthesized_term(e, mut conn)
 		}
 		BooleanPredicand {
 			if e is NonparenthesizedValueExpressionPrimary {
@@ -593,10 +682,10 @@ fn value_term(e RowValueConstructorPredicand) ?Term {
 }
 
 // parenthesized_term is e in parentheses, as a term of a numeric value
-// expression.
-fn parenthesized_term(e CommonValueExpression) Term {
+// expression. The plan owns its node (see Connection.plan_ref).
+fn parenthesized_term(e CommonValueExpression, mut conn Connection) Term {
 	return Term{
-		factor: ValueExpressionPrimary(new_parenthesized_value_expression(ValueExpression(e)))
+		factor: ValueExpressionPrimary(ParenthesizedValueExpression{conn.plan_ref(ValueExpression(e))})
 	}
 }
 
@@ -624,29 +713,41 @@ fn key_in_condition(predicate InPredicate, base_table Table, table Table, key_co
 			return none
 		}
 
+		// Not a struct update, because -autofree does not free the text that
+		// it replaces.
 		return KeyCondition{
-			...condition
+			column:   condition.column
+			op:       condition.op
+			value:    condition.value
 			text:     predicate.pstr(params)
-			exact:    false
-			values:   [condition.value]
+			factor:   condition.factor
+			// A copy, because -autofree frees both value and values.
+			values:   [own_value(condition.value)]
 			subquery: true
 		}
 	}
-	first_value := predicate.values[0] or { return none }
-	first := key_condition(predicate.expr, .equal, first_value, base_table,
+	// There is always a value, because the parser needs one. A reference,
+	// because -autofree frees the value of
+	// "x := a[i] or { ... }", and predicate owns the value.
+	first_value := unsafe { &predicate.values[0] }
+	first := key_condition(predicate.expr, .equal, *first_value, base_table,
 		table, key_columns, value_tables, from_names, params, mut conn)?
-	mut values := [first.value]
+	// Copies, because -autofree frees first and each condition.
+	mut values := [own_value(first.value)]
 	for value in predicate.values[1..] {
 		condition := key_condition(predicate.expr, .equal, value, base_table, table,
 			key_columns, value_tables, from_names, params, mut conn)?
-		values << condition.value
+		values << own_value(condition.value)
 	}
 
 	return KeyCondition{
-		...first
-		text:   predicate.pstr(params)
-		exact:  false
-		values: values
+		column:   first.column
+		op:       first.op
+		value:    first.value
+		text:     predicate.pstr(params)
+		factor:   first.factor
+		values:   values
+		subquery: first.subquery
 	}
 }
 
@@ -681,7 +782,14 @@ fn key_or_condition(e BooleanValueExpression, base_table Table, table Table, key
 		if side.column != sides[0].column {
 			return none
 		}
-		values << if side.values.len > 0 { side.values } else { [side.value] }
+		// Each value, because -autofree does not free the array that "<<" adds.
+		if side.values.len > 0 {
+			for value in side.values {
+				values << value
+			}
+		} else {
+			values << side.value
+		}
 	}
 
 	return KeyCondition{
@@ -710,16 +818,26 @@ fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string,
 	if scopes.len == 0 {
 		return none
 	}
-	conn.subquery_scopes = scopes
+	// The connection borrows the scopes (the caller moved its own scopes
+	// aside, see key_condition). They are pushed as bytes, and cut after
+	// without a free (see cut_subquery_scopes). An assignment would clone each
+	// scope, and nothing would free the clones.
+	unsafe { conn.subquery_scopes.push_many(scopes.data, scopes.len) }
+	conn.clear_outer_keys()
+	defer {
+		conn.free_added_aggregates(scopes)
+		conn.free_added_outer_keys()
+		conn.cut_subquery_scopes(0)
+	}
 	mut c := Compiler{
 		conn:   conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': no_columns_table
 		}
 		clause: .key_condition
 	}
-	value := value_side.compile(mut c) or { return none }
+	value := value_side.compile(mut c) or { return no_value[BoundExpr](err) }
 	for column in c.outer_columns {
 		if column.entity_name == '' || column.entity_name in from_names {
 			return none
@@ -727,6 +845,28 @@ fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string,
 	}
 
 	return value
+}
+
+// clear_outer_keys gives each scope a new, empty list of outer keys. The scopes
+// are borrowed (see outer_key_value), so the owner keeps its own lists. It does
+// not free them, because add_outer_key would free a list that the owner uses.
+@[manualfree]
+fn (mut conn Connection) clear_outer_keys() {
+	for i in 0 .. conn.subquery_scopes.len {
+		empty := []OuterKey{}
+		unsafe {
+			vmemcpy(&conn.subquery_scopes[i].outer_keys, &empty, int(sizeof([]OuterKey)))
+		}
+	}
+}
+
+// free_added_outer_keys frees the outer keys that a compile added to borrowed
+// scopes (see clear_outer_keys).
+@[manualfree]
+fn (mut conn Connection) free_added_outer_keys() {
+	for i in 0 .. conn.subquery_scopes.len {
+		unsafe { free_outer_keys(&conn.subquery_scopes[i].outer_keys) }
+	}
 }
 
 // from_clause_names are the names of the tables of a FROM clause (their
@@ -775,8 +915,8 @@ fn is_exact_key_value(mut conn Connection, value BoundExpr, typ Type, params map
 	}
 
 	// NULL is not exact, because it is not equal to itself.
-	v := value.eval(mut conn, Row{}, params) or { return false }
-	exact_cast(mut conn, v, typ) or { return false }
+	v := value.eval(mut conn, Row{}, params) or { return ignored(err, false) }
+	exact_cast(mut conn, v, typ) or { return ignored(err, false) }
 
 	return true
 }
@@ -818,9 +958,9 @@ mut:
 	// needed tells if vsql reads each column of the table. If it is empty, vsql
 	// reads all of them (see Plan.read_only_needed_columns).
 	needed []bool
-	// ids are the ids of the columns of the table (see Table.column_ids). vsql
+	// ids are the ids of the columns of the table (see Table.column_keys). vsql
 	// makes them one time, not for each row.
-	ids []string
+	ids &RowKeys = empty_row_keys
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 	// ends is true when vsql reads only the first and the last rows of the
@@ -843,11 +983,11 @@ fn (o &KeyOperation) connection() &Connection {
 }
 
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []}
+	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_keys(), StepStats{}, false, false, []}
 }
 
 fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []}
+	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_keys(), StepStats{}, false, false, []}
 }
 
 fn (o &KeyOperation) str() string {
@@ -919,7 +1059,8 @@ fn (o &KeyOperation) covered_factors(factors []BooleanTest) []bool {
 
 // key_conditions_len is the number of conditions that key_conditions has for a
 // factor, when all of the factor is a condition of the key. It is two for
-// BETWEEN, and one for all other conditions.
+// BETWEEN, and one for all other conditions. It is manualfree for the same
+// reason as key_conditions.
 fn key_conditions_len(test BooleanTest) int {
 	primary := *test.expr
 	predicate := match primary {
@@ -958,18 +1099,26 @@ fn (mut o KeyOperation) read_from(row Row, after_key []u8, max_rows int) ![]Row 
 	mut key_columns := []KeyColumn{}
 	mut prefix := row_key_prefix(o.table.id)
 	if index := o.index {
+		// -autofree does not free the old value of the assignment.
+		$if autofree {
+			unsafe { prefix.free() }
+		}
 		prefix = index_entry_prefix(index.id)
 		for column in index.columns {
+			// A local, because -autofree does not free a call result that is
+			// only read.
+			table_column := o.table.column(column.name)!
 			key_columns << KeyColumn{
-				typ:      o.table.column(column.name)!.typ
+				typ:      table_column.typ
 				nullable: true
 				desc:     column.desc
 			}
 		}
 	} else {
 		for name in o.table.primary_key {
+			table_column := o.table.column(name)!
 			key_columns << KeyColumn{
-				typ: o.table.column(name)!.typ
+				typ: table_column.typ
 			}
 		}
 	}
@@ -1028,9 +1177,10 @@ fn (mut o KeyOperation) read_from(row Row, after_key []u8, max_rows int) ![]Row 
 				continue
 			}
 
-			mut key := row_key_prefix(o.table.id)
-			key << index.entry_row_id(o.table, entry.key)!
-			rows << o.read_rows(mut catalog, key, key, true, false, 0)!
+			// A function, because -autofree does not free the locals of a loop
+			// when the function returns from inside the loop.
+			entry_rows := o.read_index_entry(mut catalog, index, entry.key)!
+			rows << entry_rows
 			o.last_key = entry.key
 			if max_rows > 0 && rows.len >= max_rows {
 				return rows
@@ -1042,6 +1192,17 @@ fn (mut o KeyOperation) read_from(row Row, after_key []u8, max_rows int) ![]Row 
 	}
 
 	return rows
+}
+
+// read_index_entry reads the row of the index entry with the key entry_key
+// (see read_from).
+fn (mut o KeyOperation) read_index_entry(mut catalog CatalogConnection, index Index, entry_key []u8) ![]Row {
+	mut key := row_key_prefix(o.table.id)
+	// A local, because -autofree does not free an array that is a call result
+	// and is appended.
+	row_id := index.entry_row_id(o.table, entry_key)!
+	key << row_id
+	return o.read_rows(mut catalog, key, key, true, false, 0)!
 }
 
 // A KeyRange is the first key to read, and the key after the last key (see
@@ -1079,10 +1240,10 @@ fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []
 	}
 
 	in_list := list or {
-		min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, conditions) or {
+		range := key_range(mut o.conn, o.params, row, prefix, key_columns, conditions) or {
 			return []
 		}
-		return [KeyRange{min, max}]
+		return [range]
 	}
 
 	values := o.in_values(in_list, row) or {
@@ -1092,6 +1253,7 @@ fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []
 	mut ranges := []KeyRange{}
 	for value in values {
 		v := value.eval(mut o.conn, row, o.params) or {
+			drop_error(err)
 			return o.single_range(row, prefix, key_columns, conditions)
 		}
 		if v.is_null {
@@ -1107,12 +1269,15 @@ fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []
 			value:  value
 			values: []
 		}
-		min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, with_value) or {
+		range := key_range(mut o.conn, o.params, row, prefix, key_columns, with_value) or {
 			continue
 		}
-		if min.bytestr() !in seen {
-			seen[min.bytestr()] = true
-			ranges << KeyRange{min, max}
+		// A local, because -autofree does not free a call result that is a
+		// map key.
+		min := range.min.bytestr()
+		if min !in seen {
+			seen[min] = true
+			ranges << range
 		}
 	}
 	ranges.sort_with_compare(fn (a &KeyRange, b &KeyRange) int {
@@ -1130,7 +1295,7 @@ fn (mut o KeyOperation) in_values(in_list KeyCondition, row Row) ?[]BoundExpr {
 	}
 
 	plan := (in_list.value.data as ScalarSubqueryData).plan
-	rows := subquery_values(mut o.conn, plan, row) or { return none }
+	rows := subquery_values(mut o.conn, plan, row) or { return no_value[[]BoundExpr](err) }
 
 	return rows.map(BoundExpr{
 		eval_fn:      eval_value
@@ -1144,11 +1309,11 @@ fn (mut o KeyOperation) in_values(in_list KeyCondition, row Row) ?[]BoundExpr {
 // single_range is the one range of conditions (without the IN lists), see
 // ranges.
 fn (mut o KeyOperation) single_range(row Row, prefix []u8, key_columns []KeyColumn, conditions []KeyCondition) []KeyRange {
-	min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, conditions) or {
+	range := key_range(mut o.conn, o.params, row, prefix, key_columns, conditions) or {
 		return []
 	}
 
-	return [KeyRange{min, max}]
+	return [range]
 }
 
 // read_batch is one batch of the rows after the key after (see read_from). It
@@ -1183,7 +1348,8 @@ fn (mut o KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max [
 		if catalog.storage.is_visible(object.tid, object.xid) {
 			mut row := new_row_from_bytes_needed(o.table, o.ids, o.needed, object.value,
 				object.tid)
-			rows << catalog.storage.resolve_row(mut row)!
+			catalog.storage.resolve_row(mut row)!
+			rows << row
 			if max_rows > 0 && rows.len >= max_rows {
 				break
 			}
@@ -1201,7 +1367,10 @@ fn (mut o KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max [
 // because the full names make the output too long.
 fn key_operation_columns(table Table, pretty bool) Columns {
 	mut columns := []Column{}
-	for column in table.result_columns() {
+	// A local, because -autofree does not free the array of a call result
+	// that a loop reads (https://github.com/vlang/v/issues/34958).
+	result_columns := table.result_columns()
+	for column in result_columns {
 		columns << Column{
 			name:     if pretty {
 				Identifier{
@@ -1227,18 +1396,31 @@ struct KeyColumn {
 	desc     bool
 }
 
+// add_part adds the start of the key of the column to key, for a value that
+// write_key_value encoded (or an empty value, for the first value that is not
+// NULL). It adds to key, because -autofree does not free an array on the right
+// of <<.
 // part is the start of the key of the column, for a value that write_key_value
 // encoded (or an empty value, for the first value that is not NULL).
 fn (c KeyColumn) part(value []u8) []u8 {
-	mut part := if c.nullable { [u8(1)] } else { []u8{} }
-	part << value
+	// The capacity, because -autofree does not free the buffer that the list
+	// outgrows.
+	mut part := []u8{cap: value.len + 1}
+	c.add_part(mut part, value)
+	return part
+}
+
+fn (c KeyColumn) add_part(mut key []u8, value []u8) {
+	start := key.len
+	if c.nullable {
+		key << u8(1)
+	}
+	key << value
 	if c.desc {
-		for i in 0 .. part.len {
-			part[i] = ~part[i]
+		for i in start .. key.len {
+			key[i] = ~key[i]
 		}
 	}
-
-	return part
 }
 
 // key_range is the first key to read, and the key after the last key, of the
@@ -1260,7 +1442,7 @@ fn (c KeyColumn) part(value []u8) []u8 {
 // The values of the conditions can use the columns of row. The result is none
 // when one of the values is NULL. Then no row can be true for that condition,
 // so vsql does not have to read rows.
-fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8, columns []KeyColumn, conditions []KeyCondition) ?([]u8, []u8) {
+fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8, columns []KeyColumn, conditions []KeyCondition) ?KeyRange {
 	mut key := prefix.clone()
 	mut min := []u8{}
 	mut max := []u8{}
@@ -1277,8 +1459,20 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 				continue
 			}
 
-			value := condition.value.eval(mut conn, row, params) or { continue }
+			value := condition.value.eval(mut conn, row, params) or {
+				drop_error(err)
+				continue
+			}
 			if value.is_null {
+				// -autofree does not free key, min and max when the result
+				// is none.
+				$if autofree {
+					unsafe {
+						key.free()
+						min.free()
+						max.free()
+					}
+				}
 				return none
 			}
 			// The keys that start with a prefix are from the prefix to the
@@ -1301,7 +1495,11 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 			}
 			encoded := key_value_bytes(mut conn, value, column.typ) or { continue }
 			match condition.op {
+				// -autofree does not free the old value of an assignment.
 				.equal {
+					$if autofree {
+						unsafe { equal.free() }
+					}
 					equal = encoded.clone()
 				}
 				.greater_than, .greater_than_or_equal {
@@ -1321,6 +1519,12 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 					}
 				}
 			}
+
+			// -autofree does not free a result that "or { continue }"
+			// unwraps.
+			$if autofree {
+				unsafe { encoded.free() }
+			}
 		}
 
 		if min.len > 0 {
@@ -1328,7 +1532,7 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 		}
 
 		if equal.len > 0 {
-			key << column.part(equal)
+			column.add_part(mut key, equal)
 			continue
 		}
 
@@ -1344,22 +1548,26 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 		first, first_open := if column.desc { upper, upper_open } else { lower, lower_open }
 		last, last_open := if column.desc { lower, lower_open } else { upper, upper_open }
 		min = key.clone()
-		min << column.part(first)
+		column.add_part(mut min, first)
 		if first_open {
 			min = next_key(min)
 		}
 		max = key.clone()
-		max << column.part(last)
+		column.add_part(mut max, last)
 		if !last_open {
 			max = next_key(max)
 		}
 	}
 
 	if min.len > 0 {
-		return min, max
+		// -autofree does not free key when the result has other values.
+		$if autofree {
+			unsafe { key.free() }
+		}
+		return KeyRange{min, max}
 	}
 
-	return key, next_key(key)
+	return KeyRange{key, next_key(key)}
 }
 
 // key_value_bytes is the value, encoded as the key encodes the column (see
@@ -1368,7 +1576,7 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 // key_range ignores the condition, and the WHERE clause still selects the rows
 // to return.
 fn key_value_bytes(mut conn Connection, value Value, typ Type) ?[]u8 {
-	stored := exact_cast(mut conn, value, typ) or { return none }
+	stored := exact_cast(mut conn, value, typ) or { return no_value[[]u8](err) }
 	mut buf := new_empty_bytes()
 	write_key_value(mut buf, stored, typ)
 
@@ -1378,7 +1586,7 @@ fn key_value_bytes(mut conn Connection, value Value, typ Type) ?[]u8 {
 // exact_cast is the value as the type of the column, or an error if the column
 // cannot hold the value exactly.
 fn exact_cast(mut conn Connection, value Value, typ Type) !Value {
-	stored := cast(mut conn, '', value, typ)!
+	stored := cast(mut conn, value, typ)!
 	if compare(conn, stored, value)! != .is_equal {
 		return error('${value.str()} is not exactly a ${typ}')
 	}

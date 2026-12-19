@@ -3,6 +3,7 @@
 
 module vsql
 
+import strings
 import time
 
 // ShowCreateKind is the kind of object of a SHOW CREATE.
@@ -87,10 +88,15 @@ fn (mut p Parser) show_create_statement() !Stmt {
 		}
 		token_table {
 			p.flag(vsql_show_create_table)
+			// A local, because -autofree frees a local when the error
+			// returns, but not a field of a struct literal that the error
+			// stops.
+			name := p.table_name()!
+			parts := p.show_create_parts()!
 			ShowCreateStatement{
 				kind:  .table
-				name:  p.table_name()!
-				parts: p.show_create_parts()!
+				name:  name
+				parts: parts
 			}
 		}
 		token_view {
@@ -190,11 +196,14 @@ fn (stmt ShowCreateStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	definition := stmt.definition(mut conn)!
 
-	return new_result([show_create_column()], [
-		new_row({
-			'DEFINITION': new_varchar_value(definition)
-		}),
-	], elapsed_parse, t.elapsed())
+	// Locals, because -autofree does not free an array literal or a call
+	// result that is an argument (see ShowStorageStatement.execute).
+	mut rows := []Row{cap: 1}
+	rows << new_row({
+		'DEFINITION': new_varchar_value(definition)
+	})
+	columns := [show_create_column()]
+	return new_result(columns, rows, elapsed_parse, t.elapsed())
 }
 
 // definition is the SQL that creates the object again.
@@ -215,7 +224,11 @@ fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 				return sqlstate_42p01('view', name.str()) // view does not exist
 			}
 
-			return view.bytes().bytestr() + ';'
+			// Locals, because -autofree does not free a call result that is a
+			// receiver.
+			bytes := view.bytes()
+			text := bytes.bytestr()
+			return text + ';'
 		}
 		else {
 			table := catalog.storage.tables[id] or {
@@ -259,19 +272,34 @@ fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 fn table_definition(table Table, indexes []Index, parts ShowCreatePart) !string {
 	mut statements := []string{}
 	if parts.has(.columns) {
+		// An assignment does not free the field that it replaces, so each
+		// replaced field is freed first. The free of a typed array also frees
+		// each element.
 		mut t := table
 		if !parts.has(.primary_key) {
+			$if autofree {
+				unsafe { t.primary_key.free() }
+			}
 			t.primary_key = []string{}
 			t.primary_key_name = ''
 			t.primary_key_characteristics = ConstraintCharacteristics{}
 		}
 		if !parts.has(.unique) {
+			$if autofree {
+				unsafe { t.unique_constraints.free() }
+			}
 			t.unique_constraints = []UniqueConstraint{}
 		}
 		if !parts.has(.foreign_keys) {
+			$if autofree {
+				unsafe { t.foreign_keys.free() }
+			}
 			t.foreign_keys = []ForeignKey{}
 		}
 		if !parts.has(.checks) {
+			$if autofree {
+				unsafe { t.check_constraints.free() }
+			}
 			t.check_constraints = []CheckConstraintDefinition{}
 		}
 		statements << t.str()
@@ -292,16 +320,28 @@ fn table_definition(table Table, indexes []Index, parts ShowCreatePart) !string 
 		}
 		if parts.has(.foreign_keys) {
 			for key in table.foreign_keys {
-				statements << '${alter} ${delimit_identifier(key.name)} ${key};'
+				// Locals, because -autofree does not free a call result in an
+				// interpolation.
+				name := delimit_identifier(key.name)
+				text := key.str()
+				statements << '${alter} ${name} ${text};'
 			}
 		}
 	}
-	mut definition := without_catalog_qualifiers(statements.join('\n'))!
+	// Locals and a builder, because -autofree does not free a call result that
+	// is an argument, or the old value of "+=".
+	joined := statements.join('\n')
+	without := without_catalog_qualifiers(joined)!
+	mut sb := strings.new_builder(without.len)
+	sb.write_string(without)
 	if parts.has(.indexes) {
 		for index in indexes {
-			definition += '\n${index}'
+			index_text := index.str()
+			sb.write_u8(`\n`)
+			sb.write_string(index_text)
 		}
 	}
+	definition := sb.str()
 
 	return definition.trim_left('\n')
 }

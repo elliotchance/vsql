@@ -36,7 +36,8 @@ const system_schema_names = [information_schema_name, vsql_schema_name]
 // different routine, with its own specific name.
 struct VsqlRoutine {
 	specific_name string
-	func          Func
+	// func is a borrow of a function of the connection (see Func.free_heap).
+	func &Func
 	// external is its CREATE FUNCTION.
 	external ExternalFunction
 }
@@ -85,10 +86,10 @@ fn (conn &Connection) vsql_routines() []VsqlRoutine {
 
 // vsql_routine_specific_name is the specific name of a function that
 // create_function registered (see vsql_routines).
-fn (conn &Connection) vsql_routine_specific_name(f Func) string {
+fn (conn &Connection) vsql_routine_specific_name(f &Func) string {
 	mut overload := 0
 	for g in conn.funcs {
-		if g.name == f.name && conn.external_function(g) != none {
+		if g.name == f.name && conn.has_external_function(g) {
 			overload++
 			if g.arg_types == f.arg_types {
 				break
@@ -211,14 +212,27 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		ERROR_MESSAGE ${information_schema_character_data}
 	)', vsql_last_explain, fn (mut t VirtualTable) ! {
 		if shown := t.conn.shown_explain {
+			// last does not have the plan, and is not a struct update of
+			// shown, because -autofree frees last, and the connection owns
+			// the plan. explain_rows reads the plan from its receiver.
 			last := LastExplain{
-				...shown
-				weights: t.conn.catalog_for(t.create_table_stmt.table_name).storage.cost_weights()!.weights()
+				weights:       t.conn.catalog_for(t.create_table_stmt.table_name).storage.cost_weights()!.weights()
+				error_code:    shown.error_code.clone()
+				error_message: shown.error_message.clone()
+				times:         shown.times
 			}
-			for row in last.plan.explain_rows(last) {
-				t.next_values(explain_columns.map(row.get(it.name.sub_entity_name) or {
-					new_null_value(it.typ.typ)
-				}))
+			// Locals and indexes, because -autofree does not free the list of
+			// a for-in loop, or the result of map() that is an argument.
+			rows := shown.plan.explain_rows(last)
+			for i in 0 .. rows.len {
+				mut values := []Value{cap: explain_columns.len}
+				for j in 0 .. explain_columns.len {
+					value := rows[i].data.get(explain_columns[j].name.sub_entity_name) or {
+						new_null_value(explain_columns[j].typ.typ)
+					}
+					values << value
+				}
+				t.next_values(values)
 			}
 		}
 		t.done()
@@ -240,9 +254,13 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 				new_timestamp_value(timestamp_with_time_zone_str(time.unix_microsecond(weight.changed_at / 1_000_000,
 					int(weight.changed_at % 1_000_000)), 0, 6))!
 			}
-			t.next_values([new_varchar_value(weight.name), new_double_precision_value(weight.weight),
+			// A local, because -autofree frees a local after next_values,
+			// but not a call result or an array literal (next_values copies
+			// the values).
+			view_row := [new_varchar_value(weight.name), new_double_precision_value(weight.weight),
 				new_double_precision_value(defaults[i]), new_varchar_value(weight.source.str()),
-				changed_at])
+				changed_at]
+			t.next_values(view_row)
 		}
 		t.done()
 	})!
@@ -296,6 +314,11 @@ fn register_vsql_view(mut catalog CatalogConnection, create_table string, featur
 			}
 			data:              data
 			features:          [feature]
+		}
+		// The new definition has the other fields of stmt. -autofree does not
+		// free the name that it replaces.
+		$if autofree {
+			drop_identifier(&stmt.table_name)
 		}
 	}
 }

@@ -65,11 +65,14 @@ fn object_property_value_type(typ SQLType) ObjectPropertyValueType {
 fn object_property_bytes(value Value) []u8 {
 	mut buf := new_empty_bytes()
 	buf.write_u8(object_property_value_type(value.typ.typ).tag)
-	if value.typ.typ == .is_varchar {
-		buf.write_u8s(value.string_value().bytes())
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	bytes := if value.typ.typ == .is_varchar {
+		value.string_value().bytes()
 	} else {
-		buf.write_u8s(value.time_value().bytes())
+		value.time_value().bytes()
 	}
+	buf.write_u8s(bytes)
 
 	return buf.bytes()
 }
@@ -174,10 +177,16 @@ fn (conn &Connection) created_properties(old map[string]Value) map[string]Value 
 	zone := conn.statement_time_zone
 	now := timestamp_value(conn.statement_timestamp.add_seconds(int(zone) * 60), 6, zone)
 
-	return {
-		property_created:      old[property_created] or { now }
-		property_last_altered: now
+	// Each property has its own copy, because -autofree frees both.
+	mut properties := map[string]Value{}
+	if created := old[property_created] {
+		properties[property_created] = created.clone()
+	} else {
+		properties[property_created] = now.clone()
 	}
+	properties[property_last_altered] = now.clone()
+
+	return properties
 }
 
 // routine_time_value is the property (property_created or
@@ -250,10 +259,11 @@ fn register_object_properties_views(mut catalog CatalogConnection) ! {
 		vsql_object_property_types, fn (mut t VirtualTable) ! {
 			for property in object_property_types {
 				value_type := object_property_value_type(property.typ)
-				t.next_values([new_varchar_value(property.object_type),
-					new_varchar_value(property.name), new_varchar_value(value_type.sql),
-					new_varchar_value(value_type.column), yes_or_no(property.is_dumped),
-					new_varchar_value(property.description)])
+				// A local, as in OBJECT_PROPERTIES.
+				row := [new_varchar_value(property.object_type), new_varchar_value(property.name),
+					new_varchar_value(value_type.sql), new_varchar_value(value_type.column),
+					yes_or_no(property.is_dumped), new_varchar_value(property.description)]
+				t.next_values(row)
 			}
 			t.done()
 		})!

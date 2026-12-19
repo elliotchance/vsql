@@ -15,16 +15,19 @@ module vsql
 struct DecorrelatedExists {
 	inner []BoundExpr
 	outer []BoundExpr
+	// plan is owned by the statement (see Connection.own_subquery_plan), as for
+	// a SubqueryPlan. So the expression is plain data that -autofree can clone.
+	plan &Plan
 mut:
-	plan      Plan
 	statement u64
 	built     bool
 	failed    bool
 	keys      map[string][][]Value
 }
 
-// decorrelate returns the EXISTS as a DecorrelatedExists, or an error if it is
-// not one. The subquery can only have:
+// decorrelate returns the EXISTS as a DecorrelatedExists, or none if it is
+// not one. It is none, and not an error, because V never frees an IError
+// (https://github.com/vlang/v/issues/33843). The subquery can only have:
 //
 // - A select list that is * or only columns and literals, because vsql does
 //   not evaluate it.
@@ -66,7 +69,10 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 		[]SelectSublist {
 			for item in body.exprs {
 				if item is DerivedColumn {
-					if !is_simple_operand(item.expr.pstr(map[string]Value{})) {
+					// A local, because -autofree does not free a call result that
+					// is an argument.
+					item_text := item.expr.pstr(no_params)
+					if !is_simple_operand(item_text) {
 						return not_decorrelated()
 					}
 				} else {
@@ -87,9 +93,12 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 
 	// The tables of the subquery. It is planned without the scopes of the
 	// queries that contain it, so that it cannot refer to them.
-	scopes := c.conn.keep_scopes(0)
+	mut scopes := c.conn.take_subquery_scopes()
+	mut restored := false
 	defer {
-		c.conn.subquery_scopes = scopes
+		if !restored {
+			c.conn.put_subquery_scopes(mut scopes)
+		}
 	}
 	from_only := QuerySpecification{
 		exprs:            AsteriskExpr(true)
@@ -97,7 +106,24 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 			from_clause: table_expression.from_clause
 		}
 	}
-	_, inner_tables := create_basic_plan(from_only, c.params, mut c.conn, true, Correlation{})!
+	// The table expression shares its values with the statement, so only its
+	// own memory is freed. The plan of from_only is not kept.
+	defer {
+		$if autofree {
+			unsafe { free(from_only.table_expression) }
+		}
+	}
+	// The plan owns the tables (see Plan.tables), so it must live until the end.
+	inner_plan, inner_tables := create_basic_plan(from_only, c.params, mut c.conn, true,
+		Correlation{})!
+	_ = inner_plan
+	// The plan owns the tables, but -autofree never frees a local map
+	// (https://github.com/vlang/v/issues/33839).
+	defer {
+		$if autofree {
+			unsafe { free_map(&inner_tables) }
+		}
+	}
 	for name, _ in inner_tables {
 		if name in c.tables {
 			return not_decorrelated()
@@ -148,15 +174,28 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 
 	// The subquery without the equalities with the containing query.
 	mut where_clause := ?BooleanValueExpression(none)
+	// terms are freed at the end, as uncorrelated_body.table_expression.
+	mut terms := []&BooleanTerm{}
+	defer {
+		$if autofree {
+			for i in 0 .. terms.len {
+				unsafe { free(terms[i]) }
+			}
+			unsafe { terms.free() }
+		}
+	}
 	if uncorrelated.len > 0 {
 		mut term := BooleanTerm{
 			factor: uncorrelated[0]
 		}
+		terms = []&BooleanTerm{cap: uncorrelated.len}
 		for factor in uncorrelated[1..] {
+			box := &BooleanTerm{
+				...term
+			}
+			terms << box
 			term = BooleanTerm{
-				term:   &BooleanTerm{
-					...term
-				}
+				term:   box
 				factor: factor
 			}
 		}
@@ -171,8 +210,20 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 			where_clause: where_clause
 		}
 	}
-	plan, tables := create_basic_plan(uncorrelated_body, c.params, mut c.conn, true,
-		Correlation{})!
+	// Like from_only, only the memory of the table expression is freed.
+	defer {
+		$if autofree {
+			unsafe { free(uncorrelated_body.table_expression) }
+		}
+	}
+	plan, tables := uncorrelated_plan(uncorrelated_body, c.params, mut c.conn)!
+	// The plan owns the tables, but -autofree never frees a local map
+	// (https://github.com/vlang/v/issues/33839).
+	defer {
+		$if autofree {
+			unsafe { free_map(&tables) }
+		}
+	}
 
 	mut inner_compiler := Compiler{
 		conn:   c.conn
@@ -190,7 +241,8 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 			}
 		}
 	}
-	c.conn.subquery_scopes = scopes
+	c.conn.put_subquery_scopes(mut scopes)
+	restored = true
 	mut outer := []BoundExpr{}
 	for side in outer_sides {
 		outer << side.compile(mut c)!
@@ -201,20 +253,38 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 		}
 	}
 
+	// The uncorrelated plan owns d (see Plan.decorrelated_exists), so that
+	// vsql frees it with the plan. The expression borrows it.
+	mut owner := unsafe { plan }
+	owner.decorrelated_exists = &DecorrelatedExists{
+		inner: inner
+		outer: outer
+		plan:  plan
+	}
+
 	// The op is empty, because it has a subquery.
 	return BoundExpr{
 		eval_fn:      eval_decorrelated_exists
 		data:         DecorrelatedExistsData{
-			subquery: &SubqueryPlan{ ...subquery }
-			d:        &DecorrelatedExists{
-				inner: inner
-				outer: outer
-				plan:  plan
-			}
+			subquery: box_subquery_plan(subquery)
+			d:        owner.decorrelated_exists
 		}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: false
 	}
+}
+
+// uncorrelated_plan plans body, the subquery without the equalities with the
+// containing query, on the heap. The statement owns the plan (see
+// Connection.own_subquery_plan). It is @[manualfree], because -autofree must
+// not free the plan that moves to the heap.
+@[manualfree]
+fn uncorrelated_plan(body QuerySpecification, params map[string]Value, mut conn Connection) !(&Plan, map[string]&Table) {
+	basic_plan, tables := create_basic_plan(body, params, mut conn, true, Correlation{})!
+	plan := heap_plan(basic_plan)
+	conn.own_subquery_plan(plan)
+
+	return plan, tables
 }
 
 // DecorrelatedExistsData is the BoundData of a DecorrelatedExists. subquery
@@ -233,23 +303,18 @@ fn eval_decorrelated_exists(mut conn Connection, e &BoundExpr, data Row, params 
 		d.build(mut conn, params)!
 	}
 	if d.failed {
-		return new_boolean_value(run_subquery(mut conn, ed.subquery, data)!.len > 0)
+		return new_boolean_value(subquery_has_rows(mut conn, ed.subquery, data)!)
 	}
 
 	exists := d.exists(mut conn, data, params) or {
 		if d.failed {
-			return new_boolean_value(run_subquery(mut conn, ed.subquery, data)!.len > 0)
+			drop_error(err)
+			return new_boolean_value(subquery_has_rows(mut conn, ed.subquery, data)!)
 		}
 		return err
 	}
 
 	return new_boolean_value(exists)
-}
-
-// not_decorrelated is the error of decorrelate for a subquery that it cannot
-// decorrelate. The subquery is then evaluated for each row.
-fn not_decorrelated() IError {
-	return error('the subquery is not decorrelated')
 }
 
 // OperandSide is which query an operand of a comparison in a decorrelated
@@ -263,7 +328,7 @@ enum OperandSide {
 // operand_side is the side of a column or literal, or none for a different
 // expression (or a column of a query that contains the containing query).
 fn operand_side(c Compiler, operand RowValueConstructorPredicand, inner_tables map[string]&Table) ?OperandSide {
-	text := operand.pstr(map[string]Value{})
+	text := operand.pstr(no_params)
 	if !is_simple_operand(text) {
 		return none
 	}
@@ -287,7 +352,7 @@ fn is_simple_operand(text string) bool {
 	if is_literal_text(text) {
 		return true
 	}
-	column := new_column_identifier(text) or { return false }
+	column := new_column_identifier(text) or { return ignored(err, false) }
 
 	return column.sub_entity_name != '' && column.custom_id == ''
 		&& !text.contains_any('()+-*/|?:') && !text.contains(' ')
@@ -317,6 +382,9 @@ fn is_literal_text(text string) bool {
 // the hash table of their values. If vsql cannot hash a value, it evaluates
 // the subquery for each row instead (failed).
 fn (mut d DecorrelatedExists) build(mut conn Connection, params map[string]Value) ! {
+	// The hash table of the previous statement is freed first, because an
+	// assignment to a field through a reference does not free the old map.
+	drop_map(mut d.keys)
 	d.keys = map[string][][]Value{}
 	d.statement = conn.statement_number
 	rows := d.plan.execute_subquery(mut conn)!
@@ -325,14 +393,19 @@ fn (mut d DecorrelatedExists) build(mut conn Connection, params map[string]Value
 		for i in 0 .. d.inner.len {
 			values << d.inner[i].eval(mut conn, row, params)!
 		}
-		hash, ok := decorrelated_hash(values) or {
+		hash := decorrelated_hash(values) or {
+			drop_error(err)
 			d.failed = true
 			return
 		}
-		if ok {
-			mut bucket := d.keys[hash] or { [][]Value{} }
+		if hash.ok {
+			// A pointer to the bucket, because a copy of it (and of its
+			// values) is never freed.
+			if hash.hash !in d.keys {
+				d.keys[hash.hash] = [][]Value{}
+			}
+			mut bucket := unsafe { &d.keys[hash.hash] }
 			bucket << values
-			d.keys[hash] = bucket
 		}
 	}
 }
@@ -344,15 +417,16 @@ fn (mut d DecorrelatedExists) exists(mut conn Connection, data Row, params map[s
 	for i in 0 .. d.outer.len {
 		values << d.outer[i].eval(mut conn, data, params)!
 	}
-	hash, ok := decorrelated_hash(values) or {
+	hash := decorrelated_hash(values) or {
+		drop_error(err)
 		d.failed = true
 		return error('cannot hash')
 	}
-	if !ok {
+	if !hash.ok {
 		return false
 	}
 	conn.add_hash_probe()
-	for candidate in d.keys[hash] or { return false } {
+	for candidate in d.keys[hash.hash] or { return false } {
 		mut equal := true
 		for i, value in values {
 			if compare(conn, value, candidate[i])! != .is_equal {
@@ -370,15 +444,24 @@ fn (mut d DecorrelatedExists) exists(mut conn Connection, data Row, params map[s
 
 // decorrelated_hash is the hash value of values. It is not ok when a value is
 // NULL, which is never equal.
-fn decorrelated_hash(values []Value) !(string, bool) {
+//
+// It returns a HashValue, and not a string and a bool, because -autofree does
+// not free the values of a multi-return.
+fn decorrelated_hash(values []Value) !HashValue {
 	mut parts := []string{cap: values.len}
-	for value in values {
-		part, ok := join_hash_value(value)!
-		if !ok {
-			return '', false
+	for i in 0 .. values.len {
+		part := join_hash_value(values[i])!
+		if !part.ok {
+			return HashValue{}
 		}
-		parts << part
+		parts << part.hash.clone()
 	}
 
-	return parts.join('\x00'), true
+	return HashValue{parts.join('\x00'), true}
+}
+
+// not_decorrelated is the error of decorrelate for a subquery that it cannot
+// decorrelate. The subquery is then evaluated for each row.
+fn not_decorrelated() IError {
+	return error('the subquery is not decorrelated')
 }

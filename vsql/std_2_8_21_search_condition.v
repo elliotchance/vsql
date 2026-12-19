@@ -69,6 +69,9 @@ fn (mut o WhereOperation) execute(rows []Row) ![]Row {
 	}
 	defer {
 		if !keep {
+			// -autofree does not free the old value of a field that is
+			// assigned through a reference.
+			unsafe { drop_bound_exprs(&o.compiled) }
 			o.compiled = []BoundExpr{}
 		}
 	}

@@ -76,17 +76,21 @@ fn (e Concatenation) pstr(params map[string]Value) string {
 
 fn (e Concatenation) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.ix
-	compiled_left, compiled_right := c.with_pair_types(e.left.compile(mut c)!, e.right.compile(mut c)!,
-		character_type)
-	compiled := c.compile_operator('CONCATENATION', '||', [compiled_left, compiled_right], [
-		compiled_left.typ,
-		compiled_right.typ,
-	], new_type('CHARACTER VARYING', 0, 0))!
+	mut compiled_left := e.left.compile(mut c)!
+	mut compiled_right := e.right.compile(mut c)!
+	c.set_pair_types(mut compiled_left, mut compiled_right, character_type)
+	compiled := c.compile_operator('CONCATENATION', '||', [compiled_left, compiled_right],
+		compiled_left.typ, compiled_right.typ, new_type('CHARACTER VARYING', 0, 0))!
 	if c.conn.flagging {
 		c.flag_concatenation(compiled.typ)
 	}
 
-	return operand_collation(compiled)!
+	collation := operand_collation(compiled)!
+	if collation == compiled.typ.collation {
+		return compiled
+	}
+
+	return with_collation(compiled, collation)
 }
 
 // flag_concatenation flags the features of a concatenation with the result
@@ -109,8 +113,15 @@ fn (mut c Compiler) flag_concatenation(typ Type) {
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 2.b.i
 fn concatenate_character_strings(mut conn Connection, typ Type, left Value, right Value) !Value {
-	return new_varchar_value(limit_concatenation(concatenate_strings(left.string_value(),
-		right.string_value()), typ)!).with_type(typ)
+	// set_type, and not with_type, because with_type copies the value and
+	// -autofree does not free the receiver (Value.clone is not proven a copy).
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	joined := concatenate_strings(left.string_value(), right.string_value())
+	limited := limit_concatenation(joined, typ)!
+	mut v := new_varchar_value(limited)
+	v.set_type(typ)
+	return v
 }
 
 // concatenation_type returns the declared type of a concatenation of two
@@ -211,8 +222,11 @@ fn limit_concatenation(s string, typ Type) !string {
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, General Rules, 3.b
 fn concatenate_binary_strings(mut conn Connection, typ Type, left Value, right Value) !Value {
-	return new_binary_string_value(typ.typ, limit_binary_concatenation(left.string_value() +
-		right.string_value(), typ)!).with_type(typ)
+	// set_type, and not with_type (see concatenate_character_strings).
+	mut v := new_binary_string_value(typ.typ, limit_binary_concatenation(left.string_value() +
+		right.string_value(), typ)!)
+	v.set_type(typ)
+	return v
 }
 
 // binary_concatenation_type returns the declared type of a
@@ -297,7 +311,10 @@ fn (mut p Parser) character_value_expression() !CharacterValueExpression {
 // string_value_function.
 fn (mut p Parser) character_primary() !CharacterPrimary {
 	if is_string_value_function(p.peek()) {
-		return CharacterPrimary(p.string_value_function()!)
+		// A local, because -autofree does not free a call result that becomes a
+		// sum type.
+		function := p.string_value_function()!
+		return CharacterPrimary(function)
 	}
 
 	return CharacterPrimary(p.value_expression_primary()!)
@@ -307,13 +324,15 @@ fn (mut p Parser) character_primary() !CharacterPrimary {
 // concatenations are left associative, so each one has the character value
 // expression before it.
 fn (mut p Parser) concatenation(first CharacterPrimary) !Concatenation {
-	mut left := new_ref[CharacterValueExpression](CharacterValueExpression(first))
+	mut left := p.box[CharacterValueExpression](CharacterValueExpression(first))
 	p.expect(token_operator_double_pipe)!
-	mut right := new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+	// box_result, because -autofree does not free a call result that is an
+	// argument.
+	mut right := p.box_result[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
 	for p.accept(token_operator_double_pipe) {
-		left = new_ref[CharacterValueExpression](CharacterValueExpression(new_concatenation(left,
+		left = p.box_result[CharacterValueExpression](CharacterValueExpression(new_concatenation(left,
 			right)))
-		right = new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+		right = p.box_result[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
 	}
 
 	return new_concatenation(left, right)

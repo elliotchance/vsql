@@ -38,18 +38,21 @@ fn (mut catalog CatalogConnection) register_constraint_table_usage_view() ! {
 					usages << ConstraintUsage{table, [], constraint.name}
 				}
 				for key in table.foreign_keys {
-					usages << ConstraintUsage{c.storage.table(key.referenced_table.storage_id()), [], key.name}
+					usages << ConstraintUsage{c.storage.table_named(key.referenced_table), [], key.name}
 				}
 
 				for usage in usages {
-					t.next_values([
+					// A local, because -autofree does not free an array literal that is
+					// an argument (https://github.com/vlang/v/issues/33491).
+					row_values := [
 						new_varchar_value(c.catalog_name), // TABLE_CATALOG
 						new_varchar_value(usage.table.name.schema_name), // TABLE_SCHEMA
 						new_varchar_value(usage.table.name.entity_name), // TABLE_NAME
 						new_varchar_value(c.catalog_name), // CONSTRAINT_CATALOG
 						new_varchar_value(table.name.schema_name), // CONSTRAINT_SCHEMA
 						new_varchar_value(usage.name), // CONSTRAINT_NAME
-					])
+					]
+					t.next_values(row_values)
 				}
 			}
 			t.done()

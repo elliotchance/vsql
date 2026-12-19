@@ -373,3 +373,11 @@ VALUES CAST(? AS DATE);
 SELECT x FROM missing WHERE x = ?;
 -- #params SELECT x FROM missing WHERE x = 1.0e0
 -- error 42P01: no such table: ":memory:".PUBLIC.MISSING
+
+/* params '8' */
+INSERT INTO t (x) (VALUES (?) FETCH FIRST ROW ONLY) UNION (VALUES (9) FETCH FIRST ROW ONLY);
+SELECT * FROM t WHERE x > 5;
+-- #params INSERT INTO t (x) (VALUES ('8') FETCH FIRST ROW ONLY) UNION (VALUES (9) FETCH FIRST ROW ONLY)
+-- msg: INSERT 2
+-- X: 8 S: NULL B: UNKNOWN
+-- X: 9 S: NULL B: UNKNOWN

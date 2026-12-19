@@ -33,7 +33,7 @@ fn (stmt AlterTableStatement) execute(mut conn Connection, params map[string]Val
 	// ISO/IEC 9075-2:2023, 11.10, <alter table statement>, Syntax Rules, 2 and 4
 	table_name := conn.resolve_table_identifier(stmt.table_name, false)!
 	mut catalog := conn.catalog_for(table_name)
-	table := catalog.storage.table(table_name.storage_id())
+	table := catalog.storage.table_named(table_name)
 
 	// ISO/IEC 9075-2:2023, 11.10, <alter table statement>, General Rules, 1 and 2
 	match stmt.action {

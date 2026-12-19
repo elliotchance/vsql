@@ -29,7 +29,17 @@ mut:
 	column_names []string
 }
 
+//
+// v is the copy of the table that a scan owns (see read_rows). -autofree does
+// not free what an assignment to a field replaces, so reset frees the old rows
+// and names. The rows free their old memory each time they grow.
 fn (mut v VirtualTable) reset() {
+	$if autofree {
+		unsafe {
+			v.rows.free()
+			v.column_names.free()
+		}
+	}
 	v.is_done = false
 	v.rows = []Row{}
 	v.wrong_values = -1
@@ -65,11 +75,22 @@ pub fn (mut v VirtualTable) done() {
 // table is the definition of the virtual table (from its CREATE TABLE), with
 // each column fully qualified.
 pub fn (v VirtualTable) table() Table {
-	// Like a table from the file, each column is fully qualified (see
-	// TableDefinition.table).
+	return Table{
+		name:       v.create_table_stmt.table_name
+		columns:    v.table_columns()
+		is_virtual: true
+	}
+}
+
+// table_columns are the columns of table(). Like a table from the file, each
+// column is fully qualified (see TableDefinition.table).
+fn (v VirtualTable) table_columns() []Column {
 	table_name := v.create_table_stmt.table_name
 	mut columns := []Column{}
-	for column in v.create_table_stmt.columns() {
+	// A local, because -autofree does not free a call result that is the
+	// array of a for-in loop.
+	definition_columns := v.create_table_stmt.columns()
+	for column in definition_columns {
 		columns << Column{
 			...column
 			name:     Identifier{
@@ -82,21 +103,24 @@ pub fn (v VirtualTable) table() Table {
 		}
 	}
 
-	return Table{
-		name:       table_name
-		columns:    columns
-		is_virtual: true
-	}
+	return columns
 }
 
 // A VirtualTableOperation reads all rows from a virtual table.
 struct VirtualTableOperation {
 	table_name string
-	table      VirtualTable
 mut:
-	conn &Connection
+	// table is changed in place when the rows are read (see read_rows).
+	table VirtualTable
+	conn  &Connection
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
+}
+
+// new_virtual_table_operation reads the rows of a virtual table. The operation
+// has its own copy of the table, so that Plan.free can free it.
+fn new_virtual_table_operation(table_name string, table VirtualTable, conn &Connection) VirtualTableOperation {
+	return VirtualTableOperation{table_name, table, conn, StepStats{}}
 }
 
 fn (o &VirtualTableOperation) step_stats() &StepStats {
@@ -112,18 +136,39 @@ fn (o VirtualTableOperation) str() string {
 }
 
 fn (o VirtualTableOperation) columns() Columns {
-	return o.table.table().columns
+	return o.table.table_columns()
 }
 
+// execute reads the rows of the virtual table.
 fn (mut o VirtualTableOperation) execute(_ []Row) ![]Row {
-	mut vt := o.table
+	rows := o.read_rows() or {
+		e := copy_error(err)
+		// vsql frees err after the copy, because V never frees an error
+		// (https://github.com/vlang/v/issues/33843).
+		drop_error(err)
+		return e
+	}
+
+	return rows
+}
+
+fn (mut o VirtualTableOperation) read_rows() ![]Row {
+	// A reference, because the operation owns the table, and -autofree frees
+	// a copy of it (with the strings that the copy shares) at the end.
+	mut vt := &o.table
 	vt.reset()
 	vt.conn = o.conn
 	for !vt.is_done {
 		vt.data(mut vt)!
 	}
 
-	columns := o.columns()
+	// V does not free a result that it thinks is part of o, so this frees it.
+	mut columns := o.columns()
+	defer {
+		$if autofree {
+			unsafe { columns.free() }
+		}
+	}
 	if vt.wrong_values >= 0 {
 		return sqlstate_42601('virtual table ${o.table_name} has ${columns.len} ${pluralize(columns.len, 'column')}, but a row has ${vt.wrong_values} ${pluralize(vt.wrong_values, 'value')}')
 	}
@@ -136,8 +181,11 @@ fn (mut o VirtualTableOperation) execute(_ []Row) ![]Row {
 			value := row.data.get(name) or { return sqlstate_xx000('missing value for ${name}') }
 			check_store_assignment(value, column.typ)!
 			// A value has the type of its column, as in a row of a base table.
-			data[column.name.id()] = Value{
-				...cast(mut o.conn, 'for column ${name}', value, column.typ)!
+			// A local, because -autofree does not free a call result that is
+			// the key of a map.
+			id := column.name.id()
+			data[id] = Value{
+				...cast(mut o.conn, value, column.typ)!
 				typ: column.typ
 			}
 		}
@@ -146,4 +194,19 @@ fn (mut o VirtualTableOperation) execute(_ []Row) ![]Row {
 	}
 
 	return new_rows
+}
+
+// rows_provider returns the function of a virtual table that has the rows. Each
+// call adds the next row. The closure has its own copy of the rows.
+fn rows_provider(rows [][]Value) VirtualTableProviderFn {
+	return fn [rows] (mut t VirtualTable) ! {
+		if t.rows.len < rows.len {
+			// A local, because -autofree does not free the copy of an element
+			// of a captured array that is an argument.
+			values := rows[t.rows.len]
+			t.next_values(values)
+		} else {
+			t.done()
+		}
+	}
 }

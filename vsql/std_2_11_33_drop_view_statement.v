@@ -30,16 +30,22 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 	mut catalog := conn.catalog_for(name)
 
 	// ISO/IEC 9075-2:2023, 11.33, <drop view statement>, Syntax Rules, 1 and 2
-	view, found := catalog.storage.find_view(name.storage_id())!
+	// A local, because -autofree does not free a call result that is a map
+	// key or an element of an array literal.
+	view_id := name.storage_id()
+	view, found := catalog.storage.find_view(view_id)!
 	if !found {
-		if name.storage_id() in catalog.storage.tables {
+		if view_id in catalog.storage.tables {
 			return sqlstate_42601('${name} is a table, not a view')
 		}
 
 		return sqlstate_42p01('view', name.str()) // view does not exist
 	}
 
-	dependents := conn.dependent_views(catalog, [name.storage_id()], [])!
+	// Locals, because -autofree does not free an array literal that is an
+	// argument.
+	view_ids := [view_id]
+	dependents := conn.dependent_views(catalog, view_ids, [])!
 	if dependents.len > 0 && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
@@ -88,4 +94,22 @@ fn (mut p Parser) drop_view_statement() !Stmt {
 		table_name: table_name
 		behavior:   behavior
 	})
+}
+
+// has_storage_id_in is true if the storage_id of one of names is in ids. It is
+// manualfree, because -autofree does not free a call result in the condition
+// of any().
+@[manualfree]
+fn has_storage_id_in(names []Identifier, ids []string) bool {
+	for i in 0 .. names.len {
+		id := names[i].storage_id()
+		found := id in ids
+		$if autofree {
+			unsafe { id.free() }
+		}
+		if found {
+			return true
+		}
+	}
+	return false
 }

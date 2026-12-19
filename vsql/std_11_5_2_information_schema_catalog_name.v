@@ -18,7 +18,10 @@ fn (mut catalog CatalogConnection) register_information_schema_catalog_name_tabl
 		CATALOG_NAME ${information_schema_sql_identifier} NOT NULL
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			t.next_values([new_varchar_value(c.catalog_name)])
+			// A local, because -autofree does not free an array literal that is
+			// an argument (https://github.com/vlang/v/issues/33491).
+			row_values := [new_varchar_value(c.catalog_name)]
+			t.next_values(row_values)
 			t.done()
 		})!
 }

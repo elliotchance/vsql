@@ -25,7 +25,10 @@ const default_selectivity = 1.0 / 3.0
 // for each "column op number". They follow the columns to their new names,
 // such as when the FILTER of a derived table is also before its SUBPLAN.
 struct StepEstimate {
-	rows          ?f64
+	rows ?f64
+	// guessed is true when the estimator used a default for the rows of the
+	// step, or of a step before it (see Estimator.guess).
+	guessed       bool
 	columns       []ColumnEstimate
 	range_columns []string
 	applied       []string
@@ -61,6 +64,16 @@ mut:
 	steps  []PlanStep
 	seen   []AppliedCondition
 	nested int
+	// guessed is true after the estimator used a default, rather than the
+	// statistics (see guess).
+	guessed bool
+}
+
+// guess is a default that the estimator uses without the statistics that it
+// needs. An example is a condition that it cannot estimate. The estimate of the step is then a guess (see StepEstimate.guessed).
+fn (mut e Estimator) guess(n f64) f64 {
+	e.guessed = true
+	return n
 }
 
 // estimate_step estimates the rows that a step gives each time that it runs.
@@ -71,6 +84,16 @@ fn estimate_step(operation PlanOperation, step PlanStep, steps []PlanStep) StepE
 		conn:  operation.connection()
 		steps: steps
 	}
+	estimate := e.step_estimate(operation, step)
+	// A step that uses the rows of a guess is also a guess.
+	return StepEstimate{
+		...estimate
+		guessed: e.guessed || e.input(step.input_1).guessed || e.input(step.input_2).guessed
+	}
+}
+
+// step_estimate is estimate_step, before it knows if the estimate is a guess.
+fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepEstimate {
 	input := e.input(step.input_1)
 	input_2 := e.input(step.input_2)
 	names := operation.columns().map(it.name.id())
@@ -441,11 +464,11 @@ fn (mut e Estimator) key_estimate_with_table_rows(operation KeyOperation, names 
 		c := columns[position]
 		range_columns << c.name
 		rows *= if c.known {
-			conditions_selectivity(c.stats, c.rows, column_conditions)
+			e.conditions_selectivity(c.stats, c.rows, column_conditions)
 		} else if column_conditions.any(it.op == .equal) {
-			default_equal_selectivity
+			e.guess(default_equal_selectivity)
 		} else {
-			default_range_selectivity
+			e.guess(default_range_selectivity)
 		}
 	}
 
@@ -497,7 +520,7 @@ struct ColumnCondition {
 // number of rows of the table. A condition with = or <> gives the selectivity
 // on its own. The other conditions are ranges, which make the range of values
 // that are kept smaller.
-fn conditions_selectivity(c ColumnStatistics, total i64, conditions []ColumnCondition) f64 {
+fn (mut e Estimator) conditions_selectivity(c ColumnStatistics, total i64, conditions []ColumnCondition) f64 {
 	if total <= 0 {
 		return 0
 	}
@@ -528,9 +551,9 @@ fn conditions_selectivity(c ColumnStatistics, total i64, conditions []ColumnCond
 			else {
 				fraction := range_fraction(c, condition) or {
 					if condition.op in [.less_than, .less_than_or_equal] {
-						high = math.min(high, low + default_range_selectivity)
+						high = math.min(high, low + e.guess(default_range_selectivity))
 					} else {
-						low = math.max(low, high - default_range_selectivity)
+						low = math.max(low, high - e.guess(default_range_selectivity))
 					}
 					continue
 				}
@@ -607,10 +630,10 @@ fn (mut e Estimator) term_selectivity(term BooleanTerm, tables map[string]&Table
 
 fn (mut e Estimator) test_selectivity(test BooleanTest, tables map[string]&Table, params map[string]Value, input StepEstimate) f64 {
 	if _ := test.value {
-		return default_selectivity
+		return e.guess(default_selectivity)
 	}
 
-	mut s := default_selectivity
+	mut s := 0.0
 	primary := *test.expr
 	if test.inverse {
 		e.nested++
@@ -620,8 +643,10 @@ fn (mut e Estimator) test_selectivity(test BooleanTest, tables map[string]&Table
 			s = e.predicate_selectivity(primary, tables, params, input)
 		}
 		BooleanPredicand {
-			if primary is BooleanValueExpression {
-				s = e.selectivity(primary, tables, params, input)
+			s = if primary is BooleanValueExpression {
+				e.selectivity(primary, tables, params, input)
+			} else {
+				e.guess(default_selectivity)
 			}
 		}
 	}
@@ -642,13 +667,13 @@ fn (mut e Estimator) predicate_selectivity(predicate Predicate, tables map[strin
 		}
 		BetweenPredicate {
 			name := e.find_column(predicate.expr, tables, params) or {
-				return default_equal_selectivity
+				return e.guess(default_equal_selectivity)
 			}
 			if name in input.range_columns {
 				return 1
 			}
-			c := e.column(name) or { return default_equal_selectivity }
-			s := conditions_selectivity(c.stats, c.rows, [
+			c := e.column(name) or { return e.guess(default_equal_selectivity) }
+			s := e.conditions_selectivity(c.stats, c.rows, [
 				ColumnCondition{
 					op:    .greater_than_or_equal
 					value: e.constant_number(predicate.left, params)
@@ -662,9 +687,9 @@ fn (mut e Estimator) predicate_selectivity(predicate Predicate, tables map[strin
 		}
 		NullPredicate {
 			name := e.find_column(predicate.expr, tables, params) or {
-				return default_equal_selectivity
+				return e.guess(default_equal_selectivity)
 			}
-			c := e.column(name) or { return default_equal_selectivity }
+			c := e.column(name) or { return e.guess(default_equal_selectivity) }
 			if c.rows <= 0 {
 				return 0
 			}
@@ -674,7 +699,7 @@ fn (mut e Estimator) predicate_selectivity(predicate Predicate, tables map[strin
 		else {}
 	}
 
-	return default_selectivity
+	return e.guess(default_selectivity)
 }
 
 // comparison_selectivity is the selectivity of "left op right". When both
@@ -692,10 +717,10 @@ fn (mut e Estimator) comparison_selectivity(left RowValueConstructorPredicand, o
 	if l := left_column {
 		if r := right_column {
 			if op != .equal {
-				return default
+				return e.guess(default)
 			}
-			lc := e.column(l) or { return default }
-			rc := e.column(r) or { return default }
+			lc := e.column(l) or { return e.guess(default) }
+			rc := e.column(r) or { return e.guess(default) }
 			return 1.0 / f64(math.max(math.max(lc.stats.distinct, rc.stats.distinct), 1))
 		}
 	}
@@ -711,7 +736,7 @@ fn (mut e Estimator) comparison_selectivity(left RowValueConstructorPredicand, o
 		column_op = op.reverse()
 		value = e.constant_number(left, params)
 	} else {
-		return default
+		return e.guess(default)
 	}
 	if name in input.range_columns {
 		return 1
@@ -730,8 +755,8 @@ fn (mut e Estimator) comparison_selectivity(left RowValueConstructorPredicand, o
 		}
 	}
 
-	c := e.column(name) or { return default }
-	return conditions_selectivity(c.stats, c.rows, [
+	c := e.column(name) or { return e.guess(default) }
+	return e.conditions_selectivity(c.stats, c.rows, [
 		ColumnCondition{
 			op:    column_op
 			value: value
@@ -787,7 +812,7 @@ fn (mut e Estimator) constant_number(expr RowValueConstructorPredicand, params m
 fn (mut e Estimator) group_estimate(operation GroupOperation, rows f64) f64 {
 	mut groups := 1.0
 	for column in operation.group_exprs {
-		c := e.column(e.column_id(column, operation.tables)) or { return rows }
+		c := e.column(e.column_id(column, operation.tables)) or { return e.guess(rows) }
 		groups *= f64(c.stats.distinct + if c.stats.nulls > 0 { 1 } else { 0 })
 	}
 
@@ -833,6 +858,17 @@ fn (mut e Estimator) join_estimate(operation JoinOperation, outer f64, inner f64
 		.full { math.max(rows, outer + inner) }
 		else { rows }
 	}
+}
+
+// source is the ESTIMATE_SOURCE of a step. It is STATISTICS when the rows
+// come only from the statistics, and DEFAULT when they are partly a guess. It
+// is NULL without an estimate.
+fn (e StepEstimate) source() Value {
+	if e.rows == none {
+		return new_null_value(.is_varchar)
+	}
+
+	return new_varchar_value(if e.guessed { 'DEFAULT' } else { 'STATISTICS' })
 }
 
 // value is the ESTIMATED_ROWS of a step: the rows rounded, but at

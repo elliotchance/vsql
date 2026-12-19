@@ -188,6 +188,9 @@ the language is flagged.
    * - ``V403-29``
      - ``ATANH``.
 
+   * - ``V403-30``
+     - ``LOG2``.
+
    * - ``V404``
      - String functions (see :doc:`functions-string`,
        :doc:`functions-encoding`, :doc:`functions-fuzzy-matching` and
@@ -1019,6 +1022,13 @@ the standard, but only for exact numbers with a scale of 0.
     .. code-block:: sql
 
        VALUES ATANH(0.5);
+
+30. Without Feature V403-30, "``LOG2``", conforming SQL language shall not
+    contain a ``<routine invocation>`` of ``LOG2``.
+
+    .. code-block:: sql
+
+       VALUES LOG2(8);
 
 V404: String Functions
 ----------------------

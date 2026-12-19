@@ -389,6 +389,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`LOG10 <functions-exponent-and-logarithm:LOG10>`
      - Logarithm in base 10
      - Exponent and Logarithm
+   * - :ref:`LOG2 <functions-exponent-and-logarithm:LOG2>`
+     - Logarithm in base 2
+     - Exponent and Logarithm
    * - :ref:`LOWER <functions-string:LOWER>`
      - Convert a string to lower case
      - String

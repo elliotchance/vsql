@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Q1XX: Rewrites
 ==============
 
@@ -84,7 +86,7 @@ of constant expression, so the rules of this section are for each of them:
 
 1. A constant expression has only literals, parameters, and operations on them
    that use only their operands, such as ``1 + 2``, ``CAST(:x AS INT)`` or
-   ``ABS(-3)``. A literal or a parameter alone isn't an operation, so it isn't
+   ``ABS(-3)``. A literal or a parameter alone is not an operation, so it is not
    calculated. A string function, such as ``LOWER('B')`` or ``SUBSTRING('abc'
    FROM 2)``, and a concatenation are also operations on their operands.
    So is a call of a function that you created with ``DETERMINISTIC``, such
@@ -92,38 +94,40 @@ of constant expression, so the rules of this section are for each of them:
 2. vsql calculates it when it compiles the expression, and each row then uses
    that value. The value keeps its data type, so ``1.5 + 1.5`` is still a
    ``NUMERIC``.
-3. An error of the expression (such as ``1 / 0``) isn't raised when vsql
-   compiles it. The expression raises the same error each time that it's
-   evaluated, so the error occurs only if there's a row, the same as without
-   the optimization.
+3. An error of the expression (such as ``1 / 0``) is not raised when vsql
+   compiles it. The expression raises the same error each time that vsql
+   evaluates it. Thus, the error occurs only if there is a row, the same as
+   without the optimization.
 4. A warning of the expression (such as of ``CAST('abc' AS VARCHAR(1))``)
-   isn't added when vsql compiles it. The expression adds the same warnings
-   each time that it's evaluated, so there's a warning for each row, the same
-   as without the optimization.
+   is not added when vsql compiles it. The expression adds the same warnings
+   each time that vsql evaluates it. Thus, there is a warning for each row, the
+   same as without the optimization.
 5. A constant expression that uses a parameter of a plan that vsql kept (see
    :doc:`query-optimizations-q5xx`) is calculated again each time that the plan
    runs.
 6. The code is on the ``FILTER`` step of a ``WHERE`` clause that has a constant
    expression. vsql also calculates a constant expression one time in the
-   other parts of a query, but those steps don't show the code.
-7. A ``CAST`` has the code Q101-06, and a call of a function that you created
-   has the code Q101-08. Each other constant expression has the code
-   of the data type of its value, also when it's a function, such as
-   ``ABS(-3)`` (Q101-01). When a constant expression is in a larger constant
-   expression, such as ``1 + 2`` in ``CAST(1 + 2 AS BIGINT)``, vsql calculates
-   the larger one, so the code is for the larger one (Q101-06).
-8. The description of the ``FILTER`` step, and of a range of a key (see
-   :doc:`query-optimizations-q2xx`), shows the value instead of the
-   expression, such as ``X = 20`` for ``x = 10 + 10``. An expression that uses
+   other parts of a query, but those steps do not show the code.
+7. A ``CAST`` has code Q101-06, and a call of a function that you created has
+   code Q101-08. Each other constant expression has the code
+   of the data type of its value, also when it is a function, such as
+   ``ABS(-3)`` (Q101-01). A constant expression can be in a larger constant
+   expression, such as ``1 + 2`` in ``CAST(1 + 2 AS BIGINT)``. Then vsql
+   calculates the larger one, so the code is for the larger one (Q101-06).
+8. The description of the ``FILTER`` step shows the value instead of the
+   expression, such as ``X = 20`` for ``x = 10 + 10``. The description of a
+   range of a key (see :doc:`query-optimizations-q2xx`) also shows the value.
+   An expression that uses
    a parameter of a plan that vsql kept, or that raises an error, is shown as
    it is.
 9. When a code of Q101 is off, a constant expression of its kind is calculated
    again for each row, and the description shows the expression. A constant
    expression in it can still be calculated one time, if its own code is on.
    For example, when Q101-06 is off, ``CAST(1 + 2 AS BIGINT)`` is calculated
-   for each row, but ``1 + 2`` is calculated one time (Q101-01). A constant
-   expression of a kind that is off can also be in a larger constant
-   expression of a kind that is on, which is calculated one time. For example,
+   for each row, but ``1 + 2`` is calculated one time (Q101-01). Also, a
+   constant expression of a kind that is off can be in a larger constant
+   expression of a kind that is on. vsql calculates the larger one one time.
+   For example,
    when Q101-06 is off, ``CAST(1 + 2 AS BIGINT) * 10`` is still calculated one
    time (Q101-01). See :doc:`set-optimizations`.
 
@@ -194,7 +198,7 @@ of constant expression, so the rules of this section are for each of them:
 1. A ``CAST`` to a character or binary string is also calculated one time,
    when it truncates the value. Its warning is added for each row (see rule 4
    of Q101).
-2. A ``CAST`` with a ``FORMAT`` isn't constant.
+2. A ``CAST`` with a ``FORMAT`` is not constant.
 
 .. code-block:: sql
 
@@ -221,17 +225,17 @@ calculated one time when its arguments are constants.
 1. The function is one that you created with ``DETERMINISTIC`` (see
    :doc:`create-function`). A function that is ``NOT DETERMINISTIC``, which is
    the default, is calculated for each row.
-2. This includes a function of the V API or ``VSQLCreateFunction``. vsql can't
-   check that such a function is really deterministic. If it isn't, each row
+2. This includes a function of the V API or ``VSQLCreateFunction``. vsql cannot
+   check that such a function is really deterministic. If it is not, each row
    gets the value of the call that vsql made when it compiled the statement.
 3. vsql compiles the expressions of a statement more than one time, so the
    function can be called a small number of times for one statement. The
-   number doesn't increase with the number of rows.
+   number does not increase with the number of rows.
 4. The code is for the call itself, such as ``twice(10)``. A larger constant
    expression that contains the call, such as ``twice(10) + 1``, has its own
    code (Q101-01).
-5. When Q101-08 is off, the call isn't a constant expression. Thus, a larger
-   expression that contains it isn't calculated one time, and the function is
+5. When Q101-08 is off, the call is not a constant expression. Thus, a larger
+   expression that contains it is not calculated one time, and the function is
    called for each row. This is different from rule 9 of the other codes.
 
 .. code-block:: sql
@@ -256,23 +260,23 @@ query does not use.
    the same result.
 2. After the view or the join, the query has only a ``WHERE`` clause, the
    select list, an ``ORDER BY`` and a ``FETCH FIRST``. A column that none of
-   them refer to isn't used, unless a join condition refers to it. A subquery
+   them refer to is not used, unless a join condition refers to it. A subquery
    uses the columns that are its outer references, such as ``v.id`` in
    ``(SELECT COUNT(*) FROM u WHERE u.t_id = v.id)``.
-3. The query of the view ends with a select list, and has no ``DISTINCT``,
+3. The query of the view ends with a select list. It has no ``DISTINCT``,
    ``GROUP BY`` or aggregate function, because a different column can make
-   different rows. A set operation (such as ``UNION``) doesn't end with a
+   different rows. A set operation (such as ``UNION``) does not end with a
    select list.
-4. The column isn't calculated, so its value is ``NULL``. The query of a view
+4. The column is not calculated, so its value is ``NULL``. The query of a view
    that reads a view can then also leave out the columns of that view.
-5. **You can see it:** an error that only a column that isn't used raises,
-   such as a division by zero, doesn't occur. This is permitted, because the
-   order in which the parts of a query are evaluated is
+5. **You can see it:** an error that only a column that is not used raises,
+   such as a division by zero, does not occur. This is permitted, because the
+   order in which vsql evaluates the parts of a query is
    implementation-dependent.
 6. The code is on the ``PROJECT`` step of the select list of the view.
 7. When Q102-01 is off, each column of the view or derived table is calculated.
-   So an error in a column that the query doesn't use, such as a division by
-   zero, is raised. See :doc:`set-optimizations`.
+   Thus, an error in a column that the query does not use, such as a division
+   by zero, is raised. See :doc:`set-optimizations`.
 
 .. code-block:: sql
 
@@ -290,16 +294,17 @@ Q103: Subqueries
 each statement.
 
 1. A subquery has an outer reference when it (or a subquery in it) refers to a
-   column of a query that contains it, or to an aggregate function of that
-   query.
-2. A subquery without an outer reference, and without a function that can have
-   a different value each time (such as ``RANDOM()``), has the same result for
-   each row. vsql evaluates it the first time, and each row uses that result.
+   column of a query that contains it. A reference to an aggregate function of
+   that query is also an outer reference.
+2. Some subqueries have no outer reference, and no function that can have a
+   different value each time (such as ``RANDOM()``). Such a subquery has the
+   same result for each row. vsql evaluates it the first time, and each row
+   uses that result.
 3. Each statement evaluates it again, so a statement that runs again sees the
    rows of the tables then.
 4. The code is on the ``FILTER`` step of a ``WHERE`` clause that has the
    subquery. A subquery in the other parts of a query is also evaluated one
-   time, but those steps don't show the code.
+   time, but those steps do not show the code.
 5. When Q103-01 is off, the subquery is evaluated again for each row. See
    :doc:`set-optimizations`.
 
@@ -320,16 +325,16 @@ statement, into a hash table.
    has no ``GROUP BY``, ``HAVING``, aggregate function, ``ORDER BY``,
    ``OFFSET`` or ``FETCH FIRST``.
 3. The ``WHERE`` of the subquery is only comparisons joined by ``AND``. Each
-   comparison that isn't with an outer reference uses only columns of the
+   comparison that is not with an outer reference uses only columns of the
    subquery and literals.
 4. Each column of the subquery that is compared with an outer reference must
-   have a data type that has the same hash value for equal values as the outer
-   reference.
-5. vsql reads the rows of the subquery without the comparisons with the outer
-   references one time for each statement, and keeps their values in a hash
+   have the same hash value as the outer reference for equal values. Its data
+   type gives the hash value.
+5. vsql reads the rows of the subquery one time for each statement, without the
+   comparisons with the outer references. It keeps their values in a hash
    table. Each row of the query then finds its values in the hash table. The
    result is the same as the subquery.
-6. It isn't used while vsql flags the statement (see :doc:`sql-flagging`).
+6. It is not used while vsql flags the statement (see :doc:`sql-flagging`).
 7. The code is on the ``FILTER`` step of the ``WHERE`` clause that has the
    ``EXISTS``.
 8. When Q103-02 is off, the subquery of the ``EXISTS`` is evaluated again for
@@ -346,12 +351,13 @@ statement, into a hash table.
 hash table of its rows.
 
 1. The subquery is evaluated one time for each statement (see Q103-01).
-2. Each column of the subquery must have a data type that has the same hash
-   value for equal values as the value that ``IN`` compares with it.
+2. For equal values, each column of the subquery must have the same hash value
+   as the value that ``IN`` compares with it. The hash value comes from the
+   data type.
 3. vsql puts the rows of the subquery in a hash table one time for each
    statement. Each row of the query then compares its value only with the rows
-   that have the same hash value, and with the rows that have a ``NULL``. Thus,
-   the result is the same, also when it is ``UNKNOWN``.
+   that have the same hash value. It also compares it with the rows that have
+   a ``NULL``. Thus, the result is the same, also when it is ``UNKNOWN``.
 4. A value that has a ``NULL`` is compared with all of the rows.
 5. It is also used for ``NOT IN``.
 6. The code is on the ``FILTER`` step of the ``WHERE`` clause that has the
@@ -375,18 +381,18 @@ key for each of its values.
    must be evaluated one time for each statement (see Q103-01).
 2. vsql evaluates the subquery before it reads the table. Then it reads the
    range of each value of the subquery, in the order of the key, the same as
-   for an ``IN`` list (see Q201-01). A value that's in the subquery more than
+   for an ``IN`` list (see Q201-01). A value that is in the subquery more than
    one time is read one time, and a ``NULL`` is not read.
-3. A row that isn't read has a value that isn't equal to a value of the
-   subquery, so ``IN`` is ``FALSE`` or ``UNKNOWN`` for it. The ``WHERE`` clause
-   keeps only the rows where it's ``TRUE``, so the result is the same.
-4. If the key can't use a value exactly, or the subquery fails, vsql reads the
+3. A row that vsql does not read has a value that is not equal to a value of
+   the subquery. Thus, ``IN`` is ``FALSE`` or ``UNKNOWN`` for it. The ``WHERE`` clause
+   keeps only the rows where it is ``TRUE``, so the result is the same.
+4. If the key cannot use a value exactly, or the subquery fails, vsql reads the
    one range of the other conditions. The ``WHERE`` clause always checks the
    ``IN`` again, so it raises the error of the subquery.
-5. ``NOT IN`` doesn't make a range.
+5. ``NOT IN`` does not make a range.
 6. The rows that the subquery reads are in the ``PK_RANGE`` or ``INDEX_RANGE``
    step. The code is on that step.
-7. When Q103-04 is off, an ``IN`` subquery doesn't make a range. See
+7. When Q103-04 is off, an ``IN`` subquery does not make a range. See
    :doc:`set-optimizations`.
 
 .. code-block:: sql
@@ -409,9 +415,9 @@ outer references.
    Two values are the same only when they have the same data type and the
    same text. For example, ``'a'`` and ``'A'`` are different values, also when
    a collation makes them equal.
-3. A subquery with a function that can have a different value each time (such
-   as ``RANDOM()``), or with an aggregate function of a query that contains
-   it, is evaluated again for each row.
+3. vsql evaluates the subquery again for each row when it has a function that
+   can have a different value each time (such as ``RANDOM()``). This is also
+   true for an aggregate function of a query that contains the subquery.
 4. Each statement evaluates it again. A statement keeps at most 10,000 results,
    and at most 100,000 rows in them, for each subquery. After that, a new set
    of values evaluates the subquery, but vsql does not keep the result.

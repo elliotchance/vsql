@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Q4XX: Aggregation and Sorting
 =============================
 
@@ -44,7 +46,7 @@ of the examples.
 Q401: Key Order
 ---------------
 
-The rows are read in the order of a key, so they don't need a sort. Each code
+The rows are read in the order of a key, so they do not need a sort. Each code
 of Q401 is for a kind of key, so the rules of this section are for each of
 them:
 
@@ -52,8 +54,8 @@ them:
    aggregate function. Only a ``WHERE`` clause or ``DISTINCT`` can be between
    the read of the table and the ``ORDER BY``. For a join, see the paragraph
    after the rules.
-2. Each sort key is a column of the table, in the same position as in the key,
-   and in the same direction as its column of the key. A ``PRIMARY KEY`` is
+2. Each sort key is a column of the table, in the same position as in the key.
+   It has the same direction as its column of the key. A ``PRIMARY KEY`` is
    always ``ASC``. If each sort key has the other direction instead, vsql reads
    the key in reverse order. For example, ``ORDER BY id DESC`` for the
    ``PRIMARY KEY``, or ``ORDER BY x, y DESC`` for an index on ``(x DESC, y)``.
@@ -65,28 +67,32 @@ them:
 4. A ``NULL`` is first in an ``ASC`` key and last in a ``DESC`` key, the same
    as an ``ORDER BY`` without ``NULLS FIRST`` or ``NULLS LAST``. In reverse
    order, a ``NULL`` is at the other end, which is also the default for the
-   other direction. A sort key with the other order of ``NULL`` values (such
-   as ``DESC NULLS FIRST`` for an ``ASC`` key) needs a sort.
+   other direction. A sort key can have the other order of ``NULL`` values,
+   such as ``DESC NULLS FIRST`` for an ``ASC`` key. Then it needs a sort.
 5. Rows that are equal for each sort key are in the order of the other columns
-   of the key (or the reverse order, when vsql reads the key in reverse
-   order). That order is implementation-dependent, so it can be different
+   of the key. When vsql reads the key in reverse order, they are in the
+   reverse order. That order is implementation-dependent, so it can be different
    from the order of a sort.
-6. There's no ``SORT`` step. The code is on the step that reads the rows, or
+6. There is no ``SORT`` step. The code is on the step that reads the rows, or
    on the join step of a join. For a hash join, that is the ``HASH_JOIN``
    step, not the ``HASH_BUILD`` step.
-7. When the code of a key is off, vsql doesn't use the order of that key. If
+7. When the code of a key is off, vsql does not use the order of that key. If
    no other key has the order, the rows are sorted. Rows that have the same
    values in the ``ORDER BY`` can then be in a different order. See
    :doc:`set-optimizations`.
 
 A query can also be a join. Then the rows are in the order of the outer side of
-the join, which is the left side of an ``INNER`` or ``LEFT`` join (see Q305-01).
-Rules 1 to 5 are for the left side: it is one table, without a correlation
-name, and only a ``WHERE`` clause is after it. Each sort key is a column of that
-table. vsql doesn't read the left side in reverse order, so each sort key has
-the same direction as its column of the key. The code is on the join step, and
-a ``LEFT`` join keeps the rows of the left side that have no match in that
-order too.
+the join. The outer side is the left side of an ``INNER`` or ``LEFT`` join (see
+Q305-01). The code is on the join step. Rules 1 to 5 are for the left side,
+with these changes:
+
+- The left side is one table, without a correlation name, and only a ``WHERE``
+  clause is after it.
+- Each sort key is a column of that table.
+- vsql does not read the left side in reverse order. Thus, each sort key has
+  the same direction as its column of the key.
+- A ``LEFT`` join also keeps the rows of the left side that have no match in
+  that order.
 
 **Q401-01**: An ``ORDER BY`` uses the order of the ``PRIMARY KEY``, without a
 sort.
@@ -132,10 +138,10 @@ of key, so the rules of this section are for each of them:
    BY`` or ``HAVING``.
 2. Each aggregate function of the query is ``MIN`` or ``MAX`` (with or without
    ``DISTINCT``) of the same column, which is the first column of the key. An
-   aggregate function can't have a ``FILTER``, and its argument is only the
+   aggregate function cannot have a ``FILTER``, and its argument is only the
    column. An aggregate function can be in an expression, such as
    ``MAX(id) + 1``.
-3. The select list can't have a subquery.
+3. The select list cannot have a subquery.
 4. vsql reads the first and the last visible rows of the key. The aggregate
    functions then use only these rows. A key with one row has only one row to
    read.
@@ -165,7 +171,7 @@ first and last entries that are not ``NULL``.
    first and the last entries that are not ``NULL``, and their rows.
 3. If the column has a ``NULL`` value, vsql also reads one row with a ``NULL``
    value. Thus, ``MIN`` and ``MAX`` still raise the warning that a ``NULL``
-   value was eliminated.
+   value was removed (``01003``).
 
 .. code-block:: sql
 

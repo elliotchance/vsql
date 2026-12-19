@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Q2XX: Access Paths
 ==================
 
@@ -63,49 +65,49 @@ Q201: Primary Key
 **Q201-01**: Read only the rows in a range of the ``PRIMARY KEY``.
 
 1. The ``WHERE`` clause compares a column of the ``PRIMARY KEY`` with a value
-   that's the same for each row, with ``=``, ``<``, ``<=``, ``>``, ``>=`` or
+   that is the same for each row, with ``=``, ``<``, ``<=``, ``>``, ``>=`` or
    ``BETWEEN``. The value can be on either side. The comparisons are joined by
    ``AND``. An ``OR`` makes a range only as in 3. The column can also have an
    integer constant added or subtracted, such as ``5 + b = 1005`` (which is
    ``b = 1000``), when the column and the value are also integers. That
    comparison is always applied again (see 8). ``LIKE`` and ``STARTS_WITH`` can
    also make a range (see Q205-01 and Q205-02).
-2. ``NOT BETWEEN`` isn't one range, and ``BETWEEN SYMMETRIC`` can have its
+2. ``NOT BETWEEN`` is not one range, and ``BETWEEN SYMMETRIC`` can have its
    bounds either way around, so neither makes a range.
 3. An ``IN`` list, such as ``id IN (1, 2)``, reads a range for each of its
-   values, in the order of the key. A value that's in the list more than one
+   values, in the order of the key. A value that is in the list more than one
    time is read one time, and a ``NULL`` is not read. A column compared with
    ``=`` uses the ``=``, and only the first ``IN`` list of the key is used. If
-   a value can't be used (see 6), the other conditions make the range.
-   ``NOT IN`` doesn't make a range. An ``IN`` subquery makes a range only with
+   a value cannot be used (see 6), the other conditions make the range.
+   ``NOT IN`` does not make a range. An ``IN`` subquery makes a range only with
    Q103-04 (see :doc:`query-optimizations-q1xx`). An ``OR`` of ``=`` (or ``IN``
    lists) on the same column, such as ``id = 1 OR id = 2``, is the same as an
    ``IN`` list. An ``OR`` with a different column, or with another comparison,
-   doesn't make a range, but each of its sides can have a key (see Q202-03 in
-   :doc:`query-optimizations-q2xx`).
+   does not make a range, but each of its sides can have a key (see Q202-03).
 4. With a ``PRIMARY KEY`` of more than one column, the columns compared with
    ``=`` must be the first ones. Then the next column can have a range.
 5. The value can use literals, parameters, and the columns of a query that
    contains it (in a subquery, an outer reference has one value each time that
    the subquery runs).
-6. A value that the column can't hold exactly (such as ``1.5`` for an
-   ``INTEGER``), or a value that fails (such as ``1 / 0``), isn't used for the
-   range. When it's the only condition, the step reads all of the rows. A
+6. A value that the column cannot hold exactly (such as ``1.5`` for an
+   ``INTEGER``), or a value that fails (such as ``1 / 0``), is not used for the
+   range. When it is the only condition, the step reads all of the rows. A
    ``NULL`` makes a range without rows, because a comparison with ``NULL`` is
-   never true. When there's more than one bound on the same side, the tightest
+   never true. When there is more than one bound on the same side, the tightest
    one is used.
-7. A bound of ``>`` or ``<`` doesn't read the rows that are equal to it.
-8. The ``WHERE`` clause is still applied to each row that's read, except for
+7. A bound of ``>`` or ``<`` does not read the rows that are equal to it.
+8. The ``WHERE`` clause is still applied to each row that is read, except for
    the comparisons that the range covers (see Q203-01). An ``IN`` list (or an
    ``OR``) is always applied again.
-9. In a join, the ``WHERE`` clause also makes a range of a table that's never
-   ``NULL``-extended: either side of an ``INNER JOIN``, the left side of a
-   ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``. The condition of a join
+9. In a join, the ``WHERE`` clause also makes a range of a table that is never
+   ``NULL``-extended. These tables are each side of an ``INNER JOIN``, the
+   left side of a ``LEFT JOIN`` and the right side of a ``RIGHT JOIN``. The
+   condition of a join
    makes a range of the other side (see :doc:`query-optimizations-q3xx`).
 10. The code is on the ``PK_RANGE`` step.
 11. When Q201-01 is off, vsql reads all of the rows of the table (or uses an
     index, see Q202-01), and the conditions are applied to each row. Q302-01
-    needs Q201-01, so a join doesn't find its rows by the ``PRIMARY KEY``
+    needs Q201-01, so a join does not find its rows by the ``PRIMARY KEY``
     either. See :doc:`set-optimizations`.
 
 .. code-block:: sql
@@ -123,15 +125,15 @@ Q202: Index
    ``PRIMARY KEY`` (see Q201-01), for its columns, also for an ``IN`` list or
    an ``OR``. The rows are read in the order of the index. A range that reads
    more rows than a scan is not read (see Q202-02).
-2. When the ``PRIMARY KEY`` or more than one index can make a range, the one
-   with the most leading columns compared with ``=`` (and then a range of the
-   next column) is used. The ``PRIMARY KEY`` is used when they're the same,
-   then the index that's first by name.
+2. The ``PRIMARY KEY`` or more than one index can make a range. Then vsql uses
+   the one with the most leading columns compared with ``=`` (and then a range
+   of the next column). When they are the same, vsql uses the ``PRIMARY KEY``,
+   then the index that is first by name.
 3. A ``NULL`` is never in a range.
 4. The code is on the ``INDEX_RANGE`` step. A read of all of an index (for its
-   order, see :doc:`query-optimizations-q4xx`) doesn't have this code.
+   order, see :doc:`query-optimizations-q4xx`) does not have this code.
 5. When Q202-01 is off, vsql reads all of the rows of the table (or uses the
-   ``PRIMARY KEY``, see Q201-01). Q302-02 needs Q202-01, so a join doesn't find
+   ``PRIMARY KEY``, see Q201-01). Q302-02 needs Q202-01, so a join does not find
    its rows by an index either. See :doc:`set-optimizations`.
 
 .. code-block:: sql
@@ -153,7 +155,7 @@ more work.
    :doc:`vacuum`). When the estimate is more than half of the rows of the
    table, vsql reads all of the rows of the table instead.
 4. The conditions are then applied to each row, as when Q202-01 is off. The
-   rows are not in the order of the index, but an ``ORDER BY`` can still use
+   rows are not in the order of the index. But an ``ORDER BY`` can still use
    the order of the index (see Q401-02), and then the code is not shown.
 5. In a join, the same choice is made for the index of the inner side (see
    Q302-02), and then the join does not use the index. The code is not shown
@@ -175,9 +177,9 @@ more work.
 duplicate rows.
 
 1. A part of the ``WHERE`` clause (see Q203-01) is an ``OR``, such as ``x = 20
-   OR y = 'c'`` or ``id > 1 AND (x = 20 OR y = 'c')``, and no key makes a range for
-   all of the ``WHERE`` clause (see Q201-01 and Q202-01). An ``OR`` of ``=`` on
-   the same column of a key is one range of that key, so it doesn't need this.
+   OR y = 'c'`` or ``id > 1 AND (x = 20 OR y = 'c')``. Also, no key makes a
+   range for all of the ``WHERE`` clause (see Q201-01 and Q202-01). An ``OR`` of ``=`` on
+   the same column of a key is one range of that key, so it does not need this.
 2. Each side of the ``OR`` must make a range of the ``PRIMARY KEY`` or of an
    index, in the same way as a ``WHERE`` clause. A side with ``AND`` uses the
    key of its parts. When a side has no key, vsql reads all of the rows. The
@@ -189,9 +191,9 @@ duplicate rows.
 5. When the ranges of the sides read more rows than a scan, after
    ``VACUUM ANALYZE`` (see Q202-02), vsql reads all of the rows instead.
 6. The code is on the ``KEY_UNION`` step, with the code of the range of each
-   side (Q201-01 or Q202-01). A join doesn't use it for the inner side.
-7. When Q202-03 is off, vsql reads all of the rows of the table. Turning off
-   Q201-01 or Q202-01 also turns off that key for each side. See
+   side (Q201-01 or Q202-01). A join does not use it for the inner side.
+7. When Q202-03 is off, vsql reads all of the rows of the table. When Q201-01
+   or Q202-01 is off, each side also does not use that key. See
    :doc:`set-optimizations`.
 
 .. code-block:: sql
@@ -211,16 +213,21 @@ Q203: Covered Conditions
 1. A condition is one of the parts of the ``WHERE`` clause that are joined by
    ``AND``.
 2. The range of the ``PRIMARY KEY`` (Q201-01) or of an index (Q202-01) covers a
-   condition exactly when the condition is ``=``, ``<``, ``<=``, ``>``, ``>=``
-   or ``BETWEEN`` of an integer column (``SMALLINT``, ``INTEGER`` or
-   ``BIGINT``) with an integer value that the column can hold, that uses only
-   literals and parameters, and that the range uses. A ``<`` or ``>`` range
-   doesn't read the keys that are equal to its bound (see Q201-01), so it's
-   covered too.
-3. The ``WHERE`` clause doesn't check a covered condition for each row. When
-   each condition is covered, there's no ``FILTER`` step.
+   condition exactly when all of these are true:
+
+   - The condition is ``=``, ``<``, ``<=``, ``>``, ``>=`` or ``BETWEEN`` of an
+     integer column (``SMALLINT``, ``INTEGER`` or ``BIGINT``) with an integer
+     value.
+   - The column can hold the value.
+   - The value uses only literals and parameters.
+   - The range uses the condition.
+
+   A ``<`` or ``>`` range does not read the keys that are equal to its bound
+   (see Q201-01), so it is covered too.
+3. The ``WHERE`` clause does not check a covered condition for each row. When
+   each condition is covered, there is no ``FILTER`` step.
 4. Other conditions are still checked. The values of the other data types
-   (such as approximate numbers) aren't always compared in the same way as
+   (such as approximate numbers) are not always compared in the same way as
    their keys.
 5. The code is on the ``PK_RANGE`` or ``INDEX_RANGE`` step.
 6. When Q203-01 is off, each condition is checked again for each row that the
@@ -239,15 +246,15 @@ Q204: Early Stop of a Scan
 
 1. The query reads all of a table (not a range of a key, a view or a derived
    table), then has only a ``WHERE`` clause and the select list, then a
-   ``FETCH FIRST`` (with or without ``OFFSET``). There's no join, ``GROUP BY``,
+   ``FETCH FIRST`` (with or without ``OFFSET``). There is no join, ``GROUP BY``,
    ``DISTINCT`` or ``ORDER BY`` before the ``FETCH FIRST``.
 2. A ``FETCH FIRST`` with ``PERCENT`` or ``WITH TIES`` needs all of the rows, so
-   it can't stop the read.
+   it cannot stop the read.
 3. vsql reads 1024 rows at a time, and sends them through the ``WHERE`` clause
    and the select list. It stops at the end of the batch that has the rows of
    the ``OFFSET`` and the ``FETCH FIRST``. Thus, it can read more rows than it
    needs, but not more than 1023 more.
-4. A count that isn't valid, or that's larger than the most rows that vsql can
+4. A count that is not valid, or that is larger than the most rows that vsql can
    have, reads all of the rows. The ``FETCH FIRST`` then raises the same
    exception as without the optimization.
 5. The code is on the ``SCAN`` step.

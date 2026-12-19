@@ -5,6 +5,7 @@
 module vsql
 
 import hash
+import math
 
 // statistics_sketch_size is the number of hashes that a DistinctSketch keeps.
 const statistics_sketch_size = 256
@@ -50,9 +51,14 @@ mut:
 // are fewer distinct values than that, the number is exact. Otherwise, the
 // hashes are spread evenly, so the largest hash that it keeps shows how many
 // values there are. It needs the same memory for any number of rows.
+//
+// counts are the number of times that it saw each hash. A hash that it keeps
+// was never smaller than the largest hash at an earlier time, so each count
+// is exact (see population_estimate).
 struct DistinctSketch {
 mut:
 	hashes []u64
+	counts []int
 }
 
 fn (mut s DistinctSketch) add(h u64) {
@@ -71,12 +77,15 @@ fn (mut s DistinctSketch) add(h u64) {
 		}
 	}
 	if low < s.hashes.len && s.hashes[low] == h {
+		s.counts[low]++
 		return
 	}
 
 	s.hashes.insert(low, h)
+	s.counts.insert(low, 1)
 	if s.hashes.len > statistics_sketch_size {
 		s.hashes.delete_last()
+		s.counts.delete_last()
 	}
 }
 
@@ -87,6 +96,24 @@ fn (s DistinctSketch) estimate() i64 {
 
 	fraction := f64(s.hashes.last()) / f64(max_u64)
 	return i64(f64(statistics_sketch_size - 1) / fraction)
+}
+
+// population_estimate is the number of distinct values of all of the rows.
+// The sketch saw the values of one row in each scale rows (see
+// VacuumStatement.analyze_sample). A value that the sample has more than one
+// time is probably in many rows. But each value that the sample has only one
+// time can be one of many values that are not in the sample. Thus it
+// multiplies the number of those values by the square root of scale. This is
+// the GEE estimator of Charikar, Chaudhuri, Motwani and Narasayya (2000).
+fn (s DistinctSketch) population_estimate(scale f64) i64 {
+	seen := s.estimate()
+	if scale <= 1 || s.hashes.len == 0 {
+		return seen
+	}
+
+	// The hashes that it keeps are a random sample of the values that it saw.
+	once := f64(s.counts.filter(it == 1).len) * f64(seen) / f64(s.hashes.len)
+	return i64(math.round(math.sqrt(scale) * once + f64(seen) - once))
 }
 
 // StatisticsCollector collects the statistics of one table while VACUUM
@@ -159,18 +186,26 @@ const statistics_range_types = [SQLType.is_smallint, .is_integer, .is_bigint, .i
 // statistics are the statistics of the rows that the collector read. The
 // NULLs of the rows that it did not read the values of (see decoded) are
 // estimated from the rows that it did.
-fn (c StatisticsCollector) statistics() TableStatistics {
+//
+// scale is 1 when the collector read all of the rows of the table. For
+// TABLESAMPLE SYSTEM, it is the number of leaf pages of the table for each
+// page that the collector read. The rows and NULLs are multiplied by it, and
+// the distinct values are estimated (see population_estimate). A column has no
+// more distinct values than rows that are not NULL.
+fn (c StatisticsCollector) statistics(scale f64) TableStatistics {
+	rows := i64(math.round(f64(c.rows) * scale))
 	mut s := TableStatistics{
-		rows: c.rows
+		rows: rows
 	}
 	for i, column in c.table.columns {
 		mut nulls := c.nulls[i]
 		if c.decoded > 0 && c.decoded < c.rows {
 			nulls = nulls * c.rows / c.decoded
 		}
+		nulls = i64(math.round(f64(nulls) * scale))
 		s.columns[column.name.sub_entity_name] = ColumnStatistics{
 			nulls:     nulls
-			distinct:  c.sketches[i].estimate()
+			distinct:  math.min(c.sketches[i].population_estimate(scale), rows - nulls)
 			has_range: c.ranges[i]
 			min:       c.min[i]
 			max:       c.max[i]

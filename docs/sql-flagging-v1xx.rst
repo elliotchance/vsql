@@ -154,6 +154,12 @@ for how the language is flagged.
    * - ``V119-01``
      - ``DROP VIEW`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
 
+   * - ``V122``
+     - ``CREATE FUNCTION`` (see :doc:`create-function`).
+
+   * - ``V122-01``
+     - ``CREATE OR REPLACE FUNCTION``.
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -585,3 +591,23 @@ The ``DROP VIEW`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
       DROP VIEW cheap_products;
 
    ``DROP VIEW cheap_products RESTRICT`` is the same in standard SQL.
+
+V122: CREATE FUNCTION
+---------------------
+
+The ``CREATE FUNCTION`` of the standard always creates the function. vsql can
+also replace a function that already exists.
+
+**Conformance Rules**
+
+1. Without Feature V122-01, "``CREATE OR REPLACE FUNCTION``", conforming SQL
+   language shall not contain a ``<schema function>`` that contains ``OR
+   REPLACE``.
+
+   .. code-block:: sql
+
+      CREATE OR REPLACE FUNCTION add_tax(amount NUMERIC(10, 2))
+        RETURNS NUMERIC(10, 2) CONTAINS SQL RETURN amount * 1.1;
+
+   In standard SQL, ``DROP FUNCTION add_tax RESTRICT`` and then ``CREATE
+   FUNCTION`` is the same, if no view or function calls ``add_tax``.

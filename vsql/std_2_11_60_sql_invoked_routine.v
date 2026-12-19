@@ -24,6 +24,10 @@ import time
 //   a subquery. A schema cannot have two functions with the same name, because
 //   vsql does not support overloading (Feature T321-01 is "User-defined
 //   functions with no overloading").
+//
+// CREATE OR REPLACE FUNCTION (a vsql extension, like PostgreSQL) replaces an
+// SQL function that has the same name, or creates it if there is none (see
+// SchemaFunction.replace).
 
 // A SchemaFunction is a CREATE FUNCTION. new_schema_function (or
 // new_sql_function) checks its characteristics, and sets the fields after them.
@@ -32,6 +36,8 @@ struct SchemaFunction {
 	parameters      []SqlParameterDeclaration
 	return_type     Type
 	characteristics []RoutineCharacteristic
+	// or_replace is true for CREATE OR REPLACE FUNCTION.
+	or_replace bool
 mut:
 	body ExternalBodyReference
 	// return_statement is the body of an SQL routine. It is none for an
@@ -276,6 +282,9 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 
 fn (stmt SchemaFunction) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	body := stmt.return_statement or {
+		if stmt.or_replace {
+			return sqlstate_0a000('CREATE OR REPLACE FUNCTION is only supported for a function with RETURN')
+		}
 		return sqlstate_0a000('CREATE FUNCTION can only register a C function, see VSQLCreateFunction')
 	}
 	t := start_timer()
@@ -301,8 +310,8 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 	// in its schema.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 20.b.iv
-	_, exists := catalog.storage.find_sql_function(name)!
-	if exists {
+	old, exists := catalog.storage.find_sql_function(name)!
+	if exists && !stmt.or_replace {
 		return sqlstate_42723(name.str())
 	}
 
@@ -323,10 +332,46 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 		called_on_null_input: stmt.called_on_null_input
 		body:                 body.text
 	}
-	f.compile(mut conn, name.catalog_name, unsafe { nil })!
+	mut usage := &ViewUsage{}
+	f.compile(mut conn, name.catalog_name, usage)!
+
+	if exists {
+		stmt.replace(mut conn, mut catalog, old, f, usage)!
+	}
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 3
 	catalog.storage.create_sql_function(f)!
+}
+
+// replace drops the function old, which CREATE OR REPLACE FUNCTION replaces
+// with new. new has the same name. usage has the routines that the body of new
+// calls. The views and functions that call old (see Connection.dependents)
+// call new after this:
+//
+// - They are not dropped. Thus, new must have the same parameter types and
+//   result type as old, if a view or function calls it (2BP01).
+// - The body of new cannot call old (the function itself), or a function that
+//   calls old, because the function would call itself (0A000). A body can
+//   only call a function that already exists, so a CREATE FUNCTION cannot do
+//   this.
+fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnection, old SqlFunction, new SqlFunction, usage &ViewUsage) ! {
+	views, functions := conn.dependents(catalog, [], [], [old.routine_id()])!
+
+	mut calls := [old.routine_id()]
+	calls << functions.map(it.routine_id())
+	for routine in usage.routines {
+		if routine.storage_id() in calls {
+			return sqlstate_0a000('function ${new.name} cannot call itself')
+		}
+	}
+
+	if (views.len > 0 || functions.len > 0)
+		&& (!same_function_arg_types(old.parameters.map(it.typ), new.parameters.map(it.typ))
+			|| old.return_type.str() != new.return_type.str()) {
+		return sqlstate_2bp01(new.name.str())
+	}
+
+	catalog.storage.delete_sql_function(old)!
 }
 
 fn (stmt SchemaFunction) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
@@ -377,6 +422,9 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		return sqlstate_42601('must provide a CREATE FUNCTION statement')
 	}
 	f := stmt as SchemaFunction
+	if f.or_replace {
+		return sqlstate_0a000('CREATE OR REPLACE FUNCTION is only supported for a function with RETURN')
+	}
 
 	external := ExternalFunction{
 		name:                 f.name.entity_name
@@ -431,9 +479,17 @@ fn (conn &Connection) external_function(f Func) ?ExternalFunction {
 }
 
 // schema_function is a CREATE FUNCTION: a <schema function> whose routine body
-// is an <external body reference> or a <return statement>.
+// is an <external body reference> or a <return statement>. CREATE OR REPLACE
+// FUNCTION is flagged with V122-01. It can only have a <return statement>
+// (see SchemaFunction.execute).
 fn (mut p Parser) schema_function() !Stmt {
 	p.expect(token_create)!
+	or_replace := p.accept(token_or)
+	if or_replace {
+		// REPLACE is not a key word (see create_statement).
+		p.pos++
+		p.flag(vsql_create_or_replace_function)
+	}
 	p.expect(token_function)!
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	p.expect(token_operator_left_paren)!
@@ -456,6 +512,7 @@ fn (mut p Parser) schema_function() !Stmt {
 		parameters:      parameters
 		return_type:     return_type
 		characteristics: characteristics
+		or_replace:      or_replace
 	}
 
 	if p.peek() == token_return {

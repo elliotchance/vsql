@@ -8,7 +8,7 @@ Syntax
 
 .. code-block:: text
 
-  CREATE FUNCTION <function_name> ( [ <parameter_name> <type> , ... ] )
+  CREATE [ OR REPLACE ] FUNCTION <function_name> ( [ <parameter_name> <type> , ... ] )
     RETURNS <type>
     [ LANGUAGE SQL ]
     [ NOT DETERMINISTIC ]
@@ -58,6 +58,37 @@ always evaluates it.
 A function is ``NOT DETERMINISTIC``, so it can't be used in a ``CHECK``
 constraint or a generated column. ``DETERMINISTIC``, ``SPECIFIC``,
 ``READS SQL DATA`` and ``MODIFIES SQL DATA`` aren't supported.
+
+Replacing a Function
+--------------------
+
+``CREATE OR REPLACE FUNCTION`` replaces the function if the schema already has
+one with the same name, or creates it if not. Without ``OR REPLACE``, a function
+that already exists is an error (``42723``). ``OR REPLACE`` is a vsql extension,
+like PostgreSQL (``V122-01``, see :doc:`sql-flagging`).
+
+.. code-block:: sql
+
+  CREATE FUNCTION greet(name VARCHAR(20)) RETURNS VARCHAR(30)
+    CONTAINS SQL RETURN 'Hello ' || name;
+  CREATE OR REPLACE FUNCTION greet(name VARCHAR(20)) RETURNS VARCHAR(30)
+    CONTAINS SQL RETURN 'Hi ' || name;
+  VALUES greet('Ada');
+  -- msg: CREATE FUNCTION 1
+  -- msg: CREATE FUNCTION 1
+  -- COL1: Hi Ada
+
+The views and functions that call the function aren't dropped. They call the new
+function instead, so its parameters must have the same types, and its result
+the same type, as the function that it replaces (``2BP01``). Anything else can
+change, such as the names of the parameters, the body and ``RETURNS NULL ON NULL
+INPUT``. If nothing calls the function, the types can change too.
+
+The new body can't call the function itself, or a function that calls it,
+because the function would then call itself (``0A000``).
+
+Only a function with ``RETURN`` can be replaced. A function that's written in
+another language is registered with the V API, not created by a statement.
 
 Finding a Function
 ------------------

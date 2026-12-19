@@ -488,6 +488,15 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_function {
 			return p.schema_function()!
 		}
+		token_or {
+			// REPLACE is not a key word.
+			if p.pos + 2 < p.tokens.len && p.tokens[p.pos + 2].is_word(p.text, 'REPLACE') {
+				return p.schema_function()!
+			}
+			p.pos++
+			p.peek()
+			return unhandled()
+		}
 		else {
 			p.pos++
 			p.peek()

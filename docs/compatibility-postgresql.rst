@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 PostgreSQL Functions
 ====================
 
@@ -5,13 +7,13 @@ PostgreSQL Functions
    :local:
    :depth: 1
 
-How to write the functions you know from PostgreSQL 18 in vsql. Every function
-of the "Functions and Operators" chapter of PostgreSQL's documentation is here,
-in the same categories, and each one can be linked to by its name, such as
-``compatibility-postgresql.html#split-part``. Functions that have no
-equivalent in vsql are listed too, so you can tell that they haven't been
-missed. Operators, and predicates such as ``LIKE`` and ``IS DISTINCT FROM``,
-aren't listed.
+This page shows how to write the functions of PostgreSQL 18 in vsql. It has
+each function of the "Functions and Operators" chapter of the PostgreSQL
+documentation, in the same categories. Each function has a link with its name,
+such as ``compatibility-postgresql.html#split-part``. The functions that have
+no equivalent in vsql are on the page too, so you know that they are not
+missing by mistake. This page does not show the operators, or predicates such
+as ``LIKE`` and ``IS DISTINCT FROM``.
 
 Moving From PostgreSQL
 ----------------------
@@ -20,9 +22,9 @@ A function call on literal values becomes a ``VALUES``, so
 ``SELECT round(2.345, 2)`` is ``VALUES ROUND(2.345, 2);``. A call on the
 columns of a table stays a ``SELECT``.
 
-Each function shows its PostgreSQL signature, and below it the same statement
-in vsql with each argument as a comment where its value goes. An example
-follows with its result:
+Each function shows its PostgreSQL signature. Below it is the same statement
+in vsql, with a comment for each argument where its value goes. Then an example
+shows the statement and its result:
 
 .. code-block:: sql
 
@@ -33,54 +35,116 @@ follows with its result:
   -- COL1: ph
 
 When an optional argument changes the statement, each form has its own
-statement and example. These are the other differences to watch for:
+statement and example.
 
-- Names that aren't quoted are folded to upper case, not lower case, so
-  ``CREATE TABLE Foo`` creates ``FOO``, and a column without a name is
-  ``COL1`` rather than ``?column?``. ``CURRENT_SCHEMA`` is ``PUBLIC``.
-- There are no implicit conversions from text. ``'1' + 1`` and
-  ``'ab' || 1`` are errors, and a ``DATE`` can't be compared with
-  ``'2024-01-01'``. Use ``CAST``, or a literal with its type, such as
-  ``DATE '2024-01-01'``. A ``NULL`` that has no type to take from the other
-  operand needs a ``CAST`` too, such as ``CAST(NULL AS INTEGER)``.
-- ``::`` works for a cast to an SQL type (``'1'::INTEGER``), but not for
-  PostgreSQL's own type names such as ``int4`` or ``text``.
-- Parameters can be numbered (``$1``, ``$2``, ...) as in PostgreSQL, or be the
-  standard ``?``, but a statement can't use both (see
-  :doc:`prepared-statements`).
-- Dividing two integers gives an integer, as in PostgreSQL, but a decimal
-  keeps the decimal places of its operands, so ``1 / 3.0`` is 0.3, where
-  PostgreSQL gives 0.33333333333333333333. ``AVG`` of an integer column is
-  an integer, and ``CAST(1.5 AS INTEGER)`` truncates to 1, where PostgreSQL
-  rounds to 2.
-- A number with an exponent, such as ``2.5e0``, is a ``DOUBLE PRECISION``, and
-  it's printed with its exponent (``2.5e0``). In PostgreSQL it's a
-  ``numeric``.
-- Booleans are printed as ``TRUE`` and ``FALSE`` rather than ``t`` and ``f``,
-  and a ``TIMESTAMP`` as ``2024-03-15T10:30:00``. A ``DATE`` or
-  ``TIMESTAMP`` cast to a string includes its type, such as
-  ``DATE '2024-03-15'``.
-- Strings are only in single quotes. There are no ``E'...'`` escape strings
-  or ``$$`` dollar quoting. Trailing spaces are ignored when strings are
-  compared, so ``'a' = 'a  '`` is ``TRUE``.
-- An empty string is not ``NULL``, as in PostgreSQL. Most functions return
-  ``NULL`` when an argument is ``NULL``, and aggregates skip ``NULL`` values,
-  with a ``01003`` warning when they do. ``NULL`` sorts before other values
-  in ascending order, where PostgreSQL puts it last, so add ``NULLS LAST``
-  (or ``NULLS FIRST`` for a descending order) to an ``ORDER BY`` to get the
-  same order as PostgreSQL.
-- There are no arrays, ``json``, ``uuid``, geometric, network, range or text
-  search types, no window functions (``OVER``) and no functions that return a
-  set of rows, so the functions for them have no equivalent. ``interval`` and
-  ``bytea`` have equivalent types (``INTERVAL``, and ``BINARY VARYING`` or
-  ``BINARY LARGE OBJECT``), but few functions for them yet, so most of the
-  ``interval`` and ``bytea`` forms below still have no equivalent. Functions
-  that aren't built in can be added with :ref:`language-v:Custom Functions`.
+These are the other differences:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Item
+    - vsql
+    - PostgreSQL
+
+  * - A name without quotes
+    - Upper case, so ``CREATE TABLE Foo`` makes ``FOO``. ``CURRENT_SCHEMA`` is
+      ``PUBLIC``.
+    - Lower case.
+
+  * - A column without a name
+    - ``COL1``
+    - ``?column?``
+
+  * - Text in an expression that is not text
+    - An error, such as ``'1' + 1`` or ``'ab' || 1``. A ``DATE`` cannot be
+      compared with ``'2024-01-01'``. Use ``CAST``, or a literal with its type,
+      such as ``DATE '2024-01-01'``.
+    - Converted to the other type.
+
+  * - A ``NULL`` that cannot get a type from the other operand
+    - Needs a ``CAST``, such as ``CAST(NULL AS INTEGER)``.
+    - Gets a type.
+
+  * - ``::``
+    - Only for a cast to an SQL type, such as ``'1'::INTEGER``. The names of
+      PostgreSQL, such as ``int4`` or ``text``, are not types.
+    - For each type.
+
+  * - Parameters
+    - ``$1``, ``$2`` (and more), or the ``?`` of the standard. One statement
+      cannot use both (see :doc:`prepared-statements`).
+    - ``$1``, ``$2`` (and more).
+
+  * - Division of two integers
+    - An integer.
+    - An integer.
+
+  * - Division of decimals
+    - A decimal with a minimum of 16 decimal places, so ``1 / 3.0`` is
+      0.3333333333333333 (see :doc:`numbers`).
+    - 0.33333333333333333333
+
+  * - ``AVG`` of an integer column
+    - A decimal with 16 decimal places.
+    - A ``numeric``.
+
+  * - ``CAST(1.5 AS INTEGER)``
+    - 1 (the digits after the decimal point are removed).
+    - 2 (rounded).
+
+  * - A number with an exponent, such as ``2.5e0``
+    - A ``DOUBLE PRECISION``, shown with its exponent (``2.5e0``).
+    - A ``numeric``.
+
+  * - Booleans
+    - ``TRUE`` and ``FALSE``.
+    - ``t`` and ``f``.
+
+  * - A ``TIMESTAMP``
+    - ``2024-03-15T10:30:00``.
+    - ``2024-03-15 10:30:00``.
+
+  * - A ``DATE`` or ``TIMESTAMP`` cast to a string
+    - Includes its type, such as ``DATE '2024-03-15'``.
+    - Only the value.
+
+  * - Strings
+    - Only in single quotes. There are no ``E'...'`` escape strings and no
+      ``$$`` quotes.
+    - Single quotes, ``E'...'`` and ``$$``.
+
+  * - Spaces at the end of strings that you compare
+    - Not used, so ``'a' = 'a  '`` is ``TRUE``.
+    - Used for ``text``.
+
+  * - An empty string
+    - Not ``NULL``.
+    - Not ``NULL``.
+
+  * - ``NULL`` in an ascending order
+    - First. Add ``NULLS LAST`` to an ``ORDER BY`` (or ``NULLS FIRST`` for a
+      descending order) to get the same order as PostgreSQL.
+    - Last.
+
+Most functions return ``NULL`` when an argument is ``NULL``. Aggregates do not
+use ``NULL`` values, and give a ``01003`` warning when they find one.
+
+vsql has no arrays, and no ``uuid``, geometric, network, range or text search
+types. It has no window functions (``OVER``). The only functions that return a
+set of rows are ``GENERATE_SERIES`` and ``JSON_TABLE``. Thus, most functions
+for these things have no equivalent.
+
+vsql has a ``JSON`` type (see :doc:`json`), which is like ``jsonb``.
+``interval`` and ``bytea`` have equivalent types (``INTERVAL``, and ``BINARY
+VARYING`` or ``BINARY LARGE OBJECT``). But vsql has few functions for them, so
+most of the ``interval`` and ``bytea`` forms on this page have no equivalent.
+To add a function that vsql does not have, see :ref:`language-v:Custom
+Functions`.
 
 ``vsql server`` (see :doc:`server`) lets PostgreSQL clients connect to vsql.
-To list the schemas and tables, it gives them a few of PostgreSQL's system
-catalog functions (flagged as ``V501``), which are noted below. They aren't
-available to other connections.
+It gives some of the system catalog functions of PostgreSQL to these clients,
+so that they can show the schemas and tables. This page shows each of them.
+Their flags are ``V501`` to ``V508``. Other connections do not have them.
 
 Example Tables
 --------------
@@ -416,7 +480,7 @@ Divides two numbers and drops the fraction of the quotient (rounding towards zer
   VALUES TRUNC(9 / 4.0);
   -- COL1: 2
 
-Two integers can be divided with ``/`` alone, which also truncates.
+``/`` alone divides two integers, and it also truncates.
 
 erf
 ^^^
@@ -945,7 +1009,7 @@ Folds the case of a string for case-insensitive comparisons.
   VALUES LOWER('HELLO');
   -- COL1: hello
 
-``LOWER`` is the same for most characters, but with a collation that folds ``ß`` to ``ss`` ``casefold`` changes the length of a string, and ``LOWER`` doesn't.
+``LOWER`` is the same for most characters. But ``casefold`` changes ``ß`` to ``ss``, and ``LOWER`` does not. Thus, ``casefold`` can change the length of a string.
 
 char_length
 ^^^^^^^^^^^
@@ -1090,7 +1154,7 @@ The ``lower`` of a range or multirange (its lower bound) has no equivalent.
 lpad
 ^^^^
 
-Pads a string on the left to a length, with spaces or the given characters, and cuts it to that length if it's longer.
+Pads a string on the left to a length, with spaces or the given characters, and cuts it to that length if it is longer.
 
 .. code-block:: sql
 
@@ -1201,7 +1265,7 @@ vsql always uses UTF-8.
 position
 ^^^^^^^^
 
-Returns the position of the first occurrence of a substring, or 0 if it isn't there.
+Returns the position of the first occurrence of a substring, or 0 if it is not there.
 
 .. code-block:: sql
 
@@ -1315,7 +1379,7 @@ A negative n is all but the first -n characters, the same as PostgreSQL.
 rpad
 ^^^^
 
-Pads a string on the right to a length, with spaces or the given characters, and cuts it to that length if it's longer.
+Pads a string on the right to a length, with spaces or the given characters, and cuts it to that length if it is longer.
 
 .. code-block:: sql
 
@@ -1397,7 +1461,7 @@ No equivalent.
 strpos
 ^^^^^^
 
-Returns the position of the first occurrence of a substring, or 0 if it isn't there.
+Returns the position of the first occurrence of a substring, or 0 if it is not there.
 
 .. code-block:: sql
 
@@ -1493,7 +1557,7 @@ No equivalent.
 translate
 ^^^^^^^^^
 
-Replaces each character of a string that is in one set with the character at the same position in another set, or removes it if there's none.
+Replaces each character of a string that is in one set with the character at the same position in another set. If there is no such character, it removes the character.
 
 .. code-block:: sql
 
@@ -1564,7 +1628,7 @@ The ``upper`` of a range or multirange (its upper bound) has no equivalent.
 Binary String Functions
 -----------------------
 
-These are for the ``bytea`` type, which vsql doesn't have. The functions that
+These are for the ``bytea`` type, which vsql does not have. The functions that
 are also for text, such as ``substring`` and ``position``, are in `String
 Functions`_.
 
@@ -1750,24 +1814,42 @@ No equivalent.
 Bit String Functions
 --------------------
 
-The functions for the ``bit`` and ``bit varying`` types, which vsql doesn't
-have, share their names with ones for text and ``bytea``: ``bit_count``,
-``get_bit`` and ``set_bit`` are in `Binary String Functions`_, and
-``bit_length``, ``length``, ``octet_length``, ``overlay``, ``position`` and
-``substring`` are in `String Functions`_.
+vsql has no ``bit`` and ``bit varying`` types. Their functions have the same
+names as functions for text and ``bytea``. ``bit_count``, ``get_bit`` and
+``set_bit`` are in `Binary String Functions`_. ``bit_length``, ``length``,
+``octet_length``, ``overlay``, ``position`` and ``substring`` are in `String
+Functions`_.
 
 Pattern Matching Functions
 --------------------------
 
 ``LIKE``, ``ILIKE``, ``SIMILAR TO`` and ``SUBSTRING ... SIMILAR`` work in vsql
 as they do in PostgreSQL. The ``regexp_`` functions use POSIX regular
-expressions, and the SQL standard regex functions of vsql (such as
-``OCCURRENCES_REGEX``) use XQuery regular expressions. They're mostly the same
-for simple patterns, but XQuery has no POSIX classes (such as
-``[[:alpha:]]``), word boundaries (``\y``) or lookahead, and its flags are
-``i``, ``s``, ``m``, ``x`` and ``q``. The ``~`` operators use ``LIKE_REGEX``:
-``~`` is ``LIKE_REGEX``, ``~*`` is ``LIKE_REGEX ... FLAG 'i'``, ``!~`` is
-``NOT LIKE_REGEX`` and ``!~*`` is ``NOT LIKE_REGEX ... FLAG 'i'``.
+expressions. The SQL standard regex functions of vsql (such as
+``OCCURRENCES_REGEX``) use XQuery regular expressions. They are almost the same
+for simple patterns. But XQuery has no POSIX classes (such as ``[[:alpha:]]``),
+no word boundaries (``\y``) and no lookahead. Its flags are ``i``, ``s``,
+``m``, ``x`` and ``q``.
+
+The ``~`` operators use ``LIKE_REGEX``:
+
+.. list-table::
+  :header-rows: 1
+
+  * - PostgreSQL
+    - vsql
+
+  * - ``~``
+    - ``LIKE_REGEX``
+
+  * - ``~*``
+    - ``LIKE_REGEX ... FLAG 'i'``
+
+  * - ``!~``
+    - ``NOT LIKE_REGEX``
+
+  * - ``!~*``
+    - ``NOT LIKE_REGEX ... FLAG 'i'``
 
 regexp_count
 ^^^^^^^^^^^^
@@ -1782,12 +1864,12 @@ Counts how many times a regular expression matches a string.
   VALUES OCCURRENCES_REGEX('A.' FLAG 'i' IN 'ABCABCAXYaxy' FROM 1);
   -- COL1: 4
 
-A start that's past the end of the string is ``-1`` rather than ``0``.
+A start that is past the end of the string is ``-1`` rather than ``0``.
 
 regexp_instr
 ^^^^^^^^^^^^
 
-Returns the position of the Nth match of a regular expression in a string, or 0 if there's none.
+Returns the position of the Nth match of a regular expression in a string, or 0 if there is none.
 
 .. code-block:: sql
 
@@ -1812,7 +1894,7 @@ Tests if a regular expression matches anywhere in a string.
   VALUES 'Hello World' LIKE_REGEX 'o W';
   -- COL1: TRUE
 
-``FLAG`` is optional; it takes the XQuery option flags (``i``, ``s``, ``m``,
+``FLAG`` is optional. It takes the XQuery option flags (``i``, ``s``, ``m``,
 ``x`` and ``q``), such as ``i`` for a case-insensitive match. With no flags,
 ``regexp_like(s, p)`` is ``s LIKE_REGEX p``, and with flags
 ``regexp_like(s, p, f)`` is ``s LIKE_REGEX p FLAG f``.
@@ -1919,7 +2001,7 @@ Converts a number, date, time or interval to a string, using a format pattern.
   VALUES CAST(TIMESTAMP '2024-03-15 10:30:00' AS VARCHAR(16) FORMAT 'YYYY-MM-DD HH24:MI');
   -- COL1: 2024-03-15 10:30
 
-A number has no format patterns. A date or time uses the SQL standard's ``FORMAT``, which has PostgreSQL's ``YYYY``, ``MM``, ``DD``, ``DDD``, ``HH24``, ``HH12``, ``MI``, ``SS``, ``FF1`` to ``FF6``, ``TZH`` and ``TZM``, and ``A.M.`` and ``P.M.``, but no names of months or days, no ``FM`` and no other patterns (see :doc:`dates-times`).
+A number has no format patterns. A date or time uses the ``FORMAT`` of the SQL standard (see :doc:`dates-times`). It has these patterns of PostgreSQL: ``YYYY``, ``MM``, ``DD``, ``DDD``, ``HH24``, ``HH12``, ``MI``, ``SS``, ``FF1`` to ``FF6``, ``TZH``, ``TZM``, ``A.M.`` and ``P.M.``. It has no names of months or days, no ``FM`` and no other patterns.
 
 to_date
 ^^^^^^^
@@ -1970,13 +2052,15 @@ Converts a string to a timestamp with time zone, using a format pattern, or conv
   VALUES TO_TIMESTAMP(1700000000.25);
   -- COL1: 2023-11-14T22:13:20.250000+0000
 
-With a format, the result is a ``TIMESTAMP`` without a time zone. The format is the SQL standard's ``FORMAT`` (see :ref:`to_char <compatibility-postgresql:to_char>`), and the string must match it exactly. From the seconds since 1970, the result is at UTC (``+00:00``), rather than shown in the time zone of the session, and infinity has no equivalent.
+With a format, the result is a ``TIMESTAMP`` without a time zone. The format is the ``FORMAT`` of the SQL standard (see :ref:`to_char <compatibility-postgresql:to_char>`), and the string must match it exactly. From the seconds since 1970, the result is at UTC (``+00:00``), not in the time zone of the session. Infinity has no equivalent.
 
 Date/Time Functions
 -------------------
 
-vsql has no ``interval`` type, so the functions that take or return one have
-no equivalent, and neither does adding a number of days to a ``DATE``.
+vsql has a year-month and a day-time interval (as in the SQL standard), not
+one ``interval`` type. Some functions that take or return an interval have no
+equivalent. You cannot add a number of days to a ``DATE``. Add an interval,
+such as ``DATE '2024-01-01' + INTERVAL '1' DAY``.
 
 age
 ^^^
@@ -1994,14 +2078,14 @@ Returns the interval between two timestamps (or from a timestamp to midnight tod
   -- age(timestamp) → interval
   VALUES AGE(/*timestamp*/);
 
-The result is an ``INTERVAL YEAR(8) TO MONTH``, without the days (PostgreSQL gives ``34 years 1 mon 24 days``), since vsql has a year-month and a day-time interval (as in the SQL standard) that can't be mixed. The years and months are the same as PostgreSQL's.
+The result is an ``INTERVAL YEAR(8) TO MONTH``, without the days (PostgreSQL gives ``34 years 1 mon 24 days``), because vsql has a year-month and a day-time interval (as in the SQL standard), and one interval cannot have both. The years and months are the same as PostgreSQL's.
 
 ``age(xid)`` (see System Information Functions) has no equivalent either.
 
 clock_timestamp
 ^^^^^^^^^^^^^^^
 
-Returns the time now, read from the clock each time it's called, even within one statement.
+Returns the time now, read from the clock each time it is called, even within one statement.
 
 .. code-block:: sql
 
@@ -2054,7 +2138,7 @@ Returns the current date and time with the time zone, optionally with a precisio
   VALUES CURRENT_TIMESTAMP > TIMESTAMP '2020-01-01 00:00:00+00:00';
   -- COL1: TRUE
 
-In vsql it's the time the statement started, in PostgreSQL the time the transaction started.
+In vsql it is the time the statement started, in PostgreSQL the time the transaction started.
 
 date_add
 ^^^^^^^^
@@ -2132,7 +2216,13 @@ Returns a field of a date, time, timestamp or interval, such as the year or the 
   VALUES EXTRACT(HOUR FROM TIMESTAMP '2024-03-15 10:30:00');
   -- COL1: 10
 
-The result is an ``INTEGER``, or a ``NUMERIC`` for ``SECOND``, ``EPOCH``, ``JULIAN`` and ``MILLISECONDS``, where PostgreSQL always returns a ``numeric``. The fields are ``YEAR``, ``MONTH``, ``DAY``, ``HOUR``, ``MINUTE``, ``SECOND``, ``TIMEZONE_HOUR``, ``TIMEZONE_MINUTE``, ``DOW``, ``ISODOW``, ``DOY``, ``WEEK``, ``ISOYEAR``, ``QUARTER``, ``EPOCH``, ``JULIAN``, ``CENTURY``, ``DECADE``, ``MILLENNIUM``, ``MILLISECONDS``, ``MICROSECONDS`` and ``TIMEZONE``, with the same meaning as in PostgreSQL. ``JULIAN`` of a timestamp is cut to 12 decimal places, where PostgreSQL has 20. The fields of a timestamp with time zone are in its own time zone, where PostgreSQL first converts it to the time zone of the session, so ``extract(hour FROM timestamptz '2024-03-15 10:30:00-05')`` is ``15`` in a UTC session and ``10`` in vsql. ``extract`` of an interval has no equivalent.
+The result is an ``INTEGER``, or a ``NUMERIC`` for ``SECOND``, ``EPOCH``, ``JULIAN`` and ``MILLISECONDS``. PostgreSQL always returns a ``numeric``.
+
+The fields have the same meaning as in PostgreSQL. The date fields are ``YEAR``, ``MONTH``, ``DAY``, ``DOW``, ``ISODOW``, ``DOY``, ``WEEK``, ``ISOYEAR``, ``QUARTER``, ``CENTURY``, ``DECADE`` and ``MILLENNIUM``. The time fields are ``HOUR``, ``MINUTE``, ``SECOND``, ``MILLISECONDS``, ``MICROSECONDS``, ``TIMEZONE``, ``TIMEZONE_HOUR`` and ``TIMEZONE_MINUTE``. The other fields are ``EPOCH`` and ``JULIAN``.
+
+``JULIAN`` of a timestamp has 12 decimal places, but PostgreSQL has 20.
+
+The fields of a timestamp with time zone are in its own time zone. PostgreSQL first converts it to the time zone of the session. Thus, ``extract(hour FROM timestamptz '2024-03-15 10:30:00-05')`` is ``15`` in a UTC session, but ``10`` in vsql. ``extract`` of an interval has no equivalent.
 
 isfinite
 ^^^^^^^^
@@ -2238,7 +2328,11 @@ Builds an interval from years, months, weeks, days, hours, minutes and seconds.
   VALUES MAKE_INTERVAL(0, 0, 0, 3, 4, 5, 6.5);
   -- COL1: 3 04:05:06.500000
 
-The arguments are positional, since vsql has no named arguments (``make_interval(days => 3)`` is ``MAKE_INTERVAL(0, 0, 0, 3)``). vsql has a year-month and a day-time interval (as in the SQL standard), rather than one ``interval`` type, so years or months can't be in the same call as weeks, days, hours, minutes or seconds (add two intervals instead), and 25 hours is the same as 1 day 1 hour. The result is an ``INTERVAL YEAR(8) TO MONTH``, or an ``INTERVAL DAY(8)`` to the smallest unit that's given (an ``INTERVAL DAY(8)`` for days, so it can be added to a ``DATE``).
+The arguments have positions, because vsql has no named arguments. Thus, ``make_interval(days => 3)`` is ``MAKE_INTERVAL(0, 0, 0, 3)``.
+
+vsql has a year-month and a day-time interval (as in the SQL standard), not one ``interval`` type. Thus, one call cannot have years or months, and also weeks, days, hours, minutes or seconds. Add two intervals for this. 25 hours is the same as 1 day 1 hour.
+
+The result is an ``INTERVAL YEAR(8) TO MONTH``, or an ``INTERVAL DAY(8)`` to the smallest unit that you give. For days, it is an ``INTERVAL DAY(8)``, so you can add it to a ``DATE``.
 
 make_time
 ^^^^^^^^^
@@ -2253,7 +2347,7 @@ Builds a time from an hour, minute and second.
   VALUES MAKE_TIME(8, 15, 23);
   -- COL1: 08:15:23.000000
 
-The result is a ``TIME(6)``, so it's printed with 6 decimal places. PostgreSQL allows ``make_time(24, 0, 0)``, which is a ``22007`` error in vsql.
+The result is a ``TIME(6)``, so it shows 6 decimal places. PostgreSQL lets you use ``make_time(24, 0, 0)``, but it is a ``22007`` error in vsql.
 
 make_timestamp
 ^^^^^^^^^^^^^^
@@ -2353,7 +2447,7 @@ Returns the time the current statement started.
 timeofday
 ^^^^^^^^^
 
-Returns the time now as a string, read from the clock each time it's called.
+Returns the time now as a string, read from the clock each time it is called.
 
 .. code-block:: sql
 
@@ -2398,7 +2492,7 @@ Returns the time the current transaction started.
   VALUES CURRENT_TIMESTAMP > TIMESTAMP '2020-01-01 00:00:00+00:00';
   -- COL1: TRUE
 
-vsql's ``CURRENT_TIMESTAMP`` is the time the statement started, so it's only the same in the first statement of a transaction.
+vsql's ``CURRENT_TIMESTAMP`` is the time the statement started, so it is only the same in the first statement of a transaction.
 
 Enum Support Functions
 ----------------------
@@ -2775,7 +2869,7 @@ macaddr8_set7bit
 
   macaddr8_set7bit(macaddr8) → macaddr8
 
-Sets the 7th bit of an 8-byte MAC address, to make a modified EUI-64 for an IPv6 address.
+Sets the 7th bit of an 8-byte MAC address, to make the ``modified EUI-64`` of an IPv6 address.
 
 No equivalent.
 
@@ -3531,7 +3625,11 @@ No equivalent.
 JSON Functions
 --------------
 
-vsql has no ``json`` or ``jsonb`` types, nor the SQL/JSON functions.
+vsql has a ``JSON`` type and the SQL/JSON functions (see :doc:`json` and
+:doc:`functions-json`). A ``JSON`` is like a ``jsonb``, but it keeps the
+members of an object in their order, and it can have duplicate keys. A path
+must start with ``lax`` or ``strict``. vsql has no ``->`` or ``->>``
+operators. Use ``JSON_QUERY`` or ``JSON_VALUE`` with a path.
 
 array_to_json
 ^^^^^^^^^^^^^
@@ -3547,158 +3645,218 @@ No equivalent.
 json
 ^^^^
 
-.. code-block:: text
-
-  json(expression [FORMAT JSON [ENCODING UTF8]] [{WITH | WITHOUT} UNIQUE [KEYS]]) → json
-
 Converts a string to a JSON value, optionally checking that keys are unique.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json(expression [FORMAT JSON [ENCODING UTF8]] [{WITH | WITHOUT} UNIQUE [KEYS]]) → json
+  VALUES JSON(/*expression*/);
+  -- json('{"a": 1, "b": [1, 2]}')
+  VALUES JSON('{"a": 1, "b": [1, 2]}');
+  -- COL1: {"a":1,"b":[1,2]}
+
+See :ref:`JSON <functions-json:JSON>`. ``WITH UNIQUE KEYS`` is the same. A string cannot be cast to a ``JSON``, so ``'{}'::json`` is ``JSON('{}')``.
 
 json_array
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  json_array([{value_expression [FORMAT JSON]} [, ...]] [{NULL | ABSENT} ON NULL] [RETURNING data_type]) → json
-
 Builds a JSON array from values or from the rows of a query.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_array([{value_expression [FORMAT JSON]} [, ...]] [{NULL | ABSENT} ON NULL] [RETURNING data_type]) → json
+  VALUES JSON_ARRAY(/*value_expression*/, ...);
+  -- json_array(1, 'two', true)
+  VALUES JSON_ARRAY(1, 'two', TRUE);
+  -- COL1: [1,"two",true]
+
+See :ref:`JSON_ARRAY <functions-json:JSON_ARRAY>`. ``ABSENT ON NULL`` is the default in both.
 
 json_array_elements
 ^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_array_elements(json) → setof json
-
 Returns a row for each element of a JSON array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_array_elements(json) → setof json
+  SELECT * FROM JSON_TABLE(/*json*/, 'lax $[*]' COLUMNS (v JSON PATH 'lax $')) AS t;
+  -- SELECT * FROM json_array_elements('[1, true, "foo"]')
+  SELECT * FROM JSON_TABLE(JSON('[1, true, "foo"]'), 'lax $[*]' COLUMNS (v JSON PATH 'lax $')) AS t;
+  -- V: 1
+  -- V: true
+  -- V: "foo"
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`. ``VALUE`` is a reserved word, so the column has the name ``v``.
 
 json_array_elements_text
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_array_elements_text(json) → setof text
-
 Returns a row for each element of a JSON array, as text.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_array_elements_text(json) → setof text
+  SELECT * FROM JSON_TABLE(/*json*/, 'lax $[*]' COLUMNS (v VARCHAR(100) PATH 'lax $')) AS t;
+  -- SELECT * FROM json_array_elements_text('["foo", "bar"]')
+  SELECT * FROM JSON_TABLE(JSON('["foo", "bar"]'), 'lax $[*]' COLUMNS (v VARCHAR(100) PATH 'lax $')) AS t;
+  -- V: foo
+  -- V: bar
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`. An array or an object becomes ``NULL``, not its JSON text.
 
 json_array_length
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_array_length(json) → integer
-
 Returns the number of elements of a JSON array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_array_length(json) → integer
+  VALUES JSON_VALUE(/*json*/, 'lax $.size()' RETURNING INTEGER);
+  -- json_array_length('[1, 2, 3]')
+  VALUES JSON_VALUE(JSON('[1, 2, 3]'), 'lax $.size()' RETURNING INTEGER);
+  -- COL1: 3
+
+See :ref:`json:Item Methods`. The size of a value that is not an array is 1, not an error.
 
 json_build_array
 ^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_build_array(VARIADIC "any") → json
-
 Builds a JSON array from its arguments.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_build_array(VARIADIC "any") → json
+  VALUES JSON_ARRAY(/*arg1*/, /*arg2*/ NULL ON NULL);
+  -- json_build_array(1, 2, 'foo')
+  VALUES JSON_ARRAY(1, 2, 'foo' NULL ON NULL);
+  -- COL1: [1,2,"foo"]
+
+See :ref:`JSON_ARRAY <functions-json:JSON_ARRAY>`. ``NULL ON NULL`` keeps a ``NULL`` as the JSON ``null``.
 
 json_build_object
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_build_object(VARIADIC "any") → json
-
 Builds a JSON object from alternating keys and values.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_build_object(VARIADIC "any") → json
+  VALUES JSON_OBJECT(/*key1*/ : /*value1*/, /*key2*/ : /*value2*/);
+  -- json_build_object('foo', 1, 'bar', 'x')
+  VALUES JSON_OBJECT('foo' : 1, 'bar' : 'x');
+  -- COL1: {"foo":1,"bar":"x"}
+
+See :ref:`JSON_OBJECT <functions-json:JSON_OBJECT>`. A ``NULL`` value is the JSON ``null``.
 
 json_each
 ^^^^^^^^^
 
-.. code-block:: text
-
-  json_each(json) → setof record(key text, value json)
-
 Returns a row for each key and value of a JSON object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_each(json) → setof record(key text, value json)
+  SELECT * FROM JSON_TABLE(/*json*/, 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v JSON PATH 'lax $.value')) AS t;
+  -- SELECT * FROM json_each('{"a": 1, "b": "x"}')
+  SELECT * FROM JSON_TABLE(JSON('{"a": 1, "b": "x"}'), 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v JSON PATH 'lax $.value')) AS t;
+  -- K: a V: 1
+  -- K: b V: "x"
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>` and :ref:`json:Item Methods`.
 
 json_each_text
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_each_text(json) → setof record(key text, value text)
-
 Returns a row for each key and value (as text) of a JSON object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_each_text(json) → setof record(key text, value text)
+  SELECT * FROM JSON_TABLE(/*json*/, 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v VARCHAR(100) PATH 'lax $.value')) AS t;
+  -- SELECT * FROM json_each_text('{"a": "x", "b": "y"}')
+  SELECT * FROM JSON_TABLE(JSON('{"a": "x", "b": "y"}'), 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v VARCHAR(100) PATH 'lax $.value')) AS t;
+  -- K: a V: x
+  -- K: b V: y
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`. A value that is an array or an object becomes ``NULL``.
 
 JSON_EXISTS
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_EXISTS(context_item, path_expression [PASSING {value AS varname} [, ...]] [{TRUE | FALSE | UNKNOWN | ERROR} ON ERROR]) → boolean
-
 Tests if an SQL/JSON path returns anything for a JSON value.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_EXISTS(context_item, path_expression [PASSING {value AS varname} [, ...]] [{TRUE | FALSE | UNKNOWN | ERROR} ON ERROR]) → boolean
+  VALUES JSON_EXISTS(/*context_item*/, /*path_expression*/);
+  -- JSON_EXISTS(jsonb '{"a": [1, 2, 3]}', 'lax $.a[*] ? (@ > 2)')
+  VALUES JSON_EXISTS(JSON('{"a": [1, 2, 3]}'), 'lax $.a[*] ? (@ > 2)');
+  -- COL1: TRUE
+
+See :ref:`JSON_EXISTS <functions-json:JSON_EXISTS>`. A path must start with ``lax`` or ``strict``.
 
 json_extract_path
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_extract_path(from_json json, VARIADIC path_elems text[]) → json
-
 Returns the JSON value at a path of keys and indexes.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_extract_path(from_json json, VARIADIC path_elems text[]) → json
+  VALUES JSON_QUERY(/*from_json*/, 'lax $./*key1*/./*key2*/');
+  -- json_extract_path('{"f2": {"f3": 1}, "f4": [10, 20]}', 'f4', '1')
+  VALUES JSON_QUERY(JSON('{"f2": {"f3": 1}, "f4": [10, 20]}'), 'lax $.f4[1]');
+  -- COL1: 20
+
+See :ref:`JSON_QUERY <functions-json:JSON_QUERY>`. A key is ``.key`` and an index of an array is ``[index]`` in the path. The first index is 0 in both.
 
 json_extract_path_text
 ^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_extract_path_text(from_json json, VARIADIC path_elems text[]) → text
-
 Returns the JSON value at a path of keys and indexes, as text.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_extract_path_text(from_json json, VARIADIC path_elems text[]) → text
+  VALUES JSON_VALUE(/*from_json*/, 'lax $./*key1*/./*key2*/');
+  -- json_extract_path_text('{"f2": {"f3": 1}, "f4": {"f5": 99, "f6": "foo"}}', 'f4', 'f6')
+  VALUES JSON_VALUE(JSON('{"f2": {"f3": 1}, "f4": {"f5": 99, "f6": "foo"}}'), 'lax $.f4.f6');
+  -- COL1: foo
+
+See :ref:`JSON_VALUE <functions-json:JSON_VALUE>`. The result of an array or an object is ``NULL``, not its JSON text.
 
 json_object
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_object([{key_expression {VALUE | ':'} value_expression [FORMAT JSON]} [, ...]] [{NULL | ABSENT} ON NULL] [{WITH | WITHOUT} UNIQUE [KEYS]] [RETURNING data_type]) → json
-  json_object(text[]) → json
-  json_object(keys text[], values text[]) → json
-
 Builds a JSON object from keys and values, or from a text array of them.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_object([{key_expression {VALUE | ':'} value_expression [FORMAT JSON]} [, ...]] [{NULL | ABSENT} ON NULL] [{WITH | WITHOUT} UNIQUE [KEYS]] [RETURNING data_type]) → json
+  VALUES JSON_OBJECT(/*key_expression*/ : /*value_expression*/, ...);
+  -- json_object('a' VALUE 1, 'b' : 'x')
+  VALUES JSON_OBJECT('a' VALUE 1, 'b' : 'x');
+  -- COL1: {"a":1,"b":"x"}
+
+See :ref:`JSON_OBJECT <functions-json:JSON_OBJECT>`. The forms with a ``text[]`` have no equivalent, because vsql has no arrays.
 
 json_object_keys
 ^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_object_keys(json) → setof text
-
 Returns a row for each key of a JSON object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_object_keys(json) → setof text
+  SELECT * FROM JSON_TABLE(/*json*/, 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key')) AS t;
+  -- SELECT * FROM json_object_keys('{"f1": 1, "f2": "x"}')
+  SELECT * FROM JSON_TABLE(JSON('{"f1": 1, "f2": "x"}'), 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key')) AS t;
+  -- K: f1
+  -- K: f2
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>` and :ref:`json:Item Methods`.
 
 json_populate_record
 ^^^^^^^^^^^^^^^^^^^^
@@ -3725,35 +3883,47 @@ No equivalent.
 JSON_QUERY
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_QUERY(context_item, path_expression [PASSING {value AS varname} [, ...]] [RETURNING data_type [FORMAT JSON]] [wrapper] [quotes] [behavior ON EMPTY] [behavior ON ERROR]) → jsonb
-
 Returns the JSON that an SQL/JSON path returns for a JSON value.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_QUERY(context_item, path_expression [PASSING {value AS varname} [, ...]] [RETURNING data_type [FORMAT JSON]] [wrapper] [quotes] [behavior ON EMPTY] [behavior ON ERROR]) → jsonb
+  VALUES JSON_QUERY(/*context_item*/, /*path_expression*/);
+  -- JSON_QUERY(jsonb '{"a": [1, 2, 3]}', 'lax $.a[*] ? (@ > 1)' WITH WRAPPER)
+  VALUES JSON_QUERY(JSON('{"a": [1, 2, 3]}'), 'lax $.a[*] ? (@ > 1)' WITH WRAPPER);
+  -- COL1: [2,3]
+
+See :ref:`JSON_QUERY <functions-json:JSON_QUERY>`. A path must start with ``lax`` or ``strict``.
 
 json_scalar
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_scalar(expression) → json
-
 Converts an SQL value to a JSON scalar.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_scalar(expression) → json
+  VALUES JSON_SCALAR(/*expression*/);
+  -- json_scalar(1.5)
+  VALUES JSON_SCALAR(1.5);
+  -- COL1: 1.5
+
+See :ref:`JSON_SCALAR <functions-json:JSON_SCALAR>`.
 
 json_serialize
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_serialize(expression [FORMAT JSON [ENCODING UTF8]] [RETURNING data_type [FORMAT JSON [ENCODING UTF8]]]) → text
-
 Converts a JSON value to a string or bytes.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_serialize(expression [FORMAT JSON [ENCODING UTF8]] [RETURNING data_type [FORMAT JSON [ENCODING UTF8]]]) → text
+  VALUES JSON_SERIALIZE(/*expression*/);
+  -- json_serialize('{"a": 1}')
+  VALUES JSON_SERIALIZE(JSON('{"a": 1}'));
+  -- COL1: {"a":1}
+
+See :ref:`JSON_SERIALIZE <functions-json:JSON_SERIALIZE>`. A vsql ``JSON`` keeps no white space, the same as ``jsonb``.
 
 json_strip_nulls
 ^^^^^^^^^^^^^^^^
@@ -3769,156 +3939,219 @@ No equivalent.
 JSON_TABLE
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_TABLE(context_item, path_expression [AS json_path_name] [PASSING {value AS varname} [, ...]] COLUMNS (json_table_column [, ...]) [{ERROR | EMPTY [ARRAY]} ON ERROR]) → setof record
-
 Turns the items an SQL/JSON path returns for a JSON value into rows and columns.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_TABLE(context_item, path_expression [AS json_path_name] [PASSING {value AS varname} [, ...]] COLUMNS (json_table_column [, ...]) [{ERROR | EMPTY [ARRAY]} ON ERROR]) → setof record
+  SELECT * FROM JSON_TABLE(/*context_item*/, /*path_expression*/ COLUMNS (/*json_table_column*/, ...)) AS t;
+  -- SELECT * FROM JSON_TABLE(jsonb '[{"a": 1}, {"a": 2}]', 'lax $[*]' COLUMNS (a int PATH 'lax $.a'))
+  SELECT * FROM JSON_TABLE(JSON('[{"a": 1}, {"a": 2}]'), 'lax $[*]' COLUMNS (a INTEGER PATH 'lax $.a')) AS t;
+  -- A: 1
+  -- A: 2
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 json_to_record
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_to_record(json) → record
-
 Converts a JSON object to a row, with the columns given in the AS clause.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_to_record(json) → record
+  SELECT * FROM JSON_TABLE(/*json*/, 'lax $' COLUMNS (/*column*/ /*type*/ PATH 'lax $./*column*/', ...)) AS t;
+  -- SELECT * FROM json_to_record('{"a": 1, "b": "x"}') AS x(a int, b text)
+  SELECT * FROM JSON_TABLE(JSON('{"a": 1, "b": "x"}'), 'lax $' COLUMNS (a INTEGER PATH 'lax $.a', b VARCHAR(10) PATH 'lax $.b')) AS t;
+  -- A: 1 B: x
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 json_to_recordset
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_to_recordset(json) → setof record
-
 Converts each object of a JSON array to a row, with the columns given in the AS clause.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_to_recordset(json) → setof record
+  SELECT * FROM JSON_TABLE(/*json*/, 'lax $[*]' COLUMNS (/*column*/ /*type*/ PATH 'lax $./*column*/', ...)) AS t;
+  -- SELECT * FROM json_to_recordset('[{"a": 1, "b": "x"}, {"a": 2}]') AS x(a int, b text)
+  SELECT * FROM JSON_TABLE(JSON('[{"a": 1, "b": "x"}, {"a": 2}]'), 'lax $[*]' COLUMNS (a INTEGER PATH 'lax $.a', b VARCHAR(10) PATH 'lax $.b')) AS t;
+  -- A: 1 B: x
+  -- A: 2 B: NULL
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 json_typeof
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_typeof(json) → text
-
 Returns the type of the top-level JSON value, such as object, array or string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_typeof(json) → text
+  VALUES JSON_VALUE(/*json*/, 'lax $.type()');
+  -- json_typeof('[1, 2]')
+  VALUES JSON_VALUE(JSON('[1, 2]'), 'lax $.type()');
+  -- COL1: array
+
+See :ref:`json:Item Methods`. The names of the types are the same.
 
 JSON_VALUE
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_VALUE(context_item, path_expression [PASSING {value AS varname} [, ...]] [RETURNING data_type] [behavior ON EMPTY] [behavior ON ERROR]) → text
-
 Returns the scalar that an SQL/JSON path returns for a JSON value, as an SQL value.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_VALUE(context_item, path_expression [PASSING {value AS varname} [, ...]] [RETURNING data_type] [behavior ON EMPTY] [behavior ON ERROR]) → text
+  VALUES JSON_VALUE(/*context_item*/, /*path_expression*/);
+  -- JSON_VALUE(jsonb '{"a": 2}', 'lax $.a' RETURNING int)
+  VALUES JSON_VALUE(JSON('{"a": 2}'), 'lax $.a' RETURNING INTEGER);
+  -- COL1: 2
+
+See :ref:`JSON_VALUE <functions-json:JSON_VALUE>`. A path must start with ``lax`` or ``strict``.
 
 jsonb_array_elements
 ^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_array_elements(jsonb) → setof jsonb
-
 Returns a row for each element of a jsonb array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_array_elements(jsonb) → setof jsonb
+  SELECT * FROM JSON_TABLE(/*jsonb*/, 'lax $[*]' COLUMNS (v JSON PATH 'lax $')) AS t;
+  -- SELECT * FROM jsonb_array_elements('[1, true, "foo"]')
+  SELECT * FROM JSON_TABLE(JSON('[1, true, "foo"]'), 'lax $[*]' COLUMNS (v JSON PATH 'lax $')) AS t;
+  -- V: 1
+  -- V: true
+  -- V: "foo"
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`. ``VALUE`` is a reserved word, so the column has the name ``v``.
 
 jsonb_array_elements_text
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_array_elements_text(jsonb) → setof text
-
 Returns a row for each element of a jsonb array, as text.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_array_elements_text(jsonb) → setof text
+  SELECT * FROM JSON_TABLE(/*jsonb*/, 'lax $[*]' COLUMNS (v VARCHAR(100) PATH 'lax $')) AS t;
+  -- SELECT * FROM jsonb_array_elements_text('["foo", "bar"]')
+  SELECT * FROM JSON_TABLE(JSON('["foo", "bar"]'), 'lax $[*]' COLUMNS (v VARCHAR(100) PATH 'lax $')) AS t;
+  -- V: foo
+  -- V: bar
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`. An array or an object becomes ``NULL``, not its JSON text.
 
 jsonb_array_length
 ^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_array_length(jsonb) → integer
-
 Returns the number of elements of a jsonb array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_array_length(jsonb) → integer
+  VALUES JSON_VALUE(/*jsonb*/, 'lax $.size()' RETURNING INTEGER);
+  -- jsonb_array_length('[1, 2, 3]')
+  VALUES JSON_VALUE(JSON('[1, 2, 3]'), 'lax $.size()' RETURNING INTEGER);
+  -- COL1: 3
+
+See :ref:`json:Item Methods`. The size of a value that is not an array is 1, not an error.
 
 jsonb_build_array
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_build_array(VARIADIC "any") → jsonb
-
 Builds a jsonb array from its arguments.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_build_array(VARIADIC "any") → jsonb
+  VALUES JSON_ARRAY(/*arg1*/, /*arg2*/ NULL ON NULL);
+  -- jsonb_build_array(1, 2, 'foo')
+  VALUES JSON_ARRAY(1, 2, 'foo' NULL ON NULL);
+  -- COL1: [1,2,"foo"]
+
+See :ref:`JSON_ARRAY <functions-json:JSON_ARRAY>`. ``NULL ON NULL`` keeps a ``NULL`` as the JSON ``null``.
 
 jsonb_build_object
 ^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_build_object(VARIADIC "any") → jsonb
-
 Builds a jsonb object from alternating keys and values.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_build_object(VARIADIC "any") → jsonb
+  VALUES JSON_OBJECT(/*key1*/ : /*value1*/, /*key2*/ : /*value2*/);
+  -- jsonb_build_object('foo', 1, 'bar', 'x')
+  VALUES JSON_OBJECT('foo' : 1, 'bar' : 'x');
+  -- COL1: {"foo":1,"bar":"x"}
+
+See :ref:`JSON_OBJECT <functions-json:JSON_OBJECT>`. A ``NULL`` value is the JSON ``null``. A ``jsonb`` object has no duplicate keys, and its keys are sorted. A vsql ``JSON`` keeps the members in their order.
 
 jsonb_each
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_each(jsonb) → setof record(key text, value jsonb)
-
 Returns a row for each key and value of a jsonb object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_each(jsonb) → setof record(key text, value jsonb)
+  SELECT * FROM JSON_TABLE(/*jsonb*/, 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v JSON PATH 'lax $.value')) AS t;
+  -- SELECT * FROM jsonb_each('{"a": 1, "b": "x"}')
+  SELECT * FROM JSON_TABLE(JSON('{"a": 1, "b": "x"}'), 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v JSON PATH 'lax $.value')) AS t;
+  -- K: a V: 1
+  -- K: b V: "x"
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>` and :ref:`json:Item Methods`.
 
 jsonb_each_text
 ^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_each_text(jsonb) → setof record(key text, value text)
-
 Returns a row for each key and value (as text) of a jsonb object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_each_text(jsonb) → setof record(key text, value text)
+  SELECT * FROM JSON_TABLE(/*jsonb*/, 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v VARCHAR(100) PATH 'lax $.value')) AS t;
+  -- SELECT * FROM jsonb_each_text('{"a": "x", "b": "y"}')
+  SELECT * FROM JSON_TABLE(JSON('{"a": "x", "b": "y"}'), 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key', v VARCHAR(100) PATH 'lax $.value')) AS t;
+  -- K: a V: x
+  -- K: b V: y
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`. A value that is an array or an object becomes ``NULL``.
 
 jsonb_extract_path
 ^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_extract_path(from_json jsonb, VARIADIC path_elems text[]) → jsonb
-
 Returns the jsonb value at a path of keys and indexes.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_extract_path(from_json jsonb, VARIADIC path_elems text[]) → jsonb
+  VALUES JSON_QUERY(/*from_json*/, 'lax $./*key1*/./*key2*/');
+  -- jsonb_extract_path('{"f2": {"f3": 1}, "f4": [10, 20]}', 'f4', '1')
+  VALUES JSON_QUERY(JSON('{"f2": {"f3": 1}, "f4": [10, 20]}'), 'lax $.f4[1]');
+  -- COL1: 20
+
+See :ref:`JSON_QUERY <functions-json:JSON_QUERY>`. A key is ``.key`` and an index of an array is ``[index]`` in the path. The first index is 0 in both.
 
 jsonb_extract_path_text
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_extract_path_text(from_json jsonb, VARIADIC path_elems text[]) → text
-
 Returns the jsonb value at a path of keys and indexes, as text.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_extract_path_text(from_json jsonb, VARIADIC path_elems text[]) → text
+  VALUES JSON_VALUE(/*from_json*/, 'lax $./*key1*/./*key2*/');
+  -- jsonb_extract_path_text('{"f2": {"f3": 1}, "f4": {"f5": 99, "f6": "foo"}}', 'f4', 'f6')
+  VALUES JSON_VALUE(JSON('{"f2": {"f3": 1}, "f4": {"f5": 99, "f6": "foo"}}'), 'lax $.f4.f6');
+  -- COL1: foo
+
+See :ref:`JSON_VALUE <functions-json:JSON_VALUE>`. The result of an array or an object is ``NULL``, not its JSON text.
 
 jsonb_insert
 ^^^^^^^^^^^^
@@ -3946,24 +4179,33 @@ No equivalent.
 jsonb_object_keys
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_object_keys(jsonb) → setof text
-
 Returns a row for each key of a jsonb object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_object_keys(jsonb) → setof text
+  SELECT * FROM JSON_TABLE(/*jsonb*/, 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key')) AS t;
+  -- SELECT * FROM jsonb_object_keys('{"f1": 1, "f2": "x"}')
+  SELECT * FROM JSON_TABLE(JSON('{"f1": 1, "f2": "x"}'), 'lax $.keyvalue()' COLUMNS (k VARCHAR(100) PATH 'lax $.key')) AS t;
+  -- K: f1
+  -- K: f2
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>` and :ref:`json:Item Methods`.
 
 jsonb_path_exists
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_path_exists(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → boolean
-
 Tests if a JSON path returns anything for a jsonb value.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_path_exists(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → boolean
+  VALUES JSON_EXISTS(/*target*/, /*path*/);
+  -- jsonb_path_exists('{"a": [1, 2, 3]}', '$.a[*] ? (@ > 2)')
+  VALUES JSON_EXISTS(JSON('{"a": [1, 2, 3]}'), 'lax $.a[*] ? (@ > 2)');
+  -- COL1: TRUE
+
+See :ref:`JSON_EXISTS <functions-json:JSON_EXISTS>`. A path must start with ``lax`` or ``strict``. The variables are in ``PASSING``.
 
 jsonb_path_exists_tz
 ^^^^^^^^^^^^^^^^^^^^
@@ -4001,24 +4243,33 @@ No equivalent.
 jsonb_path_query
 ^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_path_query(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → setof jsonb
-
 Returns a row for each item a JSON path returns for a jsonb value.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_path_query(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → setof jsonb
+  SELECT * FROM JSON_TABLE(/*target*/, /*path*/ COLUMNS (v JSON PATH 'lax $')) AS t;
+  -- SELECT * FROM jsonb_path_query('{"a": [1, 2, 3]}', '$.a[*] ? (@ > 1)')
+  SELECT * FROM JSON_TABLE(JSON('{"a": [1, 2, 3]}'), 'lax $.a[*] ? (@ > 1)' COLUMNS (v JSON PATH 'lax $')) AS t;
+  -- V: 2
+  -- V: 3
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 jsonb_path_query_array
 ^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_path_query_array(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → jsonb
-
 Returns the items a JSON path returns for a jsonb value, as an array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_path_query_array(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → jsonb
+  VALUES JSON_QUERY(/*target*/, /*path*/ WITH WRAPPER);
+  -- jsonb_path_query_array('{"a": [1, 2, 3]}', '$.a[*] ? (@ > 1)')
+  VALUES JSON_QUERY(JSON('{"a": [1, 2, 3]}'), 'lax $.a[*] ? (@ > 1)' WITH WRAPPER);
+  -- COL1: [2,3]
+
+See :ref:`JSON_QUERY <functions-json:JSON_QUERY>`. When the path finds nothing, the result is ``NULL``, not ``[]``.
 
 jsonb_path_query_array_tz
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -4034,13 +4285,17 @@ No equivalent.
 jsonb_path_query_first
 ^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_path_query_first(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → jsonb
-
 Returns the first item a JSON path returns for a jsonb value.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_path_query_first(target jsonb, path jsonpath [, vars jsonb [, silent boolean]]) → jsonb
+  VALUES JSON_QUERY(JSON_QUERY(/*target*/, /*path*/ WITH WRAPPER), 'lax $[0]');
+  -- jsonb_path_query_first('{"a": [1, 2, 3]}', '$.a[*] ? (@ > 1)')
+  VALUES JSON_QUERY(JSON_QUERY(JSON('{"a": [1, 2, 3]}'), 'lax $.a[*] ? (@ > 1)' WITH WRAPPER), 'lax $[0]');
+  -- COL1: 2
+
+See :ref:`JSON_QUERY <functions-json:JSON_QUERY>`.
 
 jsonb_path_query_first_tz
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -4144,73 +4399,99 @@ No equivalent.
 jsonb_to_record
 ^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_to_record(jsonb) → record
-
 Converts a jsonb object to a row, with the columns given in the AS clause.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_to_record(jsonb) → record
+  SELECT * FROM JSON_TABLE(/*jsonb*/, 'lax $' COLUMNS (/*column*/ /*type*/ PATH 'lax $./*column*/', ...)) AS t;
+  -- SELECT * FROM jsonb_to_record('{"a": 1, "b": "x"}') AS x(a int, b text)
+  SELECT * FROM JSON_TABLE(JSON('{"a": 1, "b": "x"}'), 'lax $' COLUMNS (a INTEGER PATH 'lax $.a', b VARCHAR(10) PATH 'lax $.b')) AS t;
+  -- A: 1 B: x
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 jsonb_to_recordset
 ^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_to_recordset(jsonb) → setof record
-
 Converts each object of a jsonb array to a row, with the columns given in the AS clause.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_to_recordset(jsonb) → setof record
+  SELECT * FROM JSON_TABLE(/*jsonb*/, 'lax $[*]' COLUMNS (/*column*/ /*type*/ PATH 'lax $./*column*/', ...)) AS t;
+  -- SELECT * FROM jsonb_to_recordset('[{"a": 1, "b": "x"}, {"a": 2}]') AS x(a int, b text)
+  SELECT * FROM JSON_TABLE(JSON('[{"a": 1, "b": "x"}, {"a": 2}]'), 'lax $[*]' COLUMNS (a INTEGER PATH 'lax $.a', b VARCHAR(10) PATH 'lax $.b')) AS t;
+  -- A: 1 B: x
+  -- A: 2 B: NULL
+
+See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 jsonb_typeof
 ^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_typeof(jsonb) → text
-
 Returns the type of the top-level jsonb value, such as object, array or string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_typeof(jsonb) → text
+  VALUES JSON_VALUE(/*jsonb*/, 'lax $.type()');
+  -- jsonb_typeof('[1, 2]')
+  VALUES JSON_VALUE(JSON('[1, 2]'), 'lax $.type()');
+  -- COL1: array
+
+See :ref:`json:Item Methods`. The names of the types are the same.
 
 row_to_json
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  row_to_json(record [, boolean]) → json
-
 Converts a row to a JSON object, optionally with line breaks.
 
-No equivalent.
+.. code-block:: sql
+
+  -- row_to_json(record [, boolean]) → json
+  SELECT JSON_OBJECT('/*column1*/' : /*column1*/, '/*column2*/' : /*column2*/) FROM /*table*/;
+  -- SELECT row_to_json(p) FROM products AS p WHERE sku = 'A1'
+  SELECT JSON_OBJECT('sku' : sku, 'name' : name, 'price' : price, 'qty' : qty) FROM products WHERE sku = 'A1';
+  -- COL1: {"sku":"A1","name":"Apple","price":1.50,"qty":10}
+
+See :ref:`JSON_OBJECT <functions-json:JSON_OBJECT>`. Each column is a member, with its name as the key.
 
 to_json
 ^^^^^^^
 
-.. code-block:: text
-
-  to_json(anyelement) → json
-
 Converts any value to JSON.
 
-No equivalent.
+.. code-block:: sql
+
+  -- to_json(anyelement) → json
+  VALUES JSON_SCALAR(/*anyelement*/);
+  -- to_json('Fred said "Hi."'::text)
+  VALUES JSON_SCALAR('Fred said "Hi."');
+  -- COL1: "Fred said \"Hi.\""
+
+See :ref:`JSON_SCALAR <functions-json:JSON_SCALAR>`. Only for a string, a number, a boolean or a datetime. A row is ``JSON_OBJECT`` (see `row_to_json`_).
 
 to_jsonb
 ^^^^^^^^
 
-.. code-block:: text
-
-  to_jsonb(anyelement) → jsonb
-
 Converts any value to jsonb.
 
-No equivalent.
+.. code-block:: sql
+
+  -- to_jsonb(anyelement) → jsonb
+  VALUES JSON_SCALAR(/*anyelement*/);
+  -- to_jsonb('Fred said "Hi."'::text)
+  VALUES JSON_SCALAR('Fred said "Hi."');
+  -- COL1: "Fred said \"Hi.\""
+
+See :ref:`JSON_SCALAR <functions-json:JSON_SCALAR>`. Only for a string, a number, a boolean or a datetime. A row is ``JSON_OBJECT`` (see `row_to_json`_).
 
 Sequence Manipulation Functions
 -------------------------------
 
-A sequence is created with :doc:`create-sequence` in both.
+Use :doc:`create-sequence` to make a sequence in both. The examples of
+`currval`_ and `lastval`_ are after one `nextval`_.
 
 currval
 ^^^^^^^
@@ -4256,12 +4537,12 @@ Advances a sequence and returns its new value.
   SELECT NEXT VALUE FOR ids FROM (VALUES 1) AS t;
   -- COL1: 1
 
-``NEXT VALUE FOR`` can't be used in a ``VALUES``, a ``WHERE`` or a few other places (see :doc:`create-sequence`).
+You cannot use ``NEXT VALUE FOR`` in a ``VALUES``, a ``WHERE`` or some other places (see :doc:`create-sequence`).
 
 setval
 ^^^^^^
 
-Sets the value of a sequence, so that the next nextval returns the value after it, or the value itself when the third argument is false.
+Sets the value of a sequence. The next nextval returns the value after it. When the third argument is false, the next nextval returns the value.
 
 .. code-block:: sql
 
@@ -4285,7 +4566,7 @@ Conditional Expressions
 COALESCE
 ^^^^^^^^
 
-Returns the first of its arguments that isn't null.
+Returns the first of its arguments that is not null.
 
 .. code-block:: sql
 
@@ -4673,7 +4954,7 @@ Aggregate Functions
 any_value
 ^^^^^^^^^
 
-Returns any one of the values that aren't null.
+Returns any one of the values that are not null.
 
 .. code-block:: sql
 
@@ -4700,7 +4981,7 @@ No equivalent.
 avg
 ^^^
 
-Returns the average of the values that aren't null.
+Returns the average of the values that are not null.
 
 .. code-block:: sql
 
@@ -4710,12 +4991,12 @@ Returns the average of the values that aren't null.
   SELECT AVG(price) FROM products;
   -- COL1: 2.1875000000000000
 
-The average has the type of the column, so ``AVG`` of a ``DECIMAL(10, 2)`` is rounded to 2 decimal places (2.1875 is 2.18), and of an integer column it's an integer. Use ``AVG(CAST(price AS DOUBLE PRECISION))`` for more digits.
+The average of an integer or a ``DECIMAL`` column is a decimal with a minimum of 16 decimal places (see :ref:`AVG <functions-aggregate:AVG>`). The average of a ``DOUBLE PRECISION`` is a ``DOUBLE PRECISION``.
 
 bit_and
 ^^^^^^^
 
-Returns the bitwise AND of the values that aren't null.
+Returns the bitwise AND of the values that are not null.
 
 .. code-block:: sql
 
@@ -4731,7 +5012,7 @@ Returns the bitwise AND of the values that aren't null.
 bit_or
 ^^^^^^
 
-Returns the bitwise OR of the values that aren't null.
+Returns the bitwise OR of the values that are not null.
 
 .. code-block:: sql
 
@@ -4747,7 +5028,7 @@ Returns the bitwise OR of the values that aren't null.
 bit_xor
 ^^^^^^^
 
-Returns the bitwise exclusive OR of the values that aren't null.
+Returns the bitwise exclusive OR of the values that are not null.
 
 .. code-block:: sql
 
@@ -4763,7 +5044,7 @@ Returns the bitwise exclusive OR of the values that aren't null.
 bool_and
 ^^^^^^^^
 
-Returns true if every value that isn't null is true.
+Returns true if every value that is not null is true.
 
 .. code-block:: sql
 
@@ -4777,7 +5058,7 @@ Returns true if every value that isn't null is true.
 bool_or
 ^^^^^^^
 
-Returns true if any value that isn't null is true.
+Returns true if any value that is not null is true.
 
 .. code-block:: sql
 
@@ -4807,7 +5088,7 @@ Returns the correlation coefficient of two sets of values.
 count
 ^^^^^
 
-Counts the rows, or the values that aren't null.
+Counts the rows, or the values that are not null.
 
 .. code-block:: sql
 
@@ -4887,7 +5168,7 @@ The window function ``dense_rank() OVER (ORDER BY price)`` is ``(SELECT COUNT(DI
 every
 ^^^^^
 
-Returns true if every value that isn't null is true, the same as bool_and.
+Returns true if every value that is not null is true, the same as bool_and.
 
 .. code-block:: sql
 
@@ -4905,7 +5186,7 @@ GROUPING
 
   GROUPING(group_by_expression(s)) → integer
 
-Returns a bit mask of which of the GROUP BY expressions aren't grouped in the current row of a grouping set.
+Returns a bit mask of which of the GROUP BY expressions are not grouped in the current row of a grouping set.
 
 No equivalent.
 
@@ -4914,161 +5195,217 @@ vsql has no ``GROUPING SETS``, ``ROLLUP`` or ``CUBE``.
 json_agg
 ^^^^^^^^
 
-.. code-block:: text
-
-  json_agg(anyelement ORDER BY input_sort_columns) → json
-
 Collects the values (including nulls) into a JSON array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_agg(anyelement ORDER BY input_sort_columns) → json
+  SELECT JSON_ARRAYAGG(/*anyelement*/ ORDER BY /*input_sort_columns*/ NULL ON NULL) FROM /*table*/;
+  -- SELECT json_agg(qty ORDER BY sku) FROM products
+  SELECT JSON_ARRAYAGG(qty ORDER BY sku NULL ON NULL) FROM products;
+  -- COL1: [10,40,5,null]
+
+See :ref:`JSON_ARRAYAGG <functions-json:JSON_ARRAYAGG>`. ``NULL ON NULL`` keeps a ``NULL`` as the JSON ``null``.
 
 json_agg_strict
 ^^^^^^^^^^^^^^^
 
-.. code-block:: text
+Collects the values that are not null into a JSON array.
 
-  json_agg_strict(anyelement ORDER BY input_sort_columns) → json
+.. code-block:: sql
 
-Collects the values that aren't null into a JSON array.
+  -- json_agg_strict(anyelement ORDER BY input_sort_columns) → json
+  SELECT JSON_ARRAYAGG(/*anyelement*/ ORDER BY /*input_sort_columns*/) FROM /*table*/;
+  -- SELECT json_agg_strict(qty ORDER BY sku) FROM products
+  SELECT JSON_ARRAYAGG(qty ORDER BY sku) FROM products;
+  -- COL1: [10,40,5]
 
-No equivalent.
+See :ref:`JSON_ARRAYAGG <functions-json:JSON_ARRAYAGG>`.
 
 json_arrayagg
 ^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_arrayagg([value_expression] [ORDER BY sort_expression] [{NULL | ABSENT} ON NULL] [RETURNING data_type [FORMAT JSON [ENCODING UTF8]]]) → json
-
 Collects the values into a JSON array, the SQL/JSON way.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_arrayagg([value_expression] [ORDER BY sort_expression] [{NULL | ABSENT} ON NULL] [RETURNING data_type [FORMAT JSON [ENCODING UTF8]]]) → json
+  SELECT JSON_ARRAYAGG(/*value_expression*/ ORDER BY /*sort_expression*/) FROM /*table*/;
+  -- SELECT json_arrayagg(name ORDER BY sku) FROM products
+  SELECT JSON_ARRAYAGG(name ORDER BY sku) FROM products;
+  -- COL1: ["Apple","Banana","Cherry","Date"]
+
+See :ref:`JSON_ARRAYAGG <functions-json:JSON_ARRAYAGG>`.
 
 json_object_agg
 ^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_object_agg(key "any", value "any" ORDER BY input_sort_columns) → json
-
 Collects keys and values into a JSON object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_object_agg(key "any", value "any" ORDER BY input_sort_columns) → json
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/) FROM /*table*/;
+  -- SELECT json_object_agg(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5,"D4":null}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. There is no ``ORDER BY``: the members are in the order of the rows.
 
 json_object_agg_strict
 ^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_object_agg_strict(key "any", value "any") → json
-
 Collects keys and values into a JSON object, skipping the null values.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_object_agg_strict(key "any", value "any") → json
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/ ABSENT ON NULL) FROM /*table*/;
+  -- SELECT json_object_agg_strict(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty ABSENT ON NULL) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. There is no ``ORDER BY``: the members are in the order of the rows.
 
 json_object_agg_unique
 ^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_object_agg_unique(key "any", value "any") → json
-
 Collects keys and values into a JSON object, failing on a repeated key.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_object_agg_unique(key "any", value "any") → json
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/ WITH UNIQUE KEYS) FROM /*table*/;
+  -- SELECT json_object_agg_unique(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty WITH UNIQUE KEYS) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5,"D4":null}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. A duplicate key is a ``22037`` error. There is no ``ORDER BY``: the members are in the order of the rows.
 
 json_object_agg_unique_strict
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_object_agg_unique_strict(key "any", value "any") → json
-
 Collects keys and values into a JSON object, skipping the null values and failing on a repeated key.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_object_agg_unique_strict(key "any", value "any") → json
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/ ABSENT ON NULL WITH UNIQUE KEYS) FROM /*table*/;
+  -- SELECT json_object_agg_unique_strict(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty ABSENT ON NULL WITH UNIQUE KEYS) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. A duplicate key is a ``22037`` error. There is no ``ORDER BY``: the members are in the order of the rows.
 
 json_objectagg
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_objectagg([{key_expression {VALUE | ':'} value_expression}] [{NULL | ABSENT} ON NULL] [{WITH | WITHOUT} UNIQUE [KEYS]] [RETURNING data_type [FORMAT JSON [ENCODING UTF8]]]) → json
-
 Collects keys and values into a JSON object, the SQL/JSON way.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_objectagg([{key_expression {VALUE | ':'} value_expression}] [{NULL | ABSENT} ON NULL] [{WITH | WITHOUT} UNIQUE [KEYS]] [RETURNING data_type [FORMAT JSON [ENCODING UTF8]]]) → json
+  SELECT JSON_OBJECTAGG(/*key_expression*/ VALUE /*value_expression*/) FROM /*table*/;
+  -- SELECT json_objectagg(sku VALUE qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5,"D4":null}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`.
 
 jsonb_agg
 ^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_agg(anyelement ORDER BY input_sort_columns) → jsonb
-
 Collects the values (including nulls) into a jsonb array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_agg(anyelement ORDER BY input_sort_columns) → jsonb
+  SELECT JSON_ARRAYAGG(/*anyelement*/ ORDER BY /*input_sort_columns*/ NULL ON NULL) FROM /*table*/;
+  -- SELECT jsonb_agg(qty ORDER BY sku) FROM products
+  SELECT JSON_ARRAYAGG(qty ORDER BY sku NULL ON NULL) FROM products;
+  -- COL1: [10,40,5,null]
+
+See :ref:`JSON_ARRAYAGG <functions-json:JSON_ARRAYAGG>`. ``NULL ON NULL`` keeps a ``NULL`` as the JSON ``null``.
 
 jsonb_agg_strict
 ^^^^^^^^^^^^^^^^
 
-.. code-block:: text
+Collects the values that are not null into a jsonb array.
 
-  jsonb_agg_strict(anyelement ORDER BY input_sort_columns) → jsonb
+.. code-block:: sql
 
-Collects the values that aren't null into a jsonb array.
+  -- jsonb_agg_strict(anyelement ORDER BY input_sort_columns) → jsonb
+  SELECT JSON_ARRAYAGG(/*anyelement*/ ORDER BY /*input_sort_columns*/) FROM /*table*/;
+  -- SELECT jsonb_agg_strict(qty ORDER BY sku) FROM products
+  SELECT JSON_ARRAYAGG(qty ORDER BY sku) FROM products;
+  -- COL1: [10,40,5]
 
-No equivalent.
+See :ref:`JSON_ARRAYAGG <functions-json:JSON_ARRAYAGG>`.
 
 jsonb_object_agg
 ^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_object_agg(key "any", value "any" ORDER BY input_sort_columns) → jsonb
-
 Collects keys and values into a jsonb object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_object_agg(key "any", value "any" ORDER BY input_sort_columns) → jsonb
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/) FROM /*table*/;
+  -- SELECT jsonb_object_agg(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5,"D4":null}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. There is no ``ORDER BY``: the members are in the order of the rows. A ``jsonb`` object has no duplicate keys, and its keys are sorted. A vsql ``JSON`` keeps the members in their order.
 
 jsonb_object_agg_strict
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_object_agg_strict(key "any", value "any") → jsonb
-
 Collects keys and values into a jsonb object, skipping the null values.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_object_agg_strict(key "any", value "any") → jsonb
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/ ABSENT ON NULL) FROM /*table*/;
+  -- SELECT jsonb_object_agg_strict(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty ABSENT ON NULL) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. There is no ``ORDER BY``: the members are in the order of the rows. A ``jsonb`` object has no duplicate keys, and its keys are sorted. A vsql ``JSON`` keeps the members in their order.
 
 jsonb_object_agg_unique
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_object_agg_unique(key "any", value "any") → jsonb
-
 Collects keys and values into a jsonb object, failing on a repeated key.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_object_agg_unique(key "any", value "any") → jsonb
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/ WITH UNIQUE KEYS) FROM /*table*/;
+  -- SELECT jsonb_object_agg_unique(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty WITH UNIQUE KEYS) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5,"D4":null}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. A duplicate key is a ``22037`` error. There is no ``ORDER BY``: the members are in the order of the rows.
 
 jsonb_object_agg_unique_strict
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  jsonb_object_agg_unique_strict(key "any", value "any") → jsonb
-
 Collects keys and values into a jsonb object, skipping the null values and failing on a repeated key.
 
-No equivalent.
+.. code-block:: sql
+
+  -- jsonb_object_agg_unique_strict(key "any", value "any") → jsonb
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/ ABSENT ON NULL WITH UNIQUE KEYS) FROM /*table*/;
+  -- SELECT jsonb_object_agg_unique_strict(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty ABSENT ON NULL WITH UNIQUE KEYS) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5}
+
+See :ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`. A duplicate key is a ``22037`` error. There is no ``ORDER BY``: the members are in the order of the rows.
 
 max
 ^^^
 
-Returns the largest of the values that aren't null.
+Returns the largest of the values that are not null.
 
 .. code-block:: sql
 
@@ -5081,7 +5418,7 @@ Returns the largest of the values that aren't null.
 min
 ^^^
 
-Returns the smallest of the values that aren't null.
+Returns the smallest of the values that are not null.
 
 .. code-block:: sql
 
@@ -5157,7 +5494,7 @@ range_agg
   range_agg(value anyrange) → anymultirange
   range_agg(value anymultirange) → anymultirange
 
-Returns the union of the ranges that aren't null.
+Returns the union of the ranges that are not null.
 
 No equivalent.
 
@@ -5169,7 +5506,7 @@ range_intersect_agg
   range_intersect_agg(value anyrange) → anyrange
   range_intersect_agg(value anymultirange) → anymultirange
 
-Returns the intersection of the ranges that aren't null.
+Returns the intersection of the ranges that are not null.
 
 No equivalent.
 
@@ -5359,7 +5696,7 @@ Returns the sample standard deviation.
 string_agg
 ^^^^^^^^^^
 
-Joins the values that aren't null into a string, with a delimiter between them.
+Joins the values that are not null into a string, with a delimiter between them.
 
 .. code-block:: sql
 
@@ -5374,7 +5711,7 @@ The ``bytea`` form has no equivalent.
 sum
 ^^^
 
-Returns the sum of the values that aren't null.
+Returns the sum of the values that are not null.
 
 .. code-block:: sql
 
@@ -5576,8 +5913,8 @@ vsql has no ``MERGE``.
 Set Returning Functions
 -----------------------
 
-vsql has no functions that return a set of rows. ``unnest`` is in `Array
-Functions`_.
+``GENERATE_SERIES`` is the only function of this section that vsql has.
+``unnest`` is in `Array Functions`_.
 
 generate_series
 ^^^^^^^^^^^^^^^
@@ -5595,8 +5932,8 @@ Returns a row for each value from a start to a stop, counting by a step.
   -- GENERATE_SERIES: 3
 
 See :ref:`GENERATE_SERIES <functions-series:GENERATE_SERIES>`. A date needs a
-``DATE`` and an interval of days, months or years, and adding a month to the
-31st is an error rather than the last day of the month.
+``DATE`` and an interval of days, months or years. A month after the 31st is an
+error, not the last day of the month.
 
 generate_subscripts
 ^^^^^^^^^^^^^^^^^^^
@@ -5673,7 +6010,7 @@ Returns the name of the current database.
   VALUES CURRENT_CATALOG;
   -- COL1: :memory:
 
-vsql names the catalog of an in-memory database ``:memory:``, and of a file the name of the file up to its first dot. In PostgreSQL it's the name of the database the client connected to.
+The name of the catalog of an in-memory database is ``:memory:``. The name of the catalog of a file is the name of the file up to its first dot. In PostgreSQL, it is the name of the database that the client connected to.
 
 current_database
 ^^^^^^^^^^^^^^^^
@@ -5688,7 +6025,9 @@ Returns the name of the current database, the same as current_catalog.
   VALUES CURRENT_CATALOG;
   -- COL1: :memory:
 
-vsql names the catalog of an in-memory database ``:memory:``, and of a file the name of the file up to its first dot.
+The name of the catalog is the same as for `current_catalog`_.
+
+``vsql server`` also gives ``current_database()`` to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V501-01``. It returns the name of the database that the client connected with, or ``vsql`` if that name is empty.
 
 current_query
 ^^^^^^^^^^^^^
@@ -5725,7 +6064,7 @@ Returns the name of the first schema of the search path, where new tables are cr
   VALUES CURRENT_SCHEMA;
   -- COL1: PUBLIC
 
-The default schema is ``PUBLIC`` in vsql, ``public`` in PostgreSQL. It's changed with :doc:`set-schema`, rather than ``SET search_path``.
+The default schema is ``PUBLIC`` in vsql, ``public`` in PostgreSQL. It is changed with :doc:`set-schema`, rather than ``SET search_path``.
 
 current_schemas
 ^^^^^^^^^^^^^^^
@@ -5759,6 +6098,8 @@ format_type
 Returns the SQL name of a type from its oid and modifier.
 
 No equivalent.
+
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-01``. It returns the name of the type.
 
 has_any_column_privilege
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -6002,7 +6343,7 @@ Returns the comment of a database object.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V506-01``), and it returns ``NULL`` (vsql has no comments).
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V506-01``. It returns ``NULL``, because vsql has no comments.
 
 pg_available_wal_summaries
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -6202,6 +6543,8 @@ Returns the name of an encoding from its internal number.
 
 No equivalent.
 
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-02``. It returns ``UTF8``.
+
 pg_function_is_visible
 ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -6246,6 +6589,8 @@ Returns the definition of a constraint as SQL.
 
 No equivalent.
 
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-03``. It returns an empty string.
+
 pg_get_expr
 ^^^^^^^^^^^
 
@@ -6256,6 +6601,8 @@ pg_get_expr
 Converts the internal form of an expression in the catalog to SQL.
 
 No equivalent.
+
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-04``. It returns its first argument with no change.
 
 pg_get_function_arguments
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -6279,7 +6626,7 @@ Returns the argument list that identifies a function, without defaults.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V505-05``), and it returns an empty string (there's no ``pg_proc`` to describe).
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-05``. It returns an empty string, because ``pg_proc`` is empty.
 
 pg_get_function_result
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -6313,6 +6660,8 @@ pg_get_indexdef
 Returns the CREATE INDEX statement of an index, or the definition of one of its columns.
 
 No equivalent.
+
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-06``. It returns an empty string.
 
 pg_get_keywords
 ^^^^^^^^^^^^^^^
@@ -6391,6 +6740,8 @@ Returns the CREATE RULE statement of a rule.
 
 No equivalent.
 
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-07``. It returns an empty string.
+
 pg_get_serial_sequence
 ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -6435,7 +6786,7 @@ Returns the name of a role from its oid.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V505-08``), and it returns ``vsql`` for any oid (every object is owned by the only user).
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-08``. It returns ``vsql`` for each oid, because the only user owns all of the objects.
 
 pg_get_viewdef
 ^^^^^^^^^^^^^^
@@ -6721,7 +7072,7 @@ pg_snapshot_xmax
 
   pg_snapshot_xmax(pg_snapshot) → xid8
 
-Returns the first transaction ID that wasn't assigned yet in a snapshot.
+Returns the first transaction ID that was not assigned yet in a snapshot.
 
 No equivalent.
 
@@ -6779,6 +7130,8 @@ pg_tablespace_location
 Returns the directory of a tablespace.
 
 No equivalent.
+
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-09``. It returns an empty string.
 
 pg_trigger_depth
 ^^^^^^^^^^^^^^^^
@@ -6875,7 +7228,7 @@ pg_wal_summary_contents
 
   pg_wal_summary_contents(tli bigint, start_lsn pg_lsn, end_lsn pg_lsn) → setof record
 
-Returns a row for each block that a WAL summary says was modified.
+Returns a row for each block that a WAL summary says changed.
 
 No equivalent.
 
@@ -6944,6 +7297,8 @@ shobj_description
 Returns the comment of an object that is shared by every database, such as a role.
 
 No equivalent.
+
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V506-02``. It returns ``NULL``, because vsql has no comments.
 
 system_user
 ^^^^^^^^^^^
@@ -7117,7 +7472,7 @@ txid_snapshot_xmax
 
   txid_snapshot_xmax(txid_snapshot) → bigint
 
-Returns the first transaction ID that wasn't assigned yet in a snapshot (deprecated).
+Returns the first transaction ID that was not assigned yet in a snapshot (deprecated).
 
 No equivalent.
 
@@ -7187,7 +7542,7 @@ Returns a string that describes the version of the server.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V501-02``), and it returns the version string of PostgreSQL 9.3.10, for the clients that check it. ``vsql version`` on the command line prints the version of vsql.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V501-02``. It returns the version string of PostgreSQL 9.3.10 for the clients that examine it. ``vsql version`` on the command line shows the version of vsql.
 
 System Administration Functions
 -------------------------------
@@ -7214,7 +7569,7 @@ brin_summarize_new_values
 
   brin_summarize_new_values(index regclass) → integer
 
-Summarizes the page ranges of a BRIN index that aren't summarized yet.
+Summarizes the page ranges of a BRIN index that are not summarized yet.
 
 No equivalent.
 
@@ -7240,7 +7595,7 @@ Returns the value of a configuration parameter.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V507-01``), and it returns ``90310`` for any name (the ``server_version_num`` of PostgreSQL 9.3.10), for the clients that check it.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V507-01``. It returns ``90310`` for each name, for the clients that examine it. This is the ``server_version_num`` of PostgreSQL 9.3.10.
 
 gin_clean_pending_list
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -7546,6 +7901,8 @@ Returns the disk space a database uses.
 
 No equivalent.
 
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-01``. It returns ``NULL``, because the size is not known.
+
 pg_drop_replication_slot
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -7623,7 +7980,7 @@ Returns the disk space the indexes of a table use.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V508-02``), and it returns ``NULL`` (the size isn't known).
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-02``. It returns ``NULL``, because the size is not known.
 
 pg_is_in_recovery
 ^^^^^^^^^^^^^^^^^
@@ -7765,7 +8122,7 @@ pg_ls_archive_statusdir
 
   pg_ls_archive_statusdir() → setof record
 
-Returns the name, size and modification time of each file in the WAL archive status directory.
+Returns the name, the size and the time of the last change of each file in the WAL archive status directory.
 
 No equivalent.
 
@@ -7787,7 +8144,7 @@ pg_ls_logdir
 
   pg_ls_logdir() → setof record
 
-Returns the name, size and modification time of each file in the log directory.
+Returns the name, the size and the time of the last change of each file in the log directory.
 
 No equivalent.
 
@@ -7798,7 +8155,7 @@ pg_ls_logicalmapdir
 
   pg_ls_logicalmapdir() → setof record
 
-Returns the name, size and modification time of each file in the logical mappings directory.
+Returns the name, the size and the time of the last change of each file in the logical mappings directory.
 
 No equivalent.
 
@@ -7809,7 +8166,7 @@ pg_ls_logicalsnapdir
 
   pg_ls_logicalsnapdir() → setof record
 
-Returns the name, size and modification time of each file in the logical snapshots directory.
+Returns the name, the size and the time of the last change of each file in the logical snapshots directory.
 
 No equivalent.
 
@@ -7820,7 +8177,7 @@ pg_ls_replslotdir
 
   pg_ls_replslotdir(slot_name text) → setof record
 
-Returns the name, size and modification time of each file in the directory of a replication slot.
+Returns the name, the size and the time of the last change of each file in the directory of a replication slot.
 
 No equivalent.
 
@@ -7831,7 +8188,7 @@ pg_ls_summariesdir
 
   pg_ls_summariesdir() → setof record
 
-Returns the name, size and modification time of each file in the WAL summaries directory.
+Returns the name, the size and the time of the last change of each file in the WAL summaries directory.
 
 No equivalent.
 
@@ -7842,7 +8199,7 @@ pg_ls_tmpdir
 
   pg_ls_tmpdir([tablespace oid]) → setof record
 
-Returns the name, size and modification time of each temporary file of a tablespace.
+Returns the name, the size and the time of the last change of each temporary file of a tablespace.
 
 No equivalent.
 
@@ -7853,7 +8210,7 @@ pg_ls_waldir
 
   pg_ls_waldir() → setof record
 
-Returns the name, size and modification time of each file in the WAL directory.
+Returns the name, the size and the time of the last change of each file in the WAL directory.
 
 No equivalent.
 
@@ -7955,6 +8312,8 @@ pg_relation_size
 Returns the disk space one fork of a table or index uses.
 
 No equivalent.
+
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-03``. It returns ``NULL``, because the size is not known.
 
 pg_reload_conf
 ^^^^^^^^^^^^^^
@@ -8210,7 +8569,7 @@ Returns the disk space a table uses, without its indexes.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V508-04``), and it returns ``NULL`` (the size isn't known).
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-04``. It returns ``NULL``, because the size is not known.
 
 pg_tablespace_size
 ^^^^^^^^^^^^^^^^^^
@@ -8246,7 +8605,7 @@ Returns the disk space a table uses, with its indexes and TOAST data.
 
 No equivalent.
 
-vsql server (see :doc:`server`) has this function for its PostgreSQL clients only (flagged as ``V508-05``), and it returns ``NULL`` (the size isn't known).
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-05``. It returns ``NULL``, because the size is not known.
 
 pg_try_advisory_lock
 ^^^^^^^^^^^^^^^^^^^^
@@ -8376,7 +8735,7 @@ suppress_redundant_updates_trigger
 
   suppress_redundant_updates_trigger() → trigger
 
-A trigger function that skips an update that doesn't change the row.
+A trigger function that skips an update that does not change the row.
 
 No equivalent.
 

@@ -185,6 +185,43 @@ greater than 0, otherwise it's a ``22003`` error (numeric value out of range).
     also have ``LOG(x)``, which is base 10 there.
   - Oracle: ``LOG(10, x)``.
 
+LOG2
+^^^^
+
+.. code-block:: sql
+
+   LOG2(DOUBLE PRECISION) DOUBLE PRECISION
+
+Logarithm in base 2, the same as ``LOG(2, NUMBER)``. The argument must be
+greater than 0, otherwise it's a ``22003`` error (numeric value out of range).
+
+``LOG2`` is a vsql extension flagged by ``V403-30`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES LOG2(8);
+  -- COL1: 3e0
+
+  VALUES LOG2(1024);
+  -- COL1: 10e0
+
+  VALUES LOG2(0.5);
+  -- COL1: -1e0
+
+  VALUES LOG2(0);
+  -- error 22003: numeric value out of range
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - MySQL and SQLite: ``LOG2``.
+  - PostgreSQL and Oracle: ``LOG(2, x)``.
+  - SQL Server: ``LOG(x, 2)``.
+
 POWER
 ^^^^^
 

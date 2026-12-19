@@ -376,6 +376,19 @@ fn func_log10(_ FunctionContext, args []Value) !Value {
 	return new_double_precision_value(math.log10(args[0].f64_value()))
 }
 
+// LOG2(DOUBLE PRECISION) DOUBLE PRECISION
+fn func_log2(_ FunctionContext, args []Value) !Value {
+	// LOG2(x) is LOG(2, x), which func_log calculates as math.log2(x), so
+	// LOG2(1024) is exactly 10.
+	//
+	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 11.b
+	if args[0].f64_value() <= 0 {
+		return sqlstate_22003()
+	}
+
+	return new_double_precision_value(math.log2(args[0].f64_value()))
+}
+
 // LN(DOUBLE PRECISION) DOUBLE PRECISION
 fn func_ln(_ FunctionContext, args []Value) !Value {
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 12.b
@@ -1025,6 +1038,9 @@ fn register_numeric_value_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'LN', [double_precision], false, func_ln, double_precision, false, true, [], [], false})!
 	conn.register_func(Func{'LOG', [double_precision, double_precision], false, func_log, double_precision, false, true, [], [], false})!
 	conn.register_func(Func{'LOG10', [double_precision], false, func_log10, double_precision, false, true, [], [], false})!
+	conn.register_func(Func{'LOG2', [double_precision], false, func_log2, double_precision, false, true, [
+		vsql_log2,
+	], [], false})!
 	conn.register_func(Func{'MOD', [double_precision, double_precision], false, func_mod, double_precision, false, true, [], [], false})!
 	conn.register_func(Func{'MOD', [numeric, numeric], false, func_mod_numeric, numeric, false, true, [], [], false})!
 	// The result of MOD has the type of the divisor, so there is one for each

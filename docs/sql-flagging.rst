@@ -1,11 +1,13 @@
+.. vernacular: checked
+
 SQL Flagging
 ============
 
-An SQL Flagger (ISO/IEC 9075-1, 9.6) finds the SQL that isn't portable, so that
-it can be changed before moving to another database. vsql flags the language
-that's outside of Core SQL, and also says which optional feature of ISO/IEC
-9075-2:2023 each one needs ("SQL Feature Flagging"). The flagger itself isn't a
-feature in SQL:2023, which dropped Features F812 ("Basic flagging") and F813
+An SQL Flagger (ISO/IEC 9075-1, 9.6) finds the SQL that is not portable. Thus,
+you can change it before you move to another database. vsql flags the language
+that is outside of Core SQL. It also says which optional feature of ISO/IEC
+9075-2:2023 each one needs ("SQL Feature Flagging"). The flagger itself is not a
+feature in SQL:2023, which removed Features F812 ("Basic flagging") and F813
 ("Extended flagging").
 
 ``features()`` on a prepared statement returns the Feature IDs (see
@@ -20,28 +22,33 @@ A statement that only uses Core SQL returns an empty array:
    stmt = db.prepare('SELECT name FROM people WHERE age > 20')!
    println(stmt.features()) // []
 
-The statement isn't executed. Most of the features are found from the Conformance
-Rules of ISO/IEC 9075-2 that can be checked from the syntax alone (the "Syntax
-Only" extent of checking), and the rules that depend on the data type of an
-expression aren't checked.
+vsql does not execute the statement. Most of the features come from the
+Conformance Rules of ISO/IEC 9075-2 that vsql can examine from the syntax alone
+(the "Syntax Only" extent of checking). vsql does not examine the rules that
+depend on the data type of an expression.
 
-The rules that depend on what a name refers to are found with the tables in the
-catalog when ``features()`` is called (the "Catalog Lookup" extent of checking),
-such as the same table in the subquery of a ``DELETE`` (F781), a ``FOREIGN
-KEY`` whose columns have different data types than the columns it references
-(T201), or a view of the ``INFORMATION_SCHEMA`` (or one of its columns) that
-needs a feature, such as ``KEY_COLUMN_USAGE`` (F341) or ``COLUMNS.IS_UPDATABLE``
-(T111). These names are only resolved in a query, a cursor, a ``DELETE``, an
-``INSERT`` from a query, an ``UPDATE``, a ``CREATE TABLE`` or an ``ALTER
-TABLE``. Nothing is flagged for a
-name that can't be resolved yet, such as for a table that doesn't exist, or
-anything after a dynamic parameter (which doesn't have a value yet).
+Some rules depend on what a name refers to. vsql uses the tables in the catalog
+for them when you call ``features()`` (the "Catalog Lookup" extent of
+checking). Examples of these rules are:
+
+- the same table in the subquery of a ``DELETE`` (F781)
+- a ``FOREIGN KEY`` whose columns have different data types than the columns
+  that it references (T201)
+- a view of the ``INFORMATION_SCHEMA`` (or one of its columns) that needs a
+  feature, such as ``KEY_COLUMN_USAGE`` (F341) or ``COLUMNS.IS_UPDATABLE``
+  (T111)
+
+vsql finds what these names refer to only in these statements: a query, a
+cursor, ``DELETE``, ``INSERT`` from a query, ``UPDATE``, ``CREATE TABLE`` and
+``ALTER TABLE``. vsql flags nothing for a name that it cannot find yet, such as
+a table that does not exist. It also flags nothing after a dynamic parameter,
+which does not have a value yet.
 
 SQL-client Modules, Embedded SQL and Direct SQL
 -----------------------------------------------
 
-The language that can't be prepared has the same flagging, and is only compiled
-or parsed:
+The language that you cannot prepare has the same flagging. vsql only compiles
+or parses it:
 
 .. code-block:: v
 
@@ -53,27 +60,28 @@ or parsed:
 
    println(vsql.direct_features('SELECT CURRENT_SCHEMA FROM t;')!) // ['B021', 'F763']
 
-``features`` of a ``CompiledModule`` and of a
-``PrecompiledProgram`` are found from everything in the source, which includes
-the features of each statement, cursor and host parameter data type.
+The ``features`` of a ``CompiledModule`` and of a ``PrecompiledProgram`` come
+from all of the source. This includes the features of each statement, cursor
+and host parameter data type.
 
 ``direct_features`` is for a statement of ``Connection.direct`` and
-``Agent.direct``, which has the same errors if it isn't one statement that ends
-with a semicolon, or if it has a parameter. Unlike those, it doesn't execute the
-statement, so it doesn't need a connection.
+``Agent.direct``. It has the same errors as they do. Thus, the SQL must be one
+statement that ends with a semicolon, and it cannot have a parameter. But it does
+not execute the statement, so it does not need a connection.
 
-The SQL given to ``PREPARE`` or ``EXECUTE IMMEDIATE`` isn't flagged, since it's
-usually not known until the module is executed.
+vsql does not flag the SQL that you give to ``PREPARE`` or
+``EXECUTE IMMEDIATE``, because it is usually not known until the module runs.
 
 vsql Extensions
 ---------------
 
-The language that only vsql has is flagged with a Feature ID whose letter is
-``V``, which the standard reserves for implementation-defined features. Each
-Feature ID is ``VXXX-YY``: ``VXXX`` is what's extended and ``YY`` is each extension
-of it. The first digit of ``VXXX`` is the kind of thing that's extended:
+vsql flags the language that only vsql has with a Feature ID that starts with
+``V``. The standard keeps this letter for implementation-defined features. Each
+Feature ID is ``VXXX-YY``. ``VXXX`` is what vsql extends, and ``YY`` is each
+extension of it. The first digit of ``VXXX`` is the kind of thing that vsql
+extends:
 
-- ``V0XX``: A statement that isn't in the standard, such as ``EXPLAIN`` (see
+- ``V0XX``: A statement that is not in the standard, such as ``EXPLAIN`` (see
   :doc:`sql-flagging-v0xx`).
 - ``V1XX``: A statement of the standard, other than a query, such as
   ``DROP TABLE`` (see :doc:`sql-flagging-v1xx`).
@@ -83,17 +91,17 @@ of it. The first digit of ``VXXX`` is the kind of thing that's extended:
 - ``V4XX``: A function, by its category in :doc:`functions` (see
   :doc:`sql-flagging-v4xx`).
 - ``V5XX``: PostgreSQL compatibility, which only the clients of the server have
-  (see :doc:`server`), by its section of PostgreSQL's docs, such as the system
-  catalogs (see :doc:`sql-flagging-v5xx`).
-- ``V6XX``: An object in the database that isn't in the standard, such as a
-  view of the ``VSQL`` schema, or a change to an object of the standard (see
+  (see :doc:`server`). It is grouped by the section of the PostgreSQL docs,
+  such as the system catalogs (see :doc:`sql-flagging-v5xx`).
+- ``V6XX``: An object in the database that is not in the standard, such as a
+  view of the ``VSQL`` schema. Also, a change to an object of the standard (see
   :doc:`sql-flagging-v6xx`).
 - ``V7XX``: A data type (see :doc:`sql-flagging-v7xx`).
 
 Each page has a table of its Feature IDs, and then the Conformance Rules of
 each ``VXXX``, like the Conformance Rules of ISO/IEC 9075-2. A rule says what
-conforming SQL language can't contain without the feature, so it's the
-language that the flagger flags with that Feature ID.
+conforming SQL language cannot contain without the feature. Thus, the flagger
+flags that language with that Feature ID.
 
 .. toctree::
    :hidden:

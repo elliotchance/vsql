@@ -1,11 +1,13 @@
-V0XX: Statements That Aren't in the Standard
-============================================
+.. vernacular: checked
+
+V0XX: Statements That Are not in the Standard
+=============================================
 
 .. contents::
    :local:
    :depth: 1
 
-A statement that isn't in the standard, such as ``EXPLAIN``. See
+A statement that is not in the standard, such as ``EXPLAIN``. See
 :doc:`sql-flagging` for how the language is flagged.
 
 .. list-table::
@@ -235,8 +237,8 @@ V001: EXPLAIN
 
 ``EXPLAIN`` before a statement returns the plan of the statement (see
 :doc:`explain`). Only the first word of the statement is checked. ``EXPLAIN``
-before any other statement is an error when it's executed, so it isn't
-flagged. The ``EXPLAIN`` table function isn't flagged with V001, and
+before any other statement is an error when it is executed, so it is not
+flagged. The ``EXPLAIN`` table function is not flagged with V001, and
 ``VSQL.LAST_EXPLAIN`` is flagged with V603 (see :doc:`sql-flagging-v6xx`).
 
 **Conformance Rules**
@@ -268,7 +270,7 @@ flagged. The ``EXPLAIN`` table function isn't flagged with V001, and
 V002: CREATE INDEX
 ------------------
 
-The standard doesn't have indexes. Each ``CREATE INDEX`` is flagged with
+The standard does not have indexes. Each ``CREATE INDEX`` is flagged with
 V002-01, and also with the ID of each option that it has.
 
 **Conformance Rules**
@@ -304,7 +306,7 @@ V002-01, and also with the ID of each option that it has.
 V003: DROP INDEX
 ----------------
 
-The standard doesn't have indexes. Each ``DROP INDEX`` is flagged with
+The standard does not have indexes. Each ``DROP INDEX`` is flagged with
 V003-01, and also with V003-02 if it has ``IF EXISTS``.
 
 **Conformance Rules**
@@ -348,8 +350,7 @@ V005: CREATE VIRTUAL TABLE
 
 ``CREATE VIRTUAL TABLE`` gives the columns of a virtual table to
 ``create_virtual_table`` (see :ref:`language-v:Registering a Virtual Table`).
-It isn't a statement that can be executed. If it is executed, it's an error,
-but it's still flagged.
+If you execute it, it is an error, but vsql still flags it.
 
 **Conformance Rules**
 
@@ -360,33 +361,32 @@ but it's still flagged.
 
       CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2));
 
-   A query that reads a virtual table isn't flagged with V005-01.
+   A query that reads a virtual table is not flagged with V005-01.
 
 V006: SHOW STORAGE
 ------------------
 
 ``SHOW STORAGE`` returns the size of each table, index and the large objects of
 a table, or of the whole file (see :doc:`show-storage`). ``FOR`` is a list
-of the kinds of objects, and ``FOR``, ``LIKE``, ``IN`` and ``ORDER BY`` can be in
-any order.
-Each kind that it returns is flagged on its own, so ``ALL`` (or no ``FOR``) is
-flagged with V006-01, V006-02 and V006-03.
+of the kinds of objects. ``FOR``, ``LIKE``, ``IN`` and ``ORDER BY`` can be in
+any order. vsql flags each kind that it returns on its own. Thus, ``ALL`` (or
+no ``FOR``) is flagged with V006-01, V006-02 and V006-03.
 
 **Conformance Rules**
 
 1. Without Feature V006-01, "``SHOW STORAGE`` of ``TABLES``, also without
-   ``FOR`` or with ``ALL``", conforming SQL language shall not contain a ``SHOW
-   STORAGE`` statement that doesn't contain ``FOR``, or whose ``FOR`` contains
-   ``ALL`` or ``TABLES``.
+   ``FOR`` or with ``ALL``", conforming SQL language shall not contain a
+   ``SHOW STORAGE`` statement of ``TABLES``. This is a ``SHOW STORAGE`` without
+   ``FOR``, or whose ``FOR`` contains ``ALL`` or ``TABLES``.
 
    .. code-block:: sql
 
       SHOW STORAGE FOR TABLES;
 
 2. Without Feature V006-02, "``SHOW STORAGE`` of ``INDEXES``, also without
-   ``FOR`` or with ``ALL``", conforming SQL language shall not contain a ``SHOW
-   STORAGE`` statement that doesn't contain ``FOR``, or whose ``FOR`` contains
-   ``ALL`` or ``INDEXES``.
+   ``FOR`` or with ``ALL``", conforming SQL language shall not contain a
+   ``SHOW STORAGE`` statement of ``INDEXES``. This is a ``SHOW STORAGE``
+   without ``FOR``, or whose ``FOR`` contains ``ALL`` or ``INDEXES``.
 
    .. code-block:: sql
 
@@ -394,8 +394,8 @@ flagged with V006-01, V006-02 and V006-03.
 
 3. Without Feature V006-03, "``SHOW STORAGE`` of ``LARGE OBJECTS``, also
    without ``FOR`` or with ``ALL``", conforming SQL language shall not contain a
-   ``SHOW STORAGE`` statement that doesn't contain ``FOR``, or whose ``FOR``
-   contains ``ALL`` or ``LARGE OBJECTS``.
+   ``SHOW STORAGE`` statement of ``LARGE OBJECTS``. This is a ``SHOW STORAGE``
+   without ``FOR``, or whose ``FOR`` contains ``ALL`` or ``LARGE OBJECTS``.
 
    .. code-block:: sql
 
@@ -411,7 +411,7 @@ flagged with V006-01, V006-02 and V006-03.
 
       SHOW STORAGE FOR CATALOG;
 
-   ``FOR CATALOG`` can't have other kinds, ``LIKE`` or ``IN``.
+   ``FOR CATALOG`` cannot have other kinds, ``LIKE`` or ``IN``.
 
 5. Without Feature V006-05, "``SHOW STORAGE`` with ``LIKE``", conforming SQL
    language shall not contain a ``SHOW STORAGE`` statement that contains
@@ -434,8 +434,9 @@ flagged with V006-01, V006-02 and V006-03.
    This example is also flagged with V006-02.
 
 7. Without Feature V006-07, "``SHOW STORAGE`` with ``ORDER BY``", conforming
-   SQL language shall not contain a ``SHOW STORAGE`` statement that contains
-   ``ORDER BY`` and a list of the names of the columns of its result.
+   SQL language shall not contain a ``SHOW STORAGE`` statement with
+   ``ORDER BY``. The ``ORDER BY`` has a list of the names of the columns of
+   the result.
 
    .. code-block:: sql
 
@@ -447,7 +448,7 @@ V007: SHOW FUNCTIONS
 --------------------
 
 ``SHOW FUNCTIONS`` returns the prototype of each function (see
-:doc:`show-functions`). It's flagged only with V007, and not with the
+:doc:`show-functions`). It is flagged only with V007, and not with the
 features of the query that it executes.
 
 **Conformance Rules**
@@ -471,7 +472,7 @@ V008: SHOW SCHEMAS
 ------------------
 
 ``SHOW SCHEMAS`` returns the name of each schema of the current catalog (see
-:doc:`show-schemas`). It's flagged only with V008, and not with the
+:doc:`show-schemas`). It is flagged only with V008, and not with the
 features of the query that it executes.
 
 **Conformance Rules**
@@ -498,7 +499,7 @@ V009: SHOW SEQUENCES
 --------------------
 
 ``SHOW SEQUENCES`` returns the name of each sequence of a schema (see
-:doc:`show-sequences`). ``LIKE`` and ``IN`` can be in any order. It's
+:doc:`show-sequences`). ``LIKE`` and ``IN`` can be in any order. It is
 flagged only with V009, and not with the features of the query that it
 executes.
 
@@ -534,7 +535,7 @@ V010: SHOW TABLES
 -----------------
 
 ``SHOW TABLES`` returns the name of each base table of a schema (see
-:doc:`show-tables`). ``LIKE`` and ``IN`` can be in any order. It's
+:doc:`show-tables`). ``LIKE`` and ``IN`` can be in any order. It is
 flagged only with V010, and not with the features of the query that it
 executes.
 
@@ -572,7 +573,7 @@ V011: SHOW VIEWS
 ----------------
 
 ``SHOW VIEWS`` returns the name of each view of a schema (see
-:doc:`show-views`). ``LIKE`` and ``IN`` can be in any order. It's flagged
+:doc:`show-views`). ``LIKE`` and ``IN`` can be in any order. It is flagged
 only with V011, and not with the features of the query that it executes.
 
 **Conformance Rules**
@@ -676,7 +677,7 @@ V015: SHOW EXPLAIN
 
 ``SHOW EXPLAIN`` returns the steps of the plan of the statement before it, with
 what happened when each step ran (see :doc:`show-explain`). It reads
-``VSQL.LAST_EXPLAIN``, but it's flagged only with V015.
+``VSQL.LAST_EXPLAIN``, but it is flagged only with V015.
 
 **Conformance Rules**
 
@@ -694,7 +695,7 @@ V016: SHOW OPTIMIZATIONS
 
 ``SHOW OPTIMIZATIONS`` returns the code and description of each query
 optimization (see :doc:`show-optimizations`). It reads
-``VSQL.OPTIMIZATIONS``, but it's flagged only with V016.
+``VSQL.OPTIMIZATIONS``, but it is flagged only with V016.
 
 **Conformance Rules**
 
@@ -741,7 +742,7 @@ V019: SHOW COSTS
 ----------------
 
 ``SHOW COSTS`` returns the weights of the costs of the current catalog (see
-:doc:`show-costs`). It reads ``VSQL.COSTS``, but it's flagged only with
+:doc:`show-costs`). It reads ``VSQL.COSTS``, but it is flagged only with
 V019.
 
 **Conformance Rules**

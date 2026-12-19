@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V4XX: Functions
 ===============
 
@@ -101,8 +103,8 @@ the language is flagged.
 
    * - ``V403-01``
      - ``MOD`` with an argument that contains a literal that has a scale or is
-       approximate, such as ``MOD(5.5, 2)``. It's only flagged from the syntax,
-       so a column of such a type isn't flagged.
+       approximate, such as ``MOD(5.5, 2)``. It is only flagged from the syntax,
+       so a column of such a type is not flagged.
 
    * - ``V403-02``
      - ``ROUND``.
@@ -581,15 +583,15 @@ the language is flagged.
 Most of these functions are routines of the ``VSQL`` schema. vsql flags a call
 of one when it finds the function that the call uses (the "Catalog Lookup"
 extent of checking, see :doc:`sql-flagging`). Thus, a column with the same name
-isn't flagged. A function that you register with the same name, but with other
-parameter types, isn't flagged either. Some functions are parsed from their
-syntax, such as ``IF`` and ``EXTRACT``, and each rule says when that's so.
+is not flagged. A function that you register with the same name, but with other
+parameter types, is not flagged either. Some functions are parsed from their
+syntax, such as ``IF`` and ``EXTRACT``, and each rule says when that is so.
 
 V401: Conditional Functions
 ---------------------------
 
 The conditional functions choose a value from a condition (see
-:doc:`functions-conditional`). ``IF`` isn't a reserved word, so ``IF`` is only
+:doc:`functions-conditional`). ``IF`` is not a reserved word, so ``IF`` is only
 the function when a ``(`` comes after it.
 
 **Conformance Rules**
@@ -609,7 +611,7 @@ V402: Date and Time Functions
 
 The date and time functions make, change and read datetimes (see
 :doc:`functions-date-and-time`). The fields of ``EXTRACT`` that the standard
-doesn't have are parsed from the syntax. Each of them also needs F052, as all
+does not have are parsed from the syntax. Each of them also needs F052, as all
 of ``EXTRACT`` does.
 
 **Conformance Rules**
@@ -623,7 +625,7 @@ of ``EXTRACT`` does.
 
       VALUES NOW();
 
-   ``CURRENT_TIMESTAMP`` is almost the same in standard SQL. But it doesn't
+   ``CURRENT_TIMESTAMP`` is almost the same in standard SQL. But it does not
    change during the statement, and ``NOW()`` does.
 
 2. Without Feature V402-02, "``EXTRACT(DOW FROM ...)``", conforming SQL language
@@ -763,7 +765,7 @@ of ``EXTRACT`` does.
 
 19. Without Feature V402-19, "``EXTRACT(TIMEZONE FROM ...)``", conforming SQL
     language shall not contain an ``<extract expression>`` whose ``<extract
-    field>`` is ``TIMEZONE``. It's also flagged with F411, like
+    field>`` is ``TIMEZONE``. It is also flagged with F411, like
     ``TIMEZONE_HOUR``.
 
     .. code-block:: sql
@@ -808,7 +810,7 @@ of ``EXTRACT`` does.
 V403: Mathematical Functions
 ----------------------------
 
-The mathematical functions that the standard doesn't have (see
+The mathematical functions that the standard does not have (see
 :doc:`functions-arithmetic`, :doc:`functions-exponent-and-logarithm`,
 :doc:`functions-rounding`, :doc:`functions-trigonometric`,
 :doc:`functions-random` and :doc:`functions-error-and-gamma`). ``MOD`` is in
@@ -818,10 +820,10 @@ the standard, but only for exact numbers with a scale of 0.
 
 1. Without Feature V403-01, "``MOD`` with an argument that contains a literal
    that has a scale or is approximate", conforming SQL language shall not
-   contain a ``<modulus expression>`` with an argument that contains an
-   ``<exact numeric literal>`` with a scale greater than 0, or an
+   contain a ``<modulus expression>`` with such a literal in an argument. This
+   literal is an ``<exact numeric literal>`` with a scale greater than 0, or an
    ``<approximate numeric literal>``. Only a literal in the arithmetic of the
-   argument is found. A column, a ``CAST`` or a function call isn't looked
+   argument is found. A column, a ``CAST`` or a function call is not looked
    into.
 
    .. code-block:: sql
@@ -984,7 +986,7 @@ the standard, but only for exact numbers with a scale of 0.
 
 24. Without Feature V403-24, "``RANDOM`` with a minimum and maximum",
     conforming SQL language shall not contain a ``<routine invocation>`` of
-    ``RANDOM`` with two arguments. It isn't flagged with V403-06.
+    ``RANDOM`` with two arguments. It is not flagged with V403-06.
 
     .. code-block:: sql
 
@@ -1029,20 +1031,20 @@ the standard, but only for exact numbers with a scale of 0.
 V404: String Functions
 ----------------------
 
-The string functions that the standard doesn't have (see
+The string functions that the standard does not have (see
 :doc:`functions-string`, :doc:`functions-encoding`,
 :doc:`functions-fuzzy-matching` and :doc:`functions-quoting-and-escaping`).
 ``TRIM`` and ``TRANSLATE`` are reserved words, so their extensions are parsed
-from the syntax. ``LEFT`` and ``RIGHT`` are also reserved words, but they're
-functions when a ``(`` comes after them. A join, such as ``LEFT JOIN``, isn't
+from the syntax. ``LEFT`` and ``RIGHT`` are also reserved words, but they are
+functions when a ``(`` comes after them. A join, such as ``LEFT JOIN``, is not
 flagged.
 
 **Conformance Rules**
 
 1. Without Feature V404-01, "``TRIM`` with only ``FROM``", conforming SQL
    language shall not contain a ``<trim function>`` whose ``<trim operands>``
-   are ``FROM`` and a ``<trim source>``, without a ``<trim specification>``
-   or a ``<trim character>``.
+   are only ``FROM`` and a ``<trim source>``. Thus, there is no
+   ``<trim specification>`` or ``<trim character>``.
 
    .. code-block:: sql
 
@@ -1099,7 +1101,7 @@ flagged.
 
    .. code-block:: sql
 
-      VALUES CONCAT('a', NULL, 'b');
+      VALUES CONCAT('a', CAST(NULL AS VARCHAR(1)), 'b');
 
    ``'a' || 'b'`` is the same in standard SQL, but a ``NULL`` operand of
    ``||`` makes the result ``NULL``.
@@ -1228,8 +1230,8 @@ flagged.
 V405: Aggregate Functions
 -------------------------
 
-The aggregate functions that the standard doesn't have (see
-:doc:`functions-aggregate`). Their names aren't reserved words.
+The aggregate functions that the standard does not have (see
+:doc:`functions-aggregate`). Their names are not reserved words.
 
 **Conformance Rules**
 
@@ -1476,7 +1478,7 @@ V412: Series Functions
 A function call in ``FROM`` is a table, such as ``GENERATE_SERIES(1, 3)`` (see
 :doc:`functions-series`). The table functions of the standard (T326) are
 different, and use ``TABLE (...)``. ``READ_DIR`` is also a function in
-``FROM``, but it's flagged with V416-09.
+``FROM``, but it is flagged with V416-09.
 
 **Conformance Rules**
 
@@ -1549,11 +1551,11 @@ connection (see :doc:`functions-diagnostics`). A ``<get diagnostics
 statement>`` reads the same items in standard SQL, such as ``GET DIAGNOSTICS
 :n = ROW_COUNT``.
 
-``DIAGNOSTICS`` isn't a reserved word, so ``DIAGNOSTICS`` is only the function
+``DIAGNOSTICS`` is not a reserved word, so ``DIAGNOSTICS`` is only the function
 when a ``(`` comes after it. The parser flags each item with its own Feature
-ID, in the order of the statement information items (Table 37) and then the
-condition information items (Table 38) of ISO/IEC 9075-2. The name of the item
-isn't case sensitive.
+ID. The Feature IDs are in the order of the statement information items
+(Table 37), and then the condition information items (Table 38) of ISO/IEC
+9075-2. The name of the item is not case sensitive.
 
 **Conformance Rules**
 
@@ -1963,8 +1965,8 @@ V417: IP Address Functions
 --------------------------
 
 The functions that convert an IPv4 or IPv6 address between its text and a
-binary string, and test if an address is in a CIDR range (see
-:doc:`functions-ip`).
+binary string. Also, the functions that test if an address is in a CIDR range
+(see :doc:`functions-ip`).
 
 **Conformance Rules**
 

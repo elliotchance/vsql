@@ -71,3 +71,5 @@ LOCATE | tn | files: /docs/compatibility-mysql.rst
 combined via table operators | tn | files: /docs/sql-compliance-9075-2.rst
 statement performed by non-owner | tn | files: /docs/sql-compliance-9075-2.rst
 Additional translation documentation | tn | files: /docs/sql-compliance-9075-11.rst
+# The SQL language that a Conformance Rule of the SQL standard is about.
+conforming SQL language | tn

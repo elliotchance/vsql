@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V1XX: Statements of the Standard
 ================================
 
@@ -34,18 +36,18 @@ for how the language is flagged.
      - ``CREATE TABLE IF NOT EXISTS`` (see :doc:`create-table`).
 
    * - ``V103-02``
-     - ``CREATE TABLE AS`` with a query that isn't in parentheses (see
+     - ``CREATE TABLE AS`` with a query that is not in parentheses (see
        :doc:`create-table`).
 
    * - ``V103-03``
-     - ``CREATE TABLE AS`` without ``WITH DATA`` or ``WITH NO DATA`` (it's
+     - ``CREATE TABLE AS`` without ``WITH DATA`` or ``WITH NO DATA`` (it is
        ``WITH DATA``).
 
    * - ``V104``
      - ``DROP TABLE``.
 
    * - ``V104-01``
-     - ``DROP TABLE`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+     - ``DROP TABLE`` without ``CASCADE`` or ``RESTRICT`` (it is ``RESTRICT``).
 
    * - ``V104-02``
      - ``DROP TABLE IF EXISTS`` (see :doc:`drop-table`).
@@ -54,10 +56,10 @@ for how the language is flagged.
      - ``ALTER TABLE``.
 
    * - ``V105-01``
-     - ``DROP COLUMN`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+     - ``DROP COLUMN`` without ``CASCADE`` or ``RESTRICT`` (it is ``RESTRICT``).
 
    * - ``V105-02``
-     - ``DROP CONSTRAINT`` without ``CASCADE`` or ``RESTRICT`` (it's
+     - ``DROP CONSTRAINT`` without ``CASCADE`` or ``RESTRICT`` (it is
        ``RESTRICT``).
 
    * - ``V106``
@@ -70,7 +72,7 @@ for how the language is flagged.
      - ``DROP SEQUENCE``.
 
    * - ``V107-01``
-     - ``DROP SEQUENCE`` without ``CASCADE`` or ``RESTRICT`` (it's
+     - ``DROP SEQUENCE`` without ``CASCADE`` or ``RESTRICT`` (it is
        ``RESTRICT``).
 
    * - ``V107-02``
@@ -152,7 +154,7 @@ for how the language is flagged.
      - ``DROP VIEW`` (see :doc:`drop-view`).
 
    * - ``V119-01``
-     - ``DROP VIEW`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+     - ``DROP VIEW`` without ``CASCADE`` or ``RESTRICT`` (it is ``RESTRICT``).
 
    * - ``V122``
      - ``CREATE FUNCTION`` (see :doc:`create-function`).
@@ -180,7 +182,7 @@ V102: DROP SCHEMA
 -----------------
 
 The ``DROP SCHEMA`` of the standard always drops the schema. vsql can also skip
-it when the schema doesn't exist. ``DROP SCHEMA`` always needs ``CASCADE`` or
+it when the schema does not exist. ``DROP SCHEMA`` always needs ``CASCADE`` or
 ``RESTRICT``, the same as in the standard.
 
 **Conformance Rules**
@@ -212,9 +214,9 @@ vsql can skip a table that already exists. A ``CREATE TABLE`` with ``AS`` (the
    The ``AS`` form is flagged too, such as
    ``CREATE TABLE IF NOT EXISTS u AS (SELECT x FROM t) WITH DATA``.
 
-2. Without Feature V103-02, "``CREATE TABLE AS`` with a query that isn't in
+2. Without Feature V103-02, "``CREATE TABLE AS`` with a query that is not in
    parentheses", conforming SQL language shall not contain an
-   ``<as subquery clause>`` that contains a ``<query expression>`` that isn't a
+   ``<as subquery clause>`` that contains a ``<query expression>`` that is not a
    ``<table subquery>``.
 
    .. code-block:: sql
@@ -225,8 +227,8 @@ vsql can skip a table that already exists. A ``CREATE TABLE`` with ``AS`` (the
    SQL.
 
 3. Without Feature V103-03, "``CREATE TABLE AS`` without ``WITH DATA`` or
-   ``WITH NO DATA`` (it's ``WITH DATA``)", conforming SQL language shall not
-   contain an ``<as subquery clause>`` that doesn't contain a
+   ``WITH NO DATA`` (it is ``WITH DATA``)", conforming SQL language shall not
+   contain an ``<as subquery clause>`` that does not contain a
    ``<with or without data>``.
 
    .. code-block:: sql
@@ -241,14 +243,14 @@ V104: DROP TABLE
 ----------------
 
 The ``DROP TABLE`` of the standard always needs ``CASCADE`` or ``RESTRICT``,
-and always drops the table. ``CASCADE`` isn't flagged with V104 (it needs
+and always drops the table. ``CASCADE`` is not flagged with V104 (it needs
 F032).
 
 **Conformance Rules**
 
 1. Without Feature V104-01, "``DROP TABLE`` without ``CASCADE`` or
-   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
-   a ``<drop table statement>`` that doesn't contain a ``<drop behavior>``.
+   ``RESTRICT`` (it is ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop table statement>`` that does not contain a ``<drop behavior>``.
 
    .. code-block:: sql
 
@@ -270,13 +272,13 @@ V105: ALTER TABLE
 
 In the standard, a ``DROP COLUMN`` or ``DROP CONSTRAINT`` of an ``ALTER TABLE``
 always needs ``CASCADE`` or ``RESTRICT``. The other actions of ``ALTER TABLE``
-aren't flagged with V105.
+are not flagged with V105.
 
 **Conformance Rules**
 
 1. Without Feature V105-01, "``DROP COLUMN`` without ``CASCADE`` or
-   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
-   a ``<drop column definition>`` that doesn't contain a ``<drop behavior>``.
+   ``RESTRICT`` (it is ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop column definition>`` that does not contain a ``<drop behavior>``.
 
    .. code-block:: sql
 
@@ -286,8 +288,8 @@ aren't flagged with V105.
    SQL. ``DROP price`` (without ``COLUMN``) is flagged the same way.
 
 2. Without Feature V105-02, "``DROP CONSTRAINT`` without ``CASCADE`` or
-   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
-   a ``<drop table constraint definition>`` that doesn't contain a
+   ``RESTRICT`` (it is ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop table constraint definition>`` that does not contain a
    ``<drop behavior>``.
 
    .. code-block:: sql
@@ -322,8 +324,8 @@ and always drops the sequence.
 **Conformance Rules**
 
 1. Without Feature V107-01, "``DROP SEQUENCE`` without ``CASCADE`` or
-   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
-   a ``<drop sequence generator statement>`` that doesn't contain a
+   ``RESTRICT`` (it is ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop sequence generator statement>`` that does not contain a
    ``<drop behavior>``.
 
    .. code-block:: sql
@@ -348,13 +350,13 @@ V108: DECLARE CURSOR
 In the standard, a cursor is only in an SQL-client module or an embedded SQL
 program. vsql also has cursors in direct SQL, such as in the CLI or a
 connection of a client. vsql compiles an embedded SQL program into a module,
-so V108 to V113 aren't flagged in a module or an embedded SQL program.
+so V108 to V113 are not flagged in a module or an embedded SQL program.
 
 **Conformance Rules**
 
 1. Without Feature V108-01, "``DECLARE CURSOR`` outside of an SQL-client
    module", conforming SQL language shall not contain a ``<declare cursor>``
-   that isn't in an ``<SQL-client module definition>`` or an
+   that is not in an ``<SQL-client module definition>`` or an
    ``<embedded SQL host program>``.
 
    .. code-block:: sql
@@ -370,7 +372,7 @@ V109: OPEN
 **Conformance Rules**
 
 1. Without Feature V109-01, "``OPEN`` outside of an SQL-client module",
-   conforming SQL language shall not contain an ``<open statement>`` that isn't
+   conforming SQL language shall not contain an ``<open statement>`` that is not
    in an ``<SQL-client module definition>`` or an
    ``<embedded SQL host program>``.
 
@@ -383,14 +385,14 @@ V110: FETCH
 
 In the standard, a ``FETCH`` always puts the values of the row into targets
 with ``INTO``. In direct SQL, vsql returns the row instead. A ``FETCH`` in an
-SQL-client module or an embedded SQL program always has ``INTO``, so it isn't
+SQL-client module or an embedded SQL program always has ``INTO``, so it is not
 flagged with V110.
 
 **Conformance Rules**
 
 1. Without Feature V110-01, "``FETCH`` without ``INTO`` (the row is
    returned)", conforming SQL language shall not contain a ``<fetch statement>``
-   that doesn't contain ``INTO <fetch target list>``.
+   that does not contain ``INTO <fetch target list>``.
 
    .. code-block:: sql
 
@@ -407,7 +409,7 @@ V111: CLOSE
 **Conformance Rules**
 
 1. Without Feature V111-01, "``CLOSE`` outside of an SQL-client module",
-   conforming SQL language shall not contain a ``<close statement>`` that isn't
+   conforming SQL language shall not contain a ``<close statement>`` that is not
    in an ``<SQL-client module definition>`` or an
    ``<embedded SQL host program>``.
 
@@ -418,15 +420,15 @@ V111: CLOSE
 V112: DELETE
 ------------
 
-A ``DELETE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it's an
+A ``DELETE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it is an
 extension, the same as ``DECLARE CURSOR`` (see V108). A ``DELETE`` with a
-search condition isn't flagged with V112.
+search condition is not flagged with V112.
 
 **Conformance Rules**
 
 1. Without Feature V112-01, "``DELETE ... WHERE CURRENT OF`` outside of an
    SQL-client module", conforming SQL language shall not contain a
-   ``<delete statement: positioned>`` that isn't in an
+   ``<delete statement: positioned>`` that is not in an
    ``<SQL-client module definition>`` or an ``<embedded SQL host program>``.
 
    .. code-block:: sql
@@ -436,15 +438,15 @@ search condition isn't flagged with V112.
 V113: UPDATE
 ------------
 
-An ``UPDATE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it's an
+An ``UPDATE`` with ``WHERE CURRENT OF`` uses a cursor. In direct SQL, it is an
 extension, the same as ``DECLARE CURSOR`` (see V108). An ``UPDATE`` with a
-search condition isn't flagged with V113.
+search condition is not flagged with V113.
 
 **Conformance Rules**
 
 1. Without Feature V113-01, "``UPDATE ... WHERE CURRENT OF`` outside of an
    SQL-client module", conforming SQL language shall not contain an
-   ``<update statement: positioned>`` that isn't in an
+   ``<update statement: positioned>`` that is not in an
    ``<SQL-client module definition>`` or an ``<embedded SQL host program>``.
 
    .. code-block:: sql
@@ -454,7 +456,7 @@ search condition isn't flagged with V113.
 V114: START TRANSACTION
 -----------------------
 
-``BEGIN`` is an alias of ``START TRANSACTION``. It's also flagged with T241,
+``BEGIN`` is an alias of ``START TRANSACTION``. It is also flagged with T241,
 the same as ``START TRANSACTION``.
 
 **Conformance Rules**
@@ -475,7 +477,7 @@ V115: COMMIT
 ------------
 
 ``COMMIT TRANSACTION`` and ``END`` are aliases of ``COMMIT``. ``COMMIT WORK``
-is in the standard, so it isn't flagged with V115.
+is in the standard, so it is not flagged with V115.
 
 **Conformance Rules**
 
@@ -487,7 +489,7 @@ is in the standard, so it isn't flagged with V115.
 
       COMMIT TRANSACTION;
 
-   ``COMMIT`` is the same in standard SQL. ``COMMIT TRANSACTION`` can't have
+   ``COMMIT`` is the same in standard SQL. ``COMMIT TRANSACTION`` cannot have
    ``AND CHAIN``.
 
 2. Without Feature V115-02, "``END`` instead of ``COMMIT``", conforming SQL
@@ -504,7 +506,7 @@ V116: ROLLBACK
 --------------
 
 ``ROLLBACK TRANSACTION`` and ``ABORT`` are aliases of ``ROLLBACK``.
-``ROLLBACK WORK`` is in the standard, so it isn't flagged with V116.
+``ROLLBACK WORK`` is in the standard, so it is not flagged with V116.
 
 **Conformance Rules**
 
@@ -516,7 +518,7 @@ V116: ROLLBACK
 
       ROLLBACK TRANSACTION;
 
-   ``ROLLBACK`` is the same in standard SQL. ``ROLLBACK TRANSACTION`` can't
+   ``ROLLBACK`` is the same in standard SQL. ``ROLLBACK TRANSACTION`` cannot
    have ``AND CHAIN`` or a ``<savepoint clause>``.
 
 2. Without Feature V116-02, "``ABORT`` instead of ``ROLLBACK``", conforming SQL
@@ -578,13 +580,13 @@ V119: DROP VIEW
 ---------------
 
 The ``DROP VIEW`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
-``CASCADE`` isn't flagged with V119 (it needs F032).
+``CASCADE`` is not flagged with V119 (it needs F032).
 
 **Conformance Rules**
 
 1. Without Feature V119-01, "``DROP VIEW`` without ``CASCADE`` or
-   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
-   a ``<drop view statement>`` that doesn't contain a ``<drop behavior>``.
+   ``RESTRICT`` (it is ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop view statement>`` that does not contain a ``<drop behavior>``.
 
    .. code-block:: sql
 

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V6XX: Objects of the Database
 =============================
 
@@ -5,14 +7,14 @@ V6XX: Objects of the Database
    :local:
    :depth: 1
 
-An object in the database that isn't in the standard, such as a view of the
-``VSQL`` schema, or a change to an object of the standard, such as a new view
-of ``INFORMATION_SCHEMA``. Each ``VXXX`` is the objects of one subject, such as
-the views of ``VACUUM``. See :doc:`sql-flagging` for how the language is
+An object in the database that is not in the standard, such as a view of the
+``VSQL`` schema. Also, a change to an object of the standard, such as a new
+view of ``INFORMATION_SCHEMA``. Each ``VXXX`` is the objects of one subject,
+such as the views of ``VACUUM``. See :doc:`sql-flagging` for how the language is
 flagged.
 
 A view of the ``VSQL`` schema (see :doc:`vsql-schema`) is flagged when a
-``<table reference>`` references it, at catalog lookup. It isn't flagged when a
+``<table reference>`` references it, at catalog lookup. It is not flagged when a
 statement changes it, such as a ``VACUUM`` that changes ``VSQL.LAST_VACUUM``.
 
 .. list-table::
@@ -73,7 +75,7 @@ V601: Functions
 ---------------
 
 The views of the functions that can be called, and their parameters (see
-:doc:`vsql-schema`). ``SHOW FUNCTIONS`` reads ``VSQL.FUNCTIONS``, but it's
+:doc:`vsql-schema`). ``SHOW FUNCTIONS`` reads ``VSQL.FUNCTIONS``, but it is
 flagged only with V007 (see :doc:`sql-flagging-v0xx`).
 
 **Conformance Rules**
@@ -94,7 +96,7 @@ flagged only with V007 (see :doc:`sql-flagging-v0xx`).
 
       SELECT * FROM vsql.function_parameters WHERE specific_name = 'GCD_1';
 
-   The name ``FUNCTION_PARAMETERS`` is longer than 18 characters, so it's also
+   The name ``FUNCTION_PARAMETERS`` is longer than 18 characters, so it is also
    flagged with F391.
 
 V602: VACUUM
@@ -122,14 +124,14 @@ The views of the results of the last ``VACUUM`` and ``VACUUM ANALYZE`` (see
 
       SELECT * FROM vsql.last_vacuum_analyze;
 
-   The name ``LAST_VACUUM_ANALYZE`` is longer than 18 characters, so it's also
+   The name ``LAST_VACUUM_ANALYZE`` is longer than 18 characters, so it is also
    flagged with F391.
 
 V603: EXPLAIN
 -------------
 
 The view of the plan of the last statement that planned a query, with what
-happened when each step ran (see :ref:`explain:After a Statement Runs`), and
+occurred when each step ran (see :ref:`explain:After a Statement Runs`). Also,
 the view of the codes of the query optimizations (see
 :doc:`query-optimizations`). The ``EXPLAIN`` statement is flagged with V001,
 ``SHOW EXPLAIN`` with V015 and ``SHOW OPTIMIZATIONS`` with V016 (see

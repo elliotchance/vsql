@@ -29,6 +29,12 @@ jobs:
           docker run --rm vsql-test version
           echo "VALUES 1;" | docker run --rm -i vsql-test cli :memory: | grep -x "1 row.*"
 
+      # A patch for an older minor version (see newest-tag.sh) only gets its
+      # own version and its major.minor, not "latest" or the major version.
+      - name: Newest tag
+        id: newest
+        run: echo "newest=$(.github/workflows/retry.sh .github/workflows/newest-tag.sh ${{ github.ref_name }})" >> $GITHUB_OUTPUT
+
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@v6
@@ -38,7 +44,9 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=semver,pattern={{major}},enable=${{ steps.newest.outputs.newest }}
+          flavor: |
+            latest=${{ steps.newest.outputs.newest }}
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v4

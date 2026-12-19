@@ -712,6 +712,8 @@ Extension Key Words
 
    * ``ANALYZE``
    * ``COMPACT``
+   * ``FLOAT4``
+   * ``FLOAT8``
    * ``IF``
    * ``ILIKE``
    * ``INDEX``

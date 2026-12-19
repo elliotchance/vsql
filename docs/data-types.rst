@@ -60,12 +60,12 @@ in the ``INFORMATION_SCHEMA``):
     - The same as ``NUMERIC``
 
   * - ``REAL``
-    -
+    - ``FLOAT4``
     -
     - -3.4e+38 to 3.4e+38
 
   * - ``DOUBLE PRECISION``
-    - ``FLOAT``, ``FLOAT(p)``
+    - ``DOUBLE``, ``FLOAT``, ``FLOAT(p)``, ``FLOAT8``
     - Precision *p* from 1 to 53, which is ignored.
     - -1.7e+308 to +1.7e+308
 

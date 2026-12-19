@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Lexical Structure
 =================
 
@@ -5,10 +7,10 @@ Lexical Structure
 
 An SQL statement is a sequence of tokens: keywords (such as ``SELECT``), names
 (such as ``my_table``), literals (such as ``123`` or ``'hello'``) and symbols
-(such as ``+``, ``<=`` or ``(``). Tokens can be separated by white space and
-comments, which are otherwise ignored.
+(such as ``+``, ``<=`` or ``(``). White space and comments can separate
+tokens. Otherwise, they are ignored.
 
-Keywords and names that aren't in double quotes are not case sensitive, so
+Keywords and names that are not in double quotes are not case sensitive, so
 ``select``, ``Select`` and ``SELECT`` are the same keyword. The reserved words
 are listed in :doc:`keywords`.
 
@@ -16,7 +18,7 @@ White Space
 -----------
 
 A separator is needed between two tokens that would otherwise run together, such
-as a keyword followed by a name or a number. It isn't needed next to a symbol, so
+as a keyword followed by a name or a number. It is not needed next to a symbol, so
 ``count(*)`` and ``count ( * )`` are the same:
 
 .. code-block:: sql
@@ -28,17 +30,21 @@ as a keyword followed by a name or a number. It isn't needed next to a symbol, s
     2;
   -- COL1: 3
 
-White space is any Unicode space character (the general categories Zs, Zl and
-Zp, such as a no-break space or an ideographic space), a tab, a line feed, a
-vertical tab, a form feed, a carriage return or a next line (U+0085). Any other
-character that isn't part of a token is an error:
+White space is one of these:
+
+- a Unicode space character (the general categories Zs, Zl and Zp, such as a
+  no-break space or an ideographic space)
+- a tab, a line feed, a vertical tab, a form feed or a carriage return
+- a next line (U+0085)
+
+Any other character that is not part of a token is an error:
 
 .. code-block:: sql
 
   VALUES 1 @;
   -- error 42601: syntax error: invalid character: @
 
-A statement that's empty, or only has white space and comments, is a syntax
+A statement that is empty, or only has white space and comments, is a syntax
 error.
 
 Comments
@@ -58,7 +64,8 @@ one can go anywhere white space can:
   */ 2;
   -- COL1: 3
 
-Bracketed comments can be nested, so each ``/*`` needs its own ``*/``. This
+A bracketed comment can contain other bracketed comments, so each ``/*``
+needs its own ``*/``. This
 makes it easy to comment out some SQL that already has a comment in it:
 
 .. code-block:: sql
@@ -66,14 +73,14 @@ makes it easy to comment out some SQL that already has a comment in it:
   VALUES 1 /* + 2 /* two */ */;
   -- COL1: 1
 
-A bracketed comment that isn't closed is an error:
+A bracketed comment that is not closed is an error:
 
 .. code-block:: sql
 
   VALUES 4/*2;
   -- error 42601: syntax error: unterminated comment: /*2
 
-After ``--`` the rest of the line is a comment, so a ``/*`` there doesn't start
+After ``--`` the rest of the line is a comment, so a ``/*`` there does not start
 a bracketed comment:
 
 .. code-block:: sql
@@ -83,13 +90,13 @@ a bracketed comment:
   -- COL1: 3
 
 Inside a string literal or a quoted name, ``--`` and ``/*`` are just text.
-``1--2`` is ``1`` followed by a comment, not ``1 - -2``.
+``1--2`` is ``1`` and then a comment, not ``1 - -2``.
 
 Literals
 --------
 
-A literal is a value written directly in a statement. Each kind of literal is
-described in more detail on the page for its type:
+A literal is a value that you write directly in a statement. The page for its
+type tells more about each kind of literal:
 
 .. list-table::
   :header-rows: 1
@@ -132,8 +139,8 @@ Numbers
 
 A number without a ``.`` or an exponent is an integer. It can also be
 hexadecimal (``0x``), octal (``0o``) or binary (``0b``), with the prefix in
-either case. An underscore can be put before any digit to make a number easier
-to read, but not at the end or next to another underscore:
+upper or lower case. To make a number easier to read, put an underscore before
+a digit. It cannot be at the end or next to a different underscore:
 
 .. code-block:: sql
 
@@ -143,8 +150,8 @@ to read, but not at the end or next to another underscore:
   VALUES 0xFG;
   -- error 42601: syntax error: invalid hexadecimal integer: 0xFG
 
-There can't be any white space inside a number, including around the ``E`` of an
-exponent. A sign in front of a number is an operator, so ``- 5`` is the same as
+There cannot be white space in a number, also not before or after the ``E`` of
+an exponent. A sign in front of a number is an operator, so ``- 5`` is the same as
 ``-5``.
 
 Strings
@@ -165,7 +172,7 @@ written twice. A string that starts with ``U&`` can contain Unicode escapes, and
   VALUES U&'caf!00e9' UESCAPE '!';
   -- COL1: café
 
-A binary string is ``X`` followed by hexadecimal digits in single quotes. Spaces
+A binary string is ``X`` and then hexadecimal digits in single quotes. Spaces
 between the digits are ignored:
 
 .. code-block:: sql
@@ -176,11 +183,13 @@ between the digits are ignored:
 String Continuation
 ^^^^^^^^^^^^^^^^^^^
 
-Two string literals that are separated by white space that includes a line
-break, or by a comment, are joined into one. A comment is the same as a line
-break, even when it is on one line. This works for character strings (including
-``N''`` and ``U&''``, where ``UESCAPE`` goes after the last part) and binary
-strings, where each part must have an even number of digits:
+Two string literals become one string when white space with a line break, or a
+comment, is between them. A comment is the same as a line break, also when it
+is on one line. This works for these strings:
+
+- character strings (also ``N''`` and ``U&''``, where ``UESCAPE`` goes after
+  the last part)
+- binary strings, where each part must have an even number of digits
 
 .. code-block:: sql
 

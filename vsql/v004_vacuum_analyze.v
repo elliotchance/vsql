@@ -230,6 +230,10 @@ fn (mut a VacuumAnalysis) freed(key []u8) {
 // It clears the rows of VSQL.LAST_VACUUM_ANALYZE (see
 // Connection.last_vacuum_analyze) first, so they are empty if it fails.
 fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Duration) !Result {
+	if percent := stmt.sample {
+		return stmt.analyze_sample(mut conn, elapsed_parse, percent)
+	}
+
 	return stmt.analyze_objects(mut conn, elapsed_parse, true)
 }
 
@@ -377,7 +381,7 @@ fn (a VacuumAnalysis) save_statistics(mut conn Connection, catalog_name string) 
 		// it.
 		if 'TABLE ${table_id}' !in a.unfinished
 			&& catalog.storage.tables.values().any(it.id == table_id) {
-			mut statistics := collector.statistics()
+			mut statistics := collector.statistics(1)
 			statistics.layout = TableLayout{
 				pages: i64((a.objects['TABLE ${table_id}'] or { AnalyzeCounts{} }).pages)
 				depth: path.len

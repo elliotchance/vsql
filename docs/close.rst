@@ -1,8 +1,9 @@
+.. vernacular: checked
+
 CLOSE
 =====
 
-``CLOSE`` closes a cursor that was opened with :doc:`open` (see
-:doc:`cursors`).
+``CLOSE`` closes a cursor that :doc:`open` opened (see :doc:`cursors`).
 
 .. contents::
 
@@ -13,17 +14,17 @@ Syntax
 
   CLOSE <cursor_name>
 
-The SQL standard only allows ``CLOSE`` in an SQL-client module (see
-:doc:`sql-client-modules`). Running it directly is a vsql extension,
-flagged by ``V111-01`` (see :doc:`sql-flagging`).
+The SQL standard lets you use ``CLOSE`` only in an SQL-client module (see
+:doc:`sql-client-modules`). To run it directly is a vsql extension, with the
+flag ``V111-01`` (see :doc:`sql-flagging`).
 
-``CLOSE`` closes the cursor, which can then be opened again. The cursor stays
-declared (see :doc:`declare-cursor`). A cursor that isn't open can't be closed
-(``24000``).
+``CLOSE`` closes the cursor. You can then open it again. The cursor stays
+declared (see :doc:`declare-cursor`). If the cursor is not open, the result is
+a ``24000`` error.
 
-A cursor is also closed when the transaction ends, unless it's ``WITH HOLD``
-and the transaction is committed. A ``WITH HOLD`` cursor is still closed by a
-``ROLLBACK``.
+A cursor also closes when the transaction ends, unless it is ``WITH HOLD`` and
+the transaction commits. A ``ROLLBACK`` also closes a ``WITH HOLD`` cursor. See
+:ref:`declare-cursor:WITH HOLD`.
 
 Examples
 --------

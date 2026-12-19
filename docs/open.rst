@@ -1,9 +1,10 @@
+.. vernacular: checked
+
 OPEN
 ====
 
-``OPEN`` runs the query of a cursor that was declared with
-:doc:`declare-cursor`, so that its rows can be read with :doc:`fetch` (see
-:doc:`cursors`).
+``OPEN`` runs the query of a cursor that :doc:`declare-cursor` declared. Then,
+:doc:`fetch` can read its rows (see :doc:`cursors`).
 
 .. contents::
 
@@ -14,20 +15,20 @@ Syntax
 
   OPEN <cursor_name>
 
-The SQL standard only allows ``OPEN`` in an SQL-client module (see
-:doc:`sql-client-modules`). Running it directly is a vsql extension,
-flagged by ``V109-01`` (see :doc:`sql-flagging`).
+The SQL standard lets you use ``OPEN`` only in an SQL-client module (see
+:doc:`sql-client-modules`). To run it directly is a vsql extension, with the
+flag ``V109-01`` (see :doc:`sql-flagging`).
 
-``OPEN`` runs the query, and the cursor is positioned before the first row. The
-rows of a cursor are found when it's opened, so a ``FETCH`` returns the row as
-it was then, even if it has been changed since.
+``OPEN`` runs the query, and puts the cursor before the first row. The query
+finds the rows of the cursor when the cursor opens. Thus, a ``FETCH`` gives the
+row as it was then, also if a statement changed it after that.
 
-A cursor that's already open can't be opened (``24000``). A cursor that was
-closed (see :doc:`close`) can be opened again.
+If the cursor is already open, the result is a ``24000`` error. You can open a
+cursor again after you close it (see :doc:`close`).
 
-A cursor is closed when the transaction ends (unless it's ``WITH HOLD`` and the
-transaction is committed), so a cursor is usually opened inside of
-``START TRANSACTION`` (see :doc:`start-transaction`).
+A cursor closes when the transaction ends, unless it is ``WITH HOLD`` and the
+transaction commits (see :ref:`declare-cursor:WITH HOLD`). Thus, you usually
+open a cursor in a ``START TRANSACTION`` (see :doc:`start-transaction`).
 
 Examples
 --------

@@ -27,7 +27,7 @@ fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string
 	mut plan := create_plan(stmt, params, mut conn)!
 	conn.set_last_explain(plan)
 
-	return plan.explain(elapsed_parse)
+	return plan.explain(elapsed_parse, conn.cost_weights()!)
 }
 
 fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {

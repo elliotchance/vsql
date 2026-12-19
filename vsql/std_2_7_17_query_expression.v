@@ -624,7 +624,7 @@ fn (stmt QueryExpression) explain(mut conn Connection, params map[string]Value, 
 	mut plan := create_plan(stmt, params, mut conn)!
 	conn.set_last_explain(plan)
 
-	return plan.explain(elapsed_parse)
+	return plan.explain(elapsed_parse, conn.cost_weights()!)
 }
 
 struct OrderOperation {

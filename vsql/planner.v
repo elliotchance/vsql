@@ -2404,10 +2404,10 @@ fn (p Plan) columns() Columns {
 // explain is the result of the EXPLAIN statement, which is the same as
 // "SELECT step, description FROM EXPLAIN('...') ORDER BY step" (see
 // ExplainOperation). explain_rows are already in the order of their steps.
-fn (p Plan) explain(elapsed_parse time.Duration) Result {
+fn (p Plan) explain(elapsed_parse time.Duration, weights CostWeights) Result {
 	columns := explain_columns.filter(it.name.sub_entity_name in ['STEP', 'DESCRIPTION'])
 	mut rows := []Row{}
-	for row in p.explain_rows(LastExplain{}) {
+	for row in p.explain_rows(LastExplain{ weights: weights }) {
 		rows << new_row({
 			'STEP':        row.data.value('STEP')
 			'DESCRIPTION': row.data.value('DESCRIPTION')

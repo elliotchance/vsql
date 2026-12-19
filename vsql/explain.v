@@ -674,6 +674,7 @@ const explain_columns = [
 	explain_column('ESTIMATED_HASH_PROBES', .is_bigint),
 	explain_column('ESTIMATED_COST', .is_double_precision),
 	explain_column('ESTIMATE_SOURCE', .is_varchar),
+	explain_column('ESTIMATE_ERROR', .is_double_precision),
 	explain_column('OPTIMIZATIONS', .is_varchar),
 	explain_column('ACTUAL_ROWS', .is_bigint),
 	explain_column('ACTUAL_LOOPS', .is_bigint),
@@ -756,9 +757,8 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 	plan := create_plan(stmt, map[string]Value{}, mut o.conn)!
 	o.conn.set_last_explain(plan)
 
-	// ESTIMATED_COST uses the weights of the current catalog.
 	return plan.explain_rows(LastExplain{
-		weights: o.conn.catalog().storage.cost_weights()!.weights()
+		weights: o.conn.cost_weights()!
 	})
 }
 
@@ -969,6 +969,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 		mut actual_time := new_null_value(.is_double_precision)
 		mut actual_wait_time := new_null_value(.is_double_precision)
 		mut actual_cost := new_null_value(.is_double_precision)
+		mut estimate_error := new_null_value(.is_double_precision)
 		mut work := map[string]Value{}
 		for name in work_column_names {
 			work[name] = new_null_value(.is_bigint)
@@ -989,6 +990,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			actual_time = new_double_precision_value(f64(self_ns) / 1e9)
 			actual_wait_time = new_double_precision_value(f64(step.stats.wait_ns) / 1e9)
 			actual_cost = new_double_precision_value(last.weights.cost(step.operator, step.stats))
+			estimate_error = step.estimate_error()
 		}
 		mut values := {
 			'STEP':             new_integer_value(step.step)
@@ -999,9 +1001,10 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			'OBJECT_NAME':      optional_varchar(step.object_name)
 			'PREDICATE':        optional_varchar(step.predicate)
 			'BLOCKING':         new_boolean_value(step.blocking)
-			'DESCRIPTION':      new_varchar_value(step.description)
+			'DESCRIPTION':      new_varchar_value(step.description + step.estimate_text(last.weights))
 			'ESTIMATED_ROWS':   step.estimate.value()
 			'ESTIMATE_SOURCE':  step.estimate.source()
+			'ESTIMATE_ERROR':   estimate_error
 			'OPTIMIZATIONS':    optional_varchar(step_optimizations(step, plan.kept))
 			'ACTUAL_ROWS':      actual_rows
 			'ACTUAL_LOOPS':     actual_loops
@@ -1043,29 +1046,83 @@ fn (step PlanStep) estimated_values(weights CostWeights) map[string]Value {
 	}
 	loops := step.estimated_loops or { return values }
 	values['ESTIMATED_LOOPS'] = rounded_bigint(loops)
-	// There is no work without an estimate of the rows (see estimate_work).
-	w := step.estimated_work or { return values }
-	work := EstimatedWork{
-		rows_read:   w.rows_read * loops
-		pages_read:  w.pages_read * loops
-		evaluations: w.evaluations * loops
-		hash_probes: w.hash_probes * loops
-	}
+	work := step.total_estimated_work() or { return values }
 	values['ESTIMATED_ROWS_READ'] = rounded_bigint(work.rows_read)
 	values['ESTIMATED_PAGES_READ'] = rounded_bigint(work.pages_read)
 	values['ESTIMATED_EVALUATIONS'] = rounded_bigint(work.evaluations)
 	values['ESTIMATED_HASH_PROBES'] = rounded_bigint(work.hash_probes)
-	if rows := step.estimate.rows {
-		values['ESTIMATED_COST'] = new_double_precision_value(weights.work_cost(step.operator,
-			rows * loops, loops, work))
+	if cost := step.estimated_cost(weights) {
+		values['ESTIMATED_COST'] = new_double_precision_value(cost)
 	}
 
 	return values
 }
 
+// total_estimated_work is the estimated work of a step in all of its loops.
+// There is no work without an estimate of the rows (see estimate_work).
+fn (step PlanStep) total_estimated_work() ?EstimatedWork {
+	loops := step.estimated_loops?
+	w := step.estimated_work?
+	return EstimatedWork{
+		rows_read:   w.rows_read * loops
+		pages_read:  w.pages_read * loops
+		evaluations: w.evaluations * loops
+		hash_probes: w.hash_probes * loops
+	}
+}
+
+// estimated_cost is the ESTIMATED_COST of a step, in all of its loops.
+fn (step PlanStep) estimated_cost(weights CostWeights) ?f64 {
+	loops := step.estimated_loops?
+	work := step.total_estimated_work()?
+	return weights.work_cost(step.operator, step.estimate.rows? * loops, loops, work)
+}
+
 // rounded_bigint is an estimate rounded to a BIGINT.
 fn rounded_bigint(n f64) Value {
 	return new_bigint_value(i64(math.round(n)))
+}
+
+// cost_weights are the weights of the current catalog, for the ESTIMATED_COST
+// of EXPLAIN() and the EXPLAIN statement.
+fn (mut conn Connection) cost_weights() !CostWeights {
+	return conn.catalog().storage.cost_weights()!.weights()
+}
+
+// estimate_text is the estimate of a step, for its DESCRIPTION. It is empty
+// when the estimate does not use the statistics of a table, such as for
+// VALUES. The rows are "guessed" when a part of them is a guess
+// (see ESTIMATE_SOURCE).
+fn (step PlanStep) estimate_text(weights CostWeights) string {
+	rows := step.estimate.rows or { return '' }
+	if !step.estimate.uses_statistics {
+		return ''
+	}
+	mut text := if step.estimate.guessed { ' (guessed ' } else { ' (estimated ' }
+	n := i64(math.round(rows))
+	text += if n == 1 { '1 row' } else { '${n} rows' }
+	if loops := step.estimated_loops {
+		if loops != 1 {
+			text += ' in each of ${i64(math.round(loops))} loops'
+		}
+	}
+	if cost := step.estimated_cost(weights) {
+		text += ', cost ${cost:.1f}'
+	}
+
+	return text + ')'
+}
+
+// estimate_error is the ESTIMATE_ERROR of a step that ran: how many times more
+// or fewer rows each loop gave than ESTIMATED_ROWS. Each is at least 1, so
+// that a step without rows does not divide by 0. It is NULL without an
+// estimate.
+fn (step PlanStep) estimate_error() Value {
+	rows := step.estimate.rows or { return new_null_value(.is_double_precision) }
+	estimated := math.max(rows, 1)
+	actual := math.max(f64(step.stats.rows) / f64(step.stats.loops), 1)
+
+	return new_double_precision_value(math.max(estimated / actual, actual / estimated))
 }
 
 // step_optimizations are the codes of the optimizations of step, sorted and

@@ -250,3 +250,24 @@ VALUES f(CAST(? AS INTEGER));
 -- msg: CREATE FUNCTION 1
 -- #params VALUES f(CAST(2.0e0 AS INTEGER))
 -- COL1: 8
+
+-- # A parameter reference can be qualified with the routine name (feature
+-- # T325), with or without its schema. A wrong name is an error.
+CREATE FUNCTION f(x INTEGER, y INTEGER) RETURNS INTEGER CONTAINS SQL RETURN f.x + f.y;
+VALUES f(1, 2);
+CREATE FUNCTION g(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN public.g.x;
+VALUES g(4);
+CREATE FUNCTION h(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN h.y;
+CREATE FUNCTION i(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN other.x;
+-- msg: CREATE FUNCTION 1
+-- COL1: 3
+-- msg: CREATE FUNCTION 1
+-- COL1: 4
+-- error 42703: no such column: ":memory:".PUBLIC.H.Y
+-- error 42P01: no such table: ":memory:".PUBLIC.OTHER
+
+-- # The body cannot see the columns of the query that calls it.
+CREATE TABLE t (x INTEGER);
+CREATE FUNCTION k() RETURNS INTEGER CONTAINS SQL RETURN t.x;
+-- msg: CREATE TABLE 1
+-- error 42P01: no such table: ":memory:".PUBLIC.T

@@ -150,7 +150,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 // (see ViewUsage). It returns none if vsql cannot compile the body.
 fn (mut conn Connection) sql_function_usage(catalog_name string, function SqlFunction) ?ViewUsage {
 	mut usage := &ViewUsage{}
-	function.compile(mut conn, catalog_name, usage) or { return none }
+	function.compile(mut conn, catalog_name, usage, false) or { return none }
 
 	return *usage
 }

@@ -399,6 +399,8 @@ fn new_token_numbers() map[string]int {
 }
 
 fn (e Identifier) compile(mut c Compiler) !BoundExpr {
+	check_qualified_parameter(mut c, e)
+
 	// A name in an ORDER BY is the column of the result with that name, if
 	// there is one. This is also true if a table has a column with that name.
 	// The select list already permits that column, so the rules for a column in

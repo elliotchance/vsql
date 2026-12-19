@@ -1672,6 +1672,15 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 			}
 			conn.flag_foreign_keys(stmt, conn.resolve_identifier(stmt.table_name), 0)
 		}
+		SchemaFunction {
+			// The body of an SQL function is compiled at its definition, which
+			// flags its features (see SqlFunction.compile).
+			if body := stmt.return_statement {
+				name := conn.resolve_identifier(stmt.name)
+				f := stmt.sql_function(name, body)
+				f.compile(mut conn, name.catalog_name, unsafe { nil }, true) or {}
+			}
+		}
 		UpdateStatementPositioned {
 			conn.flag_set_clauses(stmt.table_name, stmt.set, params)
 		}

@@ -97,8 +97,8 @@ fn (f SqlFunction) func() Func {
 // parameter_table is a table with the name of the function, which has a column
 // for each parameter. The body is compiled with this table in scope. Thus, the
 // body can use a parameter by its name, or with the name of the function as
-// its qualifier. The values of a call are a row of this table (see
-// parameter_row).
+// its qualifier (Feature T325, see check_qualified_parameter). The values of a
+// call are a row of this table (see parameter_row).
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 17 and 18
 fn (f SqlFunction) parameter_table() Table {
@@ -156,10 +156,12 @@ fn (f SqlFunction) return_statement() !ReturnStatement {
 // - The routines that the body calls are not routines that a view uses (see
 //   ViewUsage).
 //
-// usage gets the routines that the body calls, unless it is nil.
+// usage gets the routines that the body calls, unless it is nil. at_definition
+// is true for the compile of CREATE FUNCTION, which flags the parameter
+// references that use Feature T325.
 //
 // ISO/IEC 9075-2:2023, 16.2, <return statement>, Syntax Rules, 2 and 4
-fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &ViewUsage) !BoundExpr {
+fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &ViewUsage, at_definition bool) !BoundExpr {
 	function := SqlFunction{
 		...f
 		name: Identifier{
@@ -193,6 +195,14 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 		context:   table.name
 		clause:    .routine_body
 		null_type: function.return_type
+		routine:   if at_definition {
+			RoutineScope{
+				name:       function.name
+				parameters: function.parameters.map(it.name)
+			}
+		} else {
+			RoutineScope{}
+		}
 	}
 	compiled := if value := body.value {
 		value.compile(mut c)!
@@ -310,7 +320,7 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 	c.check_deterministic('non-deterministic function ${e.function_name}')!
 	c.conn.vary_subqueries(0)
 
-	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil })!
+	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
 
 	return bound_expr('', function.return_type, args, RoutineData{
 		func:         &Func{

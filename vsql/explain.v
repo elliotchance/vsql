@@ -666,6 +666,7 @@ const explain_columns = [
 	explain_column('ESTIMATED_EVALUATIONS', .is_bigint),
 	explain_column('ESTIMATED_HASH_PROBES', .is_bigint),
 	explain_column('ESTIMATED_COST', .is_double_precision),
+	explain_column('ESTIMATE_SOURCE', .is_varchar),
 	explain_column('OPTIMIZATIONS', .is_varchar),
 	explain_column('ACTUAL_ROWS', .is_bigint),
 	explain_column('ACTUAL_LOOPS', .is_bigint),
@@ -993,6 +994,7 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			'BLOCKING':         new_boolean_value(step.blocking)
 			'DESCRIPTION':      new_varchar_value(step.description)
 			'ESTIMATED_ROWS':   step.estimate.value()
+			'ESTIMATE_SOURCE':  step.estimate.source()
 			'OPTIMIZATIONS':    optional_varchar(step_optimizations(step, plan.kept))
 			'ACTUAL_ROWS':      actual_rows
 			'ACTUAL_LOOPS':     actual_loops

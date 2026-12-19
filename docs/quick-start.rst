@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Quick Start
 ===========
 
@@ -9,7 +11,7 @@ Run Some SQL
 Download ``vsql`` for macOS, Linux or Windows from the
 `latest release <https://github.com/elliotchance/vsql/releases/latest>`_ and
 unzip it (or see :doc:`install` for other ways to get it). Then open a
-database, which creates the file if it doesn't exist:
+database. If the file does not exist, vsql creates it:
 
 .. code-block:: text
 
@@ -29,17 +31,28 @@ database, which creates the file if it doesn't exist:
 
    vsql> exit
 
-Use ``:memory:`` instead of a file name for a database that only lives in
-memory. See :doc:`cli` for the other commands, such as loading a file of SQL
-with ``vsql in``.
+For a database that is only in memory, use ``:memory:`` instead of a file
+name (see :doc:`in-memory-database`). See :doc:`cli` for the other commands,
+such as ``vsql in``, which loads a file of SQL.
 
-A few things that might surprise you if you're used to another database, since
-vsql follows the SQL standard:
+vsql follows the SQL standard, so some things are different from other
+databases:
 
-- Names that aren't quoted are upper case, so ``products`` is ``PRODUCTS``.
-- The standard form of ``LIMIT 10`` is ``FETCH FIRST 10 ROWS ONLY``. Both work.
-- ``VALUES 1 + 2`` is the standard way to try an expression. ``SELECT 1 + 2``
-  (without a ``FROM``) also works.
+.. list-table::
+  :header-rows: 1
+
+  * - Other databases
+    - vsql
+
+  * - ``products`` and ``PRODUCTS`` can be different names.
+    - A name without quotes is in upper case, so ``products`` is ``PRODUCTS``.
+
+  * - ``LIMIT 10``
+    - ``FETCH FIRST 10 ROWS ONLY`` is the standard. ``LIMIT 10`` also works.
+
+  * - ``SELECT 1 + 2``
+    - ``VALUES 1 + 2`` is the standard. ``SELECT 1 + 2`` (without ``FROM``)
+      also works.
 
 See the :doc:`faq` for more.
 

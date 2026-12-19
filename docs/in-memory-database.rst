@@ -1,16 +1,18 @@
+.. vernacular: checked
+
 In-Memory Database
 ==================
 
-Opening a database with the special file name ``:memory:`` will use an entirely
-in-memory database. Nothing is written to disk, and the database is gone when
-the connection is closed:
+To use a database that is only in memory, open the special file name
+``:memory:``. vsql does not write to the disk, and the database is gone when
+the connection closes:
 
 .. code-block:: v
 
    mut db := vsql.open(':memory:')!
 
-The CLI accepts it as well, and uses an in-memory database when it's given no
-file:
+The CLI also accepts ``:memory:``. If you do not give a file, it also uses an
+in-memory database:
 
 .. code-block:: sh
 
@@ -24,9 +26,9 @@ The name of the catalog (see :doc:`catalogs-and-schemas`) is ``:memory:``.
 Connections
 -----------
 
-Each ``vsql.open(':memory:')`` is a new, empty database, even in the same
-program. An in-memory database only belongs to the connection that opened it,
-so it can't be shared with another connection:
+Each ``vsql.open(':memory:')`` is a new, empty database, also in the same
+program. An in-memory database is only for the connection that opened it.
+Another connection cannot use it:
 
 .. code-block:: v
 
@@ -36,36 +38,51 @@ so it can't be shared with another connection:
    a.query('CREATE TABLE t (x INTEGER)')!
    b.query('SELECT * FROM t')! // 42P01: no such table: ":memory:".PUBLIC.T
 
-So with ``vsql server :memory:``, each client that connects has its own empty
-database, which is gone when it disconnects. ``vsql app`` can't use ``:memory:``
-at all, since it opens the files again for each request (see :doc:`app`).
+Thus, with ``vsql server :memory:``, each client that connects has its own
+empty database. The database is gone when the client disconnects. ``vsql app``
+cannot use ``:memory:``, because it opens the database again for each request
+(see :doc:`app`).
 
-The database is gone when the connection is closed (or the program ends). Use
-``dump()`` (see :ref:`language-v:Dumping a Database`) to save it as SQL first, if it's needed.
+The database is gone when the connection closes (or the program stops). To
+keep it, use ``dump()`` to save it as SQL first (see
+:ref:`language-v:Dumping a Database`).
 
 Transactions
 ------------
 
-Transactions work the same as they do for a file, so a ``ROLLBACK`` (or a
-statement that fails) undoes its changes, see :doc:`transactions`. Since no
-other connection can use the database, a transaction never has to wait for
-another one.
+Transactions work the same as they do for a file (see :doc:`transactions`).
+Thus, a ``ROLLBACK`` (or a statement that fails) removes its changes. No other
+connection can use the database, so a transaction never waits for another
+transaction.
 
 Options
 -------
 
-The ``page_size`` of the ``ConnectionOptions`` (see :ref:`language-v:Opening a Connection`) is used
-for an in-memory database, and it's checked when it's opened: a size that's 16
-or less, or more than 65535, is an error ``54000``, and so is a page that's too
-small for what's stored in it (such as 17 bytes). The options that are about the
-file, such as ``cache_size`` and ``full_fsync``, don't do anything.
+These ``ConnectionOptions`` (see :ref:`language-v:Opening a Connection`) are
+different for an in-memory database:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Option
+    - For an in-memory database
+
+  * - ``page_size``
+    - vsql uses it, and examines it when it opens the database (see below).
+
+  * - ``cache_size``, ``full_fsync`` and the other options for the file
+    - They do nothing.
+
+The ``page_size`` must be more than 16 and at most 65535. Otherwise, it is a
+``54000`` error. A page that is too small for the data in it (such as 17
+bytes) is also a ``54000`` error.
 
 In-Memory Catalogs
 ------------------
 
-An in-memory database can also be added to a connection as another catalog, such
-as for temporary tables that are kept next to a database file. It's created with
-its ``PUBLIC`` schema, and is gone when the connection is closed:
+You can also add an in-memory database to a connection as another catalog. For
+example, use it for temporary tables next to a database file. It starts with
+its ``PUBLIC`` schema, and it is gone when the connection closes:
 
 .. code-block:: v
 

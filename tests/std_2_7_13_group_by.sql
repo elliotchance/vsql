@@ -72,7 +72,7 @@ SELECT y, avg(x) FROM foo WHERE y = 'hello' GROUP BY y;
 -- # one row (7.16, Syntax Rules, 16). The argument can be an expression.
 /* extensions V001-01 */
 EXPLAIN SELECT count(*) FROM foo;
--- STEP: 1 DESCRIPTION: Read all of FOO
+-- STEP: 1 DESCRIPTION: Count the rows of FOO
 -- STEP: 2 DESCRIPTION: Calculate COUNT(*) for all of the rows of step 1
 -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2
 

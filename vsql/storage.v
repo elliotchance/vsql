@@ -1582,6 +1582,33 @@ fn (mut f Storage) read_rows_needed(table_name Identifier, needed []bool, revers
 	return scanner.next_rows(max_int)
 }
 
+// count_rows is the number of visible rows of a table, the same rows that
+// read_rows_needed reads. vsql does not decode the rows or make a row for
+// each. It also does not copy the pages (see Btree.new_peek_iterator), because
+// it does not change the B-tree.
+fn (mut f Storage) count_rows(table_name Identifier) !int {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+	table := f.table(table_name.storage_id())
+
+	mut iter := f.btree.new_peek_iterator(row_key_prefix(table.id), row_key_prefix(table.id + 1))
+	mut count := 0
+	for {
+		object := iter.next() or { break }
+		f.rows_read++
+		if f.is_visible(object.tid, object.xid) {
+			count++
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
+	return count
+}
+
 // RowScanner reads the visible rows of a table, some rows at a time (see
 // Plan.execute). Thus they do not all need to be in memory at the same time. It
 // is in an isolation block until vsql calls finish.

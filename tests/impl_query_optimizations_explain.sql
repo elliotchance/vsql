@@ -264,6 +264,12 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT MAX(x) FROM t');
 -- STEP: 2 DESCRIPTION: Calculate MAX(X) for all of the rows of step 1 OPTIMIZATIONS: NULL
 -- STEP: 3 DESCRIPTION: Calculate COL1 from step 2 OPTIMIZATIONS: NULL
 
+-- # Q403-01: COUNT(*) of a table counts its rows without reading them.
+SELECT step, description, optimizations FROM EXPLAIN('SELECT COUNT(*) FROM t');
+-- STEP: 1 DESCRIPTION: Count the rows of T OPTIMIZATIONS: Q403-01
+-- STEP: 2 DESCRIPTION: Calculate COUNT(*) for all of the rows of step 1 OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate COL1 from step 2 OPTIMIZATIONS: NULL
+
 -- # Q501-01: The query runs again with the plan that vsql kept.
 SELECT x FROM t WHERE id = 2;
 SELECT x FROM t WHERE id = 2;

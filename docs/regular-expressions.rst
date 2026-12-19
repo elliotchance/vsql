@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Regular Expressions
 ===================
 
@@ -88,8 +90,8 @@ Which One to Use
      - :ref:`json:Regular Expressions`
 
 Use ``LIKE`` for a prefix or a suffix (such as ``name LIKE 'A%'``), because it
-is the simplest. Use ``LIKE_REGEX`` and the
-``*_REGEX`` functions for the other searches. Their syntax is the one that
+is the simplest. For the other searches, use ``LIKE_REGEX`` and the
+``*_REGEX`` functions. Their syntax is the one that
 most people know from other languages, and they can find, count and replace
 the matches.
 
@@ -119,7 +121,7 @@ string, so put ``%`` before and after it to find it anywhere in the string.
    * - ``_``
      - One character (the same as ``.``).
    * - ``.``
-     - Only a ``.``. It isn't a special character.
+     - Only a ``.``. It is not a special character.
    * - ``A|B``
      - ``A`` or ``B``.
    * - ``*``, ``+``, ``?``
@@ -183,13 +185,13 @@ match can be at any position in the string.
      - The item before it exactly ``m`` times, ``m`` or more times, or from
        ``m`` to ``n`` times.
    * - ``*?``, ``+?``, ``??``, ``{m,n}?``
-     - A reluctant quantifier: as few repetitions as possible. It doesn't
+     - A reluctant quantifier: as few repetitions as possible. It does not
        change if a string matches, but it changes which match a function finds.
    * - ``(...)``
      - A capture group. The groups are numbered from 1, for each ``(`` from the
        left.
    * - ``(?:...)``
-     - A group that doesn't capture.
+     - A group that does not capture.
    * - ``\1`` to ``\99``
      - A back-reference: the same characters as a group before it matched.
    * - ``[abc]``, ``[a-z]``, ``[^a-z]``
@@ -239,7 +241,7 @@ character is a flag, in any sequence:
    * - ``i``
      - Upper case and lower case letters match each other. This uses the
        simple case mapping of each character, so ``'ÉCOLE'`` matches ``'école'``
-       but ``'STRASSE'`` doesn't match ``'Straße'``.
+       but ``'STRASSE'`` does not match ``'Straße'``.
    * - ``s``
      - ``.`` also matches a line terminator.
    * - ``m``
@@ -266,11 +268,14 @@ Matches, Groups and Replacements
 
 The functions find the matches from the left. A match starts at the first
 position where the pattern can match. Of the matches at that position, the
-match is the one that a backtracking matcher (such as PCRE) finds first: an
-alternation tries its branches from the left, a greedy quantifier tries more
-repetitions first, and a reluctant quantifier tries fewer repetitions first.
+match is the one that a backtracking matcher (such as PCRE) finds first:
+
+- An alternation tries its branches from the left.
+- A greedy quantifier tries more repetitions first.
+- A reluctant quantifier tries fewer repetitions first.
+
 The next match starts at or after the end of the match before it, so the
-matches don't overlap.
+matches do not overlap.
 
 - ``OCCURRENCES_REGEX`` counts the matches.
 - ``POSITION_REGEX`` and ``SUBSTRING_REGEX`` return the position or the text
@@ -335,7 +340,7 @@ are most frequently a problem:
      - ``TRANSLATE_REGEX`` uses ``$1``.
    * - The replacement can be empty (such as ``REGEXP_REPLACE('abc', 'x*',
        '-')``)
-     - ``TRANSLATE_REGEX`` can't replace an empty match (``2201U``), as in
+     - ``TRANSLATE_REGEX`` cannot replace an empty match (``2201U``), as in
        XQuery. Use ``x+`` instead of ``x*``.
 
 :doc:`compatibility-postgresql` and :doc:`compatibility-mysql` show the vsql
@@ -344,22 +349,23 @@ version of each ``REGEXP_*`` function.
 Performance
 -----------
 
-vsql doesn't use a backtracking matcher. It keeps all of the possible positions
-in the string at the same time, so a pattern such as ``(a|aa)*b`` can't take
-exponential time, as it can in a backtracking matcher. For most patterns, the
+vsql does not use a backtracking matcher. It keeps all of the possible positions
+in the string at the same time. Thus, a pattern such as ``(a|aa)*b`` cannot
+take exponential time, as it can in a backtracking matcher. For most patterns, the
 time increases only with the length of the string and the length of the
 pattern.
 
 These are slower:
 
-- A quantifier on a group that has a quantifier, such as ``(a*)*``, can take time that increases with the square of the length of
-  the string (see `#2418 <https://github.com/elliotchance/vsql/issues/2418>`_).
+- A quantifier on a group that has a quantifier, such as ``(a*)*``. Its time
+  can increase with the square of the length of the string (see
+  `#2418 <https://github.com/elliotchance/vsql/issues/2418>`_).
   Usually you can write the pattern without the nested quantifier, such as
   ``a*`` for ``(a*)*``.
 - A back-reference (such as ``\1``) makes vsql keep a different state for each
   value of the groups, which can be many more states.
 
-The pattern is parsed each time that it's used (such as for each row), so a
+The pattern is parsed each time that it is used (such as for each row), so a
 long pattern on many rows has a cost.
 
 Errors and NULL
@@ -398,11 +404,44 @@ can be from a column or a parameter, not only a literal.
 Compatibility
 -------------
 
-- **SQL standard:** ``SIMILAR TO`` is Feature T141, ``SUBSTRING`` with
-  ``SIMILAR`` is T581, ``LIKE_REGEX`` is F841, ``OCCURRENCES_REGEX`` is F842,
-  ``POSITION_REGEX`` is F843, ``SUBSTRING_REGEX`` is F844,
-  ``TRANSLATE_REGEX`` is F845, ``USING OCTETS`` is F846, a pattern that is not
-  a literal is F847, and ``like_regex`` in a JSON path is T837.
+- **SQL standard:** these are the features:
+
+  .. list-table::
+    :header-rows: 1
+
+    * - Feature
+      - Syntax
+
+    * - T141
+      - ``SIMILAR TO``
+
+    * - T581
+      - ``SUBSTRING`` with ``SIMILAR``
+
+    * - F841
+      - ``LIKE_REGEX``
+
+    * - F842
+      - ``OCCURRENCES_REGEX``
+
+    * - F843
+      - ``POSITION_REGEX``
+
+    * - F844
+      - ``SUBSTRING_REGEX``
+
+    * - F845
+      - ``TRANSLATE_REGEX``
+
+    * - F846
+      - ``USING OCTETS``
+
+    * - F847
+      - A pattern that is not a literal
+
+    * - T837
+      - ``like_regex`` in a JSON path
+
 - **Other databases:** PostgreSQL has ``SIMILAR TO`` and POSIX regular
   expressions (``~``, ``REGEXP_LIKE``, ``REGEXP_REPLACE`` ...). MySQL uses ICU
   regular expressions (``REGEXP``, ``REGEXP_LIKE`` ...). Oracle uses POSIX

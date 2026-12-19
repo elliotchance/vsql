@@ -1822,8 +1822,34 @@ fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause
 		params:  params
 		context: conn.resolve_identifier(table_name)
 	}
+	resolved := conn.resolve_table_identifier(table_name, false) or { Identifier{} }
+	table := if resolved.entity_name != '' {
+		conn.catalog_for(resolved).storage.table(resolved.storage_id())
+	} else {
+		Table{}
+	}
 	for clause in set {
-		clause.source.compile(mut c) or {}
+		match clause.source {
+			AssignedRow {
+				mut columns := []Column{}
+				for column_name in clause.column_names {
+					columns << table.column(column_name) or {
+						Column{
+							name: Identifier{
+								entity_name: column_name
+							}
+						}
+					}
+				}
+				clause.source.compile_fields(mut c, columns, table) or {}
+			}
+			ValueExpression {
+				ValueExpression(clause.source).compile(mut c) or {}
+			}
+			ContextuallyTypedValueSpecification {
+				ContextuallyTypedValueSpecification(clause.source).compile(mut c) or {}
+			}
+		}
 	}
 	conn.flag_self_reference(table_name)
 }

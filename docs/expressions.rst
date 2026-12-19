@@ -532,7 +532,8 @@ SIMILAR TO
 
 Tests if ``X`` matches the similar-expression of ``Y``. The pattern for ``Y`` is
 a superset of the pattern for ``LIKE`` expressions that makes patterns closer to
-regular expressions.
+regular expressions. See :doc:`regular-expressions` for how it compares with
+``LIKE_REGEX``.
 
 Matching is always against the entire string (not a partial match) and is
 case-sensitive. Unlike ``LIKE``, trailing spaces don't matter (the same as
@@ -626,8 +627,7 @@ Tests if the XQuery regular expression ``Y`` matches any part of ``X``, the
 same as ``fn:matches`` in XQuery. Unlike ``SIMILAR TO``, it is true when only a
 part of ``X`` matches, so ``'banana' LIKE_REGEX 'an'`` is true, and ``'^an'``
 anchors the match to the start of ``X``. The syntax of the regular expression is
-the one of the regex functions (see
-:ref:`functions-string:OCCURRENCES_REGEX <functions-string:OCCURRENCES_REGEX>`).
+the one of the regex functions (see :doc:`regular-expressions`).
 
 ``FLAG`` is a string of XQuery option flags:
 

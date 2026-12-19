@@ -926,7 +926,8 @@ The flags are zero or more of:
 
 A pattern that isn't a regular expression, or a flag that isn't one of these,
 is a ``42601`` error when the path is parsed. Like ``starts with``, an item
-that isn't a string makes the predicate unknown.
+that isn't a string makes the predicate unknown. See :doc:`regular-expressions`
+for all of the syntax, and for how it differs from PCRE and POSIX.
 
 Item Methods
 ^^^^^^^^^^^^

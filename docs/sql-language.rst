@@ -22,6 +22,7 @@ The SQL Language
    numbers.rst
    operators.rst
    prepared-statements.rst
+   regular-expressions.rst
    text.rst
    transactions.rst
    type-conversion.rst

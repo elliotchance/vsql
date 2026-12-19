@@ -16,7 +16,7 @@ grouping set, grouping sets, empty grouping set | tn
 query name dependency graph | tn
 
 # Object types of the "File Format" docs.
-retained version object | tn | files: /vsql/mvcc.v /docs/mvcc.rst /docs/file-format.rst
+retained version object, retained version objects | tn | files: /vsql/mvcc.v /docs/mvcc.rst /docs/file-format.rst
 
 # SQLSTATE condition names, as the SQL standard names them.
 null value eliminated in set function | tn | files: /vsql/std_2_24_1_sqlstate.v

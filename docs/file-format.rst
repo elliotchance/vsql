@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 File Format
 ===========
 
@@ -6,46 +8,60 @@ File Format
 Overview
 --------
 
-vsql stores the entire database (also known as the catalog) in a single file.
-The default extension is ``.vsql``, although that is not required.
+vsql keeps the full database (the catalog) in one file. The default extension
+is ``.vsql``, but you can use a different extension.
 
-A second file, with the same name followed by ``.session``, is created next to
-the database file. It is always empty and is only used for locking (see
-:ref:`mvcc:Crashed Transactions`). It can be deleted whenever there are no open connections to the
-database.
+While the database is open, it has other files next to it. The name of each
+file is the name of the database file (such as ``mydb.vsql``), followed by a
+different extension:
 
-A third file, with the same name followed by ``.wal``, is the `Write-Ahead
-Log`_. It must not be deleted, because it may contain the only copy of a
-statement that was committed when the process stopped. It's removed when the
-last connection to the database is closed.
+.. list-table::
+  :header-rows: 1
 
-A fourth file, with the same name followed by ``.isolation``, is created the
-first time a ``SERIALIZABLE`` transaction (the default) is started (see
-:doc:`transactions`). Like the ``.session`` file,
-it's always empty, is only used for locking, and can be deleted whenever there
-are no open connections to the database. The same goes for a fifth file, with
-that name followed by ``.queue``, which is created the first time a connection
-waits for a transaction to start, and a sixth, followed by ``.deferred``, which
-is created the first time a ``SERIALIZABLE`` transaction keeps its changes in
-memory until it ends.
+  * - File
+    - What it is for
 
-The last connection to close deletes these lock files (except on Windows), as
-well as the log, so that only the database file is left behind. Each one is deleted
-while that connection holds its lock exclusively, and a connection that locks a
-file checks that it's still the file with that name afterwards (otherwise it
-locked a file that was deleted, so it locks the new one instead). On Windows a
-lock file can be deleted while it's locked, so they are kept.
+  * - ``mydb.vsql.session``
+    - A lock file (see :ref:`mvcc:Crashed Transactions`). Each connection
+      creates it.
 
-The file must include a *Header*, followed by zero or more pages. That is, when
-the database file is initially created it will only have a *Header* and zero
-pages.
+  * - ``mydb.vsql.wal``
+    - The `Write-Ahead Log`_. **Do not delete it**. It can contain the only
+      copy of a statement that was committed when the process stopped.
 
-Every page must be the same size, but this is configurable. The page size cannot
-be changed after the file is created (the page size is stored in the *Header*).
+  * - ``mydb.vsql.isolation``
+    - A lock file for the isolation of transactions (see
+      :doc:`transactions`). vsql creates it the first time that it needs the
+      lock.
 
-A page can be one of two types: leaf and non-leaf, and they may appear in any
-order in the file. They may also be reordered or removed as the file expands and
-contracts.
+  * - ``mydb.vsql.isolation.queue``
+    - A lock file. vsql creates it the first time that a connection waits for a
+      transaction to start.
+
+  * - ``mydb.vsql.isolation.deferred`` and
+      ``mydb.vsql.isolation.deferred.queue``
+    - Lock files. vsql creates them the first time that a ``SERIALIZABLE``
+      transaction keeps its changes in memory until it ends.
+
+The lock files are always empty, and vsql uses them only for locks. You can
+delete them when no connections to the database are open.
+
+The last connection to close deletes the log and the lock files (but not on
+Windows). Thus, only the database file stays. The connection deletes each lock
+file while it has an exclusive lock on it. A connection that locks a file then
+makes sure that it is still the file with that name. If it is not, the
+connection locked a deleted file, thus it locks the new file. On Windows, a
+program can delete a locked file, thus vsql keeps the lock files.
+
+The file has a *Header*, followed by zero or more pages. Thus, a new database
+file has only a *Header* and no pages.
+
+All pages are the same size, but you can configure the size. You cannot change
+the page size after vsql creates the file (the *Header* has the page size).
+
+There are three types of page: leaf, non-leaf and free. They can be in any
+order in the file. When the file becomes larger or smaller, vsql can move or
+remove pages.
 
 .. list-table::
   :header-rows: 1
@@ -75,9 +91,9 @@ Also see :doc:`limitations`.
 Header
 ------
 
-The header is always 4kb (4096 bytes), regardless of the page size. Like the
-rest of the file, all numbers are big-endian. Not all of this space is used, the
-remaining space is reserved (see `Compatibility`_).
+The header is always 4 KB (4096 bytes), for all page sizes. All numbers are
+big-endian, the same as in the remaining part of the file. vsql does not use
+all of this space. The remaining space is reserved (see `Compatibility`_).
 
 .. list-table::
   :header-rows: 1
@@ -90,7 +106,7 @@ remaining space is reserved (see `Compatibility`_).
   * - 0
     - *Magic*
     - 8 bytes
-    - Always ``76 73 71 6c 0d 0a 1a 0a`` (``vsql\r\n\x1a\n``). Any file that
+    - Always ``76 73 71 6c 0d 0a 1a 0a`` (``vsql\r\n\x1a\n``). A file that
       does not start with these bytes is not a vsql database.
 
   * - 8
@@ -108,51 +124,52 @@ remaining space is reserved (see `Compatibility`_).
   * - 12
     - *Schema Version*
     - i32 (4 bytes)
-    - Incremented whenever the schema changes, so that connections know when
-      to reload it.
+    - Increases each time that the schema changes. Thus, connections know when
+      to load it again.
 
   * - 16
     - *Page Size*
     - i32 (4 bytes)
-    - The size of every page, in bytes.
+    - The size of each page, in bytes.
 
   * - 20
     - *Root Page*
     - i32 (4 bytes)
-    - The page number (not including the header) of the root of the B-tree.
+    - The page number (without the header) of the root of the B-tree.
 
   * - 24
     - *Transaction ID*
     - u64 (8 bytes)
-    - The last transaction ID that was issued.
+    - The last transaction ID that vsql issued.
 
   * - 32
     - *Row ID*
     - u64 (8 bytes)
-    - The last row ID that was issued. Rows in a table without a ``PRIMARY
-      KEY`` are keyed by a row ID. Row IDs are never reused.
+    - The last row ID that vsql issued. The key of a row in a table without a
+      ``PRIMARY KEY`` is a row ID. vsql never uses a row ID again.
 
   * - 40
     - *Active Transactions*
     - 256 x u64 (2048 bytes)
-    - The IDs of the transactions that are in progress. Unused slots are 0.
+    - The IDs of the active transactions. Slots that are not used are 0.
 
   * - 2088
     - *Table ID*
     - u64 (8 bytes)
-    - The last table ID that was issued. Table IDs are never reused.
+    - The last table ID that vsql issued. vsql never uses a table ID again.
 
   * - 2096
     - *Index ID*
     - u64 (8 bytes)
-    - The last index ID that was issued. Index IDs are never reused. Added in
-      version 2 (it was reserved, so it's zero in an older file).
+    - The last index ID that vsql issued. vsql never uses an index ID again.
+      Version 2 added it. It was reserved, thus it is zero in an older file.
 
   * - 2104
     - *First Free Page*
     - i32 (4 bytes)
-    - The page number of the first `Free Page`_, plus one. It's 0 when there
-      are no free pages (so a file from before free pages has none).
+    - The page number of the first `Free Page`_, plus one. It is 0 when there
+      are no free pages. Thus, a file from before free pages has no free
+      pages.
 
   * - 2108
     - *Reserved*
@@ -162,23 +179,24 @@ remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-The version of the file format that vsql reads and writes is 13. Every version
-of vsql can open a file created by an older version, and most features don't
-need to change the file format at all. The *Read Version* and *Write Version*
-in the `Header`_ work the same way as the read and write versions of SQLite:
+vsql reads and writes version 13 of the file format. All versions of vsql can
+open a file that an older version created. Most features do not change the
+file format. The *Read Version* and *Write Version* in the `Header`_ work the
+same as the read and write versions of SQLite:
 
 - If the *Read Version* is newer than the version of the file format that vsql
-  supports, the file is refused. Some part of the file can't be understood.
+  supports, vsql does not open the file. vsql cannot read some part of the
+  file.
 
-- If the *Write Version* is newer, the file can be read but not changed. Any
-  statement that changes the file returns a ``25006`` error. The file uses a
-  feature that this version of vsql doesn't know how to keep correct, such as
-  an index that wouldn't be updated when a row is inserted.
+- If the *Write Version* is newer, vsql can read the file, but it cannot change
+  it. Each statement that changes the file returns a ``25006`` error. The file
+  uses a feature that this version of vsql cannot keep correct. For example,
+  an index that vsql does not update when it inserts a row.
 
-A new file has both set to 1. A feature that needs a newer version only raises
-them the first time it's used, so a file that never uses the feature can still
-be read and changed by older versions of vsql. Neither is ever lowered, even if
-the feature is no longer used.
+A new file has the two versions set to 1. A feature that needs a newer version
+increases them only the first time that it is used. Thus, older versions of
+vsql can still read and change a file that never uses the feature. vsql never
+decreases the two versions, also if the file does not use the feature now.
 
 .. list-table::
   :header-rows: 1
@@ -191,131 +209,132 @@ the feature is no longer used.
 
   * - 2
     - Indexes (see `Index Object`_). The first ``CREATE INDEX`` (or the first
-      index of a ``UNIQUE`` constraint) raises the
-      *Write Version* to 2. The *Read Version* stays at 1, because version 1
-      ignores the new objects.
+      index of a ``UNIQUE`` constraint) increases the *Write Version* to 2.
+      The *Read Version* stays at 1, because version 1 ignores the new
+      objects.
 
   * - 3
     - Snapshots of ``REPEATABLE READ`` transactions (see `Snapshot Object`_
       and `Retained Version Object`_). The first ``REPEATABLE READ``
-      transaction raises the *Write Version* to 3, because an older version
-      would remove versions of rows that the snapshot needs when it commits.
-      The *Read Version* stays at 1, because older versions ignore the new
-      objects.
+      transaction increases the *Write Version* to 3. At a commit, an older
+      version removes versions of rows that the snapshot needs. The *Read
+      Version* stays at 1, because older versions ignore the new objects.
 
   * - 4
     - The ``CHARACTER LARGE OBJECT``, ``BINARY``, ``BINARY VARYING``,
       ``BINARY LARGE OBJECT``, ``DECFLOAT`` and ``INTERVAL`` types, and
       `Large Values`_. The first table with a column of one of these types
-      (from a ``CREATE TABLE`` or an ``ALTER TABLE``), or the first value
-      that's stored as a large value, raises the *Read Version* and the
-      *Write Version* to 4, because an older version can't read their values
-      in a row. Everything added in the same release shares this version.
+      (from a ``CREATE TABLE`` or an ``ALTER TABLE``), or the first large
+      value, increases the *Read Version* and the *Write Version* to 4. An
+      older version cannot read their values in a row. All of the features of
+      the same release use this version.
 
   * - 5
-    - Views (see `View Object`_). The first ``CREATE VIEW`` raises the
-      *Write Version* to 5, because an older version would ignore the view,
-      and could create a table with the same name. The *Read Version* isn't
-      raised, because older versions ignore the new objects.
+    - Views (see `View Object`_). The first ``CREATE VIEW`` increases the
+      *Write Version* to 5. An older version ignores the view, thus it can
+      create a table with the same name. The *Read Version* does not change,
+      because older versions ignore the new objects.
 
   * - 6
     - The ``JSON`` type (see `JSON Values`_). The first table with a ``JSON``
-      column (from a ``CREATE TABLE`` or an ``ALTER TABLE``) raises the
-      *Read Version* and the *Write Version* to 6, because an older version
-      can't read its values in a row.
+      column (from a ``CREATE TABLE`` or an ``ALTER TABLE``) increases the
+      *Read Version* and the *Write Version* to 6. An older version cannot
+      read its values in a row.
 
   * - 7
     - A ``JSON`` column in an index. The first index with a ``JSON`` column
-      (from a ``CREATE INDEX`` or a ``UNIQUE`` constraint) raises the
-      *Read Version* and the *Write Version* to 7, because an older version
-      would read and write a different key for a ``JSON`` (see
-      `Primary Key`_). A ``PRIMARY KEY`` or ``FOREIGN KEY`` with a ``JSON``
-      column doesn't need this, because an older version refuses the
-      definition of its table.
+      (from a ``CREATE INDEX`` or a ``UNIQUE`` constraint) increases the
+      *Read Version* and the *Write Version* to 7. An older version reads and
+      writes a different key for a ``JSON`` (see `Primary Key`_). A
+      ``PRIMARY KEY`` or ``FOREIGN KEY`` with a ``JSON`` column does not need
+      this, because an older version does not accept the definition of its
+      table.
 
   * - 8
     - SQL/JSON datetimes in a ``JSON`` value (tag 38 of `JSON Values`_). The
-      first row with a ``JSON`` value that has a datetime raises the
-      *Read Version* and the *Write Version* to 8, because an older version
-      can't read the value.
+      first row with a ``JSON`` value that has a datetime increases the
+      *Read Version* and the *Write Version* to 8. An older version cannot
+      read the value.
 
   * - 9
     - Collations (see `Collation Object`_). The first ``CREATE COLLATION``
-      raises the *Write Version* to 9, because an older version would not
-      drop the collation with its schema. The *Read Version* isn't changed,
-      because an older version ignores the new objects. A column with a
-      collation is new syntax, so an older version refuses its table.
+      increases the *Write Version* to 9. An older version does not drop the
+      collation with its schema. The *Read Version* does not change, because
+      an older version ignores the new objects. A column with a collation is
+      new syntax, thus an older version does not accept its table.
 
   * - 10
-    - Character sets (see `Character Set Object`_). The first ``CREATE
-      CHARACTER SET`` raises the *Write Version* to 10, because an older
-      version would ignore the character set, and a ``DROP SCHEMA`` would
-      leave it behind. An older version can still read a file that only has
-      character sets. The first table or view that uses one (in a column
-      type, a ``CHECK``, a ``DEFAULT`` or a query) also raises the *Read
-      Version* to 10, because an older version can't parse its definition.
+    - Character sets (see `Character Set Object`_). The first
+      ``CREATE CHARACTER SET`` increases the *Write Version* to 10. An older
+      version ignores the character set, and a ``DROP SCHEMA`` does not remove
+      it. An older version can still read a file that has only character sets.
+      The first table or view that uses one (in a column type, a ``CHECK``, a
+      ``DEFAULT`` or a query) also increases the *Read Version* to 10. An
+      older version cannot parse its definition.
 
   * - 11
-    - Translations (see `Translation Object`_). The first ``CREATE
-      TRANSLATION`` raises the *Write Version* to 11, because an older version
-      would ignore the translation, and a ``DROP SCHEMA`` would leave it
-      behind. The *Read Version* isn't raised: an older version ignores the
-      new objects, and it can't parse a view that uses one.
+    - Translations (see `Translation Object`_). The first
+      ``CREATE TRANSLATION`` increases the *Write Version* to 11. An older
+      version ignores the translation, and a ``DROP SCHEMA`` does not remove
+      it. The *Read Version* does not change. An older version ignores the new
+      objects, and it cannot parse a view that uses one.
 
   * - 12
     - The default character set of a schema (see `Schema Object`_). The first
       ``CREATE SCHEMA`` with a ``DEFAULT CHARACTER SET`` other than ``UTF8``
-      raises the *Write Version* to 12, because an older version would create
-      a column of the schema without the character set. It also raises the
-      *Read Version* to 10, because version 10 is the first that can parse it.
+      increases the *Write Version* to 12. An older version creates a column
+      of the schema without the character set. It also increases the
+      *Read Version* to 10, because version 10 is the first version that can
+      parse it.
 
   * - 13
     - SQL functions (see `Function Object`_). The first ``CREATE FUNCTION``
-      with a ``RETURN`` raises the *Write Version* to 13, because an older
-      version would ignore the function, so it could drop or change an object
-      that the function uses. The *Read Version* isn't raised, because older
+      with a ``RETURN`` increases the *Write Version* to 13. An older version
+      ignores the function, thus it can drop or change an object that the
+      function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
 
-`Free Page`_\ s don't need a newer version. An older version of vsql never
-reaches them from the B-tree, and it writes the *First Free Page* back as it
-was (it's in what was the *Reserved* space), so the list is still right when a
-newer version uses it again. An older version only adds pages to the end of the
-file.
+A `Free Page`_ does not need a newer version:
+
+- An older version of vsql never gets to a free page from the B-tree.
+- An older version writes the *First Free Page* back with no change (it is in
+  the old *Reserved* space). Thus, the list is still correct when a newer
+  version uses it again.
+- An older version adds pages only to the end of the file.
 
 These rules keep changes compatible:
 
-1. The *Magic*, *Read Version* and *Write Version* never move, so that every
-   version of vsql can check them.
+1. The *Magic*, *Read Version* and *Write Version* never move. Thus, all
+   versions of vsql can examine them.
 
-2. New header fields go in the *Reserved* space, which is zero until a field is
-   added. vsql writes the reserved space back exactly as it read it, so a field
-   added by a newer version isn't lost when an older version changes the file.
+2. New fields of the header go in the *Reserved* space, which is zero until a
+   version adds a field. vsql writes the reserved space back with no change.
+   Thus, when an older version changes the file, a field of a newer version
+   stays.
 
-3. Schema objects, such as tables, are stored as SQL (see `Schema Objects`_).
+3. vsql keeps schema objects, such as tables, as SQL (see `Schema Objects`_).
    Most features that add to a definition, such as ``DEFAULT`` or ``CHECK``,
-   only need the SQL to be extended, rather than a new layout. This doesn't
-   raise the *Read Version*: an older version can't parse the new syntax, so
-   it already refuses to open the file (every definition is parsed when the
-   file is opened).
+   only need more SQL, not a new layout. This does not increase the
+   *Read Version*. An older version cannot parse the new syntax, thus it
+   already does not open the file. (vsql parses each definition when it opens
+   the file.)
 
-4. Things that can be described separately from the object they belong to
-   should be stored as their own objects, with a new key prefix (see
-   `Object`_), rather than added to the existing definition. For example,
-   constraints can be stored as ``ALTER TABLE ... ADD CONSTRAINT`` statements.
-   Older versions ignore key prefixes they don't know about, so this only needs
-   to raise the *Write Version* (or nothing at all, if it doesn't change how
-   rows are written).
+4. If an item can have a description that is separate from its object, keep
+   it as a new object with a new key prefix (see `Object`_). Do not add
+   it to the definition of its object. For example, vsql can keep constraints
+   as ``ALTER TABLE ... ADD CONSTRAINT`` statements. Older versions ignore key
+   prefixes that they do not know. Thus, this increases only the
+   *Write Version*, or nothing if it does not change how vsql writes rows.
 
-5. A change to how values are encoded, such as a new data type, must raise the
-   *Read Version* when a table that uses it is created. Existing encodings
-   never change.
+5. A change to how vsql encodes values, such as a new data type, must increase
+   the *Read Version* when a table that uses it is created. vsql never
+   changes an encoding that exists.
 
 Page
 ----
 
-All page types (defined by *Kind*) use the same basic structure: a 16 byte
-*Page Header* followed by the *Data*. The format of the data itself depends on
-the *Kind*.
+All page types (the *Kind*) have the same structure: a 16 byte *Page Header*,
+followed by the *Data*. The format of the data is different for each *Kind*.
 
 .. list-table::
   :header-rows: 1
@@ -333,22 +352,23 @@ the *Kind*.
   * - 1
     - *Flags*
     - u8 (1 byte)
-    - Always 0. Reserved for changes to the layout of individual pages.
+    - Always 0. Reserved for changes to the layout of one page.
 
   * - 2
     - *Used*
     - u16 (2 bytes)
-    - The number of bytes used by the page, including the *Page Header*.
+    - The number of bytes that the page uses, with the *Page Header*.
 
   * - 4
     - *Checksum*
     - u32 (4 bytes)
-    - Always 0. Reserved for detecting torn or corrupted pages.
+    - Always 0. Reserved to find torn or corrupt pages.
 
   * - 8
     - *Log Sequence Number*
     - u64 (8 bytes)
-    - Always 0. Reserved for a write-ahead log.
+    - Always 0. Reserved for a write-ahead log. The `Write-Ahead Log`_ does
+      not use it.
 
   * - 16
     - *Data*
@@ -370,28 +390,28 @@ the *Kind*.
   * - 2
     - `Free Page`_
 
-Since *Used* has a max value of 65535 this is also the maximum possible size
-for a page. Although, the default page size for new files is 4096 bytes. [1]_
+The maximum value of *Used* is 65535. Thus, this is also the maximum size of a
+page. The default page size for new files is 4096 bytes. [1]_
 
-So an empty page has a *Used* of 16 and an entirely full page has a *Used* equal
-to the page size.
+Thus, an empty page has a *Used* of 16, and a full page has a *Used* that is
+equal to the page size.
 
 Leaf Page
 ---------
 
 The *Page Header* has a *Kind* of ``0``.
 
-The *Data* will contain zero or more objects. Although, zero objects is valid if
-that were the case the page should be removed as part of the garbage collection.
+The *Data* contains zero or more objects. A page with no objects is valid, but
+vsql removes such a page from the B-tree (see `Free Page`_).
 
-Each `Object`_ may be variable length and can be any number of bytes so long as
-the *Object* size is equal to or less than the (page size - 16). For objects
-that cannot fit into a page, they are stored as a `Blob Object`_ and
-referenced from the *Object*.
+Each `Object`_ can have a different length. Its length must be equal to or
+less than the page size, minus 16. vsql keeps an object that is larger than
+half a page as `Blob Object`_\ s, and the *Object* refers to them.
 
-Objects within a page are kept sorted by key and unused space is always located
-after the used data. You should not assume that the unused portion is zeroed.
-For example, a leaf page of 4096 bytes that contains three objects:
+The objects in a page are in the order of their keys. The space that is not
+used is always after the data. Do not think that the space that is not used
+contains only zeros. For example, a leaf page of 4096 bytes that contains three
+objects:
 
 .. list-table::
   :header-rows: 1
@@ -417,16 +437,16 @@ For example, a leaf page of 4096 bytes that contains three objects:
     - 221 bytes
 
   * - 979
-    - Unused
+    - Not used
     - 3117 bytes
 
 Non-leaf Page
 -------------
 
-A non-leaf page shares a lot of similarities with a `Leaf Page`_. However, the
-Objects are pointers to Leaf pages. That is the *Value* within the *Object* is a
-i32 that references the `Leaf Page`_ number. For example, a non-leaf page of
-4096 bytes that contains three objects:
+A non-leaf page is almost the same as a `Leaf Page`_. But its objects are
+pointers to other pages. The *Value* of each *Object* is an i32, which is the
+number of a `Leaf Page`_. For example, a non-leaf page of 4096 bytes that
+contains three objects:
 
 .. list-table::
   :header-rows: 1
@@ -452,18 +472,21 @@ i32 that references the `Leaf Page`_ number. For example, a non-leaf page of
     - 32 bytes
 
   * - 120
-    - Unused
+    - Not used
     - 3976 bytes
 
-Objects within a non-leaf page are ordered based on the object's *Key*. This is
-important for scanning (such as range queries) to improve performance. The *Key*
-of a pointer is a lower bound of the keys in the referenced `Leaf Page`_, and it's
-more than the keys in the page before it. It doesn't have to be a key in the page:
-when a leaf page splits, the pointer to the new page is the shortest beginning of
-its first *Key* that's more than the last *Key* of the page before it. This keeps
-the non-leaf pages small when the keys are long (such as paths). Here is an
-example of how a `Non-leaf Page`_ references a `Leaf Page`_ (the keys are
-written as text to keep them short):
+The objects in a non-leaf page are in the order of their *Key*. This makes
+scans (such as range queries) faster:
+
+- The *Key* of a pointer is a lower bound of the keys in its `Leaf Page`_.
+  It is more than the keys in the page before it.
+- It does not have to be a key in the page. When a leaf page splits, vsql
+  makes the pointer to the new page from the start of its first *Key*. It is
+  the shortest start that is more than the last *Key* of the page before it.
+
+Thus, the non-leaf pages stay small when the keys are long (such as paths).
+This example shows how a `Non-leaf Page`_ refers to a `Leaf Page`_ (the keys
+are text, to keep them short):
 
 .. list-table:: Page 123 (non-leaf)
   :header-rows: 1
@@ -499,52 +522,55 @@ written as text to keep them short):
     - ``kiwi``
     - ...
 
-Any key from ``apple`` up to (but not including) ``m`` is in page 234, and keys
-from ``m`` onwards (such as ``mango``, the first *Key* of page 345) are in page
-345.
+All keys from ``apple`` up to ``m`` (but not ``m``) are in page 234. The keys
+from ``m`` (such as ``mango``, the first *Key* of page 345) are in page 345.
 
-It's also important to note that as the B-tree gets larger, there may be
-multiple non-leaf pages that need to be traversed this way. The process will
-always end with a leaf page. A parent of a non-leaf (which must also be a
-non-leaf) uses the first *Key* in the child page.
+When the B-tree becomes larger, a search can go through many non-leaf pages in
+this way. The search always ends at a leaf page. The parent of a non-leaf page
+(which must also be a non-leaf page) uses the first *Key* in the child page.
 
-Files from older versions of vsql have the full first *Key* of each page in the
-pointers. Both kinds of pointers can be in the same file, and any version of
-vsql can read and change it.
+In files from older versions of vsql, the pointers have the full first *Key* of
+each page. The two types of pointer can be in the same file, and all versions
+of vsql can read and change it.
 
 Free Page
 ---------
 
-A page that's no longer in the B-tree is a free page, which is used again for
-the next page that's needed, before the file is made longer. The free pages are
-a list that starts at the *First Free Page* in the `Header`_. A free page has a
-*Used* of 16 (it has no objects), and its *Data* starts with the page number of
-the next free page (i32), or -1 for the last one.
+A page that is not in the B-tree is a free page. vsql uses it again for the
+next page that it needs, before it makes the file longer. The free pages are a
+list that starts at the *First Free Page* in the `Header`_. A free page has a
+*Used* of 16 (it has no objects). Its *Data* starts with the page number of the
+next free page (i32), or -1 for the last free page.
 
-A leaf page is removed from the B-tree when the last object in it is removed (by
-a ``COMMIT`` or ``ROLLBACK``, or when a large value is removed), so that the file
-doesn't keep growing as rows are deleted and others are added. A leaf page that
-is left less than a quarter full is merged with the page before it (or after it,
-when it's the first page of its parent) if they fit in one page, and the page
-that's left empty is removed. A non-leaf page is removed when it has no pointers
-left, except for the root page.
+vsql removes a leaf page from the B-tree when it removes the last object in it.
+This occurs at a ``COMMIT`` or ``ROLLBACK``, or when vsql removes a large
+value. Thus, the file does not become larger when you delete rows and add other
+rows.
 
-A file is only made shorter by :doc:`vacuum`, otherwise the free pages stay in
-the file until they're used again.
+If a leaf page is less than a quarter full, vsql merges it with the page
+before it if they fit in one page. (For the first page of its parent, vsql uses
+the page after it.) vsql removes the page that becomes empty. vsql removes a
+non-leaf page when it has no pointers, but not the root page.
+
+Only :doc:`vacuum` makes a file shorter. Otherwise, the free pages stay in the
+file until vsql uses them again.
 
 Object
 ------
 
-Individual objects can be of different types and are encoded/decoded based on
-the first byte of the *Key*. Objects with a first byte that isn't listed here
-are ignored, so that new types of objects can be added (see
-`Compatibility`_):
+Objects can be of different types. The first byte of the *Key* gives the type,
+and thus how vsql encodes and decodes the object. vsql ignores an object with a
+first byte that is not in this list. Thus, a newer version can add types of
+objects (see `Compatibility`_):
 
 .. list-table::
   :header-rows: 1
 
   * - First Byte
     - Object Type
+
+  * - ``A``
+    - `Statistics Object`_
 
   * - ``B``
     - `Blob Object`_
@@ -603,8 +629,8 @@ are ignored, so that new types of objects can be added (see
   * - ``X``
     - `Index Entry Object`_
 
-Every object has this layout. Everything except the *Key* and *Value* is
-metadata, which is 23 bytes in total:
+All objects have this layout. All parts other than the *Key* and the *Value*
+are metadata, which is 23 bytes in total:
 
 .. list-table::
   :header-rows: 1
@@ -615,15 +641,15 @@ metadata, which is 23 bytes in total:
 
   * - *Length*
     - i32 (4 bytes)
-    - Is the total length of the object (including the metadata).
+    - The total length of the object (with the metadata).
 
   * - *TID*
     - u64 (8 bytes)
-    - Transaction ID that created this object. [2]_
+    - The ID of the transaction that created this object. [2]_
 
   * - *XID*
     - u64 (8 bytes)
-    - Transaction ID that expired this object. [2]_
+    - The ID of the transaction that expired this object. [2]_
 
   * - *Key Len*
     - i16 (2 bytes)
@@ -635,15 +661,14 @@ metadata, which is 23 bytes in total:
 
   * - *Ref*
     - bool (1 byte)
-    - When ``true``, the *Value* is a reference to blob objects. See
-      `Blob Object`_.
+    - When ``true``, the *Value* refers to blob objects. See `Blob Object`_.
 
   * - *Value*
-    - The rest of the object
-    - Depends on the type of the object.
+    - The remaining part of the object
+    - Different for each type of object.
 
-Using this metadata we can say that the length of *Value* will be: (*Length* -
-23 - *Key Len*). For example, an object of 230 bytes with a 4 byte *Key*:
+Thus, the length of the *Value* is (*Length* - 23 - *Key Len*). For example,
+an object of 230 bytes with a 4 byte *Key*:
 
 .. list-table::
   :header-rows: 1
@@ -683,20 +708,23 @@ Using this metadata we can say that the length of *Value* will be: (*Length* -
 Blob Object
 -----------
 
-When an object is added to the B-tree that is larger than half a page, it must
-be split into *blob* (B) and *fragment* (F) objects. Half a page, rather than a
-whole page, because two versions of the same key (such as the row before and
-after an ``UPDATE`` that hasn't been committed yet) must always fit into the
-same page, and that includes their blob and fragment objects.
+When vsql adds an object that is larger than half a page, it splits the
+object into *blob* (B) and *fragment* (F) objects. Two versions of the same
+key must always fit into the same page, with their blob and fragment objects.
+Thus, the limit is half a page, not a full page. An example is
+the row before and after an ``UPDATE`` that is not committed.
 
-All of the bytes of the original object (including its metadata, see
-`Object`_) are divided, in order, into blob objects that are each as large as
-possible without being larger than half a page, followed by a fragment object
-containing any left over data. The fragment is optional because the object
-might happen to fit perfectly in a whole number of blob objects. The original
-object is then replaced with a reference to them, which has the same key.
+vsql divides all of the bytes of the original object (with its metadata, see
+`Object`_), in order:
 
-If the original object has the key *K*, it's stored as:
+- Into blob objects that are each as large as possible, but not larger than
+  half a page.
+- Then into a fragment object that contains the remaining data. The fragment
+  is optional, because the object can fit exactly in a number of blob
+  objects.
+
+Then vsql replaces the original object with a reference to them, which has
+the same key. If the original object has the key *K*, vsql keeps it as:
 
 .. list-table::
   :header-rows: 1
@@ -719,22 +747,22 @@ If the original object has the key *K*, it's stored as:
     - The number of blob objects (i32), followed by whether there is a fragment
       object (bool). 5 bytes in total.
 
-The blob and fragment objects have the *TID* of the original object. Only the
-reference is expired when the object is deleted, and the blob and fragment
-objects are removed along with it. When the object is read, the reference is
-replaced with the original object, put back together from the blob and fragment
-objects.
+The blob and fragment objects have the *TID* of the original object. When you
+delete the object, vsql expires only the reference, and removes the blob and
+fragment objects with it. When vsql reads the object, it replaces the
+reference with the original object, which it makes again from the blob and
+fragment objects.
 
 Fragment Object
 ---------------
 
-A fragment object (uses the prefix ``F``) contains a portion of data from
-splitting a large object. See `Blob Object`_.
+A fragment object (with the prefix ``F``) contains a part of the data of a
+large object that vsql split. See `Blob Object`_.
 
 Row Object
 ----------
 
-A Row Object (has the ``R`` prefix) contains a table row:
+A Row Object (with the prefix ``R``) contains a row of a table:
 
 .. list-table::
   :header-rows: 1
@@ -759,23 +787,22 @@ A Row Object (has the ``R`` prefix) contains a table row:
     - variable
     - The value of each column, in the order of the columns in the table.
 
-A row with fewer columns than the table was written before the remaining
-columns existed, and those columns are ``NULL``. Values after the last column of
-the table are ignored. This lets columns be added to (or removed from the end
-of) a table without rewriting its rows.
+If a row has fewer columns than the table, vsql wrote the row before the
+remaining columns existed. These columns are ``NULL``. vsql ignores the values
+after the last column of the table. Thus, you can add columns to a table (or
+remove them from the end of a table), and vsql does not write its rows again.
 
-The serialization of each value does not need to be explained in detail here.
-You can check the code for ``Row.bytes()`` and ``new_row_from_bytes()``
-respectively.
+For the details of how vsql encodes each value, see ``Row.bytes()`` and
+``new_row_from_bytes()`` in the code.
 
 Large Values
 ^^^^^^^^^^^^
 
-A character string or binary string (of any of those types) is written as a
-4 byte length and its octets. One that's longer than a quarter of the page size
-(1024 bytes for a page of 4096 bytes) is stored outside of the row instead, in
-`Large Value Object`_\ s, so that reading the row (such as for a table scan)
-doesn't read it. The row then has a reference in its place:
+vsql writes a character string or a binary string (of all of these types) as a
+4 byte length and its octets. vsql keeps a string that is longer than a quarter
+of the page size (1024 bytes for a page of 4096 bytes) outside of the row, in
+`Large Value Object`_\ s. Thus, a read of the row (such as for a table scan)
+does not read the string. The row then has a reference in its place:
 
 .. list-table::
   :header-rows: 1
@@ -786,12 +813,12 @@ doesn't read it. The row then has a reference in its place:
 
   * - *Marker*
     - i32 (4 bytes)
-    - Always -1, where the length would be. A length can't be negative.
+    - Always -1, in the position of the length. A length cannot be negative.
 
   * - *Value ID*
     - u64 (8 bytes)
-    - The ID of the value, which is issued from the same counter as the *Row ID*
-      in the `Header`_.
+    - The ID of the value. vsql issues it from the same counter as the
+      *Row ID* in the `Header`_.
 
   * - *Octets*
     - i32 (4 bytes)
@@ -799,29 +826,31 @@ doesn't read it. The row then has a reference in its place:
 
   * - *Characters*
     - i32 (4 bytes)
-    - The length of the value in characters. For a binary string, it's the same
+    - The length of the value in characters. For a binary string, it is the same
       as *Octets*.
 
   * - *Chunk Size*
     - i32 (4 bytes)
     - The number of octets in each Large Value Object, except the last.
 
-Whether a value is in the row or is a reference is known from each value, so
-the threshold and the chunk size can change (even for each value) without
-changing the file format.
+Each value shows if it is in the row or if it is a reference. Thus, the limit
+and the chunk size can change (also for each value), and the file format does
+not change.
 
-A row that's changed keeps the reference of a large value that isn't changed,
-so the value isn't copied. A large value that's replaced, or whose row is
-deleted, is expired with that version of the row. A large value that's copied
-to another row (or table) is stored again for that row.
+When vsql changes a row, the row keeps the reference of a large value that
+does not change. Thus, vsql does not copy the value. vsql expires a large value
+with the version of its row, when the value is replaced or the row is deleted.
+When vsql copies a large value to a different row (or table), it keeps the
+value again for that row.
 
 JSON Values
 ^^^^^^^^^^^
 
-A ``JSON`` value is written like a binary string: a 4 byte length and its
-octets, or a reference to a `Large Value Object`_ when it's long. The octets
-are a binary encoding of the value, so that it doesn't need to be parsed again
-when it's read. The first octet is the *Format*:
+vsql writes a ``JSON`` value the same as a binary string. It is a 4 byte
+length and its octets, or a reference to a `Large Value Object`_ when it is
+long. The
+octets are a binary encoding of the value. Thus, vsql does not parse the value
+again when it reads it. The first octet is the *Format*:
 
 .. list-table::
   :header-rows: 1
@@ -862,7 +891,7 @@ when it's read. The first octet is the *Format*:
       that values in an older encoding can still be read.
 
 Each *Node* of JSONB version 1 starts with a *Tag* octet. Tags 0 to 31 are the
-same values as the *Format*\ s 0 to 31, so they have no more octets either.
+same values as the *Format*\ s 0 to 31, thus they also have no more octets.
 The other tags start at 32. All numbers are big-endian:
 
 .. list-table::
@@ -874,14 +903,14 @@ The other tags start at 32. All numbers are big-endian:
 
   * - 32
     - An exact number without a fraction, such as ``-12``, that fits in a
-      ``BIGINT`` (and isn't 0 to 9).
+      ``BIGINT`` (and is not 0 to 9).
     - i64 (8 bytes)
 
   * - 33
     - Any other exact number, such as ``1.50`` or
       ``123456789012345678901234567890``.
     - u32 (4 bytes) length, and then the characters of the number, as it was
-      written. It keeps all of its digits, so ``1.50`` isn't ``1.5``.
+      written. It keeps all of its digits. Thus, ``1.50`` is not ``1.5``.
 
   * - 34
     - An approximate number, which is a number with an exponent, such as
@@ -889,48 +918,60 @@ The other tags start at 32. All numbers are big-endian:
     - f64 (8 bytes)
 
   * - 35
-    - A string that isn't empty.
+    - A string that is not empty.
     - u32 (4 bytes) length in octets, and then the string in UTF-8, without
       escapes.
 
   * - 36
-    - An array that isn't empty.
-    - u32 (4 bytes) *Size*, which is the number of octets after it, then u32
-      (4 bytes) *Count* of elements, then a u32 (4 bytes) *Offset* for each
-      element (from the first element), and then each element as a *Node*.
+    - An array that is not empty.
+    - In this order:
+
+      - u32 (4 bytes) *Size*, the number of octets after it.
+      - u32 (4 bytes) *Count* of elements.
+      - A u32 (4 bytes) *Offset* for each element (from the first element).
+      - Each element as a *Node*.
 
   * - 37
-    - An object that isn't empty.
-    - u32 (4 bytes) *Size*, which is the number of octets after it, then u32
-      (4 bytes) *Count* of members, then a u32 (4 bytes) *Offset* for each
-      member (from the first member), and then each member: a u32 (4 bytes)
-      length, the key in UTF-8, and the value as a *Node*.
+    - An object that is not empty.
+    - In this order:
+
+      - u32 (4 bytes) *Size*, the number of octets after it.
+      - u32 (4 bytes) *Count* of members.
+      - A u32 (4 bytes) *Offset* for each member (from the first member).
+      - Each member: a u32 (4 bytes) length, the key in UTF-8, and the value
+        as a *Node*.
 
   * - 38
     - An SQL/JSON datetime, such as the result of ``datetime()`` in a path.
-      JSON text doesn't have datetimes, but a ``JSON`` value can.
-    - u8 (1 byte) type (0 is ``DATE``, 1 is ``TIME WITHOUT TIME ZONE``, 2 is
-      ``TIME WITH TIME ZONE``, 3 is ``TIMESTAMP WITHOUT TIME ZONE`` and 4 is
-      ``TIMESTAMP WITH TIME ZONE``), u8 (1 byte) precision, then the datetime
-      as in a row: an i64 (8 bytes) with each field at a fixed position, and an
-      i16 (2 bytes) time zone in minutes for a type ``WITH TIME ZONE``.
+      JSON text does not have datetimes, but a ``JSON`` value can.
+    - In this order:
 
-The *Offset*\ s let a reader go to an element of an array, or find a member of
-an object, without reading the nodes before it. The members of an object are
-in the order of the JSON text, but their *Offset*\ s are sorted by key (octet by
-octet), so that a key can be found with a binary search. An object can have
-more than one member with the same key, which keep their order.
+      - u8 (1 byte) type: 0 is ``DATE``, 1 is ``TIME WITHOUT TIME ZONE``, 2
+        is ``TIME WITH TIME ZONE``, 3 is ``TIMESTAMP WITHOUT TIME ZONE`` and
+        4 is ``TIMESTAMP WITH TIME ZONE``.
+      - u8 (1 byte) precision.
+      - The datetime, the same as in a row: an i64 (8 bytes) with each field
+        at a fixed position.
+      - For a type ``WITH TIME ZONE``, an i16 (2 bytes) time zone in
+        minutes.
+
+With the *Offset*\ s, a reader can go to an element of an array, or find a
+member of an object. It does not have to read the nodes before it.
+
+The members of an object are in the order of the JSON text. But their *Offset*\ s are in the
+order of their keys (octet by octet). Thus, a binary search can find a key. An
+object can have more than one member with the same key. These members keep
+their order.
 
 Primary Key
 ^^^^^^^^^^^
 
 For a table with a ``PRIMARY KEY``, the *Row ID* (which is also at the end of
-the key of the row) is the value of each column in the ``PRIMARY KEY``, one
-after another in the order that they are listed in the ``PRIMARY KEY``. Each
-value is encoded so that comparing the bytes gives the same order as comparing
-the values. This
-keeps the rows in order of their ``PRIMARY KEY``, so that a range of keys can
-be read without reading the whole table.
+the key of the row) is the value of each column in the ``PRIMARY KEY``. The
+values are one after the other, in the order of the ``PRIMARY KEY``. vsql
+encodes each value so that the order of the bytes is the same as the order of
+the values. Thus, the rows are in the order of their ``PRIMARY KEY``, and vsql
+can read a range of keys without a read of the full table.
 
 .. list-table::
   :header-rows: 1
@@ -939,8 +980,8 @@ be read without reading the whole table.
     - Encoding
 
   * - ``SMALLINT``, ``INTEGER``, ``BIGINT``
-    - Big-endian, 2, 4 and 8 bytes respectively, with the sign bit flipped (so
-      that negative values come before positive values). For example, the
+    - Big-endian, 2, 4 and 8 bytes, with the sign bit flipped. Thus,
+      negative values come before positive values. For example, the
       ``INTEGER`` values -1, 0 and 1 are ``7fffffff``, ``80000000`` and
       ``80000001``.
 
@@ -948,76 +989,55 @@ be read without reading the whole table.
     - One byte, 1 for ``FALSE`` and 2 for ``TRUE``.
 
   * - ``REAL``, ``DOUBLE PRECISION``
-    - The IEEE 754 bits, big-endian, 4 and 8 bytes respectively. A positive
-      number has the sign bit flipped and a negative number has every bit
-      flipped. -0 is written as 0, because they are equal.
+    - The IEEE 754 bits, big-endian, 4 and 8 bytes. A positive number has the
+      sign bit flipped, and a negative number has all of its bits flipped.
+      vsql writes -0 as 0, because they are equal.
 
   * - ``NUMERIC``, ``DECIMAL``
-    - One byte for the sign (0 negative, 1 zero, 2 positive). A zero has nothing
-      else. Otherwise, the exponent as a 2 byte integer (like ``SMALLINT``),
-      which is the number of digits before the decimal point, or minus the
-      number of zeros after the decimal point for a number less than 1. Then
-      each significant digit plus 1 as a byte, without leading or trailing
-      zeros, and a 0 byte. Every byte after the sign is flipped for a negative
-      number. For example, 1.5 and 1.50 are both ``02 8001 02 06 00``, and
-      0.05 is ``02 7fff 06 00``. The digits are of the value truncated to
-      2 × *s* + 3 decimal places, where *s* is the scale. A value always has
-      exactly *s* decimal places now, so that doesn't change its digits, but
-      files written by older versions can have a ``DECIMAL`` with more digits
-      than its scale (such as 123/500 in a ``DECIMAL(3, 2)``), and that's
-      enough to keep those values apart.
+    - The sign, the exponent and the significant digits (see
+      `Numeric Keys`_).
 
   * - ``CHARACTER``, ``CHARACTER VARYING``
-    - The UTF-8 bytes of the string, without trailing spaces (because 'a' is
-      equal to 'a '). Each space is followed by ``02`` if the next character
-      that isn't a space sorts after a space, or ``00`` if it sorts before a
-      space (such as a tab). The string ends with ``20 01``. This sorts the
-      same way as comparing the strings, where the shorter one is padded with
-      spaces. For example, 'a b' is ``61 20 02 62 20 01``.
-
-      A column with a case-insensitive collation (such as ``UCS_BASIC_CI``)
-      has the simple case folding of the string instead, so 'A' and 'a' have
-      the same key. A column with a ``NO PAD`` collation (such as
-      ``UCS_BASIC_NO_PAD``) keeps the trailing spaces, and is written like a
-      ``BINARY VARYING``. The row has the string as it was inserted.
+    - The UTF-8 bytes of the string, with a mark after each space (see
+      `Character Keys`_).
 
   * - ``DATE``, ``TIME WITHOUT TIME ZONE``, ``TIMESTAMP WITHOUT TIME ZONE``
-    - The value in the internal datetime format (the same number that is used to
-      compare them) as an 8 byte integer (like ``BIGINT``).
+    - The value in the internal datetime format (the same number that vsql
+      compares) as an 8 byte integer (the same as ``BIGINT``).
 
   * - ``TIME WITH TIME ZONE``, ``TIMESTAMP WITH TIME ZONE``
-    - The number of microseconds in UTC as an 8 byte integer (like ``BIGINT``),
-      so that values in different time zones that are equal have the same key.
-      The time zone is kept in the row.
+    - The number of microseconds in UTC as an 8 byte integer (the same as
+      ``BIGINT``). Thus, equal values in different time zones have the same
+      key. The row keeps the time zone.
 
   * - ``BINARY``, ``BINARY VARYING``
-    - Each octet, where ``00`` is written as ``00 ff``, then ``00 00``. A binary
-      string that's the start of a longer one sorts before it. For example,
+    - Each octet, with ``00`` written as ``00 ff``, then ``00 00``. A binary
+      string that is the start of a longer string sorts before it. For example,
       ``X'0100'`` is ``01 00 ff 00 00``.
 
   * - ``DECFLOAT``
-    - The same as ``NUMERIC``, from the significant digits and the exponent, so
-      1.5 and 1.50 have the same key.
+    - The same as ``NUMERIC``, from the significant digits and the exponent.
+      Thus, 1.5 and 1.50 have the same key.
 
   * - ``INTERVAL``
     - The number of months (for a year-month interval) or microseconds (for a
-      day-time interval) as an 8 byte integer (like ``BIGINT``).
+      day-time interval) as an 8 byte integer (the same as ``BIGINT``).
 
   * - ``JSON``
-    - One byte for the kind of the value, and then the value. Values that are
-      equal (such as ``1.5`` and ``1.50``, or two objects with the same members
-      in a different order) have the same key:
+    - One byte for the kind of the value, and then the value. Equal values
+      have the same key, such as ``1.5`` and ``1.50``, or two objects with
+      the same members in a different order:
 
       - ``01``: the JSON ``null``.
-      - ``02``: a string, then its UTF-8 bytes (like ``BINARY``).
-      - ``03``: a number, then the number (like ``NUMERIC``). An approximate
-        number uses the shortest exact number with the same value, so ``1e-1``
-        is the same as ``0.1``.
-      - ``03 03``: an SQL/JSON datetime, then ``01`` for a ``TIME`` or ``02``
-        for a ``DATE`` or ``TIMESTAMP``, then the microseconds since
-        1970-01-01 00:00:00 UTC as an 8 byte integer (like ``BIGINT``). A
-        ``TIME`` is only the time of day, and a datetime without a time zone is
-        in UTC. A number never starts with ``03``, so a datetime comes after
+      - ``02``: a string, then its UTF-8 bytes (the same as ``BINARY``).
+      - ``03``: a number, then the number (the same as ``NUMERIC``). An
+        approximate number uses the shortest exact number with the same
+        value. Thus, ``1e-1`` is the same as ``0.1``.
+      - ``03 03``: an SQL/JSON datetime. Then ``01`` for a ``TIME``, or ``02``
+        for a ``DATE`` or ``TIMESTAMP``. Then the microseconds since
+        1970-01-01 00:00:00 UTC as an 8 byte integer (the same as ``BIGINT``).
+        A ``TIME`` is only the time of day. A datetime without a time zone is
+        in UTC. A number never starts with ``03``, thus a datetime comes after
         all numbers.
       - ``04``: ``false``, and ``05``: ``true``.
       - ``06``: an array, then each element (each a key like this one), then
@@ -1028,51 +1048,95 @@ be read without reading the whole table.
 
       For example, ``[1.5, "a"]`` is ``06 03 02 8001 02 06 00 02 61 00 00 00``.
 
-A ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT`` can't be in a
+Numeric Keys
+""""""""""""
+
+The key of a ``NUMERIC`` or ``DECIMAL`` has these parts, in this order:
+
+#. One byte for the sign (0 negative, 1 zero, 2 positive). A zero has nothing
+   more.
+#. The exponent as a 2 byte integer (the same as ``SMALLINT``).
+#. Each significant digit plus 1, as a byte, without the zeros at the start or
+   at the end.
+#. A 0 byte.
+
+The exponent is the number of digits before the decimal point. For a number
+less than 1, it is minus the number of zeros after the decimal point. For a
+negative number, all of the bytes after the sign are flipped. For example, 1.5
+and 1.50 are both ``02 8001 02 06 00``, and 0.05 is ``02 7fff 06 00``.
+
+The digits are of the value truncated to 2 × *s* + 3 decimal places, where *s*
+is the scale. Now, a value always has exactly *s* decimal places, thus this
+does not change its digits. But in files from older versions, a ``DECIMAL`` can
+have more digits than its scale (such as 123/500 in a ``DECIMAL(3, 2)``). The
+truncation keeps those values different.
+
+Character Keys
+""""""""""""""
+
+The key of a ``CHARACTER`` or ``CHARACTER VARYING`` is the UTF-8 bytes of the
+string, without the spaces at the end (because 'a' is equal to 'a '):
+
+- After each space is ``02`` if the next character that is not a space sorts
+  after a space. It is ``00`` if that character sorts before a space (such as a
+  tab).
+- The string ends with ``20 01``.
+
+This sorts the same as a comparison of the strings, with spaces added to the
+shorter string. For example, 'a b' is ``61 20 02 62 20 01``.
+
+A column with a case-insensitive collation (such as ``UCS_BASIC_CI``) has the
+simple case folding of the string. Thus, 'A' and 'a' have the same key. A
+column with a ``NO PAD`` collation (such as ``UCS_BASIC_NO_PAD``) keeps the
+spaces at the end, and its key is the same as for a ``BINARY VARYING``. The row
+has the string as it was inserted.
+
+A ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT`` cannot be in a
 ``PRIMARY KEY``, a ``UNIQUE`` or ``FOREIGN KEY`` constraint, or an index.
 
-The encoding of any type added later must also keep the order of the values,
-and must be self-delimiting (the length can be worked out from the bytes
-themselves), so that the values of each column in a ``PRIMARY KEY`` with more
-than one column can be put one after another and still be in order.
+The encoding of each type that a newer version adds must also keep the order
+of the values. It must also be self-delimiting (a reader can find the length
+from the bytes). Thus, in a ``PRIMARY KEY`` with more than one column, the
+values of the columns can be one after the other and still be in order.
 
 Schema Objects
 --------------
 
-The definition of each schema, sequence, table, view, character set and
-translation is stored as the SQL
-statement that would create it, like SQLite does. When the file is opened, the
-statements are parsed to rebuild the schema in memory.
+vsql keeps the definition of each schema object as the SQL statement that
+creates it, the same as SQLite. The schema objects are schemas, collations,
+character sets, translations, sequences, tables, views, functions and
+indexes. When vsql opens the file, it parses the
+statements to make the schema in memory again.
 
-The SQL is written so that it means the same thing in any version of vsql:
+vsql writes the SQL so that it has the same meaning in all versions of vsql:
 
-- Every name is a delimited identifier (``"PUBLIC"."FOO"``), so it isn't
-  affected by case folding or by new reserved words.
+- Each name is a delimited identifier (``"PUBLIC"."FOO"``). Thus, case folding
+  and new reserved words do not change it.
 
-- Names don't include the catalog, since the catalog is the file itself.
+- Names do not have the catalog, because the catalog is the file.
 
-- Data types are written in full, such as ``TIMESTAMP(0) WITHOUT TIME ZONE``,
-  rather than relying on defaults.
+- Data types are written in full, such as ``TIMESTAMP(0) WITHOUT TIME ZONE``.
+  They do not use the defaults.
 
-The exceptions are the ``DEFAULT`` of a column and the expression of a
-generated column, which are kept exactly as they were written (including any
-comments and new lines in them), because that's how the ``INFORMATION_SCHEMA``
-shows them. They're still SQL, so this didn't change the layout. A table that
-was created by an older version of vsql has them in the form that vsql printed
-them in, since the text as it was written wasn't kept.
+The ``DEFAULT`` of a column and the expression of a generated column are
+different. vsql keeps them as they were written (with all of their comments
+and new lines), because the ``INFORMATION_SCHEMA`` shows them in that form.
+They are still SQL, thus the layout did not change. A table that an older
+version of vsql created has them in the form that vsql printed them. That
+version did not keep the text as it was written.
 
 Schema Object
 -------------
 
-A Schema Object (has the ``S`` prefix) contains a schema definition, as a
-``CREATE SCHEMA`` statement:
+A Schema Object (with the prefix ``S``) contains the definition of a schema,
+as a ``CREATE SCHEMA`` statement:
 
 .. code-block:: sql
 
   CREATE SCHEMA "PUBLIC"
 
-A schema with a default character set other than ``UTF8`` has it after the
-name, in the same form as the ``CHARACTER SET`` of a column:
+If the default character set of a schema is not ``UTF8``, it is after the
+name. It has the same form as the ``CHARACTER SET`` of a column:
 
 .. code-block:: sql
 
@@ -1081,26 +1145,27 @@ name, in the same form as the ``CHARACTER SET`` of a column:
 Collation Object
 ----------------
 
-A Collation Object (has the ``O`` prefix, followed by the name of the
-collation, as it's written in a key, such as ``PUBLIC.CI``) contains a
-collation, as a ``CREATE COLLATION`` statement:
+A Collation Object (with the prefix ``O``, followed by the name of the
+collation as it is in a key, such as ``PUBLIC.CI``) contains a collation, as a
+``CREATE COLLATION`` statement:
 
 .. code-block:: sql
 
   CREATE COLLATION "PUBLIC"."CI" FOR "UTF8" FROM "INFORMATION_SCHEMA"."UCS_BASIC_CI" NO PAD
 
-The ``FROM`` is always ``UCS_BASIC`` or ``UCS_BASIC_CI``, and the pad
-characteristic is always written, so a collation does not depend on a
-different collation. The collations are read before the tables, which can use
-them (as ``COLLATE "PUBLIC"."CI"`` after the data type of a column).
+The ``FROM`` is always ``UCS_BASIC`` or ``UCS_BASIC_CI``, and the statement
+always has the pad characteristic. Thus, a collation does not depend on a
+different collation. vsql reads the collations before the tables, because the
+tables can use them (as ``COLLATE "PUBLIC"."CI"`` after the data type of a
+column).
 
 Character Set Object
 --------------------
 
-A Character Set Object (has the ``H`` prefix) contains the definition of a
+A Character Set Object (with the prefix ``H``) contains the definition of a
 character set, as a ``CREATE CHARACTER SET`` statement. The character set after
-``GET`` is always a predefined one, because a copy of a copy is a copy of the
-predefined character set:
+``GET`` is always a predefined character set, because a copy of a copy is a
+copy of the predefined character set:
 
 .. code-block:: sql
 
@@ -1113,11 +1178,11 @@ with, if it has one. A character set that was created has its schema, such as
 Translation Object
 ------------------
 
-A Translation Object (has the ``U`` prefix) contains the definition of a
-translation, as a ``CREATE TRANSLATION`` statement. Every name is in full. The
+A Translation Object (with the prefix ``U``) contains the definition of a
+translation, as a ``CREATE TRANSLATION`` statement. Each name is in full. The
 source is a function with its argument types, or a translation of the
-``INFORMATION_SCHEMA``, because a copy of a translation has the source of the
-translation that it was copied from:
+``INFORMATION_SCHEMA``. This is because a copy of a translation has the source
+of the translation that it is a copy of:
 
 .. code-block:: sql
 
@@ -1126,14 +1191,14 @@ translation that it was copied from:
   CREATE TRANSLATION "PUBLIC"."T" FOR "INFORMATION_SCHEMA".UTF8
     TO "INFORMATION_SCHEMA".UTF8 FROM FUNCTION "VSQL"."F"(CHARACTER VARYING(10))
 
-Each one is on one line.
+Each statement is on one line.
 
 Sequence Object
 ---------------
 
-A Sequence Object (has the ``Q`` prefix) contains the definition for a sequence
-(not including the next value, see `Sequence Value Object`_), as a ``CREATE
-SEQUENCE`` statement:
+A Sequence Object (with the prefix ``Q``) contains the definition of a
+sequence, as a ``CREATE SEQUENCE`` statement. It does not contain the next
+value (see `Sequence Value Object`_):
 
 .. code-block:: sql
 
@@ -1143,36 +1208,40 @@ SEQUENCE`` statement:
     INCREMENT BY 5
     MINVALUE 10
 
-The ``AS`` is only written when the data type isn't ``BIGINT``, which is the
-data type of a sequence without one (including one from an older version of
-vsql). The ``START WITH`` is the value that ``ALTER SEQUENCE ... RESTART`` goes back
-to. Older versions of vsql didn't write it. Without it, the start value is the
-``MINVALUE`` (or ``MAXVALUE`` for a descending sequence), otherwise 1.
+The statement has the ``AS`` only when the data type is not ``BIGINT``. A
+sequence without an ``AS`` is a ``BIGINT`` (also a sequence from an older
+version of vsql). ``ALTER SEQUENCE ... RESTART`` goes back to the
+``START WITH``. Older versions of vsql did not write it. Without it, the start
+value is the ``MINVALUE`` (or the ``MAXVALUE`` for a descending sequence), or
+otherwise 1.
 
 Sequence Value Object
 ---------------------
 
-A Sequence Value Object (has the ``V`` prefix) contains the current value of a
-sequence (as an i64). It's followed by a bool that's true when the current value
-is the last value of the sequence, because adding the increment would go past
-the range of a ``BIGINT``. Then a bool that's true when the current value plus
-the increment hasn't been returned by ``NEXT VALUE FOR`` yet (a new sequence, or
-one that has been restarted), otherwise the current value is the last value that
-was returned. Each bool is only written when it, or the one after it, is true,
-so they're false if the object is shorter. Older versions of vsql didn't write
-the second bool.
+A Sequence Value Object (with the prefix ``V``) contains the current value of
+a sequence (as an i64). Two bools follow it:
 
-``NEXT VALUE FOR`` is not part of the transaction (a value is never handed out
-twice, even if the transaction is rolled back), so it changes the value of the
-visible version in place, without changing its *TID* or *XID*. However,
+#. True when the current value is the last value of the sequence, because the
+   increment would go out of the range of a ``BIGINT``.
+#. True when ``NEXT VALUE FOR`` did not return the current value plus the
+   increment yet (a new sequence, or a sequence that was restarted).
+   Otherwise, the current value is the last value that was returned.
+
+vsql writes each bool only when it, or the bool after it, is true. Thus, they
+are false if the object is shorter. Older versions of vsql did not write the
+second bool.
+
+``NEXT VALUE FOR`` is not part of the transaction (vsql never gives a value
+two times, also if the transaction rolls back). Thus, it changes the value of
+the visible version where it is, and does not change its *TID* or *XID*. But
 ``CREATE SEQUENCE``, ``DROP SEQUENCE`` and an ``ALTER SEQUENCE`` that changes
-the value (such as ``RESTART``) create or expire versions like any other object,
-so they are undone by a ``ROLLBACK``.
+the value (such as ``RESTART``) create or expire versions, the same as all
+other objects. Thus, a ``ROLLBACK`` undoes them.
 
 Cost Object
 -----------
 
-A Cost Object (has the ``C`` prefix, followed by the name of the weight, such
+A Cost Object (with the prefix ``C``, followed by the name of the weight, such
 as ``CPAGES_READ``) contains a weight of the costs of the catalog (see
 :doc:`set-costs`):
 
@@ -1196,41 +1265,51 @@ as ``CPAGES_READ``) contains a weight of the costs of the catalog (see
     - i64 (8 bytes)
     - When the weight changed, in microseconds since 1970-01-01 00:00:00 UTC.
 
-A new file has an object for each weight, with the default weights. A file made
-by an older version of vsql has none until ``SET COSTS`` changes a weight, and
-a weight without an object is the default. ``SET COSTS`` creates a new version
-of the object, like an ``UPDATE`` of a row, so a ``ROLLBACK`` undoes it. A name
-that vsql doesn't know is ignored, so a newer version can add a weight. The
-objects don't need a newer version of the file format: an older version of vsql
-ignores them, and it doesn't use the weights.
+A new file has an object for each weight, with the default weights. A file
+from an older version of vsql has no objects until ``SET COSTS`` changes a
+weight. A weight without an object has its default value.
+
+``SET COSTS`` creates
+a new version of the object, the same as an ``UPDATE`` of a row. Thus, a
+``ROLLBACK`` undoes it. vsql ignores a name that it does not know. Thus, a
+newer version can add a weight. The objects do not need a newer version of the
+file format. An older version of vsql ignores them, and does not use the
+weights.
 
 Large Value Object
 ------------------
 
-A Large Value Object (has the ``L`` prefix, followed by the table ID as a u64,
-the *Value ID* as a u64 and the chunk number, from 0, as an i32) contains part
-of a large value (see `Large Values`_): the octets from the chunk number times
-the *Chunk Size*. The chunks of a value are never changed. They're created and
-expired along with the version of the row that has the reference, so they are
-visible to the same transactions, are undone by a ``ROLLBACK`` and are removed
-at the same time. ``DROP TABLE`` expires every Large Value Object of the table.
+A Large Value Object contains a part of a large value (see `Large Values`_).
+Its key is the prefix ``L`` and then:
+
+- The table ID as a u64.
+- The *Value ID* as a u64.
+- The chunk number (from 0) as an i32.
+
+The part starts at the chunk number times the *Chunk Size*.
+
+vsql never changes the chunks of a value. vsql
+creates and expires them with the version of the row that has the reference.
+Thus, the same transactions see them, a ``ROLLBACK`` undoes them, and vsql
+removes them at the same time. ``DROP TABLE`` expires all of the Large Value
+Objects of the table.
 
 Identity Value Object
 ---------------------
 
-An Identity Value Object (has the ``I`` prefix, followed by the table ID as a
+An Identity Value Object (with the prefix ``I``, followed by the table ID as a
 u64) contains the current value of the sequence of the identity column of the
 table, the same as a `Sequence Value Object`_. The options of the sequence are
-part of the column in the `Table Object`_. It's created with the table (or by
-``ALTER TABLE ... ADD COLUMN``), and expired when the table or the column is
-dropped. Like a sequence, the value is changed in place, but
-``ALTER TABLE ... ALTER COLUMN`` creates a new version.
+part of the column in the `Table Object`_. vsql creates it with the table (or
+with ``ALTER TABLE ... ADD COLUMN``), and expires it when you drop the table
+or the column. The same as for a sequence, vsql changes the value where it is.
+But ``ALTER TABLE ... ALTER COLUMN`` creates a new version.
 
 Table Object
 ------------
 
-A Table Object (has the ``T`` prefix, followed by the table ID as a u64)
-contains a table definition, as a ``CREATE TABLE`` statement:
+A Table Object (with the prefix ``T``, followed by the table ID as a u64)
+contains the definition of a table, as a ``CREATE TABLE`` statement:
 
 .. code-block:: sql
 
@@ -1240,25 +1319,25 @@ contains a table definition, as a ``CREATE TABLE`` statement:
     PRIMARY KEY ("ID")
   )
 
-Each row of the table is a `Row Object`_ with a key of ``R``, the table ID as a
-u64 and then the row ID. The row ID is the encoded ``PRIMARY KEY``, or a u64
-from the *Row ID* in the `Header`_ for a table without a ``PRIMARY KEY``.
-Since rows are keyed by the table ID rather than its name, a table or schema
-can be renamed without changing its rows.
+Each row of the table is a `Row Object`_. Its key is ``R``, the table ID as a
+u64, and then the row ID. The row ID is the encoded ``PRIMARY KEY``. For a
+table without a ``PRIMARY KEY``, it is a u64 from the *Row ID* in the
+`Header`_. The key of a row has the table ID, not the name of the table. Thus,
+you can rename a table or a schema, and its rows do not change.
 
 ``ALTER TABLE ... ADD COLUMN`` replaces the definition with a new version that
-has the same table ID. The new column is NULL for the existing rows (see
-`Row Object`_), so they're only rewritten when its ``DEFAULT`` isn't ``NULL``.
-``ALTER TABLE ... ALTER COLUMN`` only replaces the definition, the rows aren't
-changed.
+has the same table ID. The new column is ``NULL`` for the rows that exist (see
+`Row Object`_). Thus, vsql writes them again only when the ``DEFAULT`` of the
+column is not ``NULL``. ``ALTER TABLE ... ALTER COLUMN`` replaces only the
+definition, and the rows do not change.
 
-A constraint only has a ``CONSTRAINT "<name>"`` when its name isn't the
-default for its position (``<table>_CHECK_2`` for the second ``CHECK``, see
-:doc:`create-table`), such as a name that was given by the ``CREATE TABLE``,
-or the name of a constraint that has moved because an earlier constraint was
-dropped. A constraint without one gets the default name for its position when
-the file is opened, so the name of a constraint never changes, and a table
-that only has default names can still be read by older versions of vsql:
+A constraint has a ``CONSTRAINT "<name>"`` only when its name is not the
+default name for its position (``<table>_CHECK_2`` for the second ``CHECK``,
+see :doc:`create-table`). For example, a name that the ``CREATE TABLE`` gave,
+or the name of a constraint that moved because an earlier constraint was
+dropped. When vsql opens the file, a constraint without a name gets the
+default name for its position. Thus, the name of a constraint never changes,
+and older versions of vsql can still read a table that has only default names:
 
 .. code-block:: sql
 
@@ -1269,51 +1348,52 @@ that only has default names can still be read by older versions of vsql:
   )
 
 ``ALTER TABLE ... ADD CONSTRAINT`` and ``DROP CONSTRAINT`` replace the
-definition. The rows are only rewritten when the ``PRIMARY KEY`` is added or
-dropped, because it changes the row ID of every row.
+definition. vsql writes the rows again only when you add or drop the
+``PRIMARY KEY``, because it changes the row ID of each row.
 
 View Object
 -----------
 
-A View Object (has the ``W`` prefix, followed by the name of the view, as it's
-written in a key, such as ``PUBLIC.FOO``) contains a view definition, as a
+A View Object (with the prefix ``W``, followed by the name of the view as it is
+in a key, such as ``PUBLIC.FOO``) contains the definition of a view, as a
 ``CREATE VIEW`` statement:
 
 .. code-block:: sql
 
   CREATE VIEW "PUBLIC"."FOO" ("ID", "TOTAL") AS SELECT id, SUM(x) FROM bar GROUP BY id
 
-It always has the names of the columns, which are fixed when the view is
-created. The query is kept as it was written (including any comments and new
-lines in it), so its names are resolved again each time the view is read, in
-the schema of the view. Only a string with a control character (such as a
-newline) is written again as a Unicode string, such as ``U&'a\000Ab'``. This
-is the same string, so any version of vsql can read it.
+It always has the names of the columns, which do not change after vsql creates
+the view. vsql keeps the query as it was written (with all of its comments and
+new lines). Thus, vsql finds its names again each time that it reads the view,
+in the schema of the view. vsql writes only a string with a control character
+(such as a newline) in a different form, as a Unicode string, such as
+``U&'a\000Ab'``. This is the same string, thus all versions of vsql can read
+it.
 
-A view with a CHECK OPTION ends with ``WITH CHECK OPTION`` (when it's
+A view with a ``CHECK OPTION`` ends with ``WITH CHECK OPTION`` (when it is
 ``CASCADED``) or ``WITH LOCAL CHECK OPTION``, after the query.
 
 Function Object
 ---------------
 
-A Function Object (has the ``K`` prefix, followed by the name of the function,
-as it's written in a key, such as ``PUBLIC.ADD_TAX``) contains an SQL function
-(see :doc:`create-function`), as a ``CREATE FUNCTION`` statement:
+A Function Object (with the prefix ``K``, followed by the name of the function
+as it is in a key, such as ``PUBLIC.ADD_TAX``) contains an SQL function (see
+:doc:`create-function`), as a ``CREATE FUNCTION`` statement:
 
 .. code-block:: sql
 
   CREATE FUNCTION "PUBLIC"."ADD_TAX"("AMOUNT" NUMERIC(10, 2)) RETURNS NUMERIC(10, 2) CONTAINS SQL RETURN amount * 1.1
 
-It always has the names and types of the parameters and the type of the result,
-and ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the function
-has it. The ``RETURN`` is kept as it was written, the same as the query of a
-`View Object`_, so its names are resolved again each time the function is
-read, in the schema of the function.
+It always has the names and types of the parameters, and the type of the
+result. It has ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the
+function has it. vsql keeps the ``RETURN`` as it was written, the same as the
+query of a `View Object`_. Thus, vsql finds its names again each time that it
+reads the function, in the schema of the function.
 
 Index Object
 ------------
 
-An Index Object (has the ``N`` prefix, followed by the table ID and then the
+An Index Object (with the prefix ``N``, followed by the table ID and then the
 index ID, each as a u64) contains the definition of an index (see
 :doc:`create-index`), as a ``CREATE INDEX`` (or ``CREATE UNIQUE INDEX``)
 statement:
@@ -1322,63 +1402,69 @@ statement:
 
   CREATE INDEX "FOO_BAR" ON "PUBLIC"."FOO" ("BAR", "BAZ" DESC)
 
-The index is always in the schema of the table. The table is found by the table
-ID in the key, rather than the name in the statement. The index ID is issued
-from the *Index ID* in the `Header`_.
+The index is always in the schema of the table. vsql finds the table from the
+table ID in the key, not from the name in the statement. vsql issues the index
+ID from the *Index ID* in the `Header`_.
 
-The indexes of a table are expired with the table. Every transaction that
-changes a row keeps the entries of every index of the table up to date, so the
-entries must never miss a row that another transaction can't see yet:
-``CREATE INDEX`` waits for the other transactions with changes to the table to
-finish, and while an index is created or dropped (and not committed) other
-transactions can't change the rows of the table (they get a ``40001`` error).
+vsql expires the indexes of a table with the table. Each transaction that
+changes a row keeps the entries of all of the indexes of the table up to date.
+Thus, the entries must always have the rows that a different transaction
+cannot see yet:
 
-A ``UNIQUE`` constraint has its own index, and a ``FOREIGN KEY`` uses any index
-with its columns (see :doc:`create-index`). These are stored like any other
-index. A table from version 1 gets the index of a ``UNIQUE`` constraint the
-first time it's needed, when another transaction can't have changes to the table
-(otherwise it's a ``40001`` error). A file can have an index that a ``FOREIGN
-KEY`` made for itself (before it stopped doing that), which is an ordinary
-index.
+- ``CREATE INDEX`` waits until the other transactions with changes to the table
+  end.
+- While a transaction creates or drops an index (and does not commit), other
+  transactions cannot change the rows of the table (they get a ``40001``
+  error).
+
+A ``UNIQUE`` constraint has its own index. A ``FOREIGN KEY`` uses an index with
+its columns (see :doc:`create-index`). vsql keeps these indexes the same as all
+other indexes. A table from version 1 gets the index of a ``UNIQUE`` constraint
+the first time that vsql needs it. At that time, no other transaction can have
+changes to the table (otherwise, it is a ``40001`` error).
+
+A file can have an index that a ``FOREIGN KEY`` made for itself (before vsql stopped doing that). This is a
+usual index.
 
 Index Entry Object
 ------------------
 
-Each row of the table has an Index Entry Object (has the ``X`` prefix) in each
+Each row of the table has an Index Entry Object (with the prefix ``X``) in each
 index of the table. The key is the index ID as a u64, followed by the value of
-each column of the index, in order, and then the row ID (the same as the end of
-the key of the `Row Object`_). The value is empty.
+each column of the index, in order. Then it has the row ID (the same as the
+end of the key of the `Row Object`_). The value is empty.
 
-Each value is a byte that's ``00`` for ``NULL`` (so that it sorts before any
-other value), or ``01`` followed by the value encoded like a `Primary Key`_.
-Every byte of a ``DESC`` column (including the first) is flipped, so that it
-sorts the other way. Like a ``PRIMARY KEY``, the encoding of each value is
-self-delimiting, so the entries are in order of the values of the columns, then
-the row ID. Two rows with the same values have different entries.
+Each value is a byte that is ``00`` for ``NULL`` (thus, it sorts before all
+other values), or ``01`` followed by the value encoded the same as a
+`Primary Key`_. vsql flips each byte of a ``DESC`` column (also the first
+byte). Thus, it sorts in the opposite direction. The encoding of each value is
+self-delimiting, the same as for a ``PRIMARY KEY``. Thus, the entries are in
+the order of the values of the columns, and then the row ID. Two rows with the
+same values have different entries.
 
-The entries follow the versions of the row, so that each transaction finds the
+The entries follow the versions of the row. Thus, each transaction finds the
 version of the row that it can see:
 
-- A row that's inserted adds an entry, and a row that's deleted expires its
-  entries.
+- When vsql inserts a row, it adds an entry. When vsql deletes a row, it
+  expires its entries.
 
-- A row that's updated expires its old entry and adds a new one only in the
-  indexes that have a column whose value changed. Otherwise, the entry is the
-  same for both versions of the row.
+- When vsql updates a row, it expires the old entry and adds a new entry. It
+  does this only in the indexes that have a column with a changed value. Otherwise, the entry
+  is the same for the two versions of the row.
 
-- A row that's moved (because its ``PRIMARY KEY`` changed) is deleted and
-  inserted, so its entries have the new row ID.
+- vsql deletes and inserts a row that moves (because its ``PRIMARY KEY``
+  changed). Thus, its entries have the new row ID.
 
 Snapshot Object
 ---------------
 
-A ``REPEATABLE READ`` transaction has a snapshot of which transactions had
-committed when it started (see :doc:`mvcc`). The snapshot is published as a
-Snapshot Object (has the ``P`` prefix), so that other connections don't remove
-versions of rows that it can still see when they commit. The key is the
-transaction ID of the transaction as a u64. The object is created by that
-transaction, and removed when it commits or rolls back (or by recovery, if
-the process stopped).
+A ``REPEATABLE READ`` transaction has a snapshot of the transactions that were
+committed when it started (see :doc:`mvcc`). vsql publishes the snapshot as a
+Snapshot Object (with the prefix ``P``). Thus, when other connections commit,
+they do not remove versions of rows that the snapshot can still see. The key is
+the ID of the transaction, as a u64. The transaction creates the object. vsql
+removes the object when the transaction commits or rolls back (or at recovery,
+if the process stopped).
 
 .. list-table::
   :header-rows: 1
@@ -1389,34 +1475,34 @@ the process stopped).
 
   * - *Transaction ID*
     - u64 (8 bytes)
-    - The ID of the transaction itself. Every transaction with a lower ID had
-      committed (or rolled back) when the snapshot was taken, except for the
+    - The ID of the transaction. All transactions with a lower ID had committed
+      (or rolled back) when the transaction took the snapshot, but not the
       *Active Transactions*.
 
   * - *Active Transactions*
     - u64 (8 bytes) each
-    - The other transactions that were active when the snapshot was taken.
-      There can be none.
+    - The other transactions that were active when the transaction took the
+      snapshot. There can be zero.
 
 Retained Version Object
 -----------------------
 
-When a transaction commits, it removes the versions of objects that it expired.
-A version that a snapshot (see `Snapshot Object`_) can still see is kept
-instead, and gets a Retained Version Object (has the ``G`` prefix). The key is
-the ID of the transaction that expired the version as a u64, followed by the
-key of the version. The value is the TID of the version as a u64.
+When a transaction commits, it removes the versions of objects that it
+expired. But it keeps a version that a snapshot (see `Snapshot Object`_) can
+still see, and gives it a Retained Version Object (with the prefix ``G``). The
+key is the ID of the transaction that expired the version as a u64, followed by
+the key of the version. The value is the TID of the version as a u64.
 
-When a ``REPEATABLE READ`` transaction ends, every version that no snapshot can
-see anymore is removed, with its Retained Version Object.
+When a ``REPEATABLE READ`` transaction ends, vsql removes all of the versions
+that no snapshot can see, with their Retained Version Objects.
 
 Statistics Object
 -----------------
 
-A Statistics Object (has the ``A`` prefix, followed by the table ID as a u64)
+A Statistics Object (with the prefix ``A``, followed by the table ID as a u64)
 contains the statistics of a table, from the last ``VACUUM ANALYZE`` of the
 table (see :ref:`vacuum:Statistics`). ``VACUUM ANALYZE`` replaces it with a new
-version, so a ``ROLLBACK`` undoes it, and ``DROP TABLE`` expires it.
+version. Thus, a ``ROLLBACK`` undoes it. ``DROP TABLE`` expires it.
 
 .. list-table::
   :header-rows: 1
@@ -1435,11 +1521,14 @@ version, so a ``ROLLBACK`` undoes it, and ``DROP TABLE`` expires it.
 
   * - *Columns*
     - variable
-    - For each column, in order of their names: the name of the column (its
-      length as an i32, then the name), the number of ``NULL`` values (i64),
-      the estimated number of distinct values (i64), whether the column has a
-      range (bool), and the smallest and largest values (f64 each). The
-      smallest and largest values are 0 when the column has no range.
+    - For each column, in the order of their names:
+
+      - The name of the column (its length as an i32, then the name).
+      - The number of ``NULL`` values (i64).
+      - The estimated number of distinct values (i64).
+      - Whether the column has a range (bool).
+      - The smallest and largest values (f64 each). They are 0 when the column
+        has no range.
 
   * - *Leaf Pages*
     - i64 (8 bytes)
@@ -1449,110 +1538,123 @@ version, so a ``ROLLBACK`` undoes it, and ``DROP TABLE`` expires it.
     - i32 (4 bytes)
     - The number of pages from the root of the B-tree to a leaf page.
 
-The columns have their names, rather than their positions, so the statistics of
-a column are still found after another column is dropped. It doesn't need a
-newer version (see `Compatibility`_): an older version of vsql ignores it, and
-it doesn't change how rows are written. A Statistics Object of a table that an
-older version dropped is never used, because the table ID is never used
-again.
+The columns have their names, not their positions. Thus, vsql still finds the
+statistics of a column after you drop a different column. The object does not
+need a newer version (see `Compatibility`_). An older version of vsql ignores
+it, and it does not change how vsql writes rows. vsql never uses a Statistics
+Object of a table that an older version dropped, because vsql never uses a
+table ID again.
 
-*Leaf Pages* and *Depth* were added later, so the statistics that an older
-version of vsql collected don't have them. An older version doesn't read past
-the columns, and a newer version reads them only when the object has them.
+*Leaf Pages* and *Depth* are newer fields. Thus, the statistics that an older
+version of vsql collected do not have them. An older version does not read past
+the columns. A newer version reads them only when the object has them.
 
 Write-Ahead Log
 ---------------
 
 The write-ahead log makes each statement that changes the database atomic and
-durable. Even if the process stops (or the power fails) part way through, the
-database contains either all or none of the changes made by the statement.
+durable. The process can stop (or the power can fail) during the statement.
+Then the database contains all of the changes of the statement, or none of
+them.
 
-While a statement is running, the pages it changes are only kept in memory.
-When it finishes (still holding the exclusive lock on the database file):
+While a statement runs, vsql keeps the pages that it changes only in memory.
+When the statement is complete (and it still has the exclusive lock on the
+database file):
 
-1. The changed pages and the new `Header`_ are added to the end of the log,
-   which is synced to the disk (with ``fsync``). This is the point where the
-   statement is committed.
+1. vsql adds the changed pages and the new `Header`_ to the end of the log, and
+   syncs the log to the disk (with ``fsync``). At this point, the statement is
+   committed.
 
-2. The pages and header are copied into the database file and the file is
-   truncated to the number of pages. The database file is **not** synced,
-   because the log has everything that hasn't reached the disk. If this fails,
-   the statement still succeeds (it has been committed), and the log is copied
-   again before the file is next read.
+2. vsql copies the pages and the header into the database file, and truncates
+   the file to the number of pages. vsql does **not** sync the database file,
+   because the log has all of the changes that are not on the disk. If this
+   fails, the statement still succeeds (it is committed). vsql copies the log
+   again before the next read of the file.
 
-3. The *State* in the log header is changed to *Checkpointed*, and the *Tail* is
-   moved to the end of the statement. This doesn't need to be synced, see below.
+3. vsql changes the *State* in the log header to *Checkpointed*, and moves the
+   *Tail* to the end of the statement. This does not need a sync, see below.
 
-A statement in an explicit transaction (after ``START TRANSACTION``) doesn't need
-to survive the power failing, because the transaction would be rolled back
-anyway. So the log isn't synced in step 1 if every page that the statement
-changes is either:
+A statement in an explicit transaction (after ``START TRANSACTION``) does not
+have to stay after a power failure, because vsql rolls back the transaction.
+Thus, vsql does not sync the log in step 1 if each page that the statement
+changes is one of these:
 
-- in a frame of the log that the connection has already synced, or
-- a page that was added to the file since the connection last synced the log.
+- In a frame of the log that the connection already synced.
+- A page that vsql added to the file after the connection last synced the log.
 
-If the power fails, copying the log puts each of those pages back (or truncates
-the file to remove them), so the database file is the same as it was after the
-last statement that was synced. Any other statement (including the ``COMMIT``)
-syncs the log, which also syncs the statements before it.
+If the power fails, the copy of the log puts each of those pages back (or
+truncates the file to remove them). Thus, the database file is the same as
+after the last statement that vsql synced. All other statements (also the
+``COMMIT``) sync the log, which also syncs the statements before them.
 
-A new log is started (with a new *Salt*) when the statement wouldn't fit in the
-16 MiB limit, unless the log is empty. The database file is synced first, because
-the statements in the log are about to be lost. Then the new log header is
-synced before any frames are written, otherwise frames from the new log could
-replace some of the old ones while the old header is still on the disk, which
-would look like a log containing only the oldest statements. A statement larger
-than 16 MiB gets a log of its own.
+vsql starts a new log (with a new *Salt*) when the statement does not fit in
+the limit of 16 MiB, if the log is not empty:
 
-The whole log is copied into the database file, the file is synced and the log
-is emptied (with a *Tail* of 0) in these two cases:
+#. vsql syncs the database file, because the statements in the log will be
+   lost.
+#. vsql syncs the new log header before it writes frames. Otherwise, frames
+   from the new log can replace some of the old frames while the old header is
+   still on the disk. That looks like a log that contains only the oldest
+   statements.
 
-- Before a connection reads or changes the database file, if the *State* isn't
-  *Checkpointed*. This is when a process stopped during a statement. The file
-  has been kept up to date otherwise, even if it hasn't reached the disk.
+A statement larger than 16 MiB gets a log of its own.
 
-- When the first connection to the database file is opened, if the *Tail* is past
-  the log header. This is because the power may have failed since the last
-  connection, in which case any part of the changes that weren't synced may be
-  missing from the database file, even if the log header says *Checkpointed*.
+In these two cases, vsql copies the full log into the database file, syncs the
+file, and empties the log (with a *Tail* of 0):
 
-The log is removed when the last connection to the database file is closed,
-like SQLite removes its ``-wal`` file. The connection knows that it's the last
-one when it can lock the ``.session`` file exclusively (see :doc:`mvcc`). Then,
-with the database file locked exclusively, it copies the log into the database
-file if the *State* isn't *Checkpointed*, syncs the database file (if the *Tail*
-is past the log header) and deletes the log. If the process stops before the
-log is deleted, the next connection copies it again as above. A connection that
-isn't the last one leaves the log as it is, because the other connections are
-still using it. The lock files are deleted too, except on Windows (see
-`Overview`_).
+- Before a connection reads or changes the database file, if the *State* is not
+  *Checkpointed*. This occurs when a process stopped during a statement.
+  Otherwise, vsql kept the file up to date, also if the changes are not on the
+  disk yet.
 
-Reading the log stops at the first frame that isn't valid, so a statement without
-a valid *Commit* frame is ignored, because it didn't change the database file.
-Copying statements that are already in the database file doesn't change it,
-because the log has every change since the file was last synced.
+- When the first connection to the database file opens, if the *Tail* is after
+  the log header. The power can fail after the last connection. Then some of
+  the changes that were not synced can be missing from the database file, also
+  if the log header has *Checkpointed*.
 
-The log belongs to its database file while it has statements. When moving or
-copying a database file, also move or copy the log. A database file that's
-replaced with an older copy (such as a backup) must have the log deleted,
-otherwise the log will be copied over it.
+vsql removes the log when the last connection to the database file closes, the
+same as SQLite removes its ``-wal`` file. The connection knows that it is the
+last connection when it can get an exclusive lock on the ``.session`` file (see
+:doc:`mvcc`). Then, with an exclusive lock on the database file, it:
 
-This is about the order that a statement is made permanent. Transactions (which
-may contain many statements) are still made atomic with MVCC (see :doc:`mvcc`),
-and a transaction that was left behind by a process that stopped is rolled back
-by the next connection.
+#. Copies the log into the database file, if the *State* is not
+   *Checkpointed*.
+#. Syncs the database file, if the *Tail* is after the log header.
+#. Deletes the log.
+
+If the process stops before vsql deletes the log, the next connection copies it
+again, as above. A connection that is not the last connection does not change
+the log, because the other connections still use it. vsql also deletes the lock
+files, but not on Windows (see `Overview`_).
+
+A read of the log stops at the first frame that is not valid. Thus, vsql
+ignores a statement without a valid *Commit* frame, because that statement did
+not change the database file. A copy of statements that are already in the
+database file does not change it. The log has all of the changes after the
+last sync of the file.
+
+The log is a part of its database file while it has statements. When you move
+or copy a database file, also move or copy the log. If you replace a database
+file with an older copy (such as a backup), delete the log. If you do not,
+vsql copies the log over the file.
+
+This is about the order in which vsql makes a statement permanent. MVCC still
+makes transactions (which can contain many statements) atomic (see
+:doc:`mvcc`). The next connection rolls back a transaction that a stopped
+process did not complete.
 
 A statement (such as a ``COMMIT``) that changes more than one database file
-(catalog) uses the log of each file. The pages are added to every log first,
-and only then is the *Commit* frame added to each log in turn, so failing to
-write the pages of any file leaves all of them unchanged. Each log is still
-recovered on its own, so if adding a *Commit* frame fails (or the process stops)
-after another file has been committed, that file keeps the changes and the rest
-don't.
+(catalog) uses the log of each file. vsql adds the pages to all of the logs
+first. Only then does it add the *Commit* frame to each log in turn. Thus, if
+vsql cannot write the pages of a file, all of the files stay the same.
 
-On macOS, ``fsync`` doesn't wait for the drive to write its cache, so the steps
-above may reach the disk in a different order if the power fails, unless the
-``full_fsync`` connection option is used (see
+vsql recovers each log separately. A *Commit* frame can fail (or the process can
+stop) after a different file was committed. Then, that file keeps the changes,
+and the other files do not.
+
+On macOS, ``fsync`` does not wait until the drive writes its cache. Thus, if
+the power fails, the steps above can get to the disk in a different order. To
+prevent this, use the ``full_fsync`` connection option (see
 :ref:`durability:Power Failures on macOS`).
 
 The log starts with a 32 byte header:
@@ -1573,13 +1675,13 @@ The log starts with a 32 byte header:
   * - 8
     - *Version*
     - u16 (2 bytes)
-    - The version of the log format, currently 2.
+    - The version of the log format, which is 2.
 
   * - 10
     - *State*
     - u8 (1 byte)
-    - 0 (*Committed*) when a statement is being written, and 1 (*Checkpointed*)
-      once it has been copied into the database file.
+    - 0 (*Committed*) while vsql writes a statement, and 1 (*Checkpointed*)
+      when vsql copied it into the database file.
 
   * - 11
     - *Reserved*
@@ -1594,21 +1696,21 @@ The log starts with a 32 byte header:
   * - 16
     - *Salt*
     - u32 (4 bytes)
-    - A random number that is the start of the chain of checksums. Each log
-      uses a new salt, so that frames left over from a previous log are never
-      valid.
+    - A random number that starts the chain of checksums. Each log uses a new
+      salt. Thus, frames from an earlier log are never valid.
 
   * - 20
     - *Tail*
     - u32 (4 bytes)
-    - The position to write the next statement. 0 means the log is empty, and the
-      next statement starts a new one. It's only used to add to the log. The log
-      is always read from the start when it's recovered.
+    - The position of the next statement. 0 means that the log is empty, and
+      the next statement starts a new log. vsql uses it only to add to the
+      log. At recovery, vsql always reads the log from the start.
 
   * - 24
     - *Tail Checksum*
     - u32 (4 bytes)
-    - The checksum of the frame before *Tail*, or the *Salt* if there isn't one.
+    - The checksum of the frame before *Tail*, or the *Salt* if there is no
+      frame.
 
   * - 28
     - *Checksum*
@@ -1616,7 +1718,7 @@ The log starts with a 32 byte header:
     - The CRC-32 of the first 28 bytes, with the *State*, *Tail* and *Tail
       Checksum* as 0.
 
-Followed by frames, each with a 16 byte header and then its data:
+Frames follow the header. Each frame has a 16 byte header and then its data:
 
 .. list-table::
   :header-rows: 1
@@ -1645,18 +1747,18 @@ Followed by frames, each with a 16 byte header and then its data:
   * - 8
     - *Length*
     - u32 (4 bytes)
-    - The length of the data. A *Page* frame contains a whole page. A *Commit*
-      frame contains the whole `Header`_.
+    - The length of the data. A *Page* frame contains a full page. A *Commit*
+      frame contains the full `Header`_.
 
   * - 12
     - *Checksum*
     - u32 (4 bytes)
-    - The CRC-32 of the previous checksum (the *Salt* for the first frame),
-      the first 12 bytes of this frame and its data.
+    - The CRC-32 of the checksum before it (the *Salt* for the first frame),
+      the first 12 bytes of this frame, and its data.
 
-Frames are read until one is incomplete or has the wrong checksum, which is
-where a process stopped while writing the log. Only the pages up to the last
-*Commit* frame are used.
+vsql reads frames until a frame is not complete or has an incorrect checksum.
+At that position, a process stopped while it wrote the log. vsql uses only the
+pages up to the last *Commit* frame.
 
 Notes
 -----
@@ -1664,4 +1766,4 @@ Notes
 .. [1] See ``default_connection_options()`` in
    https://github.com/elliotchance/vsql/blob/main/vsql/connection.v.
 
-.. [2] This is used for transaction visibility. See :doc:`mvcc`.
+.. [2] vsql uses this for the visibility of transactions. See :doc:`mvcc`.

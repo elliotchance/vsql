@@ -30,7 +30,7 @@ fn main() {
 			continue
 		}
 		lines := os.read_lines(path)!
-		categories[page] = lines[0].trim_string_right(' Functions')
+		categories[page] = page_title(lines).trim_string_right(' Functions')
 		mut current := ''
 		for i := 0; i < lines.len; i++ {
 			if i + 1 < lines.len && is_name(lines[i]) && lines[i + 1].len > 0
@@ -131,4 +131,16 @@ fn is_name(s string) bool {
 		}
 	}
 	return true
+}
+
+// page_title is the title of a page: the first line that is underlined with =.
+// The title is not the first line when the page starts with a comment, such as
+// ".. vernacular: checked".
+fn page_title(lines []string) string {
+	for i := 0; i + 1 < lines.len; i++ {
+		if lines[i] != '' && lines[i + 1] != '' && lines[i + 1].trim('=') == '' {
+			return lines[i]
+		}
+	}
+	return ''
 }

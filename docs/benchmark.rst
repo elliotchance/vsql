@@ -43,6 +43,8 @@ The options are:
 - ``-suite``: What to run (see `Suites`_):
 
   - ``big``: Insert large values, and read them back.
+  - ``estimates``: How close the estimates of the query planner are (see
+    `Estimates`_).
   - ``speedtest1``: The tests of speedtest1 from SQLite (see `speedtest1`_).
   - ``tpc-b``: ``tpc-b-setup``, ``tpc-b-oltp`` and ``tpc-b-check``, in that
     order (the default).
@@ -55,7 +57,8 @@ The options are:
   1,000,000 accounts, 100 tellers and 10 branches. It can't be used with the
   ``tpc-b-oltp`` or ``tpc-b-check`` suites, which use the size of the tables in
   the file. For the ``big`` suite, it's the total size of the values in MiB
-  instead, which must be at least 10 (the default is 100).
+  instead, which must be at least 10 (the default is 100). For the
+  ``estimates`` suite, each size is 1,000 customers and 10,000 orders.
 
 - ``-duration``: The number of seconds to run transactions for (default 60).
 
@@ -98,6 +101,10 @@ Suites
   Then it reads each value back by its ``ID``, and fails unless every byte, and
   its ``CHAR_LENGTH``, is the same as the value that was inserted. See `Big
   Values`_.
+
+- ``estimates`` creates the ``EST`` schema and its ``CUSTOMERS`` and ``ORDERS``
+  tables, and measures how close the estimates of the query planner are. See
+  `Estimates`_.
 
 Running the suites separately means the rows only need to be inserted once, and
 the transactions can then be run (and measured) as many times as needed:
@@ -197,6 +204,54 @@ changed, doesn't match, and the error says where the first different byte is.
 long it took to write and read them. Only the time of the ``INSERT`` and
 ``SELECT`` statements is counted, not the time to make each value or to check
 it.
+
+Estimates
+---------
+
+The ``estimates`` suite measures how close the estimates of the query planner
+are to what each step of a query really does (see :ref:`explain:Estimated
+Rows`). It doesn't measure speed, so the results are the same on each run, and
+a change to the planner can be compared with the version before it.
+
+It creates the ``EST`` schema, with 1,000 customers and 10,000 orders for each
+``-size``. Some columns have values that are spread evenly, and some have
+values that are much more common than others. Half of the orders are for 20
+customers, and each country of a customer is in only one region. The orders
+have an index on their customer and on their day.
+
+Then it collects the statistics, with ``VACUUM ANALYZE ON SCHEMA est`` (named
+``full``) and then with ``TABLESAMPLE SYSTEM (10)`` (named ``sample_10``, see
+:ref:`vacuum:TABLESAMPLE`). Each time, it runs 20 queries, and reads
+``ESTIMATE_ERROR`` and the costs of each step from ``VSQL.LAST_EXPLAIN``.
+``ESTIMATE_ERROR`` is how many times more or fewer rows a step gave than it was
+estimated to, so ``1`` is exact and ``10`` is ten times wrong.
+
+``vsql bench -suite estimates`` reports something like:
+
+.. code-block:: text
+
+   # estimates full
+   full_analyze_seconds=0.064
+   full_q1_error=1.00
+   full_q2_error=2.80
+   ...
+   full_q20_error=1000.00
+   full_steps=65
+   full_median_error=1.01
+   full_p90_error=25.00
+   full_max_error=2500.00
+   full_cost_median_error=1.27
+   full_cost_max_error=27.96
+
+Where:
+
+- ``qN_error`` is the largest error of the steps of query ``N``.
+- ``steps`` is the number of steps of all of the queries that have an estimate,
+  and ``median_error``, ``p90_error`` and ``max_error`` are of their errors.
+- ``cost_median_error`` and ``cost_max_error`` are the same for the total
+  ``ESTIMATED_COST`` and ``ACTUAL_COST`` of each query.
+
+The queries are in ``cmd/vsql-cli/bench_estimates.v``.
 
 Output
 ------

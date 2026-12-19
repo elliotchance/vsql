@@ -641,6 +641,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`TRUNC <functions-rounding:TRUNC>`
      - Truncate towards zero
      - Rounding
+   * - :ref:`TYPEOF <functions-utility:TYPEOF>`
+     - Declared type of an expression
+     - Utility
    * - :ref:`UNICODE <functions-encoding:UNICODE>`
      - Unicode code point of a character
      - Encoding

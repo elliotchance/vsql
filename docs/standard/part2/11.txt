@@ -2304,7 +2304,7 @@
 11.59/GR/9               n/a          - - user-defined types (S023)
 11.59/CR/1               n/a          - - user-defined types (S023)
 # 11.60, <SQL-invoked routine>
-11.60                    n/a          - - SQL-invoked routines (T321)
+11.60                    partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/1               n/a          - - SQL-invoked routines (T321)
 11.60/SR/2               n/a          - - SQL-invoked routines (T321)
 11.60/SR/3               n/a          - - SQL-invoked routines (T321)
@@ -2362,9 +2362,9 @@
 11.60/SR/9.f.i.1         n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.f.i.2         n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.f.ii          n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.g             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.h             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.i             n/a          - - SQL-invoked routines (T321)
+11.60/SR/9.g             partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
+11.60/SR/9.h             partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
+11.60/SR/9.i             partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/9.j             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.k             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.l             n/a          - - SQL-invoked routines (T321)
@@ -2450,7 +2450,7 @@
 11.60/SR/10.m            n/a          - - SQL-invoked routines (T321)
 11.60/SR/10.n            n/a          - - SQL-invoked routines (T321)
 11.60/SR/11              n/a          - - SQL-invoked routines (T321)
-11.60/SR/12              n/a          - - SQL-invoked routines (T321)
+11.60/SR/12              partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/13              n/a          - - SQL-invoked routines (T321)
 11.60/SR/14              implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/15              implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql

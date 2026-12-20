@@ -39,12 +39,15 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 		return sqlstate_42p01('view', name.str()) // view does not exist
 	}
 
-	dependents := conn.dependent_views(catalog, [name.storage_id()], [])!
-	if dependents.len > 0 && stmt.behavior == 'RESTRICT' {
+	dependents, procedures := conn.dependent_views(catalog, [name.storage_id()], [])!
+	if (dependents.len > 0 || procedures.len > 0) && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
 	for dependent in dependents {
 		catalog.storage.delete_view(dependent)!
+	}
+	for procedure in procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
 	}
 
 	// ISO/IEC 9075-2:2023, 11.33, <drop view statement>, General Rules, 5
@@ -53,17 +56,18 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 	return new_result_msg('DROP VIEW 1', elapsed_parse, t.elapsed())
 }
 
-// dependent_views returns the views of a catalog that use one of the tables or
-// views in tables, or one of the columns in columns (see dependents).
+// dependent_views returns the views and SQL procedures of a catalog that use
+// a table or view in tables, or a column in columns. See dependents.
 //
 // A view that uses a different view depends on it (ISO/IEC 9075-1:2023, 6.3.4,
 // Descriptors), so a DROP of the used view also drops it. A DROP of a table or
 // of a column of a table does the same, because it revokes the privileges that
-// the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>).
-fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) ![]View {
-	views, _ := conn.dependents(catalog, tables, columns, [])!
+// the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>). A procedure
+// that reads the table or view is dropped too.
+fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) !([]View, []SqlProcedure) {
+	views, _, procedures := conn.dependents(catalog, tables, columns, [])!
 
-	return views
+	return views, procedures
 }
 
 fn (stmt DropViewStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

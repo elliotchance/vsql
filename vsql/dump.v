@@ -152,6 +152,10 @@ struct DumpSchema {
 	// the views (see function_dump_order), or before the tables if a table
 	// calls one of them.
 	functions []SqlFunction
+	// procedures are the SQL procedures, by name. They are in the output after
+	// the views, because the body of a procedure can read a view (see
+	// procedure_dump_order).
+	procedures []SqlProcedure
 }
 
 // DumpTable is a table in the output, and the FOREIGN KEYs that are part of its
@@ -225,6 +229,7 @@ fn (s DumpSchema) names() []string {
 	}
 	names << s.views.map(it.name.entity_name)
 	names << s.functions.map(it.name.entity_name)
+	names << s.procedures.map(it.name.entity_name)
 
 	return names
 }
@@ -298,7 +303,8 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
 		functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
-		objects << DumpSchema{schema, collations, sequences, tables, indexes, views, functions}
+		procedures := catalog.storage.all_sql_procedures(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
+		objects << DumpSchema{schema, collations, sequences, tables, indexes, views, functions, procedures}
 	}
 
 	for pattern in options.include {
@@ -507,10 +513,12 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 
 	// The functions (if they are not first) and then the views come after
 	// everything else, because a view can read any table and call any function
-	// (and a table cannot read a view).
+	// (and a table cannot read a view). The procedures come after the views,
+	// because their bodies can read them.
 	last_functions := if functions_first { []SqlFunction{} } else { functions }
 	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
-	if (last_functions.len > 0 || views.len > 0) && foreign_keys.len > 0 {
+	procedures := selected_procedures(objects, selection, options.data_only)
+	if (last_functions.len > 0 || views.len > 0 || procedures.len > 0) && foreign_keys.len > 0 {
 		write_line(mut w, '')!
 	}
 	write_functions(mut w, last_functions, options)!
@@ -520,9 +528,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			name: options.output_name(view.name)
 		}.bytes().bytestr() + ';')!
 	}
+	for procedure in procedures {
+		write_line(mut w, SqlProcedure{
+			...procedure
+			name: options.output_name(procedure.name)
+		}.bytes().bytestr() + ';')!
+	}
 
 	if options.transaction {
-		if foreign_keys.len > 0 || last_functions.len > 0 || views.len > 0 {
+		if foreign_keys.len > 0 || last_functions.len > 0 || views.len > 0 || procedures.len > 0 {
 			write_line(mut w, '')!
 		}
 		write_line(mut w, 'COMMIT;')!
@@ -590,6 +604,28 @@ fn selected_views(objects []DumpSchema, selection DumpFilter) []View {
 	}
 
 	return view_dump_order(views)
+}
+
+// selected_procedures are the SQL procedures of the output, in the order of
+// procedure_dump_order. The output has no procedures if it has only the data.
+fn selected_procedures(objects []DumpSchema, selection DumpFilter, data_only bool) []SqlProcedure {
+	if data_only {
+		return []
+	}
+	mut procedures := []SqlProcedure{}
+	for object in objects {
+		procedures << object.procedures.filter(selection.selected(object.schema.name, it.name.entity_name))
+	}
+
+	return procedure_dump_order(procedures)
+}
+
+// procedure_dump_order puts procedures in an order where each procedure comes
+// after the procedures that its body calls, the same as view_dump_order.
+fn procedure_dump_order(procedures []SqlProcedure) []SqlProcedure {
+	order := dump_order_by_names(procedures.map(it.name.entity_name), procedures.map(it.body))
+
+	return order.map(procedures[it])
 }
 
 // view_dump_order puts views in an order where each view comes after the views

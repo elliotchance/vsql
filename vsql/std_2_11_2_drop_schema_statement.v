@@ -71,10 +71,11 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	translations := catalog.storage.translations()!.filter(it.name.schema_name == schema_name)
 
 	functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
+	procedures := catalog.storage.all_sql_procedures(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
 
 	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
 		|| views.len > 0 || collations.len > 0 || character_sets.len > 0
-		|| translations.len > 0 || functions.len > 0) {
+		|| translations.len > 0 || functions.len > 0 || procedures.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
 
@@ -99,13 +100,18 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
+	dependent_views, dependent_functions, dependent_procedures := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
 	for dependent in dependent_views {
 		catalog.storage.delete_view(dependent)!
 	}
 	for dependent in dependent_functions {
 		if dependent.name.schema_name != schema_name {
 			catalog.storage.delete_sql_function(dependent)!
+		}
+	}
+	for dependent in dependent_procedures {
+		if dependent.name.schema_name != schema_name {
+			catalog.storage.delete_sql_procedure(dependent)!
 		}
 	}
 
@@ -123,6 +129,10 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	for function in functions {
 		catalog.storage.delete_sql_function(function)!
+	}
+
+	for procedure in procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
 	}
 
 	// A collation is dropped like a DROP COLLATION CASCADE. Thus, the columns

@@ -43,6 +43,7 @@ the page of a related statement:
    create-collation.rst
    create-function.rst
    create-index.rst
+   create-procedure.rst
    create-schema.rst
    create-sequence.rst
    create-table.rst

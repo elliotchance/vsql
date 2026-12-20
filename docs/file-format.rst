@@ -179,7 +179,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 13 of the file format. All versions of vsql can
+vsql reads and writes version 14 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -294,6 +294,7 @@ decreases the two versions, also if the file does not use the feature now.
       function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
 
+<<<<<<< HEAD
 A `Free Page`_ does not need a newer version:
 
 - An older version of vsql never gets to a free page from the B-tree.
@@ -301,6 +302,20 @@ A `Free Page`_ does not need a newer version:
   the old *Reserved* space). Thus, the list is still correct when a newer
   version uses it again.
 - An older version adds pages only to the end of the file.
+=======
+  * - 14
+    - SQL procedures (see `Procedure Object`_). The first ``CREATE
+      PROCEDURE`` raises the *Write Version* to 14, because an older version
+      would ignore the procedure, so it could drop or change an object that the
+      procedure uses. The *Read Version* isn't raised, because older versions
+      ignore the new objects.
+
+`Free Page`_\ s don't need a newer version. An older version of vsql never
+reaches them from the B-tree, and it writes the *First Free Page* back as it
+was (it's in what was the *Reserved* space), so the list is still right when a
+newer version uses it again. An older version only adds pages to the end of the
+file.
+>>>>>>> e7167a6c (std_2_11_60: Add SQL procedures, CALL and DROP PROCEDURE (T321))
 
 These rules keep changes compatible:
 
@@ -594,6 +609,9 @@ objects (see `Compatibility`_):
 
   * - ``I``
     - `Identity Value Object`_
+
+  * - ``J``
+    - `Procedure Object`_
 
   * - ``K``
     - `Function Object`_
@@ -1394,6 +1412,22 @@ result. It has ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the
 function has it. vsql keeps the ``RETURN`` as it was written, the same as the
 query of a `View Object`_. Thus, vsql finds its names again each time that it
 reads the function, in the schema of the function.
+
+Procedure Object
+----------------
+
+A Procedure Object (has the ``J`` prefix, followed by the name of the
+procedure, as it's written in a key, such as ``PUBLIC.RAISE``) contains an SQL
+procedure, as a ``CREATE PROCEDURE`` statement:
+
+.. code-block:: sql
+
+  CREATE PROCEDURE "PUBLIC"."RAISE"("X" INTEGER) CONTAINS SQL SELECT x + 1
+
+It always has the names and types of the parameters (which are ``IN``
+parameters). The body is kept as it was written, the same as the query of a
+`View Object`_, so its names are resolved again each time the procedure is
+read, in the schema of the procedure.
 
 Index Object
 ------------

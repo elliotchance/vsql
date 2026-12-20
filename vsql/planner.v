@@ -37,6 +37,9 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !Plan {
 		UpdateStatementSearched {
 			return create_update_plan(stmt, params, mut conn)
 		}
+		CallStatement {
+			return create_call_plan(stmt, params, mut conn)
+		}
 		else {
 			// The error has the type of the statement, not the statement. V
 			// puts the code that makes the text of a Stmt into this function.

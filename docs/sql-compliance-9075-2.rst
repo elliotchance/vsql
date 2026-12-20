@@ -12,7 +12,7 @@ Mandatory Features
 ------------------
 
 As of the latest version (or at least the version of this documentation)
-**vsql supports 143 of the 163 mandatory features** of ISO/IEC 9075-2:2023.
+**vsql supports 144 of the 163 mandatory features** of ISO/IEC 9075-2:2023.
 
 .. list-table:: Table H.1 — Feature taxonomy and definition for mandatory features
    :header-rows: 1
@@ -1447,7 +1447,7 @@ Optional Features
    * - ✅ **T323**
      - **Explicit security for external routines**
 
-   * - ❌ **T324**
+   * - ✅ **T324**
      - **Explicit security for SQL routines**
 
    * - ✅ **T325**

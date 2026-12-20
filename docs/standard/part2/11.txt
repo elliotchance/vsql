@@ -2494,7 +2494,7 @@
 11.60/SR/22.d.ii         n/a          - - SQL-invoked routines (T321)
 11.60/SR/23              n/a          - - SQL-invoked routines (T321)
 11.60/SR/23.a            implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
-11.60/SR/23.b            n/a          - - SQL-invoked routines (T321)
+11.60/SR/23.b            implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/23.c            n/a          - - SQL-invoked routines (T321)
 11.60/SR/23.d            implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/23.e            impl-defined vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql the body of a DETERMINISTIC function cannot have a potential source of non-determinism (IA077)

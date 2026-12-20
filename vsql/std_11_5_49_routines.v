@@ -100,7 +100,11 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 		'PARAMETER_STYLE':    null_varchar
 		'SQL_DATA_ACCESS':    new_varchar_value('CONTAINS SQL')
 		'SQL_PATH':           new_varchar_value('${delimit_identifier(function.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
-		'SECURITY_TYPE':      null_varchar
+		'SECURITY_TYPE':      if function.rights == '' {
+			null_varchar
+		} else {
+			new_varchar_value(function.rights)
+		}
 	}
 	for i, line in routines_columns().split_into_lines() {
 		if value := values[line.trim_space().all_before(' ')] {

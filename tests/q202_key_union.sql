@@ -68,14 +68,18 @@ VACUUM ANALYZE;
 SELECT COUNT(*) FROM big WHERE b > 10 OR a = 77;
 SELECT step, operator FROM vsql.last_explain WHERE step = 1;
 SELECT COUNT(*) FROM big WHERE b = 42 OR a = 77;
-SELECT step, operator, estimated_rows FROM vsql.last_explain WHERE step = 1;
-SELECT operator, estimated_rows FROM vsql.last_explain WHERE step = 2;
+SELECT step, operator, estimated_rows FROM vsql.last_explain WHERE step <= 2;
+SELECT COUNT(*) FROM big WHERE (b = 42 OR a = 77) AND NOT (a = 77);
+SELECT step, operator, estimated_rows FROM vsql.last_explain WHERE step <= 2;
 -- msg: VACUUM ANALYZE 1843
 -- COL1: 1789
 -- STEP: 1 OPERATOR: SCAN
 -- COL1: 25
 -- STEP: 1 OPERATOR: KEY_UNION ESTIMATED_ROWS: 21
--- OPERATOR: FILTER ESTIMATED_ROWS: 21
+-- STEP: 2 OPERATOR: FILTER ESTIMATED_ROWS: 21
+-- COL1: 24
+-- STEP: 1 OPERATOR: KEY_UNION ESTIMATED_ROWS: 21
+-- STEP: 2 OPERATOR: FILTER ESTIMATED_ROWS: 21
 
 -- # UPDATE and DELETE change each row one time.
 UPDATE big SET c = 0 WHERE b = 42 OR a = 77;

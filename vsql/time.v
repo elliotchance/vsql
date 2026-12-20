@@ -182,12 +182,16 @@ fn parse_time_zone(s string) ?i16 {
 
 	hours := i16(s[1..3].int())
 	minutes := i16(s[4..6].int())
-	time_zone := hours * 60 + minutes
-	if minutes > 59 || time_zone > max_time_zone_displacement {
+	mut time_zone := hours * 60 + minutes
+	if s[0] == `-` {
+		time_zone = -time_zone
+	}
+	if minutes > 59 || time_zone < min_time_zone_displacement
+		|| time_zone > max_time_zone_displacement {
 		return none
 	}
 
-	return if s[0] == `-` { -time_zone } else { time_zone }
+	return time_zone
 }
 
 // parse_timestamp_components parses a string that is_unquoted_timestamp_string

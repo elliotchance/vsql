@@ -129,6 +129,17 @@ fn (o &GroupOperation) columns() Columns {
 // kept_aggregates).
 fn (mut o GroupOperation) aggregates() ![]GroupAggregate {
 	warnings := o.conn.warning_count
+	agg_c := o.compile_aggregates()!
+	if agg_c.compiled_can_be_kept(warnings) {
+		o.kept_aggregates = agg_c.aggregates
+	}
+
+	return agg_c.aggregates
+}
+
+// compile_aggregates compiles the select list, HAVING and ORDER BY. The
+// aggregate functions of the result are in its aggregates.
+fn (o &GroupOperation) compile_aggregates() !Compiler {
 	mut agg_c := Compiler{
 		conn:   o.conn
 		params: o.params
@@ -144,11 +155,40 @@ fn (mut o GroupOperation) aggregates() ![]GroupAggregate {
 	for spec in o.sort_keys {
 		spec.expr.compile(mut agg_c)!
 	}
-	if agg_c.compiled_can_be_kept(warnings) {
-		o.kept_aggregates = agg_c.aggregates
+
+	return agg_c
+}
+
+// only_counts is true when each aggregate function is COUNT(*) without a
+// FILTER. Then the result is only the number of rows (see execute_count). A
+// GROUP BY uses a column, so Plan.count_rows_in_scan does not call this for one.
+fn (o &GroupOperation) only_counts() !bool {
+	aggregates := o.compile_aggregates()!.aggregates
+	if aggregates.len == 0 {
+		return false
+	}
+	for aggregate in aggregates {
+		f := aggregate.func
+		if f !is AggregateFunctionCount {
+			return false
+		}
+		if (f as AggregateFunctionCount).filter != none {
+			return false
+		}
 	}
 
-	return agg_c.aggregates
+	return true
+}
+
+// execute_count is execute for count rows, when only_counts is true. It does
+// not need the rows, because each aggregate function is the number of rows.
+fn (mut o GroupOperation) execute_count(count int) ![]Row {
+	mut row := new_row(map[string]Value{})
+	for aggregate in o.kept_aggregates or { o.aggregates()! } {
+		row.data.set(aggregate.key, new_integer_value(count))
+	}
+
+	return [row]
 }
 
 fn (mut o GroupOperation) execute(rows []Row) ![]Row {

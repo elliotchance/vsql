@@ -941,7 +941,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				table = catalog.storage.table(table_name_id)
 				conn.flag_subquery_table(table_name)
 
-				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false})
+				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false, false})
 				mut covered := []bool{}
 				mut scan_instead_of_index := false
 				if filter {
@@ -1216,7 +1216,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		columns: columns
 	}
 
-	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans, [], StepStats{}, false}
+	plan.operations << TableOperation{table_name, true, table, params, conn, plan.subplans, [], StepStats{}, false, false}
 
 	return table
 }
@@ -1609,6 +1609,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 
 	plan.leave_out_unused_columns()!
 	plan.read_only_needed_columns()!
+	plan.count_rows_in_scan()!
 	use_join_drive(mut plan, mut conn)
 	plan.with_results = with_results
 
@@ -1727,7 +1728,10 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 
 		mut first := &o.operations[0]
 		if mut first is TableOperation {
-			if (end > 1 || max_rows < max_int) && !first.table_is_subplan {
+			if first.count_only {
+				rows = o.execute_count(mut first)!
+				next = 2
+			} else if (end > 1 || max_rows < max_int) && !first.table_is_subplan {
 				rows = o.execute_scan(mut first, end, max_rows)!
 				next = end
 			}
@@ -2087,6 +2091,32 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 	subplan.leave_out_unused_columns()!
 }
 
+// count_rows_in_scan lets the read of a table only count its rows (Q403-01),
+// when the plan uses only their number. The plan reads all of one table (not
+// a subplan, such as a table with a correlation name), and then has a GROUP
+// operation (with no WHERE before it) that only counts the rows (see
+// GroupOperation.only_counts). The plan uses no column of the table (see
+// read_only_needed_columns).
+//
+// Each row is a row version that is visible, as for a read of all of the
+// table. vsql does not decode the rows, and does not make a row for each (see
+// Storage.count_rows).
+fn (mut o Plan) count_rows_in_scan() ! {
+	if o.operations.len < 2 {
+		return
+	}
+	mut first := &o.operations[0]
+	group := o.operations[1]
+	if mut first is TableOperation {
+		if first.table_is_subplan || first.needed.len == 0 || true in first.needed
+			|| group !is GroupOperation
+			|| !first.conn.optimization_enabled(optimization_count_rows) {
+			return
+		}
+		first.count_only = (group as GroupOperation).only_counts()!
+	}
+}
+
 // read_only_needed_columns stops a KeyOperation from reading the columns that
 // the plan does not use (see used_columns), as execute_scan does for a table.
 // It also does this for a table that is not streamed (see streamed_end).
@@ -2258,6 +2288,40 @@ fn (mut o Plan) execute_key(mut key KeyOperation, end int, max_rows int) ![]Row 
 		for i in 1 .. end {
 			o.operations[i].step_stats().loops++
 		}
+	}
+
+	return rows
+}
+
+// execute_count counts the rows of table, and returns the result of the GROUP
+// operation after it (see count_rows_in_scan). Each step has its stats, also
+// when it fails.
+fn (mut o Plan) execute_count(mut table TableOperation) ![]Row {
+	mut start := time.sys_mono_now()
+	mut count := 0
+	previous := table.conn.enter_step(table.step_stats())
+	defer {
+		table.conn.leave_step(previous)
+		start = table.stats.add(count, start)
+	}
+	mut catalog := table.conn.catalog_for(table.table_name)
+	count = catalog.storage.count_rows(table.table_name)!
+
+	return o.execute_count_group(count, start)
+}
+
+// execute_count_group is the result of the GROUP operation for count rows (see
+// execute_count).
+fn (mut o Plan) execute_count_group(count int, start u64) ![]Row {
+	mut group := &o.operations[1]
+	mut rows := []Row{}
+	previous := group.connection().enter_step(group.step_stats())
+	defer {
+		group.connection().leave_step(previous)
+		group.step_stats().add(rows.len, start)
+	}
+	if mut group is GroupOperation {
+		rows = group.execute_count(count)!
 	}
 
 	return rows

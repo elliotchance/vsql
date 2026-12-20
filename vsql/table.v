@@ -659,6 +659,10 @@ mut:
 	// reverse is true when vsql reads the rows in the reverse order of the
 	// PRIMARY KEY (see use_key_order).
 	reverse bool
+	// count_only is true when the plan uses only the number of rows (see
+	// Plan.count_rows_in_scan). Then vsql counts the rows, and does not make
+	// a row for each.
+	count_only bool
 }
 
 fn (o &TableOperation) step_stats() &StepStats {

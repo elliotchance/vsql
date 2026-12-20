@@ -138,6 +138,17 @@ WITH r AS (SELECT RANDOM() AS z FROM t FETCH FIRST 1 ROW ONLY) SELECT COUNT(*) F
 -- COL1: 3
 -- COL1: 1
 
+-- # The WHERE clause of one read doesn't change the rows of the other reads
+-- # (#2436), also when that read runs first. A query with only one read can
+-- # still use the WHERE clause to read its table.
+WITH m AS (SELECT x, y FROM t) SELECT * FROM m AS a WHERE a.x > 1 AND (SELECT COUNT(*) FROM m AS b WHERE b.x = 1) = 1;
+WITH m AS (SELECT x, y FROM t) SELECT a.x, (SELECT COUNT(*) FROM m AS b) AS n FROM m AS a WHERE a.y = 'b';
+WITH m AS (SELECT x, y FROM t) SELECT * FROM m WHERE x = 2;
+-- X: 2 Y: b
+-- X: 3 Y: c
+-- X: 2 N: 3
+-- X: 2 Y: b
+
 -- # A WITH in a subquery is run again for each row of the query that contains
 -- # it.
 SELECT x, (WITH a AS (SELECT x * 10 AS m FROM t AS t2 WHERE t2.x = t.x) SELECT m FROM a) AS m FROM t;

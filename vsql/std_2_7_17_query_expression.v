@@ -50,13 +50,15 @@ struct WithListElement {
 	with_key &WithKey = unsafe { nil }
 }
 
-// WithKey only has an address, which identifies a <with list element> (see
+// WithKey identifies a <with list element> by its address (see
 // WithListElement.key).
 @[heap]
 struct WithKey {
-	// V does not allocate an empty struct, so each WithKey must have a field
-	// to have its own address.
-	unused bool
+mut:
+	// reads is the number of <query name>s in the statement that read the
+	// query (see table_or_query_name_primary). A query that has only one read
+	// can change its result for that read (see WithResult.single_read).
+	reads int
 }
 
 // key identifies the <with list element> in Connection.with_results. All of
@@ -78,6 +80,11 @@ fn (e WithListElement) key() voidptr {
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, General Rules, 1.b
 @[heap]
 struct WithResult {
+	// single_read is true when only one <query name> in the statement reads
+	// the query (see WithKey.reads). That read can then change the query, such
+	// as with its WHERE clause (see pushed_down_query). The result of a query
+	// that has more than one read must be the same for each of them.
+	single_read bool
 mut:
 	done bool
 	rows []Row
@@ -384,6 +391,12 @@ fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Corre
 							}
 						}
 					}
+				}
+
+				// An element of a WITH RECURSIVE has no WithKey.
+				if element.with_key != unsafe { nil } {
+					mut key := element.with_key
+					key.reads++
 				}
 
 				return TablePrimary{

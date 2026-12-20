@@ -1027,8 +1027,10 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 
 			// The query can use a key of its table for the WHERE clause, see
 			// pushed_down_query. vsql already planned the query one time, so it
-			// keeps the warnings and recursive_reads from that time.
-			if filter {
+			// keeps the warnings and recursive_reads from that time. The WHERE
+			// clause cannot change the result of a WITH query that other
+			// <query name>s also read (see WithResult.single_read).
+			if filter && (subplan.with_result == unsafe { nil } || subplan.with_result.single_read) {
 				if pushed, all_pushed, pushed_factors := pushed_down_query(from_clause.body, subplan,
 					body, table, true, params, mut conn)
 				{
@@ -1437,7 +1439,9 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		if previous := conn.with_results[key] {
 			hidden[key] = previous
 		}
-		result := &WithResult{}
+		result := &WithResult{
+			single_read: element.with_key != unsafe { nil } && element.with_key.reads == 1
+		}
 		conn.with_results[key] = result
 		with_results << result
 	}

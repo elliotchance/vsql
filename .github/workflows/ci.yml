@@ -616,7 +616,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         # With no zips (every job failed), there's no release, so that the next
-        # pull request is stopped until it's fixed (see the v job).
+        # pull request is stopped until it's fixed (see the v job). Only the
+        # tag with the highest version becomes the latest release, so that a
+        # patch for an older minor version doesn't replace it.
         run: |
           shopt -s nullglob
           zips=(vsql-*-amalgamation.zip release-*/vsql-*.zip)
@@ -625,5 +627,6 @@ jobs:
             exit 1
           fi
           ls -l "${zips[@]}"
-          .github/workflows/retry.sh sh -c 'gh release view "$TAG" > /dev/null || gh release create "$TAG" --verify-tag --title "$TAG" --notes ""'
+          latest=$(.github/workflows/retry.sh .github/workflows/newest-tag.sh "$TAG")
+          LATEST=$latest .github/workflows/retry.sh sh -c 'gh release view "$TAG" > /dev/null || gh release create "$TAG" --verify-tag --latest="$LATEST" --title "$TAG" --notes ""'
           .github/workflows/retry.sh gh release upload "$TAG" "${zips[@]}" --clobber

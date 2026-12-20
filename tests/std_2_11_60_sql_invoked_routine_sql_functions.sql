@@ -250,3 +250,48 @@ VALUES f(CAST(? AS INTEGER));
 -- msg: CREATE FUNCTION 1
 -- #params VALUES f(CAST(2.0e0 AS INTEGER))
 -- COL1: 8
+
+-- # A parameter reference can be qualified with the routine name (feature
+-- # T325), with or without its schema. A wrong name is an error.
+/* flags */
+CREATE FUNCTION f(x INTEGER, y INTEGER) RETURNS INTEGER CONTAINS SQL RETURN f.x + y;
+/* flags */
+VALUES f(1, 2);
+/* flags */
+CREATE FUNCTION g(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN public.g.x;
+/* flags */
+VALUES g(4);
+/* flags */
+CREATE FUNCTION plain(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x;
+/* flags */
+CREATE FUNCTION h(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN h.y;
+/* flags */
+CREATE FUNCTION i(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN other.x;
+-- #flags T325
+-- msg: CREATE FUNCTION 1
+-- #flags F641, F661
+-- COL1: 3
+-- #flags T325
+-- msg: CREATE FUNCTION 1
+-- #flags F641, F661
+-- COL1: 4
+-- #flags
+-- msg: CREATE FUNCTION 1
+-- #flags
+-- error 42703: no such column: ":memory:".PUBLIC.H.Y
+-- #flags
+-- error 42P01: no such table: ":memory:".PUBLIC.OTHER
+/* flags */
+CREATE FUNCTION j(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN other.j.x;
+/* flags */
+CREATE FUNCTION k(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN other.public.k.x;
+-- #flags
+-- error 42P01: no such table: ":memory:".OTHER.J
+-- #flags
+-- error 42P01: no such table: OTHER.PUBLIC.K
+
+-- # The body cannot see the columns of the query that calls it.
+CREATE TABLE t (x INTEGER);
+CREATE FUNCTION k() RETURNS INTEGER CONTAINS SQL RETURN t.x;
+-- msg: CREATE TABLE 1
+-- error 42P01: no such table: ":memory:".PUBLIC.T

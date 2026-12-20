@@ -1450,7 +1450,7 @@ Optional Features
    * - ❌ **T324**
      - **Explicit security for SQL routines**
 
-   * - ❌ **T325**
+   * - ✅ **T325**
      - **Qualified SQL parameter references**
 
    * - ❌ **T326**

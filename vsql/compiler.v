@@ -17,6 +17,10 @@ mut:
 	// clause is the part of the statement that it compiles now (see Clause).
 	// Use enter to change it.
 	clause Clause
+	// routine is the SQL function whose body it compiles, when it compiles
+	// the definition of the function (see check_qualified_parameter). It is
+	// empty otherwise.
+	routine RoutineScope
 	// context is the table that a column name refers to, when the statement
 	// has only one table. Examples are the table of an UPDATE or of a CHECK. A
 	// qualified column name must then be a column of this table (see

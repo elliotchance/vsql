@@ -299,6 +299,21 @@ fn (stmt SchemaFunction) execute(mut conn Connection, _ map[string]Value, elapse
 	return new_result_msg('CREATE FUNCTION 1', elapsed_parse, t.elapsed())
 }
 
+// sql_function is the SQL function that the definition makes, with the
+// resolved name and the body.
+fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) SqlFunction {
+	return SqlFunction{
+		name:                 Identifier{
+			schema_name: name.schema_name
+			entity_name: name.entity_name
+		}
+		parameters:           stmt.parameters
+		return_type:          stmt.return_type
+		called_on_null_input: stmt.called_on_null_input
+		body:                 body.text
+	}
+}
+
 // create creates an SQL function. The caller must have the write connection
 // open.
 fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
@@ -322,18 +337,9 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 		}
 	}
 
-	f := SqlFunction{
-		name:                 Identifier{
-			schema_name: name.schema_name
-			entity_name: name.entity_name
-		}
-		parameters:           stmt.parameters
-		return_type:          stmt.return_type
-		called_on_null_input: stmt.called_on_null_input
-		body:                 body.text
-	}
+	f := stmt.sql_function(name, body)
 	mut usage := &ViewUsage{}
-	f.compile(mut conn, name.catalog_name, usage)!
+	f.compile(mut conn, name.catalog_name, usage, true)!
 
 	if exists {
 		stmt.replace(mut conn, mut catalog, old, f, usage)!

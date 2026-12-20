@@ -2,7 +2,6 @@ module vsql
 
 import compress.gzip
 import encoding.base64
-import encoding.utf8
 
 // The functions that convert between a binary string and its hexadecimal
 // digits (V406-01 and V406-02) or base64 (V406-03 and V406-04). The SQL
@@ -57,10 +56,10 @@ fn register_binary_funcs(mut conn Connection) ! {
 		return new_binary_string_value(.is_blob, args[0].string_value())
 	}, blob, false, true, [vsql_text_to_binary], [], false})!
 	conn.register_func(Func{'BINARY_TO_TEXT', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_varchar_value(utf8_text(args[0].string_value())!)
+		return utf8_text(.is_varchar, args[0].string_value())!
 	}, varchar, false, true, [vsql_binary_to_text], [], false})!
 	conn.register_func(Func{'BINARY_TO_TEXT', [blob], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_clob_value(utf8_text(args[0].string_value())!)
+		return utf8_text(.is_clob, args[0].string_value())!
 	}, clob, false, true, [vsql_binary_to_text], [], false})!
 
 	conn.register_func(Func{'BINARY_TO_BASE64', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
@@ -103,15 +102,90 @@ fn register_binary_funcs(mut conn Connection) ! {
 	}, blob, false, true, [vsql_decompress], [], false})!
 }
 
-// utf8_text is the text of octets that are UTF-8. Other octets are a 22021
-// error. The text has no more characters than octets, so it is never too long
-// for a CHARACTER VARYING.
-fn utf8_text(octets string) !string {
-	if !utf8.validate_str(octets) {
+// utf8_text is the CHARACTER VARYING or CHARACTER LARGE OBJECT (typ) of octets
+// that are UTF-8. Other octets are a 22021 error. The text has no more
+// characters than octets, so it is never too long for a CHARACTER VARYING.
+fn utf8_text(typ SQLType, octets string) !Value {
+	chars := utf8_length(octets) or {
 		return sqlstate_22021('BINARY_TO_TEXT of octets that are not UTF-8')
 	}
 
-	return octets
+	return Value{
+		typ: Type{ typ: typ, size: chars }
+		v:   InternalValue{
+			string_value: octets
+		}
+	}
+}
+
+// utf8_length is the number of characters of s, or none if s is not UTF-8. It
+// is the same as utf8.validate_str and then len_utf8, but it reads the octets
+// only one time, and 8 ASCII octets at a time. A large value (such as a web
+// page) can have millions of octets.
+//
+// Each character has a first octet, and then 1, 2 or 3 more octets. Each of
+// these octets is from 80 to BF (hexadecimal). Some first octets permit only
+// some of these values as the second octet. The encoding must be the
+// shortest. It cannot be a surrogate (D800 to DFFF) or more than 10FFFF.
+//
+// The Unicode Standard, Version 15.0, 3.9, Unicode Encoding Forms, Table 3-7
+@[direct_array_access]
+fn utf8_length(s string) ?int {
+	mut chars := 0
+	mut i := 0
+	for i < s.len {
+		if i + 8 <= s.len {
+			mut word := u64(0)
+			unsafe { vmemcpy(&word, s.str + i, 8) }
+			if word & 0x8080808080808080 == 0 {
+				chars += 8
+				i += 8
+				continue
+			}
+		}
+
+		first := s[i]
+		if first < 0x80 {
+			chars++
+			i++
+			continue
+		}
+
+		mut more := 3
+		mut low := u8(0x80)
+		mut high := u8(0xbf)
+		if first >= 0xc2 && first <= 0xdf {
+			more = 1
+		} else if first == 0xe0 {
+			more = 2
+			low = 0xa0
+		} else if first == 0xed {
+			more = 2
+			high = 0x9f
+		} else if first >= 0xe1 && first <= 0xef {
+			more = 2
+		} else if first == 0xf0 {
+			low = 0x90
+		} else if first == 0xf4 {
+			high = 0x8f
+		} else if first < 0xf1 || first > 0xf3 {
+			return none
+		}
+
+		if i + more >= s.len || s[i + 1] < low || s[i + 1] > high {
+			return none
+		}
+		for j := 2; j <= more; j++ {
+			if s[i + j] < 0x80 || s[i + j] > 0xbf {
+				return none
+			}
+		}
+
+		chars++
+		i += more + 1
+	}
+
+	return chars
 }
 
 // hex_digits is two upper case hexadecimal digits for each octet, in the same

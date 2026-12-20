@@ -258,7 +258,7 @@ fn (mut f Storage) store_large_values(r Row, t Table, old ?Row) !Row {
 			continue
 		}
 
-		characters := if col.typ.typ.is_string() { s.len_utf8() } else { s.len }
+		characters := if col.typ.typ.is_string() { char_count(s) } else { s.len }
 		lv := f.write_large_value(t.id, s, characters)!
 		new_row.data.set(name, new_large_value(v.typ, lv))
 	}
@@ -315,7 +315,7 @@ fn (v Value) char_length() int {
 		return v.large_value().characters
 	}
 
-	return v.string_value().len_utf8()
+	return char_count(v.string_value())
 }
 
 // is_large_single_octet is true for a large value where each character is one

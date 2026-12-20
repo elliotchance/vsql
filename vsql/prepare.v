@@ -388,6 +388,19 @@ pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	if stmt is ShowStorageStatement {
 		return show_storage_columns()
 	}
+	if stmt is CallStatement {
+		p.c.set_statement_timestamp()
+		all_params := p.with_parameters(params)!
+		if p.explain {
+			return stmt.explain(mut p.c, all_params, p.elapsed_parse)!.columns
+		}
+		p.c.open_read_connection()!
+		defer {
+			p.c.release_read_connection()
+		}
+		mut plan := create_plan(stmt, all_params, mut p.c)!
+		return plan.columns()
+	}
 	if stmt !is QueryExpression {
 		return []Column{}
 	}

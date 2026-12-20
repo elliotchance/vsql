@@ -1522,17 +1522,11 @@ fn (mut f Storage) check_concurrent_name(kind u8, name Identifier) ! {
 				schema_name: stmt.table_name.schema_name
 				entity_name: stmt.index_name.entity_name
 			}
-		} else if stmt is SchemaFunction {
-			other = stmt.name
-		} else if stmt is SchemaProcedure {
-			other = stmt.name
 		}
 		if other.schema_name == name.schema_name && other.entity_name == name.entity_name {
 			kind_name := match kind {
 				`T` { 'table' }
 				`W` { 'view' }
-				`K` { 'function' }
-				`J` { 'procedure' }
 				else { 'index' }
 			}
 			return sqlstate_40001('avoiding concurrent write on ${kind_name} ${name}')

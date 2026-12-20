@@ -343,10 +343,12 @@ fn (mut f Storage) create_sql_procedure(procedure SqlProcedure) ! {
 		f.end_isolation()
 	}
 
-	// A routine that a different active transaction created or dropped is not
-	// visible (see check_concurrent_name).
-	f.check_concurrent_name(`K`, procedure.name)!
-	f.check_concurrent_name(`J`, procedure.name)!
+	// A procedure that a different active transaction created or dropped is
+	// not visible (see check_concurrent_name).
+	key := sql_procedure_object_key(procedure.name)
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on procedure ${procedure.name}')
+	}
 
 	if f.header.write_version < sql_procedure_file_format_version {
 		f.header.write_version = sql_procedure_file_format_version

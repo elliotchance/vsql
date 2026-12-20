@@ -185,3 +185,11 @@ CALL dumped(5);
 -- COL1: 8
 -- #out CREATE PROCEDURE "PUBLIC"."DUMPED"("X" INTEGER) CONTAINS SQL SELECT x * 2;
 -- COL1: 10
+
+-- # EXPLAIN CALL describes the plan of the body.
+/* extensions V201-01 */
+CREATE PROCEDURE explained(x INTEGER) CONTAINS SQL SELECT x + 1;
+EXPLAIN CALL explained(1);
+-- msg: CREATE PROCEDURE 1
+-- STEP: 1 DESCRIPTION: Make one row without columns
+-- STEP: 2 DESCRIPTION: Calculate COL1 from step 1

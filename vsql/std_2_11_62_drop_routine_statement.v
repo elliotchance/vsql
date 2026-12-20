@@ -269,18 +269,10 @@ fn (mut conn Connection) sql_function_usage(catalog_name string, function SqlFun
 // CASCADE is flagged with F032.
 //
 // ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Conformance Rules, 1
-fn (mut p Parser) drop_routine_statement() !Stmt {
+fn (mut p Parser) drop_routine_statement(kind DropRoutineKind) !Stmt {
 	p.expect(token_drop)!
-	token := p.peek()
+	// FUNCTION or PROCEDURE decided the kind.
 	p.pos++
-	kind := match token {
-		token_function { DropRoutineKind.function }
-		token_procedure { DropRoutineKind.procedure }
-		else {
-			p.pos--
-			return unhandled()
-		}
-	}
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	mut parameter_types := ?[]Type(none)
 	if p.accept(token_operator_left_paren) {

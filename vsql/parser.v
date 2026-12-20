@@ -540,10 +540,10 @@ fn (mut p Parser) drop_statement() !Stmt {
 			return p.drop_index_statement()!
 		}
 		token_function {
-			return p.drop_routine_statement()!
+			return p.drop_routine_statement(.function)!
 		}
 		token_procedure {
-			return p.drop_routine_statement()!
+			return p.drop_routine_statement(.procedure)!
 		}
 		else {
 			p.pos++

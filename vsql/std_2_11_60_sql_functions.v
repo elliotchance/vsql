@@ -294,7 +294,6 @@ fn (mut f Storage) create_sql_function(function SqlFunction) ! {
 	if f.has_concurrent_objects(key, key)! {
 		return sqlstate_40001('avoiding concurrent write on function ${function.name}')
 	}
-	f.check_concurrent_name(`J`, function.name)!
 
 	if f.header.write_version < sql_function_file_format_version {
 		f.header.write_version = sql_function_file_format_version

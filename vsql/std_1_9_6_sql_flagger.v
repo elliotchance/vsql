@@ -1684,6 +1684,16 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 				f.compile(mut conn, name.catalog_name, unsafe { nil }, true) or {}
 			}
 		}
+		SchemaProcedure {
+			// The body of a procedure is compiled at its definition, which
+			// flags its features (see SqlProcedure.check_body).
+			procedure := SqlProcedure{
+				name:       conn.resolve_identifier(stmt.name)
+				parameters: stmt.parameters
+				body:       stmt.text
+			}
+			procedure.check_body(mut conn) or {}
+		}
 		UpdateStatementPositioned {
 			conn.flag_set_clauses(stmt.table_name, stmt.set, params)
 		}

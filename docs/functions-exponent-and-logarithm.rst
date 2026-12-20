@@ -191,6 +191,7 @@ LOG2
 .. code-block:: sql
 
    LOG2(DOUBLE PRECISION) DOUBLE PRECISION
+   LOG2(DECFLOAT(p)) DECFLOAT(p)
 
 Logarithm in base 2, the same as ``LOG(2, NUMBER)``. The argument must be
 greater than 0, otherwise it's a ``22003`` error (numeric value out of range).

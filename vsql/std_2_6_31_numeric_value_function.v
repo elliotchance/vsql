@@ -376,17 +376,13 @@ fn func_log10(_ FunctionContext, args []Value) !Value {
 	return new_double_precision_value(math.log10(args[0].f64_value()))
 }
 
-// LOG2(DOUBLE PRECISION) DOUBLE PRECISION
 fn func_log2(_ FunctionContext, args []Value) !Value {
-	// LOG2(x) is LOG(2, x), which func_log calculates as math.log2(x), so
-	// LOG2(1024) is exactly 10.
-	//
-	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 11.b
-	if args[0].f64_value() <= 0 {
+	x := args[0].f64_value()
+	if x <= 0 {
 		return sqlstate_22003()
 	}
 
-	return new_double_precision_value(math.log2(args[0].f64_value()))
+	return new_double_precision_value(math.log2(x))
 }
 
 // LN(DOUBLE PRECISION) DOUBLE PRECISION

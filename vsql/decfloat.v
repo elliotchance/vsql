@@ -431,6 +431,9 @@ fn register_decfloat_funcs(mut conn Connection) ! {
 		conn.register_func(Func{name, [decfloat], false, with_double_precision(f), decfloat, false, true, [], [], false})!
 	}
 	conn.register_func(Func{'LOG', [decfloat, decfloat], false, with_double_precision(func_log), decfloat, false, true, [], [], false})!
+	conn.register_func(Func{'LOG2', [decfloat], false, with_double_precision(func_log2), decfloat, false, true, [
+		vsql_log2,
+	], [], false})!
 
 	for name in ['ROUND', 'TRUNC'] {
 		feature := if name == 'ROUND' { vsql_round } else { vsql_trunc }

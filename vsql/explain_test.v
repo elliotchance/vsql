@@ -7,7 +7,9 @@ fn plan_operation_texts(plan Plan) []string {
 	mut names := plan.subplans.keys()
 	names.sort()
 	for name in names {
-		texts << plan_operation_texts(plan.subplans[name])
+		// The name is a key of subplans, so it is there.
+		subplan := plan.subplans[name] or { continue }
+		texts << plan_operation_texts(subplan)
 	}
 	for operation in plan.operations {
 		texts << operation.str()

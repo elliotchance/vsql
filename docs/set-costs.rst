@@ -22,7 +22,8 @@ Syntax
 ``SET COSTS`` changes the weights of the costs of the current catalog. The cost
 of a step of a plan is each count of its work times the weight of that work
 (see ``ACTUAL_COST`` in :ref:`explain:After a Statement Runs`). For now, the
-weights only change ``ACTUAL_COST``, not which plan vsql chooses.
+weights only change ``ACTUAL_COST`` and ``ESTIMATED_COST`` (see
+:ref:`explain:Estimated Work and Cost`), not which plan vsql chooses.
 
 The weights are:
 
@@ -98,8 +99,10 @@ other connections see the new weights after ``COMMIT``. It can't be in a
 same weight at the same time (``40001``).
 
 Each catalog has its own weights, and ``SET COSTS`` changes the weights of the
-current catalog (see :doc:`set-catalog`). ``ACTUAL_COST`` in
-``VSQL.LAST_EXPLAIN`` uses the weights of the catalog of the view.
+current catalog (see :doc:`set-catalog`). ``ACTUAL_COST`` and
+``ESTIMATED_COST`` in ``VSQL.LAST_EXPLAIN`` use the weights of the catalog of
+the view, and ``ESTIMATED_COST`` in ``EXPLAIN()`` uses the weights of the
+current catalog.
 
 ``SET COSTS`` is a vsql extension, flagged as ``V018-01`` (see
 :doc:`sql-flagging-v0xx`).

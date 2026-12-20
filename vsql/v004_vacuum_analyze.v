@@ -370,12 +370,19 @@ fn (a VacuumAnalysis) save_statistics(mut conn Connection, catalog_name string) 
 	}
 
 	mut catalog := conn.catalog_for(Identifier{ catalog_name: catalog_name })
+	// Each leaf page of the B-tree has the same depth.
+	path, _ := catalog.storage.btree.search_page([]u8{})!
 	for table_id, collector in a.collectors {
 		// A different connection can drop the table while VACUUM ANALYZE reads
 		// it.
 		if 'TABLE ${table_id}' !in a.unfinished
 			&& catalog.storage.tables.values().any(it.id == table_id) {
-			catalog.storage.save_statistics(table_id, collector.statistics())!
+			mut statistics := collector.statistics()
+			statistics.layout = TableLayout{
+				pages: i64((a.objects['TABLE ${table_id}'] or { AnalyzeCounts{} }).pages)
+				depth: path.len
+			}
+			catalog.storage.save_statistics(table_id, statistics)!
 		}
 	}
 }

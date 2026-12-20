@@ -167,7 +167,8 @@ of rows of each step of a plan (see :ref:`explain:Estimated Rows`), and to
 choose between an index and a scan (see Q202-02 in
 :doc:`query-optimizations-q2xx`):
 
-- The number of rows.
+- The number of rows, the number of leaf pages of the table, and the depth of
+  the B-tree (the pages from its top to a leaf page).
 - For each column, the number of ``NULL`` values and of distinct values (an
   estimate, when there are more than 256).
 - For each column that's a number, its smallest and largest values.

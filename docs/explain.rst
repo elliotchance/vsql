@@ -59,6 +59,11 @@ meaning, so programs can read them:
 - ``ESTIMATED_ROWS BIGINT``: the number of rows that the step is expected to
   give each time that it runs, from the statistics of the tables (see
   `Estimated Rows`_). It's ``NULL`` without statistics.
+- ``ESTIMATED_LOOPS BIGINT``, ``ESTIMATED_ROWS_READ BIGINT``,
+  ``ESTIMATED_PAGES_READ BIGINT``, ``ESTIMATED_EVALUATIONS BIGINT``,
+  ``ESTIMATED_HASH_PROBES BIGINT`` and ``ESTIMATED_COST DOUBLE PRECISION``:
+  the loops, work and cost that the step is expected to have, to compare with
+  the ``ACTUAL_`` columns (see `Estimated Work and Cost`_).
 - ``OPTIMIZATIONS VARCHAR``: the codes of the query optimizations of the step,
   sorted and separated by ``,`` (such as ``Q201-01, Q203-01``), or ``NULL``
   when it has none. Each code always means the same optimization (see
@@ -345,6 +350,53 @@ but it's at least 1 when the step can have any rows.
    VACUUM ANALYZE ON TABLE products;
    SELECT step, operator, estimated_rows
    FROM EXPLAIN('SELECT name FROM products WHERE price > 10');
+
+Estimated Work and Cost
+-----------------------
+
+The other ``ESTIMATED_`` columns are the loops, work and cost that the step is
+expected to have. They're the same kind of numbers as the ``ACTUAL_`` columns
+with the same names (see `After a Statement Runs`_), and they're also for all
+of the loops of the step, so a step's estimate and what happened can be
+compared:
+
+- ``ESTIMATED_LOOPS`` is 1, except for the other side of a join that finds its
+  rows with a key, and the steps that it reads. They run one time for each row
+  of the outer side, so they're ``NULL`` when the outer side has no estimate.
+- ``ESTIMATED_ROWS_READ`` is the rows of a table that the step reads. A scan
+  reads every row. A key reads the rows of its range, and an index reads each
+  of them two times (its entry in the index, then the row).
+- ``ESTIMATED_PAGES_READ`` uses the leaf pages of the table, and the depth of
+  the B-tree, from ``VACUUM ANALYZE`` (see :ref:`vacuum:Statistics`). A scan
+  goes down to the first leaf page, then reads each leaf page. A primary key
+  goes down to its range, then reads the leaf pages that its rows are in. An
+  index goes down to each row from the top of the B-tree again.
+- ``ESTIMATED_EVALUATIONS`` is each expression that the step calculates for
+  each row, such as the condition of a ``FILTER``, the columns of a
+  ``PROJECT``, the keys of a ``SORT``, ``GROUP BY``, ``DISTINCT`` or hash join,
+  and the condition of a join for each pair of rows that it compares.
+- ``ESTIMATED_HASH_PROBES`` is each row that looks for its values in a hash
+  table: each row of a ``GROUP BY`` or ``DISTINCT``, and each row of the side of
+  a hash join that doesn't have the hash table. The hash table is of the side
+  with fewer rows.
+- ``ESTIMATED_COST`` is the estimated rows, loops and work, with the same
+  weights as ``ACTUAL_COST`` (see :doc:`set-costs`). ``EXPLAIN()`` uses the
+  weights of the current catalog.
+
+Each is ``NULL`` when the step has no estimate of its rows, or when it needs the
+rows of an earlier step that has none. A step that only passes on its rows
+(such as ``LIMIT``) does no work. Work that the step does for a subquery isn't
+estimated.
+
+An older version of vsql didn't save the pages of the table in its statistics,
+so ``ESTIMATED_PAGES_READ`` and ``ESTIMATED_COST`` of a step that
+reads it are ``NULL`` until the next ``VACUUM ANALYZE``.
+
+.. code-block:: sql
+
+   SELECT name FROM products WHERE price > 10;
+   SELECT step, operator, estimated_cost, actual_cost
+   FROM vsql.last_explain;
 
 After a Statement Runs
 ----------------------

@@ -1030,7 +1030,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			// keeps the warnings and recursive_reads from that time. The WHERE
 			// clause cannot change the result of a WITH query that other
 			// <query name>s also read (see WithResult.single_read).
-			if filter && (subplan.with_result == unsafe { nil } || subplan.with_result.single_read) {
+			if filter && !subplan.shares_result() {
 				if pushed, all_pushed, pushed_factors := pushed_down_query(from_clause.body, subplan,
 					body, table, true, params, mut conn)
 				{
@@ -1671,6 +1671,14 @@ mut:
 // table at a time.
 const scan_batch_size = 1024
 
+// shares_result is true when the plan is the query of a WITH that more than one
+// <query name> reads. They all read the same result (see WithResult). Thus,
+// vsql cannot change the plan for only one of them, such as to leave out a
+// column that it does not use.
+fn (o &Plan) shares_result() bool {
+	return o.with_result != unsafe { nil } && !o.with_result.single_read
+}
+
 fn (mut o Plan) execute(rows []Row) ![]Row {
 	for mut result in o.with_results {
 		result.done = false
@@ -2046,8 +2054,8 @@ fn compile_sort_keys(conn &Connection, order []SortSpecification, params map[str
 // - The subplan ends with a select list, and it has no DISTINCT, GROUP BY or
 //   aggregate function. Without a column, these can give different rows. A
 //   set operation (such as UNION) does not end with a select list.
-// - The subplan is not the result of a WITH query, which other parts of the
-//   query can also read (see WithResult).
+// - The subplan is not the result of a WITH query that other parts of the
+//   query also read (see Plan.shares_result).
 //
 // A column that is left out does not raise its errors, such as a division by
 // zero. This is permitted, because the order of evaluation of the parts of a
@@ -2062,7 +2070,7 @@ fn (mut o Plan) leave_out_unused_columns() ! {
 		return
 	}
 	mut subplan := o.subplans[table.table_name.id()] or { return }
-	if subplan.with_result != unsafe { nil } || subplan.operations.len == 0
+	if subplan.shares_result() || subplan.operations.len == 0
 		|| subplan.operations.any(it is DistinctOperation || it is GroupOperation
 			|| it is SequenceValuesOperation) {
 		return
@@ -2147,7 +2155,7 @@ fn (mut o Plan) read_only_needed_columns() ! {
 			return
 		}
 		mut subplan := o.subplans[first.table_name.id()] or { return }
-		if subplan.with_result != unsafe { nil } || subplan.operations.len != 1 {
+		if subplan.shares_result() || subplan.operations.len != 1 {
 			return
 		}
 		mut inner := &subplan.operations[0]
@@ -3096,7 +3104,7 @@ fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification,
 		}
 
 		mut subplan := plan.subplans[first.table_name.id()] or { return }
-		if subplan.with_result != unsafe { nil } {
+		if subplan.shares_result() {
 			return
 		}
 		mut last := subplan.operations[subplan.operations.len - 1]

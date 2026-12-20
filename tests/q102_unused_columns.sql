@@ -172,16 +172,33 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as VG OPTIMIZATIONS: NULL
 -- STEP: 5 DESCRIPTION: Calculate X from step 4 OPTIMIZATIONS: NULL
 
--- # Q102-01 isn't used for the query of a WITH.
-WITH w AS (SELECT id, x * 2 AS z FROM t) SELECT id FROM w;
+-- # Q102-01 doesn't calculate the unused column of a WITH query that is read
+-- # once (#2437). Without Q102-01, the division by zero in Z is an error.
+/* extensions V017-01 */
+WITH w AS (SELECT id, x / 0 AS z FROM t) SELECT id FROM w;
 SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q102-01';
+WITH w AS (SELECT id, x / 0 AS z FROM t) SELECT id FROM w;
+-- ID: 1
+-- ID: 2
+-- ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: Q102-01
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as W OPTIMIZATIONS: NULL
+-- STEP: 4 DESCRIPTION: Calculate ID from step 3 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- error 22012: division by zero
+
+-- # Q102-01 isn't used for the query of a WITH that is read more than once,
+-- # because all of the reads share one result, and vsql knows the columns of a
+-- # read in a subquery only when it runs.
+WITH w AS (SELECT id, x * 2 AS z FROM t) SELECT id FROM w WHERE id < (SELECT MAX(z) FROM w);
+SELECT step, description, optimizations FROM vsql.last_explain WHERE step <= 2;
 -- ID: 1
 -- ID: 2
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
 -- STEP: 2 DESCRIPTION: Calculate ID, Z from step 1 OPTIMIZATIONS: NULL
--- STEP: 3 DESCRIPTION: Use the rows of step 2 as W OPTIMIZATIONS: NULL
--- STEP: 4 DESCRIPTION: Calculate ID from step 3 OPTIMIZATIONS: NULL
 
 -- # Q102-01 isn't used for a set operation, which doesn't end with a select
 -- # list.

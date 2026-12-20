@@ -207,8 +207,8 @@ Q102: Unused Columns
 query does not use.
 
 1. The view or derived table is the only table in the ``FROM`` clause (not a
-   join), and it isn't the query of a ``WITH``, which other parts of the query
-   can also read.
+   join). It can be the query of a ``WITH`` only when the statement reads its
+   name one time. All of the reads of a ``WITH`` query have the same result.
 2. After the view, the query has only a ``WHERE`` clause, the select list, an
    ``ORDER BY`` and a ``FETCH FIRST``. A column that none of them refer to
    isn't used. They can have a subquery only if it has no outer reference,

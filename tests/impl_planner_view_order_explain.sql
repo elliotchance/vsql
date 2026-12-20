@@ -256,11 +256,34 @@ EXPLAIN SELECT * FROM item_union ORDER BY id FETCH FIRST 1 ROW ONLY;
 /* extensions V001-01 */
 EXPLAIN WITH w AS (SELECT id, name FROM items) SELECT * FROM w ORDER BY id FETCH FIRST 1 ROW ONLY;
 -- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Sort the rows of step 1 by ID ASC
+-- STEP: 3 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 2
+-- STEP: 4 DESCRIPTION: Calculate ID, NAME from step 3
+-- STEP: 5 DESCRIPTION: Use the rows of step 4 as W
+-- STEP: 6 DESCRIPTION: Sort the rows of step 5 by ID ASC
+-- STEP: 7 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 6
+-- STEP: 8 DESCRIPTION: Calculate ID, NAME from step 7
+
+-- # A WITH query that is read more than once keeps all of its rows, because
+-- # each read has the same result.
+/* extensions V001-01 */
+EXPLAIN WITH w AS (SELECT id, name FROM items) SELECT * FROM w WHERE id > (SELECT MIN(id) FROM w) ORDER BY id FETCH FIRST 1 ROW ONLY;
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
+-- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as W
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where ID > (SELECT MIN(ID) FROM (SELECT ID, NAME FROM ITEMS) AS W)
+-- STEP: 5 DESCRIPTION: Sort the rows of step 4 by ID ASC
+-- STEP: 6 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 5
+-- STEP: 7 DESCRIPTION: Calculate ID, NAME from step 6
+
+/* extensions V001-01 */
+EXPLAIN WITH w AS (SELECT id, name FROM items) SELECT id, (SELECT MAX(id) FROM w) AS m FROM w ORDER BY id FETCH FIRST 1 ROW ONLY;
+-- STEP: 1 DESCRIPTION: Read all of ITEMS
 -- STEP: 2 DESCRIPTION: Calculate ID, NAME from step 1
 -- STEP: 3 DESCRIPTION: Use the rows of step 2 as W
 -- STEP: 4 DESCRIPTION: Sort the rows of step 3 by ID ASC
 -- STEP: 5 DESCRIPTION: Keep FETCH FIRST 1 ROWS ONLY of step 4
--- STEP: 6 DESCRIPTION: Calculate ID, NAME from step 5
+-- STEP: 6 DESCRIPTION: Calculate ID, M from step 5
 
 /* extensions V001-01 */
 EXPLAIN SELECT * FROM (SELECT name, name FROM items) AS d FETCH FIRST 1 ROW ONLY;

@@ -2,15 +2,21 @@
 -- # returns the result. A parameter is a column of the procedure, which the
 -- # body can use by its name or with the name of the procedure as the qualifier.
 /* extensions V201-01 */
+/* flags */
 CREATE PROCEDURE add_one(x INTEGER) CONTAINS SQL SELECT x + 1;
+/* flags */
 CALL add_one(1);
 CALL add_one(10);
 /* params 7 */
 CALL add_one(?);
+-- #flags T321, V201-01
 -- msg: CREATE PROCEDURE 1
+-- #flags T321
 -- COL1: 2
+-- #flags T321
 -- COL1: 11
 -- #params CALL add_one(7.0e0)
+-- #flags B031, B033, T321
 -- COL1: 8
 
 /* extensions V201-01 */

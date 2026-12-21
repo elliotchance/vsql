@@ -5,6 +5,7 @@
 module vsql
 
 import math
+import math.bits as math_bits
 import strings
 
 // ISO/IEC 9075-1:2023, 4.6.2, Null value
@@ -252,10 +253,35 @@ pub fn new_smallint_value(x i16) Value {
 	}
 }
 
+// char_count is the number of characters of the UTF-8 string s, the same as
+// s.len_utf8(). It counts the octets that do not continue a character (80 to
+// BF), 8 octets at a time, because a string (such as a large value) can have
+// millions of octets.
+@[direct_array_access]
+fn char_count(s string) int {
+	mut continuing := 0
+	mut i := 0
+	for i + 8 <= s.len {
+		mut word := u64(0)
+		unsafe { vmemcpy(&word, s.str + i, 8) }
+		// An octet that continues a character has bit 7 on and bit 6 off.
+		continuing += math_bits.ones_count_64(word & ~(word << 1) & 0x8080808080808080)
+		i += 8
+	}
+	for i < s.len {
+		if s[i] & 0xc0 == 0x80 {
+			continuing++
+		}
+		i++
+	}
+
+	return s.len - continuing
+}
+
 // new_varchar_value creates a ``CHARACTER VARYING`` value.
 pub fn new_varchar_value(x string) Value {
 	return Value{
-		typ: Type{ typ: .is_varchar, size: x.len_utf8() }
+		typ: Type{ typ: .is_varchar, size: char_count(x) }
 		v:   InternalValue{
 			string_value: x
 		}
@@ -266,7 +292,7 @@ pub fn new_varchar_value(x string) Value {
 // the string, in characters (not bytes).
 pub fn new_character_value(x string) Value {
 	return Value{
-		typ: Type{ typ: .is_character, size: x.len_utf8() }
+		typ: Type{ typ: .is_character, size: char_count(x) }
 		v:   InternalValue{
 			string_value: x
 		}
@@ -276,7 +302,7 @@ pub fn new_character_value(x string) Value {
 // new_clob_value creates a ``CHARACTER LARGE OBJECT`` value.
 pub fn new_clob_value(x string) Value {
 	return Value{
-		typ: Type{ typ: .is_clob, size: x.len_utf8() }
+		typ: Type{ typ: .is_clob, size: char_count(x) }
 		v:   InternalValue{
 			string_value: x
 		}

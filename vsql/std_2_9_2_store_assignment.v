@@ -197,7 +197,7 @@ fn cast_character(v Value, t Type) !Value {
 	if t.octets {
 		return store_octets(s, t)!
 	}
-	m := s.len_utf8()
+	m := char_count(s)
 
 	if l == m {
 		return new_character_value(s)
@@ -233,14 +233,16 @@ fn cast_varchar(v Value, t Type) !Value {
 	//
 	// A CHARACTER VARYING without a length (such as the declared type of an
 	// expression) has no maximum length. Like for CHARACTER, vsql decodes the
-	// characters only when the string is too long.
+	// characters only when the string is too long. A string has no more
+	// characters than octets, so vsql counts the characters only when it has
+	// more octets than L. A large string (such as the result of a function)
+	// takes time to count.
 	l := t.size
 	s := cast_character_source(v, l)
 	if t.octets {
 		return store_octets(s, t)!
 	}
-	m := s.len_utf8()
-	if l == 0 || m <= l {
+	if l == 0 || s.len <= l || char_count(s) <= l {
 		return new_varchar_value(s)
 	}
 
@@ -303,8 +305,7 @@ fn cast_clob(v Value, t Type) !Value {
 	if t.octets {
 		return new_clob_value(store_octets(s, t)!.string_value())
 	}
-	m := s.len_utf8()
-	if l == 0 || m <= l {
+	if l == 0 || s.len <= l || char_count(s) <= l {
 		return new_clob_value(s)
 	}
 

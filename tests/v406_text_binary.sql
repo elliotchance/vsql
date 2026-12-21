@@ -49,6 +49,41 @@ VALUES BINARY_TO_TEXT(X'EDA080');
 VALUES BINARY_TO_TEXT(CAST(X'FF' AS BLOB));
 -- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
 
+-- # The first octet permits only some second octets, so that each character
+-- # has its shortest encoding, and is not a surrogate or more than 10FFFF.
+-- # These are the lowest and highest characters of each first octet.
+VALUES ROW(CHAR_LENGTH(BINARY_TO_TEXT(X'7FC280DFBF')), CHAR_LENGTH(BINARY_TO_TEXT(X'E0A080E0BFBFE18080ECBFBF')), CHAR_LENGTH(BINARY_TO_TEXT(X'ED8080ED9FBFEE8080EFBFBF')), CHAR_LENGTH(BINARY_TO_TEXT(X'F0908080F0BFBFBFF1808080F3BFBFBFF4808080F48FBFBF')));
+-- COL1: 3 COL2: 4 COL3: 4 COL4: 6
+
+VALUES BINARY_TO_TEXT(X'E09FBF');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+VALUES BINARY_TO_TEXT(X'F08FBFBF');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+VALUES BINARY_TO_TEXT(X'F4908080');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+VALUES BINARY_TO_TEXT(X'F5808080');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+VALUES BINARY_TO_TEXT(X'80');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+VALUES BINARY_TO_TEXT(X'E282');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+VALUES BINARY_TO_TEXT(X'E28241');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
+-- # Text can be checked 8 ASCII octets at a time, also when a character that
+-- # isn't ASCII is in the middle or at the end.
+VALUES ROW(CHAR_LENGTH(BINARY_TO_TEXT(X'6162636465666768696A')), CHAR_LENGTH(BINARY_TO_TEXT(X'61626364C3A965666768696A6B6C6D')), CHAR_LENGTH(BINARY_TO_TEXT(X'6162636465666768F09F9880')));
+-- COL1: 10 COL2: 14 COL3: 9
+
+VALUES BINARY_TO_TEXT(X'6162636465666768FF');
+-- error 22021: character not in repertoire: BINARY_TO_TEXT of octets that are not UTF-8
+
 -- # A BINARY VARYING result that's longer than the longest BINARY VARYING
 -- # (10485760 octets) is an error. The text can have that many characters, but
 -- # not that many octets.

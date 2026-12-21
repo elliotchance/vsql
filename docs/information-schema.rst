@@ -630,9 +630,13 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
     - ``YES`` for ``RETURNS NULL ON NULL INPUT``, and ``NO`` for ``CALLED ON
       NULL INPUT`` (the default).
 
-  * - ``SCHEMA_LEVEL_ROUTINE``, ``MAX_DYNAMIC_RESULT_SETS``,
-      ``IS_USER_DEFINED_CAST``, ``AS_LOCATOR``, ``IS_UDT_DEPENDENT``
-    - ``YES``, ``0``, ``NO``, ``NO`` and ``NO``.
+  * - ``SCHEMA_LEVEL_ROUTINE``, ``IS_USER_DEFINED_CAST``, ``AS_LOCATOR``,
+      ``IS_UDT_DEPENDENT``
+    - ``YES``, ``NO``, ``NO`` and ``NO``.
+
+  * - ``MAX_DYNAMIC_RESULT_SETS``
+    - The ``DYNAMIC RESULT SETS`` of a procedure (``0`` without it), and ``0``
+      for a function.
 
   * - ``SECURITY_TYPE``
     - The ``EXTERNAL SECURITY`` of the function: ``DEFINER``, ``INVOKER`` or

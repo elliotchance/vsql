@@ -141,6 +141,8 @@ fn (stmt CallStatement) arguments(mut conn Connection, procedure SqlProcedure, p
 fn (mut p Parser) call_statement() !Stmt {
 	p.expect(token_call)!
 	p.flag('T321')
+	// CALL returns the result of a query body (see V123-01).
+	p.flag(vsql_procedure_query_body)
 	name := new_function_identifier(p.routine_name()!)!
 	args := p.sql_argument_list()!
 	if any_dynamic_parameter(args) {

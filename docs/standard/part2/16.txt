@@ -3,11 +3,11 @@
 # 16, Control statements
 16                       container    - -
 # 16.1, <call statement>
-16.1                     partial      vsql/std_2_16_1_call_statement.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
-16.1/SR/1                implemented  vsql/std_2_16_1_call_statement.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
-16.1/SR/2                partial      vsql/std_2_16_1_call_statement.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
-16.1/SR/3                implemented  vsql/std_2_16_1_call_statement.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
-16.1/GR/1                partial      vsql/std_2_16_1_call_statement.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
+16.1                     n/a          - - SQL-invoked routines (T321)
+16.1/SR/1                n/a          - - SQL-invoked routines (T321)
+16.1/SR/2                n/a          - - SQL-invoked routines (T321)
+16.1/SR/3                n/a          - - SQL-invoked routines (T321)
+16.1/GR/1                n/a          - - SQL-invoked routines (T321)
 # 16.2, <return statement>
 16.2                     n/a          - - SQL-invoked routines (T321)
 16.2/SR/1                n/a          - - SQL-invoked routines (T321)

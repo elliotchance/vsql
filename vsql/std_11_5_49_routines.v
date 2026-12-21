@@ -121,7 +121,8 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 //   INTERVAL_PRECISION are NULL.
 // - ROUTINE_DEFINITION is the body (Description, 11.a).
 // - EXTERNAL_NAME, EXTERNAL_LANGUAGE, PARAMETER_STYLE and IS_NULL_CALL are NULL.
-// - MAX_DYNAMIC_RESULT_SETS is 1, because CALL returns the result of the body.
+// - MAX_DYNAMIC_RESULT_SETS is the <returned result sets characteristic> of
+//   the procedure, or 0 without one.
 fn sql_procedure_routines_row(catalog_name string, procedure SqlProcedure) []Value {
 	func := Func{
 		name:        procedure.name.entity_name
@@ -146,7 +147,7 @@ fn sql_procedure_routines_row(catalog_name string, procedure SqlProcedure) []Val
 	values['SQL_DATA_ACCESS'] = new_varchar_value('CONTAINS SQL')
 	values['IS_NULL_CALL'] = null_varchar
 	values['SQL_PATH'] = new_varchar_value('${delimit_identifier(procedure.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
-	values['MAX_DYNAMIC_RESULT_SETS'] = new_integer_value(1)
+	values['MAX_DYNAMIC_RESULT_SETS'] = new_integer_value(procedure.max_dynamic_result_sets)
 	values['SECURITY_TYPE'] = null_varchar
 	for i, line in routines_columns().split_into_lines() {
 		if value := values[line.trim_space().all_before(' ')] {
@@ -309,6 +310,9 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		new_varchar_value(external_name), // EXTERNAL_NAME
 		new_varchar_value('C'), // EXTERNAL_LANGUAGE
 		new_varchar_value(parameter_style), // PARAMETER_STYLE
+		// A routine is NOT DETERMINISTIC, which is implicit.
+		//
+		// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
 		yes_or_no(f.is_deterministic), // IS_DETERMINISTIC
 		new_varchar_value('NO SQL'), // SQL_DATA_ACCESS
 		yes_or_no(!called_on_null_input), // IS_NULL_CALL

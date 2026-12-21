@@ -36,6 +36,9 @@ struct SqlProcedure {
 	// the key and the definition of the procedure do not have it).
 	name       Identifier
 	parameters []SqlParameterDeclaration
+	// max_dynamic_result_sets is the <returned result sets characteristic>,
+	// or 0 without one (which is implicit).
+	max_dynamic_result_sets int
 	// body is the <SQL procedure statement>, as it was written.
 	body string
 	tid  u64
@@ -46,8 +49,13 @@ struct SqlProcedure {
 // new_sql_procedure).
 fn (f SqlProcedure) bytes() []u8 {
 	parameters := f.parameters.map('${delimit_identifier(it.name)} ${it.typ}').join(', ')
+	result_sets := if f.max_dynamic_result_sets > 0 {
+		' DYNAMIC RESULT SETS ${f.max_dynamic_result_sets}'
+	} else {
+		''
+	}
 
-	return 'CREATE PROCEDURE ${f.name.storage_sql()}(${parameters}) CONTAINS SQL ${escape_definition_strings(f.body)}'.bytes()
+	return 'CREATE PROCEDURE ${f.name.storage_sql()}(${parameters}) CONTAINS SQL${result_sets} ${escape_definition_strings(f.body)}'.bytes()
 }
 
 // new_sql_procedure_from_bytes reads a Procedure Object, which is only ever a
@@ -56,14 +64,15 @@ fn new_sql_procedure_from_bytes(data []u8, tid u64, catalog_name string) !SqlPro
 	stmt := parse_definition(data)! as SchemaProcedure
 
 	return SqlProcedure{
-		name:       Identifier{
+		name:                    Identifier{
 			catalog_name: catalog_name
 			schema_name:  stmt.name.schema_name
 			entity_name:  stmt.name.entity_name
 		}
-		parameters: stmt.parameters
-		body:       stmt.text
-		tid:        tid
+		parameters:              stmt.parameters
+		max_dynamic_result_sets: stmt.max_dynamic_result_sets
+		body:                    stmt.text
+		tid:                     tid
 	}
 }
 
@@ -185,6 +194,10 @@ struct SchemaProcedure {
 	body            QueryExpression
 	// text is the body as it was written, which the file has.
 	text string
+mut:
+	// max_dynamic_result_sets is the <returned result sets characteristic>,
+	// or 0 without one (which is implicit).
+	max_dynamic_result_sets int
 }
 
 // new_sql_procedure checks the Syntax Rules of a CREATE PROCEDURE, and returns
@@ -225,16 +238,24 @@ fn new_sql_procedure(spec SchemaProcedure) !SchemaProcedure {
 		return sqlstate_0a000('SPECIFIC is not supported for CREATE PROCEDURE')
 	}
 
-	// A procedure cannot be DETERMINISTIC (at this time).
-	//
-	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
+	// vsql does not support DETERMINISTIC, so a procedure is NOT
+	// DETERMINISTIC, which is implicit.
 	if characteristics[.deterministic] or { '' } == 'DETERMINISTIC' {
 		return sqlstate_0a000('DETERMINISTIC is not supported for CREATE PROCEDURE')
 	}
 
-	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.a
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.f.i.1
 	if _ := characteristics[.null_call] {
 		return sqlstate_42601('CREATE PROCEDURE cannot have a <null-call clause>')
+	}
+
+	// vsql returns the result of the query body, so it supports one result
+	// set, and not a cursor in a procedure yet.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.d
+	max_result_sets := (characteristics[.dynamic_result_sets] or { '0' }).int()
+	if max_result_sets > 1 {
+		return sqlstate_0a000('only DYNAMIC RESULT SETS 1 is supported')
 	}
 
 	// The body uses a parameter by its name.
@@ -246,7 +267,10 @@ fn new_sql_procedure(spec SchemaProcedure) !SchemaProcedure {
 		}
 	}
 
-	return spec
+	mut procedure := spec
+	procedure.max_dynamic_result_sets = max_result_sets
+
+	return procedure
 }
 
 fn (stmt SchemaProcedure) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -287,9 +311,10 @@ fn (stmt SchemaProcedure) create(mut conn Connection) ! {
 	}
 
 	procedure := SqlProcedure{
-		name:       name
-		parameters: stmt.parameters
-		body:       stmt.text
+		name:                    name
+		parameters:              stmt.parameters
+		max_dynamic_result_sets: stmt.max_dynamic_result_sets
+		body:                    stmt.text
 	}
 
 	// The body is checked now, in the schema of the procedure.
@@ -381,6 +406,8 @@ fn (mut p Parser) schema_procedure() !Stmt {
 	p.expect(token_create)!
 	p.expect(token_procedure)!
 	p.flag('T321')
+	// The standard does not have a query body (see V123-01).
+	p.flag(vsql_procedure_query_body)
 
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	p.expect(token_operator_left_paren)!

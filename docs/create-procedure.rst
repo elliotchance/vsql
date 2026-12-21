@@ -12,6 +12,7 @@ Syntax
     [ LANGUAGE SQL ]
     [ NOT DETERMINISTIC ]
     CONTAINS SQL
+    [ DYNAMIC RESULT SETS 1 ]
     <query>
 
   CALL <procedure_name> ( [ <argument> , ... ] )
@@ -20,8 +21,12 @@ Syntax
 
 Create an SQL procedure, which is a query with a name and parameters. The
 characteristics (the lines between the parameter list and the query) can be in
-any order, but ``CONTAINS SQL`` must be given. The body is a query, and it is
-the first dynamic result set of the procedure.
+any order, but ``CONTAINS SQL`` must be given.
+
+The body of a procedure of the standard is an ``<SQL procedure statement>``,
+which returns result sets with a cursor and ``DYNAMIC RESULT SETS``. The query
+body is a vsql extension (``V123-01``, see :doc:`sql-flagging`): vsql runs the
+query and ``CALL`` returns its result.
 
 .. code-block:: sql
 
@@ -47,6 +52,12 @@ whatever the current schema is. The body is kept exactly as it was written.
 ``CALL`` assigns each argument to the type of its parameter, the same as
 storing it in a column of that type, and then runs the body. The result of
 ``CALL`` is the result of the body.
+
+``DYNAMIC RESULT SETS 1`` (Feature T471) says that the procedure can return one
+result set. Without it, ``DYNAMIC RESULT SETS 0`` is implicit. vsql returns the
+result of the query body either way (the extension), and
+``INFORMATION_SCHEMA.ROUTINES.MAX_DYNAMIC_RESULT_SETS`` shows the value that was
+written. More than one result set is not supported.
 
 ``DROP PROCEDURE`` deletes a procedure. One of ``CASCADE`` or ``RESTRICT`` must
 be given. ``RESTRICT`` returns an error ``2BP01`` (and takes no action) if a

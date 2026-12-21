@@ -81,6 +81,7 @@ enum RoutineCharacteristicKind {
 	deterministic
 	sql_data_access
 	null_call
+	dynamic_result_sets
 }
 
 fn (kind RoutineCharacteristicKind) str() string {
@@ -91,6 +92,7 @@ fn (kind RoutineCharacteristicKind) str() string {
 		.deterministic { '<deterministic characteristic>' }
 		.sql_data_access { '<SQL-data access indication>' }
 		.null_call { '<null-call clause>' }
+		.dynamic_result_sets { '<returned result sets characteristic>' }
 	}
 }
 
@@ -123,6 +125,11 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		body: body
 	}
 	characteristics := spec.routine_characteristics()!
+
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.c
+	if _ := characteristics[.dynamic_result_sets] {
+		return sqlstate_42601('a function cannot have a <returned result sets characteristic>')
+	}
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.b
 	if style := characteristics[.parameter_style] {
@@ -245,6 +252,11 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 		return_statement: body
 	}
 	characteristics := spec.routine_characteristics()!
+
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.c
+	if _ := characteristics[.dynamic_result_sets] {
+		return sqlstate_42601('a function cannot have a <returned result sets characteristic>')
+	}
 
 	// An SQL routine is LANGUAGE SQL. Without a <language clause>, the language
 	// is SQL.
@@ -807,6 +819,20 @@ fn (mut p Parser) routine_characteristic() !RoutineCharacteristic {
 			return RoutineCharacteristic{
 				kind:  .null_call
 				value: 'CALLED ON NULL INPUT'
+			}
+		}
+		token_dynamic {
+			p.expect(token_result)!
+			p.expect(token_sets)!
+			if p.peek() != token_literal_number {
+				return unhandled()
+			}
+			count := p.tokens[p.pos].string_value()
+			p.pos++
+			p.flag('T471')
+			return RoutineCharacteristic{
+				kind:  .dynamic_result_sets
+				value: count
 			}
 		}
 		else {

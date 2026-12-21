@@ -64,6 +64,9 @@ meaning, so programs can read them:
   ``ESTIMATED_HASH_PROBES BIGINT`` and ``ESTIMATED_COST DOUBLE PRECISION``:
   the loops, work and cost that the step is expected to have, to compare with
   the ``ACTUAL_`` columns (see `Estimated Work and Cost`_).
+- ``ESTIMATE_SOURCE VARCHAR``: ``STATISTICS`` when ``ESTIMATED_ROWS`` comes
+  from the statistics, ``DEFAULT`` when part of it is a guess, or ``NULL``
+  without an estimate (see `Estimated Rows`_).
 - ``OPTIMIZATIONS VARCHAR``: the codes of the query optimizations of the step,
   sorted and separated by ``,`` (such as ``Q201-01, Q203-01``), or ``NULL``
   when it has none. Each code always means the same optimization (see
@@ -339,6 +342,13 @@ of one value of the column with more distinct values. A ``GROUP BY`` has a
 group for each combination of the distinct values of its columns, but not more
 than its rows, and ``FETCH FIRST`` and ``OFFSET`` are applied when their values
 are known before the rows are read.
+
+``ESTIMATE_SOURCE`` is ``DEFAULT`` when the step used one of the defaults
+above (for a condition, a column without statistics, or a ``GROUP BY``
+column), or uses the rows of a step that did. Otherwise, it's ``STATISTICS``,
+also for a step whose rows are known without statistics (such as the one row
+of an ``AGGREGATE``). A ``DEFAULT`` estimate can be far from the real rows,
+so a different query or new statistics can make it better.
 
 The rows are for each time that the step runs, so for a step that runs more
 than once (such as the other side of a join that finds its rows with a key),

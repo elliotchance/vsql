@@ -213,3 +213,10 @@ EXPLAIN CALL explained(1);
 -- msg: CREATE PROCEDURE 1
 -- STEP: 1 DESCRIPTION: Make one row without columns
 -- STEP: 2 DESCRIPTION: Calculate COL1 from step 1
+
+-- # The returned result sets characteristic is flagged with T471.
+/* extensions V123-01 V201-01 */
+/* flags */
+CREATE PROCEDURE one_result(x INTEGER) CONTAINS SQL DYNAMIC RESULT SETS 1 SELECT x + 1;
+-- #flags T321, T471, V123-01, V201-01
+-- msg: CREATE PROCEDURE 1

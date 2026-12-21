@@ -85,12 +85,14 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 //   (see new_sql_function).
 // - SQL_PATH is the SQL-path that the body uses: the schema of the function,
 //   then VSQL (Description, 13.a, see find_function_in).
-// - SECURITY_TYPE is NULL, because vsql does not support Feature T324,
-//   "Explicit security for SQL routines" (Description, 18).
+// - SECURITY_TYPE is INVOKER or DEFINER, the rights clause of the function
+//   (DEFINER is implicit without one) (Description, 18). They run the same,
+//   because vsql does not have authorization identifiers yet (#732).
 fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value {
 	mut row := routines_view_row(catalog_name, function.specific_name(), function.name.schema_name,
 		function.func(), none)
 	null_varchar := new_null_value(.is_varchar)
+	security := if function.rights == '' { 'DEFINER' } else { function.rights }
 	values := {
 		'SPECIFIC_SCHEMA':    new_varchar_value(function.name.schema_name)
 		'ROUTINE_BODY':       new_varchar_value('SQL')
@@ -100,11 +102,7 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 		'PARAMETER_STYLE':    null_varchar
 		'SQL_DATA_ACCESS':    new_varchar_value('CONTAINS SQL')
 		'SQL_PATH':           new_varchar_value('${delimit_identifier(function.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
-		'SECURITY_TYPE':      if function.rights == '' {
-			null_varchar
-		} else {
-			new_varchar_value(function.rights)
-		}
+		'SECURITY_TYPE':      new_varchar_value(security)
 	}
 	for i, line in routines_columns().split_into_lines() {
 		if value := values[line.trim_space().all_before(' ')] {

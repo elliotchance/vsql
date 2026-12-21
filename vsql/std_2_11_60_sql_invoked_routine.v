@@ -642,6 +642,9 @@ fn (mut p Parser) schema_function() !Stmt {
 	if p.peek() == token_return {
 		return Stmt(new_sql_function(function, p.return_statement()!)!)
 	}
+	if rights != '' {
+		return sqlstate_42601('a rights clause needs an SQL routine body, not an external body reference')
+	}
 
 	return Stmt(new_schema_function(function, p.external_body_reference()!)!)
 }

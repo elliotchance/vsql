@@ -539,6 +539,10 @@ libvsql-test: libvsql-c-test libvsql-coverage
 # C tests and programs of libvsql-c-test with it, and fails unless they cover
 # every line of libvsql/. It's skipped with COVERAGE=0, and on Windows, where
 # the release build of the DLL is the only one.
+#
+# This build isn't a release, so it has no BUILD VERSION. The C tests expect
+# the tag as the BUILD VERSION when GITHUB_REF is a tag (see
+# std_3_6_38_get_info_test.c), so they run with an empty GITHUB_REF here.
 LIBVSQL_COVERAGE = bin/coverage/$(notdir $(LIBVSQL))
 LIBVSQL_COVERAGE_LINK = -Lbin/coverage -lvsql -Wl,-rpath,$(CURDIR)/bin/coverage
 LIBVSQL_COVERAGE_SKIP = $(filter 0,$(COVERAGE))$(filter Windows_NT,$(OS))
@@ -552,7 +556,7 @@ ifeq ($(shell uname),Darwin)
 	install_name_tool -id @rpath/libvsql.dylib $(LIBVSQL_COVERAGE)
 endif
 	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
-	bin/coverage/libvsql-test
+	GITHUB_REF= bin/coverage/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-first-call
 	bin/coverage/libvsql-first-call
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/coverage/libvsql-load-thread

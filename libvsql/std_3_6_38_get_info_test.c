@@ -36,7 +36,9 @@ UTEST_F(db, 6_38_get_info_string) {
 /* SQLGetInfo reads the items of vsql (IDs from 11000) in the same way. An item
  * without a value is an empty string, or 0 for a SMALLINT. An example is the
  * BUILD VERSION of a build that is not a release. CI tests the release build
- * of a tag, which has the tag as its BUILD VERSION (see set_version.sh). */
+ * of a tag, which has the tag as its BUILD VERSION (see set_version.sh). The
+ * coverage build is not a release, thus "make libvsql-coverage" clears
+ * GITHUB_REF. */
 UTEST_F(db, 6_38_get_info_vsql) {
   SQLCHAR value[100];
   SQLSMALLINT version = -1;

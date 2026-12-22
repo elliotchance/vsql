@@ -2630,7 +2630,7 @@
 11.60/GR/3.b             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.c             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.c.i           n/a          - - SQL-invoked routines (T321)
-11.60/GR/3.c.ii          n/a          - - SQL-invoked routines (T321)
+11.60/GR/3.c.ii          missing      - - a distinct type is not supported as a parameter type: the stored definition is parsed without it
 11.60/GR/3.c.iii         n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.c.iv          n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.c.v           n/a          - - SQL-invoked routines (T321)
@@ -2652,7 +2652,7 @@
 11.60/GR/3.g.i           n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.g.ii          container    - -
 11.60/GR/3.g.ii.1        n/a          - - SQL-invoked routines (T321)
-11.60/GR/3.g.ii.2        n/a          - - SQL-invoked routines (T321)
+11.60/GR/3.g.ii.2        missing      - - a distinct type is not supported as a returns data type: the stored definition is parsed without it
 11.60/GR/3.g.iii         n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.h             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.i             n/a          - - SQL-invoked routines (T321)

@@ -1,8 +1,10 @@
+.. vernacular: checked
+
 FETCH
 =====
 
-``FETCH`` moves a cursor that was opened with :doc:`open` to another row, and
-returns that row (see :doc:`cursors`).
+``FETCH`` moves a cursor that :doc:`open` opened to another row, and gives that
+row (see :doc:`cursors`).
 
 .. contents::
 
@@ -21,49 +23,71 @@ Syntax
     | ABSOLUTE <number>
     | RELATIVE <number>
 
-The SQL standard only allows ``FETCH`` in an SQL-client module (see
-:doc:`sql-client-modules`), where it puts the values of the row into
-variables (with ``INTO``). Running it directly is a vsql extension, so
-``FETCH`` returns the row instead of putting its values into variables. This is
-flagged by ``V110-01`` (see :doc:`sql-flagging`).
+The SQL standard lets you use ``FETCH`` only in an SQL-client module (see
+:doc:`sql-client-modules`). There, it puts the values of the row into variables
+(with ``INTO``). To run it directly is a vsql extension. Then, ``FETCH`` gives
+the row, and does not put its values into variables. The flag for this is
+``V110-01`` (see :doc:`sql-flagging`).
 
-Each ``FETCH`` moves to the next row and returns it. After the last row,
-``FETCH`` returns no rows, with the completion condition ``02000`` (no data).
+Each ``FETCH`` moves to the next row and gives it. After the last row, ``FETCH``
+gives no rows, with the completion condition ``02000`` (no data).
 
-A cursor that isn't open can't be fetched (``24000``).
+If the cursor is not open, the result is a ``24000`` error.
 
-The rows of a cursor are found when it's opened, so a ``FETCH`` returns the row
-as it was then, even if it has been changed since. A ``WITH HOLD`` cursor must
-be fetched in the current transaction before its row can be changed with a
-positioned :doc:`delete` or :doc:`update`.
+``FETCH`` gives the row as it was when the cursor opened (see :doc:`open`). A
+``WITH HOLD`` cursor must fetch a row in the current transaction before a
+positioned :doc:`delete` or :doc:`update` can change that row (otherwise, the
+result is a ``24000`` error).
 
 Scrollable Cursors
 ------------------
 
-A ``SCROLL`` cursor (see :doc:`declare-cursor`) can also be fetched in other
-directions. A cursor that isn't ``SCROLL`` (including ``NO SCROLL``) can only
-``FETCH NEXT``, any other direction is an error (``42601``).
+A ``SCROLL`` cursor (see :doc:`declare-cursor`) can also fetch in other
+directions. A cursor that is not ``SCROLL`` (also ``NO SCROLL``) can only
+``FETCH NEXT``. All other directions cause a ``42601`` error.
 
-- ``NEXT`` is the row after the cursor (the default).
-- ``PRIOR`` is the row before the cursor.
-- ``FIRST`` and ``LAST`` are the first and last rows.
-- ``ABSOLUTE n`` is the ``n``-th row, starting at 1. A negative ``n`` counts
-  from the end, so ``ABSOLUTE -1`` is the last row.
-- ``RELATIVE n`` moves ``n`` rows forward, or backward if ``n`` is negative.
-  ``RELATIVE 0`` fetches the current row again.
+.. list-table::
+  :header-rows: 1
 
-``n`` must be an integer literal (an exact numeric with scale 0, otherwise it's
-a ``42601`` error).
+  * - Orientation
+    - Row
 
-When there's no such row the ``FETCH`` returns no rows (``02000``), and the
-cursor is after the last row if it was moving forward (``NEXT``, ``LAST``, or
-past the end with ``ABSOLUTE`` or ``RELATIVE``), or otherwise before the first
-row. So, for example, a ``PRIOR`` after the cursor has gone past the end
-fetches the last row. ``RELATIVE 0`` doesn't move the cursor.
+  * - ``NEXT`` (the default)
+    - The row after the cursor.
 
-The rows of a ``SCROLL`` cursor don't change while it's open, so a row that was
-deleted through the cursor can be fetched again (but not changed), and a row
-that was updated through the cursor is fetched with its old values.
+  * - ``PRIOR``
+    - The row before the cursor.
+
+  * - ``FIRST``
+    - The first row.
+
+  * - ``LAST``
+    - The last row.
+
+  * - ``ABSOLUTE n``
+    - Row number ``n`` (the first row is 1). A negative ``n`` counts from the
+      end. Thus, ``ABSOLUTE -1`` is the last row.
+
+  * - ``RELATIVE n``
+    - The row ``n`` rows after the cursor, or before the cursor if ``n`` is
+      negative. ``RELATIVE 0`` is the current row, and does not move the
+      cursor.
+
+``n`` must be an integer literal (an exact numeric with a scale of 0).
+Otherwise, the result is a ``42601`` error.
+
+If there is no such row, the ``FETCH`` gives no rows (``02000``). The cursor is
+then after the last row if it moved forward (``NEXT``, ``LAST``, or past the
+end with ``ABSOLUTE`` or ``RELATIVE``). Otherwise, it is before the first row.
+Thus, for example, a ``PRIOR`` after the cursor went past the end fetches the
+last row.
+
+The rows of a ``SCROLL`` cursor do not change while it is open:
+
+- You can fetch a row again after a positioned ``DELETE`` deleted it, but you
+  cannot change it (``24000``).
+- After a positioned ``UPDATE`` changed a row, a ``FETCH`` gives its old
+  values.
 
 Examples
 --------

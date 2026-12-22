@@ -2756,7 +2756,7 @@
 11.60/CR/39              n/a          - - SQL-invoked routines (T321)
 11.60/CR/40              n/a          - - SQL-invoked routines (T321)
 11.60/CR/41              n/a          - - SQL-invoked routines (T321)
-11.60/CR/42              n/a          - - SQL-invoked routines (T321)
+11.60/CR/42              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/CR/43              n/a          - - SQL-invoked routines (T321)
 11.60/CR/44              n/a          - - SQL-invoked routines (T321)
 11.60/CR/45              n/a          - - SQL-invoked routines (T321)

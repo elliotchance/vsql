@@ -584,7 +584,9 @@ fn (mut p Parser) sql_parameter_declaration() !SqlParameterDeclaration {
 }
 
 // routine_characteristic is a <routine characteristic>. LANGUAGE C is flagged
-// with B122.
+// with B122, and LANGUAGE SQL with B128.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Conformance Rules, 42
 fn (mut p Parser) routine_characteristic() !RoutineCharacteristic {
 	token := p.peek()
 	p.pos++
@@ -605,6 +607,9 @@ fn (mut p Parser) routine_characteristic() !RoutineCharacteristic {
 			p.pos++
 			if language == 'C' {
 				p.flag('B122')
+			}
+			if language == 'SQL' {
+				p.flag('B128')
 			}
 			return RoutineCharacteristic{
 				kind:  .language

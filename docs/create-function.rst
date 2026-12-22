@@ -55,6 +55,9 @@ valid when vsql creates the function. Thus, a function can call only functions
 that exist (and it cannot call itself). vsql keeps the expression exactly as you
 wrote it.
 
+A function with ``RETURN`` is always ``LANGUAGE SQL``. Thus, the language is
+optional. An explicit ``LANGUAGE SQL`` is Feature B128 for the SQL flagger.
+
 .. list-table::
   :header-rows: 1
 

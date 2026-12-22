@@ -1,85 +1,103 @@
+.. vernacular: checked
+
 Durability
 ==========
 
 .. contents::
 
-A database file is changed one statement at a time. Each statement that changes
-the database is atomic: if the process stops (it crashes or is killed) or the
-power fails part way through, the file has either all or none of the changes
-made by the statement. Once a statement has finished, it's durable, so it's
-still there after the process stops (but see `Power Failures on macOS`_).
+vsql changes a database file one statement at a time. Each statement that
+changes the database is atomic. The process can stop (it crashes, or something
+kills it), or the power can fail, during the statement. Then, the file has all
+of the changes of the statement, or none of them. When a statement is
+complete, it is durable. Thus, it is still there after the process stops (but
+see `Power Failures on macOS`_).
 
-A transaction (see :doc:`transactions`) may contain many statements. It's
-atomic too: a transaction that hadn't been committed when its process stopped is
-rolled back, so none of its changes are ever seen by another connection. A
-``COMMIT`` is a statement like any other, so once it has finished the whole
-transaction is durable.
+A transaction (see :doc:`transactions`) can contain many statements. It is
+also atomic. If a transaction is not committed when its process stops, vsql
+rolls it back. Thus, no other connection sees its changes. A ``COMMIT`` is a
+statement, the same as all other statements. Thus, when the ``COMMIT`` is
+complete, the full transaction is durable.
 
-An in-memory database (see :doc:`in-memory-database`) is never written to the
-disk, so nothing in it survives the process.
+vsql never writes an in-memory database (see :doc:`in-memory-database`) to the
+disk. Thus, nothing in it stays after the process stops.
 
 Files
 -----
 
-A database file (such as ``mydb.vsql``) has other files next to it while it's
-open, with the same name followed by another extension:
+While a database file (such as ``mydb.vsql``) is open, it has other files next
+to it. Their names are the name of the database file, followed by a different
+extension:
 
-- ``.wal`` is the write-ahead log. It **must not be deleted** while it exists,
-  because it may contain the only copy of a statement that was committed (see
-  `Crash Recovery`_).
+.. list-table::
+  :header-rows: 1
 
-- ``.session``, ``.isolation`` and ``.deferred`` (and the ``.queue`` files
-  that go with them) are always empty, and are only used for locking (see
-  :doc:`locking`). They can be deleted whenever there are no open connections
-  to the database.
+  * - File
+    - What it is for
 
-The last connection to close puts everything from the log into the database
-file and deletes the log and the lock files (except on Windows, where the lock
-files are kept), so that only the database file is left behind. These files are
-described in detail in :doc:`file-format`.
+  * - ``mydb.vsql.wal``
+    - The write-ahead log. **Do not delete it** while it exists, because it can
+      contain the only copy of a committed statement (see `Crash Recovery`_).
+
+  * - ``mydb.vsql.session``
+    - A lock file (see :doc:`locking`). It is always empty.
+
+  * - ``mydb.vsql.isolation`` and ``mydb.vsql.isolation.queue``
+    - Lock files. They are always empty.
+
+  * - ``mydb.vsql.isolation.deferred`` and
+      ``mydb.vsql.isolation.deferred.queue``
+    - Lock files. They are always empty.
+
+You can delete the lock files when no connections to the database are open.
+
+When the last connection closes, it puts all of the pages of the log into the
+database file. Then it deletes the log and the lock files. Thus, only the
+database file stays. On Windows, the lock files stay. For the details of these
+files, see :doc:`file-format`.
 
 Crash Recovery
 --------------
 
-When a statement that changes the database finishes, the pages that it changed
-are added to the end of the write-ahead log, which is synced to the disk. This is
-the point where the statement is committed. Then the pages are copied into the
-database file, which isn't synced, since the log has everything that hasn't
-reached the disk yet.
+When a statement that changes the database is complete, vsql adds the pages
+that it changed to the end of the write-ahead log. Then it syncs the log to the
+disk. At this point, the statement is committed. Then vsql copies the pages
+into the database file. It does not sync the database file, because the log
+has all of the changes that are not on the disk yet.
 
-If the process stops before the log is synced, the statement isn't in the log,
-so it didn't happen. If it stops after, the statement is copied into the database
-file again by the next connection, before it reads or changes the file. Nothing
-needs to be done to recover a database: opening it is enough, and it can be
-opened by any process (such as ``vsql cli``).
+If the process stops before vsql syncs the log, the statement is not in the
+log. Thus, the statement did not occur. If the process stops after the sync,
+the next connection copies the statement into the database file again, before
+it reads or changes the file. You do not have to do anything to recover a
+database. Open it, from any process (such as ``vsql cli``).
 
-A transaction that was still active when its process stopped is rolled back by a
-later connection, when it changes the database and there are no other
-connections open to the file (since the transaction might belong to one of
-them). Until then, the rows that it changed stay locked. See
+If a transaction was active when its process stopped, a later connection rolls
+it back. This occurs when that connection changes the database, and no other
+connections to the file are open (because the transaction can be one of
+theirs). Until then, the rows that the transaction changed stay locked. See
 :ref:`mvcc:Crashed Transactions`.
 
-A ``COMMIT`` that changes more than one database file (see :doc:`catalogs-and-schemas`)
-is committed to each file in turn. If the process stops part way through, the
-files that it had reached keep the changes and the rest don't.
+A ``COMMIT`` that changes more than one database file (see
+:doc:`catalogs-and-schemas`) commits to each file in turn. If the process stops
+during the ``COMMIT``, the files that the ``COMMIT`` got to keep the changes,
+and the other files do not.
 
 Power Failures on macOS
 -----------------------
 
-On Linux and Windows, syncing a file waits for the drive to write it to
-permanent storage. On macOS, ``fsync`` only hands the data to the drive, which
-may keep it in its cache for a while and write it in a different order. So, on
-macOS by default:
+On Linux and Windows, a sync of a file waits until the drive writes it to
+permanent storage. On macOS, ``fsync`` only gives the data to the drive. The
+drive can keep the data in its cache for some time, and write it in a different
+order. Thus, on macOS by default:
 
-- A statement that has been committed is never lost if the process stops,
-  because the operating system still has the changes.
+- If the process stops, a committed statement is never lost, because the
+  operating system still has the changes.
 
-- A statement that has been committed may be lost if the power fails or the
-  operating system stops, and the database file may even be left corrupt.
+- If the power fails or the operating system stops, a committed statement can
+  be lost. The database file can also become corrupt.
 
 The ``full_fsync`` connection option (see ``ConnectionOptions`` in
-:ref:`language-v:Opening a Connection`) syncs with ``fcntl(F_FULLFSYNC)`` instead, which
-also waits for the drive to write its cache:
+:ref:`language-v:Opening a Connection`) syncs with ``fcntl(F_FULLFSYNC)``. This
+also waits until the drive writes its cache:
 
 .. code-block:: v
 
@@ -87,38 +105,38 @@ also waits for the drive to write its cache:
    options.full_fsync = true
    mut db := vsql.open_database('mydb.vsql', options)!
 
-It's off by default because it's much slower: ``vsql bench`` on a file runs 7 to
-15 times fewer transactions per second on a Mac (``vsql bench -full-fsync``
-measures it, see :doc:`benchmark`). On other systems it's accepted, but doesn't
-change anything. It can only be set from V for now. The other commands of the
-CLI, ``vsql server`` and the C library (see :doc:`language-c`) always use
-``fsync``.
+It is off by default, because it is much slower. On a Mac, ``vsql bench`` on a
+file runs 7 to 15 times fewer transactions each second (see :doc:`benchmark`).
+``vsql bench -full-fsync`` measures it. On other systems, vsql accepts the
+option, but it changes nothing. At this time, you can set it only from V and
+with ``vsql bench``. The other commands of the CLI, ``vsql server`` and the C
+library (see :doc:`language-c`) always use ``fsync``.
 
 Backups
 -------
 
-``vsql out`` writes the schema and data of a database as SQL, which ``vsql in``
-loads into a new database (see :doc:`cli-out` and :doc:`cli-in`):
+``vsql out`` writes the schema and the data of a database as SQL. ``vsql in``
+loads this SQL into a new database (see :doc:`cli-out` and :doc:`cli-in`):
 
 .. code-block:: text
 
    $ vsql out mydb.vsql > backup.sql
    $ vsql in restored.vsql < backup.sql
 
-``vsql out`` reads each table with its own statement, so if another connection
-changes the database while it's running, the tables may come from different
-points in time. Run it while nothing else is changing the database to get a
-backup that's consistent.
+``vsql out`` reads each table with its own statement. Thus, if a different
+connection changes the database while ``vsql out`` runs, the tables can come
+from different points in time. To get a consistent backup, run it when nothing
+else changes the database.
 
-The database file can also be copied, as long as:
+You can also copy the database file, if:
 
-- No connection has the file open, or nothing changes it while it's being copied.
+- No connection has the file open, or nothing changes the file while you copy
+  it.
 
-- The ``.wal`` file is copied with it, if there is one. There is only a log
-  when a connection is open, or when the last process to have the database open
-  stopped without closing it.
+- You copy the ``.wal`` file with it, if there is one. A log exists only when a
+  connection is open, or when the last process that had the database open
+  stopped and did not close it.
 
-When a database file is replaced with an older copy (such as when restoring a
-backup), any ``.wal`` file next to it must be deleted first, otherwise the
-statements in the log would be copied over the restored file the next time it's
-opened.
+Before you replace a database file with an older copy (such as when you restore
+a backup), delete the ``.wal`` file next to it. If you do not, the next
+connection copies the statements in the log over the restored file.

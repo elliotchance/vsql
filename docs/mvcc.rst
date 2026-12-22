@@ -1,108 +1,125 @@
+.. vernacular: checked
+
 MVCC
 ====
 
-vsql transactions are implemented using Multiversion Concurrency Control (MVCC).
-In a nutshell, MVCC maintains multiple copies of rows that are visible to
-respective transactions. MVCC is one method to ensure that a transaction doesn't
-block other readers or writers until it finishes. Each statement still locks the
+vsql uses Multiversion Concurrency Control (MVCC) for transactions. With MVCC,
+vsql keeps more than one copy of a row, and each transaction sees the copy
+that is correct for it. Thus, a transaction does not block other transactions
+that read or write until it is complete. Each statement still locks the
 database file while it runs (a shared lock to read, or an exclusive lock to
-write), but only for the duration of that statement.
+write). But the lock is only for the duration of that statement.
 
-At most 256 transactions can be active at the same time, because their IDs are
-kept in the header of the database file (see :doc:`file-format`). Starting
-another one is an error ``0B000``.
+A maximum of 256 transactions can be active at the same time, because vsql
+keeps their IDs in the header of the database file (see :doc:`file-format`).
+If you start one more transaction, it is a ``0B000`` error.
 
-A transaction is only given an ID by its first statement that changes the
-database. Until then, each statement reads the rows that are committed, like a
-statement on its own, and the transaction doesn't lock the file for writing or
-change it. So a transaction that only reads works on a database that can only
-be read, such as one that needs a newer version of vsql to be changed (see
+A transaction gets an ID only at its first statement that changes the
+database. Until then:
+
+- Each statement reads the committed rows, the same as a statement that is not
+  in a transaction.
+- The transaction does not lock the file to write, and it does not change the
+  file.
+
+Thus, a transaction that only reads works on a read-only database. For
+example, a database that needs a newer version of vsql to change it (see
 :doc:`file-format`). Its isolation level still applies from when it starts (see
 :ref:`transactions:Isolation Levels`).
 
-A ``REPEATABLE READ`` transaction is given its ID when it starts instead, so
-that it can publish its snapshot (see `Snapshots`_). If the database can only be
-read, it can't be, so it starts without one. Since a ``COMMIT`` may remove a
-version of a row that it would have seen, each of its statements then fails with
-a ``40001`` if a transaction has ended since it started, until it changes the
-database and takes its snapshot.
+A ``REPEATABLE READ`` transaction gets its ID when it starts, because it must
+publish its snapshot (see `Snapshots`_). If the database is read-only, it
+cannot get an ID. Thus, it starts without an ID. A ``COMMIT`` can remove a
+version of a row that the transaction must see. Thus, if a transaction ended
+after it started, each of its statements fails with a ``40001``. This
+continues until the transaction changes the database and takes its snapshot.
 
 Snapshots
 ---------
 
 A ``READ COMMITTED`` or ``SERIALIZABLE`` statement uses the *Active
-Transactions* in the header, which is read again for every statement, so it
-sees the rows that were committed before the statement started.
+Transactions* in the header. vsql reads them again for each statement. Thus,
+the statement sees the rows that were committed before the statement started.
 
-A ``REPEATABLE READ`` transaction takes a snapshot when it starts instead:
-its own transaction ID and the other active transactions. A version of a row
-is visible if the transaction that created it had committed by then (it has a
-lower ID and wasn't active) and the transaction that expired it (if any)
-hadn't. The snapshot is kept in memory, so other connections can commit, and
+A ``REPEATABLE READ`` transaction takes a snapshot when it starts. The snapshot
+is its own transaction ID and the other active transactions. A version of a row
+is visible if:
+
+- The transaction that created it committed before the snapshot (it has a
+  lower ID and it was not active).
+- The transaction that expired it (if there is one) did not commit before the
+  snapshot.
+
+vsql keeps the snapshot in memory. Thus, other connections can commit, and
 change the header, while the transaction is active.
 
-The first committer wins: updating or deleting a version of a row that another
-transaction has expired, or creating a row that another transaction has
-created, since the snapshot was taken fails with a ``40001``. A ``FOREIGN KEY``,
-a ``UNIQUE`` or ``PRIMARY KEY`` constraint, and a change to the schema are
-checked the same way. The schema itself is loaded for the snapshot while the
-transaction is active, so a table that was created later isn't seen.
+The first transaction to commit wins. After the snapshot, these changes fail
+with a ``40001``:
 
-Transaction IDs give the order transactions started, not the order they
-committed, so a snapshot can still see a version that was expired by any
-transaction that commits after it started. The snapshot is published in the
-file as a Snapshot Object (see :doc:`file-format`), so that a ``COMMIT`` in
-any process can find the versions that it must keep. Each kept version gets a
-Retained Version Object, and is removed when the last snapshot that can see it
-ends. Since a row can only have two versions, another transaction can't change
-a kept row again until then (it gets a ``40001``).
+- An update or a delete of a version of a row that a different transaction
+  expired.
+- An insert of a row that a different transaction created.
+
+vsql checks a ``FOREIGN KEY``, a ``UNIQUE`` or ``PRIMARY KEY`` constraint, and
+a change to the schema in the same way. While the transaction is active, vsql
+loads the schema for the snapshot. Thus, the transaction does not see a table
+that a different transaction created after the snapshot.
+
+Transaction IDs give the order in which transactions started, not the order in
+which they committed. Thus, a snapshot can still see a version that a
+transaction expired, if that transaction commits after the snapshot. vsql
+publishes the snapshot in the file as a Snapshot Object (see
+:doc:`file-format`). Thus, a ``COMMIT`` in any process can find the versions
+that it must keep.
+
+Each kept version gets a Retained Version Object. vsql removes the version when the last snapshot that can see it ends. A row can
+have only two versions. Thus, until then, a different transaction cannot
+change a kept row again (it gets a ``40001``).
 
 Recovering Expired Rows
 -----------------------
 
-By its nature MVCC leaves around copies of rows that have either been deleted or
-rolled back. These row versions need to exist until at least the transaction is
-finished (``COMMIT`` or ``ROLLBACK``). However, in either case, the rows are not
-revisited so they will remain invisible to all other future transactions.
+MVCC keeps copies of rows that a transaction deleted or rolled back. These
+versions of the rows must exist at least until the transaction is complete
+(``COMMIT`` or ``ROLLBACK``). After that, no transaction sees them.
 
-This makes the ``COMMIT`` basically zero cost but it requires another process
-to clean up expired rows. Since this isn't easily possible or ideal for a
-single-process database, vsql performs cleanup on ``COMMIT`` and ``ROLLBACK``
-on any pages that were modified during the transaction. The exception is
-a version that a ``REPEATABLE READ`` transaction can still see, which is
-removed when that transaction ends (see `Snapshots`_).
+Thus, a ``COMMIT`` can be almost free, but a different process must then clean
+up the expired rows. This is not easy or good for a database in one process.
+Thus, vsql cleans up the pages that the transaction changed, at the
+``COMMIT`` or the ``ROLLBACK``. But vsql does not remove a version that a
+``REPEATABLE READ`` transaction can still see. vsql removes it when that
+transaction ends (see `Snapshots`_).
 
-The cost of a ``COMMIT`` or ``ROLLBACK`` should be approximately equal to each
-other. However, the cost of an individual ``COMMIT`` or ``ROLLBACK`` is
-proportional to the amount of pages modified and not the number of changes
-directly.
+A ``COMMIT`` and a ``ROLLBACK`` cost approximately the same. The cost of a
+``COMMIT`` or ``ROLLBACK`` is proportional to the number of pages that the
+transaction changed, not to the number of changes.
 
 Crashed Transactions
 --------------------
 
-If a process dies in the middle of a transaction (it crashes or is killed) its
-transaction stays in the active list of the file header, and the rows it changed
-would be locked forever.
+A process can stop during a transaction (it crashes, or something kills it).
+Then its transaction stays in the list of active transactions in the header of
+the file. Thus, the rows that it changed can stay locked permanently.
 
-Every connection to a database file holds a shared lock on a second file, with
-the same name followed by ``.session``, for as long as the connection is open.
-The operating system releases this lock when a process dies. When a connection
-writes to the database and it is the only connection with the session lock, any
-other active transaction must belong to a connection that no longer exists, so
-those transactions are rolled back.
+Each connection to a database file has a shared lock on a second file while the
+connection is open. The name of this file is the name of the database file,
+followed by ``.session``. When a process stops, the operating system releases
+this lock. When a connection writes to the database, it can be the only
+connection with the session lock. Then, all other active transactions are from
+connections that do not exist. Thus, vsql rolls back those transactions.
 
-This means that a crashed transaction will not be rolled back while any other
-connection to the database is open. A crashed ``REPEATABLE READ`` transaction
-also keeps the versions of rows that its snapshot can see until then.
+Thus, vsql does not roll back a crashed transaction while a different
+connection to the database is open. Until then, a crashed ``REPEATABLE READ``
+transaction also keeps the versions of rows that its snapshot can see.
 
 Wraparound Transaction IDs
 --------------------------
 
-Another challenge with MVCC is that it requires transaction IDs to increment.
-Some databases use 32-bit transaction IDs, which can run out and have to wrap
-around. vsql uses 64-bit transaction IDs, so even at one million transactions
-per second a database would take more than 500,000 years to run out. Transaction
-IDs never wrap around.
+With MVCC, transaction IDs must increase. Some databases use 32-bit
+transaction IDs, which can all be used and then start again at zero (wrap
+around). vsql uses 64-bit transaction IDs. At one million transactions each
+second, a database uses all of them in more than 500,000 years. Transaction IDs
+never wrap around.
 
 Resources
 ---------

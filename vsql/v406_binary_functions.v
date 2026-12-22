@@ -87,7 +87,7 @@ fn register_binary_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'COMPRESS', [blob], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_binary_string_value(.is_blob, gzip_octets(args[0].string_value(), Type{
 			typ:  .is_blob
-			size: max_large_object_length
+			size: default_large_object_length
 		})!)
 	}, blob, false, true, [vsql_compress], [], false})!
 	conn.register_func(Func{'DECOMPRESS', [varbinary], false, fn [longest_varbinary] (_ FunctionContext, args []Value) !Value {
@@ -97,7 +97,7 @@ fn register_binary_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'DECOMPRESS', [blob], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_binary_string_value(.is_blob, gunzip_octets(args[0].string_value(), Type{
 			typ:  .is_blob
-			size: max_large_object_length
+			size: default_large_object_length
 		})!)
 	}, blob, false, true, [vsql_decompress], [], false})!
 }

@@ -139,16 +139,36 @@ virtual table ``produce``:
 .. literalinclude:: ../libvsql/greeting.c
    :language: c
 
-``VSQL_EXTENSION(greeting)`` declares the entry point of the extension,
-``greeting_extension_init``. It also registers the entry point when the
-program loads the extension (see :ref:`libvsql.h:Extensions`). When a
-connection is established, vsql calls the entry point with the connection
-handle. The entry point registers the objects with ``VSQL_CREATE_FUNCTION``
-and ``VSQL_CREATE_VIRTUAL_TABLE``. The program does not call anything.
+``VSQL_EXTENSION(greeting)`` sets the options of the extension with
+``VSQL_EXTENSION_SET``. It runs one time, when the program loads the extension
+(see :ref:`libvsql.h:Extensions`). Each option has a default:
 
-The connection handle is an SQL-connection. Thus, the entry point can also use
-the other routines of the SQL/CLI on it, such as ``SQLExecDirect`` to run a
-statement.
+.. list-table::
+  :header-rows: 1
+
+  * - Option
+    - Default
+    - Value
+
+  * - ``VSQLExtensionVersion``
+    - ``"0.0.0"``
+    - The version. It is only information.
+
+  * - ``VSQLExtensionDescription``
+    - ``""``
+    - What the extension does. It is only information.
+
+``VSQL_EXTENSION_GET`` puts the value of an option into a variable.
+
+``VSQL_EXTENSION_ENABLE(greeting)`` runs on each connection when it is
+established, with the connection handle. It registers the objects with
+``VSQL_CREATE_FUNCTION`` and ``VSQL_CREATE_VIRTUAL_TABLE``.
+
+The connection handle is an SQL-connection. Thus, ``VSQL_EXTENSION_ENABLE`` can
+also use the other routines of the SQL/CLI on it, such as ``SQLExecDirect`` to
+run a statement.
+
+:doc:`show-extensions` shows the extensions of a connection.
 
 The amalgamation (``vsql-VERSION-amalgamation.zip`` of the release) has
 ``greeting.c``. Its Makefile compiles the extensions in ``EXTENSIONS`` into the
@@ -164,8 +184,8 @@ The amalgamation (``vsql-VERSION-amalgamation.zip`` of the release) has
 Each program that uses that libvsql then has the extension on each connection.
 ``EXTENSIONS`` is a list of files separated by spaces, such as
 ``EXTENSIONS="greeting.c geo.c"``. An extension can have more than one file, and
-one of its files has its ``VSQL_EXTENSION``. A build with different
-``EXTENSIONS`` needs ``make clean`` first.
+one of its files has its ``VSQL_EXTENSION`` and ``VSQL_EXTENSION_ENABLE``. A
+build with different ``EXTENSIONS`` needs ``make clean`` first.
 
 You can also compile the extension into your program, and link it with libvsql
 like any other program of this page:

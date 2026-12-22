@@ -61,6 +61,13 @@ statement changes it, such as a ``VACUUM`` that changes ``VSQL.LAST_VACUUM``.
    * - ``V604-02``
      - ``VSQL.LAST_CALIBRATION``.
 
+   * - ``V605``
+     - The view of the extensions in the ``VSQL`` schema (see
+       :doc:`show-extensions`).
+
+   * - ``V605-01``
+     - ``VSQL.EXTENSIONS``.
+
    * - ``V606``
      - The views of the properties of the objects in the ``VSQL`` schema (see
        :doc:`vsql-schema`).
@@ -178,6 +185,23 @@ calibration (see :doc:`set-costs`). ``SET COSTS`` is flagged with V018, and
    .. code-block:: sql
 
       SELECT * FROM vsql.last_calibration;
+
+V605: Extensions
+----------------
+
+The view of the extensions of the connection (see
+:doc:`show-extensions`). ``SHOW EXTENSIONS`` is flagged with V021 (see
+:doc:`sql-flagging-v0xx`).
+
+**Conformance Rules**
+
+1. Without Feature V605-01, "``VSQL.EXTENSIONS``", conforming SQL language
+   shall not contain a ``<table reference>`` that references the view
+   ``VSQL.EXTENSIONS``.
+
+   .. code-block:: sql
+
+      SELECT name, version FROM vsql.extensions;
 
 V606: Object Properties
 -----------------------

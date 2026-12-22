@@ -20,11 +20,18 @@ static VSQL_TABLE(produce) {
 }
 
 /*
- * The entry point of the extension registers its objects on each connection
- * that vsql opens. VSQL_EXTENSION also registers the entry point, so the
- * program does not call it.
+ * The options of the extension. This runs one time, when the program loads the
+ * extension. VSQL_EXTENSION also registers the extension, so the program does
+ * not call anything.
  */
 VSQL_EXTENSION(greeting) {
+  VSQL_EXTENSION_SET(VSQLExtensionVersion, "1.0.0");
+  VSQL_EXTENSION_SET(VSQLExtensionDescription,
+                     "Adds hello() and the table produce");
+}
+
+/* This registers the objects of the extension on each connection. */
+VSQL_EXTENSION_ENABLE(greeting) {
   if (VSQL_CREATE_FUNCTION(
           ConnectionHandle,
           "CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL",

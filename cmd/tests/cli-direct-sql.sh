@@ -18,6 +18,12 @@ grep 'CREATE TABLE 1' $TXT_FILE
 grep 'INSERT 1' $TXT_FILE
 grep 'Error 42601: syntax error: a direct SQL statement is one statement that ends with a semicolon' $TXT_FILE
 
+# A -- comment can be before the semicolon, on the line before it.
+printf "VALUES 5 -- x\n;\n" | $VSQL cli > $TXT_FILE
+cat $TXT_FILE
+grep -Ex ' *5' $TXT_FILE
+if grep -E 'Error|panic' $TXT_FILE; then exit 1; fi
+
 # A comment that does not end hides the semicolon. The error is from the lexer.
 echo 'VALUES 4/*2;' | $VSQL cli > $TXT_FILE
 cat $TXT_FILE

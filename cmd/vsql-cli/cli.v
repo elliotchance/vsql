@@ -128,7 +128,8 @@ fn cli_command(cmd cli.Command) ! {
 			reader.end_statement()
 		}
 		for stmt in statements {
-			run_direct(mut agent, stmt + ';', autocommit, options)
+			// On a line of its own, in case the statement ends with a -- comment.
+			run_direct(mut agent, stmt + '\n;', autocommit, options)
 		}
 	}
 	reader.close()
@@ -153,9 +154,10 @@ fn cli_command(cmd cli.Command) ! {
 fn run_statements(mut agent vsql.Agent, execute []string, autocommit bool, options ResultOptions) {
 	for sql in execute {
 		mut statements, rest := vsql.split_terminated_statements(sql)
-		statements = statements.map(it + ';')
+		// The semicolon is on a line of its own, in case the statement ends
+		// with a -- comment.
+		statements = statements.map(it + '\n;')
 		if rest != '' {
-			// On a line of its own, in case the statement ends with a -- comment.
 			statements << rest.trim_space() + '\n;'
 		}
 

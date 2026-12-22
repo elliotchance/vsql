@@ -21,6 +21,13 @@ cat $TXT_FILE
 grep -x 'a' $TXT_FILE
 grep -Ex ' *10' $TXT_FILE
 
+# A -- comment can be before a semicolon.
+$VSQL cli -execute "VALUES 6 -- x
+; VALUES 7" > $TXT_FILE
+cat $TXT_FILE
+grep -Ex ' *6' $TXT_FILE
+grep -Ex ' *7' $TXT_FILE
+
 # It stops at the first statement that fails, with exit code 1.
 if $VSQL cli $VSQL_FILE -execute "VALUES 1; VALUES 1 / 0; VALUES 3" > $TXT_FILE; then exit 1; fi
 cat $TXT_FILE

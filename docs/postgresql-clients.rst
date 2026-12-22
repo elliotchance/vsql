@@ -1,21 +1,39 @@
+.. vernacular: checked
+
 PostgreSQL Clients
 ==================
 
-vsql can run as a server that is compatible with PostgreSQL clients. However,
-some clients will execute complex or highly PostgreSQL-specific queries during
-the connection phase that make them incompatible. This page documents clients
-and their compatibility.
+vsql can run as a server for PostgreSQL clients (see :doc:`server`). But
+when some clients connect, they run complex queries that are only for
+PostgreSQL. vsql cannot run these queries, thus these clients do not work.
+This page shows the clients that we know about, and if they work.
 
-Feel free to `open an issue <https://github.com/elliotchance/vsql/issues>`_ or
-fork and update this documentation.
+To tell about a different client, `open an issue
+<https://github.com/elliotchance/vsql/issues>`_, or fork the repository and
+change this page.
 
-Generally speaking, the connection details are:
+Usually, the connection values are:
 
-- **Host:** 127.0.0.1
-- **Port:** 3210 (note: this is different from the default PostgreSQL port).
-- **Username:** Any value is allowed, including empty.
-- **Password:** Any value is allowed, including empty.
-- **Database:** Any value is allowed, including empty.
+.. list-table::
+  :header-rows: 1
+
+  * - Value
+    - Setting
+
+  * - **Host**
+    - 127.0.0.1
+
+  * - **Port**
+    - 3210 (this is not the default port of PostgreSQL)
+
+  * - **Username**
+    - All values are permitted, also an empty value.
+
+  * - **Password**
+    - All values are permitted, also an empty value.
+
+  * - **Database**
+    - All values are permitted, also an empty value.
 
 .. contents::
 
@@ -25,7 +43,7 @@ Command Line
 ✔ psql
 ^^^^^^
 
-The official PostgreSQL command line client is supported:
+vsql supports ``psql``, the official command line client of PostgreSQL:
 
 .. code-block:: sh
 
@@ -37,34 +55,35 @@ GUI Applications
 ✔ DBeaver
 ^^^^^^^^^
 
-DBeaver (with its PostgreSQL driver) is supported:
+vsql supports DBeaver (with its PostgreSQL driver):
 
 1. Create a new connection with **PostgreSQL**.
-2. On the **Main** tab:
+2. On the **Main** tab, set these values:
 
    - Host: 127.0.0.1
    - Port: 3210
-   - Database: Any value (the default ``postgres`` is fine).
+   - Database: Any value (the default ``postgres`` is correct).
    - Authentication: Database Native, with any username (such as ``vsql``) and
      an empty password.
 
 3. Click **Test Connection** or **Finish**.
 
-The schemas, tables and columns can be browsed, and the data can be viewed and
-queried. DBeaver shows a few errors for things that vsql doesn't have, such as
-the **Extensions** folder of a database, and there are no constraints, indexes
-or triggers to show.
+You can look at the schemas, tables and columns, and see and query the data.
+DBeaver shows some errors for items that vsql does not have, such as the
+**Extensions** folder of a database. DBeaver shows no constraints, indexes
+or triggers, because their catalog tables have no rows (see
+:ref:`server:System Catalog`).
 
 ✔ TablePlus
 ^^^^^^^^^^^
 
-TablePlus is supported using the following connection options:
+vsql supports TablePlus with these connection options:
 
 - Host/Socket: 127.0.0.1
 - Port: 3210
 - User: vsql
-- Password: Leave empty.
-- Database: Leave empty.
+- Password: Keep it empty.
+- Database: Keep it empty.
 - SSL mode: DISABLED
 
 VSCode
@@ -73,16 +92,15 @@ VSCode
 ✖ PostgreSQL (ckolkman.vscode-postgres)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-This extension is not supported because it executes several complex queries.
-You can view some
-`sample queries here <https://gist.github.com/elliotchance/257951d705132134b882258c83297dd6>`_.
+vsql does not support this extension, because it runs some complex queries.
+See some of the
+`queries <https://gist.github.com/elliotchance/257951d705132134b882258c83297dd6>`_.
 
 ✔ SQLTools (mtxr.sqltools)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-This extension is supported. There are some queries executed that are not
-compatible, but this doesn't block the connection or execution of custom
-queries.
+vsql supports this extension. vsql cannot run some of its queries, but the
+connection works, and your queries run:
 
 - Connect using: Server and Port
 - Server Address: 127.0.0.1

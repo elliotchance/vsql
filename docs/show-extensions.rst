@@ -40,6 +40,11 @@ It cannot have ``IN`` or ``LIKE``. Its flag is ``V021-01``.
   * - ``IS_ENABLED``
     - ``YES``. An extension of a connection is always enabled.
 
+  * - ``LINKAGE``
+    - ``STATIC`` if the extension is part of the program. ``DYNAMIC`` if the
+      program loaded the extension while it ran, such as with the
+      ``-extension`` option of the ``vsql`` command.
+
 The version and the description are only information: vsql does not use them.
 
 A connection of the ``vsql`` command that has the extension
@@ -48,7 +53,7 @@ A connection of the ``vsql`` command that has the extension
 .. code-block:: sql
 
    SHOW EXTENSIONS;
-   -- NAME: greeting VERSION: 1.0.0 DESCRIPTION: Adds hello() and the table produce IS_ENABLED: YES
+   -- NAME: greeting VERSION: 1.0.0 DESCRIPTION: Adds hello() and the table produce IS_ENABLED: YES LINKAGE: STATIC
 
 A program that uses the V API can add an extension to a connection with
 ``add_extension``. This is also only information:
@@ -60,3 +65,5 @@ A program that uses the V API can add an extension to a connection with
        version:     '2.1.0'
        description: 'Records each change'
    })
+
+``is_dynamic: true`` makes its ``LINKAGE`` ``DYNAMIC``.

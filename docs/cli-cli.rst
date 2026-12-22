@@ -45,6 +45,12 @@ The options are:
     - Runs the statements and stops (see `Execute`_).
     - None
 
+  * - ``-extension``
+    - A shared library with dynamic extensions to load on each connection. You
+      can give it more than one time, and they load in that order. See
+      :ref:`language-c:Extensions`.
+    - None
+
   * - ``-format``
     - How the rows of a result show (see `Formats`_).
     - ``table``

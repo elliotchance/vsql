@@ -22,6 +22,12 @@ The options are:
     - Value
     - Default
 
+  * - ``-extension``
+    - A shared library with dynamic extensions to load on the connection of each client. You
+      can give it more than one time, and they load in that order. See
+      :ref:`language-c:Extensions`.
+    - None
+
   * - ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``
     - A file or directory that the file functions (such as ``READ_FILE``) can
       read, change, or read and change, for each client. Give it as ``path`` or

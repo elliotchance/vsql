@@ -49,6 +49,7 @@ fn register_cli_command(mut cmd cli.Command) {
 		description: 'Run the statements and exit, instead of reading them from the input. The last statement does not need a semicolon. Can be given more than once, and they are run in order. It stops at the first statement that fails, with exit code 1'
 	})
 	add_files_flags(mut cli_cmd)
+	add_extension_flag(mut cli_cmd)
 	cmd.add_command(cli_cmd)
 }
 
@@ -62,6 +63,7 @@ fn cli_command(cmd cli.Command) ! {
 	// The file is the default SQL-server, and the other files are attached to
 	// the default SQL-connection as more catalogs. CONNECT TO can connect to
 	// other files. Without a file, the database is in memory.
+	load_extension_flags(cmd)
 	file := if cmd.args.len > 0 { cmd.args[0] } else { ':memory:' }
 	catalogs := if cmd.args.len > 1 { cmd.args[1..] } else { []string{} }
 	mut agent := vsql.new_agent(file, catalogs: catalogs, files: file_aliases(cmd)!)

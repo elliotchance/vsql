@@ -1088,6 +1088,7 @@ ExtensionInfo
       	name string
       	version string = '0.0.0'
       	description string
+      	is_dynamic bool
       }
 
    :vtype:`ExtensionInfo` is the information of an extension of a connection.
@@ -1104,6 +1105,12 @@ ExtensionInfo
    .. vfield:: ExtensionInfo.description string
 
       description says what the extension does. It can be empty.
+
+   .. vfield:: ExtensionInfo.is_dynamic bool
+
+      :vfield:`is_dynamic <ExtensionInfo.is_dynamic>` is true if the program loaded the code of the extension
+      while it ran, such as from a shared library. It is false if the
+      extension is part of the program.
 
 ExternalFunction
 ~~~~~~~~~~~~~~~~

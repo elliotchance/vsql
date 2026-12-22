@@ -4567,10 +4567,14 @@ Extensions
 
 An extension is native code that adds functions and virtual tables to the
 connections of a program with these routines (see :c:func:`VSQLCreateFunction` and
-:c:func:`VSQLCreateVirtualTable`). It is compiled into the program, into libvsql or
-into the vsql command (see EXTENSIONS in the Makefile of the amalgamation),
-or it is a shared library that the program links. Thus, the program loads
-the extension when it starts, and the program does not call anything.
+:c:func:`VSQLCreateVirtualTable`). There are two types, with the same source:
+
+- A static extension is compiled into the program, into libvsql or into the
+  vsql command (see EXTENSIONS in the Makefile of the amalgamation). It can
+  also be a shared library that the program links. Thus, the program loads
+  the extension when it starts, and the program does not call anything.
+- A dynamic extension is a shared library that the program loads on a
+  connection while it runs (see :c:func:`VSQLLoadExtension`).
 
 :c:macro:`VSQL_EXTENSION`\ (Name) declares the entry point of an extension and registers
 it when the program loads the extension. Name is the name of the entry
@@ -4584,10 +4588,12 @@ point, which is Name_extension_init. For example::
     return 0;
   }
 
-vsql calls the entry point of each extension for each connection, after it
-connects, with the handle of the connection. The entry point registers the
-objects of the extension with the routines of this header, and returns 0.
-Any other result is an error 08004, and the connection is not established.
+vsql calls the entry point of each static extension for each connection,
+after it connects, with the handle of the connection. It calls the entry
+point of a dynamic extension for the connection that loads it. The entry
+point registers the objects of the extension with the routines of this
+header, and returns 0. Any other result of a static extension is an error
+08004, and the connection is not established.
 
 :c:func:`VSQLRegisterExtension` adds the extension (a static struct :c:struct:`VSQLExtension` that
 :c:macro:`VSQL_EXTENSION` declares) to a list in static memory. It does not allocate
@@ -4605,6 +4611,31 @@ is "0.0.0" and the description is empty, unless the extension uses
   VSQL_EXTENSION_WITH_INFO(greeting, "1.0.0", "Says hello") {
     return 0;
   }
+
+:c:func:`VSQLLoadExtension` loads the shared library Path and calls the entry point of
+each extension in it for an established connection. The extensions are
+dynamic, and only this connection has them: each connection that needs them
+loads the same Path (the vsql command does this for each -extension). The
+library loads one time for the process. The column LINKAGE of SHOW
+EXTENSIONS is DYNAMIC for these extensions and STATIC for the others.
+
+The extension calls the routines of this header, and it gets them from the
+program that loads it. Thus, the shared library does not contain vsql::
+
+  cc -shared -fPIC greeting.c -o greeting.so
+  cc -shared -fPIC -undefined dynamic_lookup greeting.c -o greeting.dylib
+  gcc -shared greeting.c -Lbin -lvsql -o greeting.dll
+
+The first is for Linux and the BSDs, the second is for macOS, and the third
+is for Windows, where the extension links against libvsql.dll. Thus, on
+Windows only a program that uses libvsql.dll can load it, and not the vsql
+command.
+
+If the library does not load, has no extension (or the program already
+loaded it in a different way) or an entry point does not return 0, it is an
+error HY000. The objects that the extension registered before it failed stay
+on the connection. A connection that is not established is an error 08003.
+A Path that is NULL is an error HY009.
 
 An extension is just more stuff that is loaded in: vsql does not know which
 extension provided an object. There is no ownership, no isolation, and no
@@ -4627,6 +4658,10 @@ decides what it has, so there are no privileges on it.
 
 
 .. c:function:: void VSQLRegisterExtension(struct VSQLExtension *Extension)
+
+
+
+.. c:function:: SQLRETURN VSQLLoadExtension(SQLHDBC ConnectionHandle, SQLCHAR *Path, SQLSMALLINT PathLength)
 
 
 

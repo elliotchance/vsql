@@ -11,6 +11,10 @@
 #   make vsql EXTENSIONS=greeting.c
 #                   Builds bin/vsql with the extension greeting.c compiled
 #                   into it (also for libvsql, see libvsql.h).
+#   make extension EXTENSIONS=greeting.c
+#                   Builds the extension greeting.c as a shared library
+#                   (bin/greeting.so, .dylib or .dll) that
+#                   "bin/vsql cli -extension" and VSQLLoadExtension load.
 #   make clean      Removes bin/.
 #
 # vsql.c and libvsql.c have the C in one file each (see
@@ -39,6 +43,12 @@ ifeq ($(origin CC),default)
 CC = gcc
 endif
 LIBVSQL_SHARED = -shared -static-libgcc -Wl,--export-all-symbols -Wl,--out-implib,bin/libvsql.dll.a libvsql.def
+# A dynamic extension (see VSQLLoadExtension in libvsql.h) links against the
+# DLL, so only a program that uses the DLL can load it.
+EXTENSION_SUFFIX = .dll
+EXTENSION_SHARED = -shared -static-libgcc
+EXTENSION_LINK = -Lbin -lvsql
+EXTENSION_NEEDS = $(LIBVSQL)
 else ifeq ($(shell uname -s),Darwin)
 VSQL_OS = macos
 VSQL = bin/vsql
@@ -48,6 +58,10 @@ EXAMPLE = bin/example
 # the library by rpath.
 LIBVSQL_SHARED = -shared -fPIC -Wl,-install_name,@rpath/libvsql.dylib -Wl,-exported_symbols_list,libvsql.exports
 RPATH = -Wl,-rpath,$(CURDIR)/bin
+# A dynamic extension gets the routines of libvsql.h from the program that
+# loads it (vsql or a program that uses the library).
+EXTENSION_SUFFIX = .dylib
+EXTENSION_SHARED = -shared -fPIC -undefined dynamic_lookup
 else
 # The BSDs have the same options as Linux, with the C generated on each of them.
 ifneq ($(filter FreeBSD OpenBSD NetBSD DragonFly,$(shell uname -s)),)
@@ -61,6 +75,11 @@ EXAMPLE = bin/example
 # Only the SQL/CLI routines are exported.
 LIBVSQL_SHARED = -shared -fPIC -Wl,-soname,libvsql.so -Wl,--version-script,libvsql.map
 RPATH = -Wl,-rpath,$(CURDIR)/bin
+# A dynamic extension gets the routines of libvsql.h from the program that
+# loads it. Thus, vsql must export them like the library does.
+EXTENSION_SUFFIX = .so
+EXTENSION_SHARED = -shared -fPIC
+VSQL_EXPORT = -rdynamic
 endif
 
 # The architecture is the one that the C compiler builds for.
@@ -88,7 +107,7 @@ VSQL_CFLAGS = -std=gnu11 -fwrapv -w
 # needs "make clean" first.
 EXTENSIONS ?=
 
-.PHONY: all vsql libvsql example clean
+.PHONY: all vsql libvsql example extension clean
 
 all: vsql libvsql
 
@@ -98,7 +117,7 @@ libvsql: $(LIBVSQL)
 
 $(VSQL): vsql.c $(EXTENSIONS)
 	mkdir -p bin
-	$(CC) $(VSQL_CFLAGS) $(CFLAGS) -I. vsql.c $(EXTENSIONS) -o $@ $(LDFLAGS) $(VSQL_FLAGS)
+	$(CC) $(VSQL_CFLAGS) $(CFLAGS) -I. vsql.c $(EXTENSIONS) -o $@ $(LDFLAGS) $(VSQL_FLAGS) $(VSQL_EXPORT)
 
 $(LIBVSQL): libvsql.c $(EXTENSIONS)
 	mkdir -p bin
@@ -107,6 +126,11 @@ $(LIBVSQL): libvsql.c $(EXTENSIONS)
 example: $(LIBVSQL)
 	$(CC) $(CFLAGS) example.c -I. -Lbin -lvsql $(RPATH) -o $(EXAMPLE)
 	$(EXAMPLE)
+
+# The shared library has the name of the first file of EXTENSIONS.
+extension: $(EXTENSIONS) $(EXTENSION_NEEDS)
+	mkdir -p bin
+	$(CC) $(CFLAGS) $(EXTENSION_SHARED) -I. $(EXTENSIONS) $(EXTENSION_LINK) -o bin/$(basename $(notdir $(firstword $(EXTENSIONS))))$(EXTENSION_SUFFIX) $(LDFLAGS)
 
 clean:
 	rm -rf bin

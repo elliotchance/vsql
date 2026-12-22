@@ -282,7 +282,8 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		NAME ${information_schema_character_data} NOT NULL,
 		VERSION ${information_schema_character_data} NOT NULL,
 		DESCRIPTION ${information_schema_character_data} NOT NULL,
-		IS_ENABLED ${information_schema_yes_or_no}
+		IS_ENABLED ${information_schema_yes_or_no},
+		LINKAGE ${information_schema_character_data} NOT NULL
 	)', vsql_extensions_view, fn (mut t VirtualTable) ! {
 		for row in t.conn.extensions_rows() {
 			t.next_values(row)

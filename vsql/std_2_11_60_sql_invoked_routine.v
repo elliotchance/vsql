@@ -381,7 +381,7 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 //   only call a function that already exists, so a CREATE FUNCTION cannot do
 //   this.
 fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnection, old SqlFunction, new SqlFunction, usage &ViewUsage) ! {
-	views, functions := conn.dependents(catalog, [], [], [old.routine_id()])!
+	views, functions := conn.dependents(catalog, [], [], [old.routine_id()], [])!
 
 	mut calls := [old.routine_id()]
 	calls << functions.map(it.routine_id())

@@ -2840,16 +2840,16 @@
 11.63                    n/a          - - user-defined casts (S211)
 11.63/SR/1               n/a          - - user-defined casts (S211)
 11.63/SR/2               n/a          - - user-defined casts (S211)
-11.63/SR/3               n/a          - - user-defined casts (S211)
+11.63/SR/3               implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
 11.63/SR/4               n/a          - - user-defined casts (S211)
 11.63/SR/5               n/a          - - user-defined casts (S211)
 11.63/SR/6               n/a          - - user-defined casts (S211)
 11.63/SR/7               n/a          - - user-defined casts (S211)
 11.63/SR/8               n/a          - - user-defined casts (S211)
 11.63/SR/9               n/a          - - user-defined casts (S211)
-11.63/SR/10              n/a          - - user-defined casts (S211)
-11.63/SR/10.a            n/a          - - user-defined casts (S211)
-11.63/SR/10.b            n/a          - - user-defined casts (S211)
+11.63/SR/10              implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/10.a            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/10.b            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
 11.63/SR/10.c            n/a          - - user-defined casts (S211)
 11.63/SR/10.d            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
 11.63/SR/10.e            n/a          - - user-defined casts (S211)
@@ -2857,12 +2857,12 @@
 11.63/AR/1               n/a          - - user-defined casts (S211)
 11.63/AR/2               n/a          - - user-defined casts (S211)
 11.63/AR/3               n/a          - - user-defined casts (S211)
-11.63/GR/1               n/a          - - user-defined casts (S211)
-11.63/CR/1               n/a          - - user-defined casts (S211)
+11.63/GR/1               implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/CR/1               implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
 # 11.64, <drop user-defined cast statement>
 11.64                    n/a          - - user-defined casts (S211)
-11.64/SR/1               n/a          - - user-defined casts (S211)
-11.64/SR/2               n/a          - - user-defined casts (S211)
+11.64/SR/1               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/SR/2               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
 11.64/SR/3               n/a          - - user-defined casts (S211)
 11.64/SR/4               n/a          - - user-defined casts (S211)
 11.64/SR/5               n/a          - - user-defined casts (S211)
@@ -2896,7 +2896,7 @@
 11.64/GR/6.a             n/a          - - user-defined casts (S211)
 11.64/GR/6.b             n/a          - - user-defined casts (S211)
 11.64/GR/7               n/a          - - user-defined casts (S211)
-11.64/CR/1               n/a          - - user-defined casts (S211)
+11.64/CR/1               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
 # 11.65, <user-defined ordering definition>
 11.65                    n/a          - - user-defined orderings (S251)
 11.65/SR/1               n/a          - - user-defined orderings (S251)

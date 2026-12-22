@@ -66,33 +66,9 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 // of a column of a table does the same, because it revokes the privileges that
 // the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>).
 fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string, casts []string) ![]View {
-	views := catalog.sorted_views()!
-	mut usages := map[string]ViewUsage{}
-	for view in views {
-		if usage := conn.view_usage_of(catalog.catalog_name, view) {
-			usages[view.name.storage_id()] = usage
-		}
-	}
+	views, _ := conn.dependents(catalog, tables, columns, [], casts)!
 
-	mut used := tables.clone()
-	mut dependents := []View{}
-	mut found := true
-	for found {
-		found = false
-		for view in views {
-			id := view.name.storage_id()
-			usage := usages[id] or { continue }
-			if id !in used && (usage.tables.any(it.storage_id() in used)
-				|| usage.columns.any(it.storage_id() in columns)
-				|| usage.casts.any(it in casts)) {
-				used << id
-				dependents << view
-				found = true
-			}
-		}
-	}
-
-	return dependents
+	return views
 }
 
 fn (stmt DropViewStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

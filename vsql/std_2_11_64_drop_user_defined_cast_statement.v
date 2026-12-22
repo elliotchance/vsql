@@ -39,12 +39,13 @@ fn (stmt DropUserDefinedCastStatement) execute(mut conn Connection, _ map[string
 	}
 	name := cast_name(cast)
 
-	// A view or CHECK constraint that uses the cast would fail, or change its
-	// result, after the cast is dropped. A RESTRICT keeps both. A CASCADE drops
-	// the views, but it cannot drop a constraint.
+	// A view, a function or a CHECK constraint that uses the cast would fail,
+	// or change its result, after the cast is dropped. A RESTRICT keeps all of
+	// them. A CASCADE drops the views and functions, but it cannot drop a
+	// constraint.
 	//
 	// ISO/IEC 9075-2:2023, 11.64, <drop user-defined cast statement>, Syntax Rules, 7.b and 7.c
-	dependents := conn.dependent_views(catalog, [], [], [name])!
+	views, functions := conn.dependents(catalog, [], [], [], [name])!
 	mut dependent_constraints := []CastConstraint{}
 	// vsql sorts the tables, so it always finds them in the same order.
 	mut table_names := catalog.storage.tables.keys()
@@ -61,15 +62,24 @@ fn (stmt DropUserDefinedCastStatement) execute(mut conn Connection, _ map[string
 		constraint := catalog.storage.table(dependent_constraints[0].table_id).check_constraints[dependent_constraints[0].index]
 		return sqlstate_2bp01('constraint ${requote_identifier(constraint.name.entity_name)} on ${catalog.storage.table(dependent_constraints[0].table_id).name}')
 	}
-	if dependents.len > 0 {
+	if views.len > 0 || functions.len > 0 {
 		if stmt.behavior == 'RESTRICT' {
-			return sqlstate_2bp01('view ${Identifier{
-				...dependents[0].name
+			if views.len > 0 {
+				return sqlstate_2bp01('view ${Identifier{
+					...views[0].name
+					catalog_name: catalog.catalog_name
+				}}')
+			}
+			return sqlstate_2bp01('function ${Identifier{
+				...functions[0].name
 				catalog_name: catalog.catalog_name
 			}}')
 		}
-		for dependent in dependents {
+		for dependent in views {
 			catalog.storage.delete_view(dependent)!
+		}
+		for dependent in functions {
+			catalog.storage.delete_sql_function(dependent)!
 		}
 	}
 

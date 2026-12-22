@@ -294,7 +294,12 @@ decreases the two versions, also if the file does not use the feature now.
       function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
 
-<<<<<<< HEAD
+  * - 14
+    - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
+      raises the *Write Version* to 14, because an older version would
+      ignore the cast, and would keep a table whose ``CHECK`` uses it with
+      the built-in ``CAST``.
+
 A `Free Page`_ does not need a newer version:
 
 - An older version of vsql never gets to a free page from the B-tree.
@@ -302,19 +307,6 @@ A `Free Page`_ does not need a newer version:
   the old *Reserved* space). Thus, the list is still correct when a newer
   version uses it again.
 - An older version adds pages only to the end of the file.
-=======
-  * - 14
-    - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
-      raises the *Write Version* to 14, because an older version would
-      ignore the cast, and would keep a table whose ``CHECK`` uses it with
-      the built-in ``CAST``.
-
-`Free Page`_\ s don't need a newer version. An older version of vsql never
-reaches them from the B-tree, and it writes the *First Free Page* back as it
-was (it's in what was the *Reserved* space), so the list is still right when a
-newer version uses it again. An older version only adds pages to the end of the
-file.
->>>>>>> 6cd05cd1 (statements: Address the review of user-defined casts)
 
 These rules keep changes compatible:
 
@@ -1124,18 +1116,11 @@ values of the columns can be one after the other and still be in order.
 Schema Objects
 --------------
 
-<<<<<<< HEAD
 vsql keeps the definition of each schema object as the SQL statement that
 creates it, the same as SQLite. The schema objects are schemas, collations,
-character sets, translations, sequences, tables, views, functions and
+character sets, translations, sequences, tables, views, functions, casts and
 indexes. When vsql opens the file, it parses the
 statements to make the schema in memory again.
-=======
-The definition of each schema, sequence, table, view, character set,
-translation and cast is stored as the SQL
-statement that would create it, like SQLite does. When the file is opened, the
-statements are parsed to rebuild the schema in memory.
->>>>>>> db24ad13 (statements: Add user-defined casts (S211))
 
 vsql writes the SQL so that it has the same meaning in all versions of vsql:
 

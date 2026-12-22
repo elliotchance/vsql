@@ -125,6 +125,20 @@ SELECT * FROM v;
 -- msg: DROP CAST 1
 -- error 42P01: no such table: ":memory:".PUBLIC.V
 
+-- # A function that uses the cast is a dependent too (SR 7.a), so DROP CAST is
+-- # an error with RESTRICT, and CASCADE drops the function.
+/* extensions V121-01 V121-03 */
+CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
+CREATE FUNCTION cast_function(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL RETURN CAST(x AS INTEGER);
+DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT;
+DROP CAST (CHARACTER VARYING AS INTEGER) CASCADE;
+VALUES cast_function('abcd');
+-- msg: CREATE CAST 1
+-- msg: CREATE FUNCTION 1
+-- error 2BP01: dependent objects still exist on function ":memory:".PUBLIC.CAST_FUNCTION
+-- msg: DROP CAST 1
+-- error 42883: function does not exist: CAST_FUNCTION(CHARACTER(4))
+
 -- # A CHECK constraint that uses the cast is a dependent too (SR 7.c), also
 -- # for CASCADE, which cannot drop it.
 /* extensions V121-01 V121-03 */

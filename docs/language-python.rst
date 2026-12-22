@@ -1,25 +1,33 @@
+.. vernacular: checked
+
 Python
 ======
 
 `vsql-python <https://github.com/elliotchance/vsql-python>`_ is a
-`DB-API 2.0 (PEP 249) <https://peps.python.org/pep-0249/>`_ driver. It's built
-on libvsql (see :doc:`language-c`), which is compiled into the package, so
-there's nothing else to install.
+`DB-API 2.0 (PEP 249) <https://peps.python.org/pep-0249/>`_ driver. It uses
+libvsql (see :doc:`language-c`), which is compiled into the package. Thus, you
+do not install other software.
 
-The database is the path of the file (it's created if it doesn't exist), or
-``:memory:`` for a database that only exists for the life of the connection.
-As PEP 249 requires, autocommit is off, so changes are saved by
-``conn.commit()``. The repository's README describes transactions, parameters
-and the Python type of each SQL type.
+The database is the path of the file, or ``:memory:``. If the file does not
+exist, the driver creates it. A ``:memory:`` database exists only while the
+connection is open. PEP 249 requires that autocommit is off. Thus,
+``conn.commit()`` saves the changes. The README of the repository describes
+transactions, parameters and the Python type of each SQL type.
 
 .. contents::
 
 Requirements
 ------------
 
-Python 3.9 or later. Wheels are built for macOS (ARM64 and x86-64), Linux
-(ARM64 and x86-64) and Windows (x86-64), so pip doesn't need to compile
-anything. Otherwise, building from the source distribution needs a C compiler.
+Python 3.9 or later. There are wheels for these platforms, so pip does not
+compile the package:
+
+- macOS (ARM64 and x86-64)
+- Linux with glibc or musl, such as Alpine (ARM64 and x86-64)
+- Windows (ARM64 and x86-64)
+
+On other platforms, pip builds the package from the source distribution. This
+needs a C compiler.
 
 Example
 -------

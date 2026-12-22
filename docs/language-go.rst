@@ -1,14 +1,16 @@
+.. vernacular: checked
+
 Go
 ==
 
-`vsql-go <https://github.com/elliotchance/vsql-go>`_ is a driver for Go's
-`database/sql <https://pkg.go.dev/database/sql>`_ package. It's built on
-libvsql (see :doc:`language-c`), which is compiled into the package with cgo, so
-there's nothing else to install.
+`vsql-go <https://github.com/elliotchance/vsql-go>`_ is a driver for the
+`database/sql <https://pkg.go.dev/database/sql>`_ package of Go. It uses libvsql
+(see :doc:`language-c`), which cgo compiles into the package. Thus, you do not
+install other software.
 
-The data source name is the path of the database file (it's created if it
-doesn't exist), or ``:memory:`` for a database that only exists for the life of
-the connection. The
+The data source name is the path of the database file, or ``:memory:``. If the
+file does not exist, the driver creates it. A ``:memory:`` database exists only
+while the connection is open. The
 `package documentation <https://pkg.go.dev/github.com/elliotchance/vsql-go/vsql>`_
 describes transactions, parameters and the Go type of each SQL type.
 
@@ -17,10 +19,13 @@ describes transactions, parameters and the Go type of each SQL type.
 Requirements
 ------------
 
-cgo must be enabled (``CGO_ENABLED=1``, the default when building for the same
-OS) with a C compiler. The first build compiles libvsql, which takes about 20
-seconds, after that it's cached by Go. macOS, Linux and Windows (each on ARM64
-and x86-64) are supported.
+- Go 1.22 or later.
+- cgo, with a C compiler. cgo is on (``CGO_ENABLED=1``) by default when you
+  build for the same OS.
+- macOS, Linux or Windows, on ARM64 or x86-64.
+
+The first build compiles libvsql, which takes approximately 20 seconds. After
+that, Go keeps it in its cache.
 
 Example
 -------

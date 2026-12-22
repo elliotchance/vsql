@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 SET CONNECTION
 ==============
+
+``SET CONNECTION`` makes a connection from :doc:`connect` the current
+connection.
 
 .. contents::
 
@@ -11,12 +16,22 @@ Syntax
   SET CONNECTION <name>
   SET CONNECTION DEFAULT
 
-``SET CONNECTION`` makes a connection from :doc:`connect` the current
-connection. ``<name>`` is a string literal, like ``'archive'``. ``DEFAULT`` is
-the file that ``vsql cli`` was started with.
+``<name>`` is a string literal, such as ``'archive'``. ``DEFAULT`` is the file
+that ``vsql cli`` opened when it started.
 
-A connection that doesn't exist is ``08003``. A transaction can be across more
-than one connection (see :doc:`connect`).
+A transaction can be across more than one connection (see :doc:`connect`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``08003``
+    - The connection does not exist.
 
 Examples
 --------

@@ -1,5 +1,10 @@
+.. vernacular: checked
+
 SET CONSTRAINTS
 ===============
+
+``SET CONSTRAINTS`` sets when vsql checks ``DEFERRABLE`` constraints, for the
+remaining part of the transaction.
 
 .. contents::
 
@@ -10,23 +15,36 @@ Syntax
 
   SET CONSTRAINTS { ALL | <constraint_name> , ... } { DEFERRED | IMMEDIATE }
 
-``SET CONSTRAINTS`` changes whether ``DEFERRABLE`` constraints are deferred
-(only checked at the ``COMMIT``) or immediate (checked at the end of each
-statement) for the rest of the transaction. See
+A deferred constraint is checked only at the ``COMMIT``. An immediate
+constraint is checked at the end of each statement. See
 :ref:`create-table:Deferrable Constraints`.
 
-``ALL`` is every ``DEFERRABLE`` constraint. A named constraint that isn't
-``DEFERRABLE`` is an error ``42601``, and one that doesn't exist is an error
-``42704``. The name can be qualified by the schema (and catalog).
+``ALL`` is all of the ``DEFERRABLE`` constraints. A constraint name can have
+the schema (and the catalog) before it.
 
-A constraint that's made ``IMMEDIATE`` is checked straight away against every
-row of its table, if a statement changed the table while it was deferred. If
-the constraint isn't satisfied, it's an error (such as ``23505``) and the
-constraint stays deferred.
+A statement can change a table while its constraint is deferred. Then, when
+the constraint becomes ``IMMEDIATE``, vsql checks it immediately on all of the
+rows of the table. If the constraint is not satisfied, the error is the error
+of the constraint (such as ``23505``), and the constraint stays deferred.
 
-Outside of a transaction, ``SET CONSTRAINTS`` is for the next transaction. Each
-transaction ends with every constraint back to how it was defined (``INITIALLY
-DEFERRED`` or not).
+Outside of a transaction, ``SET CONSTRAINTS`` is for the next transaction. At
+the end of each transaction, each constraint gets its initial mode again
+(``INITIALLY DEFERRED`` or ``INITIALLY IMMEDIATE``).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``42601``
+    - The named constraint is not ``DEFERRABLE``.
+
+  * - ``42704``
+    - The named constraint does not exist.
 
 Examples
 --------

@@ -1,8 +1,10 @@
+.. vernacular: checked
+
 SAVEPOINT
 =========
 
-A savepoint marks a point in a transaction that it can be rolled back to, without
-ending the transaction.
+A savepoint marks a point in a transaction. You can roll back to this point,
+and the transaction continues.
 
 .. contents::
 
@@ -17,28 +19,44 @@ Syntax
 
   ROLLBACK [ WORK ] [ AND NO CHAIN ] TO SAVEPOINT <name>
 
-``ROLLBACK TO SAVEPOINT`` cancels every change made since the savepoint, and
-destroys the savepoints after it. The savepoint itself stays, so it can be rolled
-back to again. It's still the same transaction, which must end with a
-:doc:`commit` or :doc:`rollback`. Values from sequences aren't given back, because
-sequences aren't part of a transaction. Other connections can't see any of this,
-since the changes weren't committed.
+``ROLLBACK TO SAVEPOINT`` cancels all of the changes after the savepoint, and
+destroys the savepoints after it. The savepoint itself stays, so you can roll
+back to it again. The transaction continues, and it must end with a
+:doc:`commit` or :doc:`rollback`. vsql does not give back the values from
+sequences, because sequences are not part of a transaction. Other connections
+cannot see these changes, because the transaction did not commit them.
 
-A cursor that isn't holdable is closed by ``ROLLBACK TO SAVEPOINT``. A holdable
-cursor stays open, with the rows it already has.
+``ROLLBACK TO SAVEPOINT`` closes each cursor that is not holdable. A holdable
+cursor stays open, with the rows that it already has.
 
-``RELEASE SAVEPOINT`` destroys the savepoint and the ones after it, and keeps the
-changes. Using the name of a savepoint that already exists destroys the old one,
-but not the ones after it. A name that doesn't exist is ``3B001``. There's no limit
-to the number of savepoints.
+``RELEASE SAVEPOINT`` destroys the savepoint and the savepoints after it, and
+keeps the changes.
 
-``COMMIT``, ``ROLLBACK`` and a serialization failure destroy every savepoint. A
-statement outside of a transaction is its own transaction, so ``SAVEPOINT`` isn't
-useful there: the savepoint ends with it, and a ``RELEASE SAVEPOINT`` afterwards is
-``3B001``. With ``vsql cli -autocommit=false``, it starts a transaction.
+A ``SAVEPOINT`` with the name of a savepoint that exists destroys the old
+savepoint, but not the savepoints after it. There is no limit to the number of
+savepoints.
 
-The changes are kept in memory until the transaction ends, so a large transaction
-with a savepoint uses more memory.
+``COMMIT``, ``ROLLBACK`` and a serialization failure destroy all of the
+savepoints. A statement outside of a transaction is its own transaction, so
+``SAVEPOINT`` is not useful there. The savepoint ends with the statement, thus a
+``RELEASE SAVEPOINT`` after it causes ``3B001``. With
+``vsql cli -autocommit=false``, ``SAVEPOINT`` starts a transaction.
+
+vsql keeps the changes in memory until the transaction ends. Thus, a large
+transaction with a savepoint uses more memory.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``3B001``
+    - The savepoint of ``RELEASE SAVEPOINT`` or ``ROLLBACK TO SAVEPOINT`` does
+      not exist.
 
 Examples
 --------

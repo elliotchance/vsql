@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 SET TIME ZONE
 =============
+
+``SET TIME ZONE`` sets the time zone of the connection.
 
 .. contents::
 
@@ -11,18 +15,44 @@ Syntax
   SET TIME ZONE LOCAL
   SET TIME ZONE <interval>
 
-``SET TIME ZONE LOCAL`` sets the time zone of the connection back to the one it
-started with, which is the time zone of its clock (see
-:doc:`dates-times`). The time zone is used by ``CURRENT_TIME``,
-``CURRENT_TIMESTAMP`` and ``AT LOCAL``, and for values without a time zone that
-are compared to or cast to values with a time zone.
+.. list-table::
+  :header-rows: 1
 
-``SET TIME ZONE <interval>`` sets the time zone of the connection to an
-``INTERVAL HOUR TO MINUTE``, such as ``INTERVAL '+05:30' HOUR TO MINUTE``. It
-must be between ``-14:00`` and ``+14:00``, otherwise it's a ``22009`` error
-(as is ``NULL``).
+  * - Form
+    - Time zone
 
-``SET TIME ZONE`` doesn't start a transaction, and it can be used in one.
+  * - ``LOCAL``
+    - The time zone at the start of the connection, which is the time zone of
+      its clock (see :doc:`dates-times`).
+
+  * - ``<interval>``
+    - An ``INTERVAL HOUR TO MINUTE``, such as
+      ``INTERVAL '+05:30' HOUR TO MINUTE``. It must be from ``-14:00`` to
+      ``+14:00``.
+
+vsql uses the time zone of the connection for:
+
+- ``CURRENT_TIME``, ``CURRENT_TIMESTAMP`` and ``AT LOCAL``.
+- A value without a time zone that you compare to, or cast to, a value with a
+  time zone.
+
+``SET TIME ZONE`` does not start a transaction, and you can use it in a
+transaction.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``22009``
+    - The interval is not from ``-14:00`` to ``+14:00``, or it is ``NULL``.
+
+  * - ``42804``
+    - The value is not an ``INTERVAL HOUR TO MINUTE``.
 
 Examples
 --------

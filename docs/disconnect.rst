@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DISCONNECT
 ==========
+
+``DISCONNECT`` closes one or more connections.
 
 .. contents::
 
@@ -13,13 +17,42 @@ Syntax
   DISCONNECT CURRENT
   DISCONNECT ALL
 
-``DISCONNECT`` closes a connection from :doc:`connect`, the default connection,
-the current connection, or all of them. If the current connection is closed,
-there is no current connection until :doc:`connect` or :doc:`set-connection`.
+.. list-table::
+  :header-rows: 1
 
-A connection that doesn't exist is ``08003``. A connection with an active
-transaction can't be closed (``25001``), so use :doc:`commit` or
-:doc:`rollback` first.
+  * - Form
+    - Connection that it closes
+
+  * - ``<name>``
+    - The connection with this name, from :doc:`connect`.
+
+  * - ``DEFAULT``
+    - The default connection.
+
+  * - ``CURRENT``
+    - The current connection.
+
+  * - ``ALL``
+    - All of the connections.
+
+If ``DISCONNECT`` closes the current connection, there is no current
+connection until the next :doc:`connect` or :doc:`set-connection`.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``08003``
+    - The connection does not exist.
+
+  * - ``25001``
+    - The connection has an active transaction. Use :doc:`commit` or
+      :doc:`rollback` first.
 
 Examples
 --------

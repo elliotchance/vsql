@@ -1,17 +1,19 @@
+.. vernacular: checked
+
 vsql in
 =======
 
 .. contents::
    :local:
 
-``in`` is used to load a SQL, CSV, TSV or JSON file into a database:
+``in`` loads an SQL, CSV, TSV or JSON file into a database:
 
 .. code-block:: text
 
    $ vsql in mydatabase.vsql < myfile.sql
 
-Only problems are printed. ``-verbose`` also prints a line for each statement
-that's run:
+``in`` prints only the problems. With ``-verbose``, it also prints a line for
+each statement that it runs:
 
 .. code-block:: text
 
@@ -23,147 +25,124 @@ that's run:
    14 260/1589 ERROR 23505 violates unique constraint: PRIMARY KEY on "mydatabase".PUBLIC.T
    0 260/1589 ROLLBACK
 
-Every line has the line of the file that it's for (0 if it isn't in the file), the
-bytes read of the file including that statement, and the size of the file (``?``
-for stdin). Then it's the result of the statement, where a statement that returns
-rows has the number of rows, or ``ERROR``, ``WARNING`` or ``NOTICE`` with a SQLSTATE
-and the message. The SQLSTATE is ``HY000`` for a problem that doesn't have its own,
-such as a row that can't be read. So ``awk '$3 == "ERROR"'`` is only the errors.
+Each line has these fields:
 
-Everything goes to stdout. A ``NOTICE`` needs ``-verbose``. A ``ROLLBACK`` is always
-printed. The exit code is non-zero if anything failed.
+#. The line of the file for the statement (0 if the statement is not in the
+   file).
+#. The bytes of the file that ``in`` read, up to the end of the statement, and
+   the size of the file (``?`` for stdin).
+#. The result of the statement. For a statement that returns rows, this is the
+   number of rows. Or, it is ``ERROR``, ``WARNING`` or ``NOTICE``, with an
+   SQLSTATE and the message.
 
-The file is read as it's imported, so a problem is only found when it gets there.
+The SQLSTATE is ``HY000`` for a problem that has no SQLSTATE, such as a row
+that ``in`` cannot read. Thus, ``awk '$3 == "ERROR"'`` gives only the errors.
 
-You can generate a valid SQL file from an existing database with ``vsql out``.
+All of the output goes to stdout. A ``NOTICE`` shows only with ``-verbose``.
+``in`` always prints a ``ROLLBACK``. If a statement fails, the exit code is not
+zero.
 
-These options can be used with each ``-format``:
+``in`` reads the file while it imports it. Thus, it finds a problem only when
+it gets to that problem.
 
-.. list-table::
-   :header-rows: 1
+To make an SQL file from a database, use ``vsql out`` (see :doc:`cli-out`).
 
-   * - Option
-     - ``sql``
-     - ``csv``
-     - ``tsv``
-     - ``json``
-   * - ``-compat``
-     - ✅
-     -
-     -
-     -
-   * - ``-continue-on-error``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-create-table``
-     -
-     - ✅
-     - ✅
-     - ✅
-   * - ``-file``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-format``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-fs-read-only``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-fs-read-write``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-fs-write-only``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-ignore-unsupported``
-     - ✅
-     -
-     -
-     -
-   * - ``-isolation``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-map``
-     -
-     - ✅
-     - ✅
-     - ✅
-   * - ``-schema``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-single-transaction``
-     - ✅
-     -
-     -
-     -
-   * - ``-table``
-     -
-     - ✅
-     - ✅
-     - ✅
-   * - ``-verbose``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
+Options
+-------
 
 The options are:
 
-- ``-compat``: The dialect of a SQL file. It's ``vsql`` by default, or ``sqlite3``
-  (see below).
-- ``-continue-on-error``: Show errors, but continue to process the input. A
-  non-zero exit code will be returned if any of the statements failed.
-- ``-create-table``: Create ``-table`` with these definitions of its columns, such
-  as ``"ID INTEGER, NAME VARCHAR(100)"``.
-- ``-file``: Read from this file instead of stdin.
-- ``-format``: ``sql``, ``csv``, ``tsv`` or ``json``. The default is the
-  extension of ``-file``, otherwise ``sql``.
-- ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``: A file or
-  directory that the file functions (such as ``READ_FILE``) can read, change,
-  or read and change, as ``path`` or ``path:name``. Each can be given more than once. See :doc:`functions-file`.
-- ``-ignore-unsupported``: Show a warning for ``CREATE VIEW``, ``CREATE TRIGGER``
-  and ``CREATE INDEX`` if they can't be run, instead of an error. ``CREATE VIEW``
-  and ``CREATE INDEX`` are supported (see :doc:`create-view` and
-  :doc:`create-index`), but some forms of them aren't, such as an index with a
-  ``WHERE``. The import can then finish without them, so anything that relies on
-  them (such as a ``UNIQUE`` index) isn't there.
-- ``-isolation``: The isolation level of each transaction (see
-  :doc:`transactions`): ``read-uncommitted``, ``read-committed``,
-  ``repeatable-read`` or ``serializable`` (the default). Other connections can't
-  commit during a ``serializable`` transaction, such as an import with
-  ``-single-transaction``.
-- ``-map``: ``field=column`` puts a field of the file into a column, and can be
-  used more than once. Fields that aren't mapped aren't imported. The default is
-  that each field goes to the column with its name.
-- ``-schema``: The current schema for a SQL file, or the schema of ``-table``.
-  The default is ``PUBLIC``.
-- ``-single-transaction``: Run a SQL file in one transaction. If it stops at an
-  error, it's rolled back so nothing is changed. It's an error if the file has its
-  own ``START TRANSACTION``, ``COMMIT`` or ``ROLLBACK``.
-- ``-table``: The table to import a CSV, TSV or JSON file into. A name is in
-  upper case unless it's in double quotes.
-- ``-verbose`` or ``-v``: Print each statement as above.
+.. list-table::
+  :header-rows: 1
 
-A CSV, TSV or JSON file is always in one transaction, with ``INSERT``\ s of up to
-200 rows. If one fails, its rows are run one at a time to find those that are
-wrong. A row that can't be read (such as a quote that's never closed) always stops
-the import and rolls it back, even with ``-continue-on-error``.
+  * - Option
+    - Formats
+    - What it does
+
+  * - ``-compat``
+    - ``sql``
+    - The dialect of an SQL file: ``vsql`` (the default) or ``sqlite3`` (see
+      `Loading a SQLite file`_).
+
+  * - ``-continue-on-error``
+    - All
+    - Shows the errors, but continues with the input. If a statement fails,
+      the exit code is not zero.
+
+  * - ``-create-table``
+    - ``csv``, ``tsv`` and ``json``
+    - Creates ``-table`` with these column definitions, such as
+      ``"ID INTEGER, NAME VARCHAR(100)"``.
+
+  * - ``-file``
+    - All
+    - Reads from this file, not from stdin.
+
+  * - ``-format``
+    - All
+    - ``sql``, ``csv``, ``tsv`` or ``json``. The default is the extension of
+      ``-file``. If there is no such extension, the default is ``sql``.
+
+  * - ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``
+    - All
+    - A file or directory that the file functions (such as ``READ_FILE``) can
+      read, change, or read and change. Give it as ``path`` or ``path:name``.
+      You can give each option more than one time. See :doc:`functions-file`.
+
+  * - ``-ignore-unsupported``
+    - ``sql``
+    - Shows a warning, not an error, for a ``CREATE VIEW``, ``CREATE TRIGGER``
+      or ``CREATE INDEX`` that vsql cannot run (see below).
+
+  * - ``-isolation``
+    - All
+    - The isolation level of each transaction (see :doc:`transactions`):
+      ``read-uncommitted``, ``read-committed``, ``repeatable-read`` or
+      ``serializable`` (the default).
+
+  * - ``-map``
+    - ``csv``, ``tsv`` and ``json``
+    - ``field=column`` puts a field of the file into a column. You can give it
+      more than one time. ``in`` does not import the fields that are not in a
+      ``-map``. By default, each field goes to the column with its name.
+
+  * - ``-schema``
+    - All
+    - The current schema for an SQL file, or the schema of ``-table``. The
+      default is ``PUBLIC``.
+
+  * - ``-single-transaction``
+    - ``sql``
+    - Runs an SQL file in one transaction. If it stops at an error, it rolls
+      back the transaction, thus nothing changes. If the file has its own
+      ``START TRANSACTION``, ``COMMIT`` or ``ROLLBACK``, it is an error.
+
+  * - ``-table``
+    - ``csv``, ``tsv`` and ``json``
+    - The table for the CSV, TSV or JSON file. A name is in uppercase, but not
+      when it is in double quotes.
+
+  * - ``-verbose`` or ``-v``
+    - All
+    - Prints each statement, as above.
+
+``CREATE VIEW`` and ``CREATE INDEX`` are supported (see :doc:`create-view` and
+:doc:`create-index`). But vsql does not support some forms of them, such as an
+index with a ``WHERE``. With ``-ignore-unsupported``, the import can complete
+without them. Thus, the items that need them (such as a ``UNIQUE`` index) are
+not in the database.
+
+At the ``serializable`` level, other connections cannot commit during the
+transaction, such as an import with ``-single-transaction``.
+
+CSV, TSV and JSON Files
+-----------------------
+
+``in`` imports a CSV, TSV or JSON file in one transaction, with ``INSERT``
+statements of a maximum of 200 rows. If an ``INSERT`` fails, ``in`` runs its
+rows one at a time, to find the incorrect rows. If ``in`` cannot read a row
+(such as a quote that does not close), the import always stops and rolls back.
+This also occurs with ``-continue-on-error``.
 
 For example:
 
@@ -182,38 +161,39 @@ For example:
 Loading a SQLite file
 ---------------------
 
-``-compat sqlite3`` loads SQL that's written for SQLite, such as the output of
-its ``.dump`` command:
+``-compat sqlite3`` loads SQL for SQLite, such as the output of its ``.dump``
+command:
 
 .. code-block:: text
 
    $ vsql in -file Chinook_Sqlite.sql -compat sqlite3 -ignore-unsupported -single-transaction mydatabase.vsql
 
-This is what's different:
+These are the differences:
 
-- A name is in upper case, whether it's written as ``[Album]``, ``"Album"``, in
-  backticks or as ``Album``, because names aren't case sensitive in SQLite. So all
-  of these are the table ``ALBUM``.
+- A name is in uppercase, because names are not case sensitive in SQLite. Thus,
+  ``[Album]``, ``"Album"``, ``Album`` in backticks and ``Album`` are all the
+  table ``ALBUM``.
 
 - ``NVARCHAR`` is ``VARCHAR``, ``NCHAR`` is ``CHARACTER``, and ``DATETIME`` is
-  ``TIMESTAMP(0) WITHOUT TIME ZONE``. Strings are converted for a ``DATETIME``
-  column in the ``VALUES`` of an ``INSERT``.
+  ``TIMESTAMP(0) WITHOUT TIME ZONE``. In the ``VALUES`` of an ``INSERT``,
+  ``in`` converts the strings for a ``DATETIME`` column.
 
-- ``DROP TABLE IF EXISTS`` is fine if the table doesn't exist. It still fails if
-  another table has a ``FOREIGN KEY`` to it, so a file that drops its tables first
-  can only be loaded once into the same database.
+- ``DROP TABLE IF EXISTS`` is not an error if the table does not exist. But it
+  fails if a different table has a ``FOREIGN KEY`` to it. Thus, you can load a
+  file that drops its tables first only one time into the same database.
 
-- A ``CREATE INDEX`` is run after everything else, so that each index is built
-  once, instead of being changed by every ``INSERT``. Its line is still its own
-  line.
+- ``in`` runs each ``CREATE INDEX`` after all of the other statements. Thus,
+  ``in`` builds each index one time, and each ``INSERT`` does not change it.
+  Its line is still its own line.
 
-- A ``FOREIGN KEY`` of a table is added after everything else (including the
-  indexes, so that it uses an index on its columns), so it can refer to a table
-  that's created later, and it's checked once all of the rows are there. Its line
-  is the line of the table.
+- ``in`` adds the ``FOREIGN KEY`` constraints of a table after all of the other
+  statements (also the indexes, thus it uses an index on its columns). Thus,
+  it can refer to a table that the file creates after it. ``in`` checks it
+  one time, when all of the rows are in the table. Its line is the line of the
+  table.
 
-- ``PRAGMA`` is ignored. ``BEGIN`` and ``END`` are ``START TRANSACTION`` and
+- ``in`` ignores ``PRAGMA``. ``BEGIN`` is ``START TRANSACTION``, and ``END`` is
   ``COMMIT``.
 
-Anything else that isn't supported by vsql, such as ``AUTOINCREMENT`` or a column
-without a type, is an error.
+All other items that vsql does not support are errors, such as
+``AUTOINCREMENT`` or a column without a type.

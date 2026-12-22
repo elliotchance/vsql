@@ -1,10 +1,12 @@
+.. vernacular: checked
+
 vsql out
 ========
 
 .. contents::
    :local:
 
-``out`` will export schema and data in SQL format, or the result of a query as
+``out`` exports the schema and the data as SQL, or the result of a query as
 CSV, TSV or JSON:
 
 .. code-block:: text
@@ -21,159 +23,138 @@ CSV, TSV or JSON:
 
    COMMIT;
 
-The output can be loaded into a new database with the ``in`` command, so it can
-be used as a backup. All names are quoted so that their case is kept. The
-collations of a schema (see :doc:`create-collation`) come before its sequences
-and tables. Sequences are restored to the same next value. The indexes of a table (see
-:doc:`create-index`) are created after its rows, so that each one is built once.
-The index of a ``UNIQUE`` constraint isn't in the output, because the constraint
-creates it.
+The ``in`` command (see :doc:`cli-in`) can load the output into a new
+database. Thus, you can use it as a backup:
 
-A table comes after the tables that its foreign keys reference (otherwise the
-tables are in the order of their names), so its foreign keys are part of its
-``CREATE TABLE`` and its rows come after the rows that they reference. A foreign
-key is added with ``ALTER TABLE ... ADD CONSTRAINT`` at the end instead when
-that's not possible:
+- All names have quotes, thus they keep their case.
+- The collations of a schema (see :doc:`create-collation`) come before its
+  sequences and tables.
+- Each sequence gets the same next value again.
+- ``out`` creates the indexes of a table (see :doc:`create-index`) after its
+  rows. Thus, ``in`` builds each index one time.
+- The index of a ``UNIQUE`` constraint is not in the output, because the
+  constraint creates it.
 
-- The tables reference each other (a cycle). The first of them by name is
-  created first, and its foreign keys to the others are added at the end.
-- The table references itself, because its rows might reference a row that comes
-  after them. With ``-schema-only`` there are no rows, so it's part of the
-  ``CREATE TABLE``.
-- It references a table in a schema that comes after it, or a table that isn't
+A table comes after the tables that its foreign keys refer to. Otherwise, the
+tables are in the order of their names. Thus, the foreign keys of a table are
+part of its ``CREATE TABLE``, and its rows come after the rows that they refer
+to. In these cases, that is not possible. Then, ``out`` adds the foreign key
+at the end with ``ALTER TABLE ... ADD CONSTRAINT``:
+
+- The tables refer to each other (a cycle). The first table by name comes
+  first, and ``out`` adds its foreign keys to the other tables at the end.
+- The table refers to itself, because its rows can refer to a row that comes
+  after them. With ``-schema-only``, there are no rows. Thus, the foreign key
+  is part of the ``CREATE TABLE``.
+- It refers to a table in a schema that comes after it, or a table that is not
   in the output.
-- It uses an index of the table that isn't made by its ``CREATE TABLE``, or it
-  has its own index as well as the index of a ``UNIQUE`` constraint, so that the
-  table ends up with the same indexes.
+- It uses an index of the table that its ``CREATE TABLE`` does not make. Or, it
+  has its own index and also the index of a ``UNIQUE`` constraint. This makes
+  sure that the table gets the same indexes.
 
 SQL functions (see :doc:`create-function`) and then views (see
-:doc:`create-view`) come last, with the ``RETURN`` or query as it was written. A
-function comes after the functions that it calls, and a view comes after the
-views that it reads (otherwise they're in the order of their names). With ``-no-schema``, the names in the query don't change, so they
-need to be found in the schema that the output is loaded into. ``-data-only``
-leaves them out.
+:doc:`create-view`) come last, with the ``RETURN`` or the query as it was
+written. A function comes after the functions that it calls. A view comes after
+the views that it reads. Otherwise, they are in the order of their names.
 
-These options can be used with each ``-format``:
+With ``-no-schema``, the names in the query do not change. Thus, the schema that you
+load the output into must have the objects of these names. ``-data-only``
+removes the functions and views.
 
-.. list-table::
-   :header-rows: 1
-
-   * - Option
-     - ``sql``
-     - ``csv``
-     - ``tsv``
-     - ``json``
-   * - ``-compat``
-     - ✅
-     -
-     -
-     -
-   * - ``-create-public-schema``
-     - ✅
-     -
-     -
-     -
-   * - ``-data-only``
-     - ✅
-     -
-     -
-     -
-   * - ``-exclude``
-     - ✅
-     -
-     -
-     -
-   * - ``-file``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-format``
-     - ✅
-     - ✅
-     - ✅
-     - ✅
-   * - ``-include``
-     - ✅
-     -
-     -
-     -
-   * - ``-no-column-names``
-     -
-     - ✅
-     - ✅
-     - ✅
-   * - ``-no-schema``
-     - ✅
-     -
-     -
-     -
-   * - ``-no-transaction``
-     - ✅
-     -
-     -
-     -
-   * - ``-null``
-     -
-     - ✅
-     - ✅
-     -
-   * - ``-query``
-     -
-     - ✅
-     - ✅
-     - ✅
-   * - ``-schema-only``
-     - ✅
-     -
-     -
-     -
+Options
+-------
 
 The options are:
 
-- ``-compat``: With ``sql``, write it for ``vsql`` (the default), ``sqlite3``,
-  ``mysql`` or ``postgresql``. See `Loading into another database`_.
-- ``-create-public-schema``: With ``sql``, ``CREATE SCHEMA "PUBLIC";`` will be
-  included in the output. By default it is not included because it is provided
-  implicitly with a vsql database.
-- ``-data-only``: With ``sql``, write only the rows, and the positions of sequences
-  and identity columns (not the indexes). The tables are in the same order as
-  without it, so a table comes after the tables that it references, other than
-  in the cases above. It can't be used with
-  ``-schema-only``.
-- ``-exclude``: Leave out the objects that match this pattern, even if they were
-  included. It can be used more than once. An index is in the output with its
-  table, so it's matched by the name of the table.
-- ``-file``: Write to this file instead of stdout. If the export fails, the file
-  isn't changed.
-- ``-format``: ``sql`` (the default), ``csv``, ``tsv`` or ``json``. All except
-  ``sql`` need ``-query``, and ``sql`` can't be used with it.
-- ``-include``: Only include the objects that match this pattern. It can be used
-  more than once. Without it, all objects are included, which is the same as
-  ``*.*``. It's an error if a pattern doesn't match anything.
-- ``-no-column-names``: With ``csv`` or ``tsv``, leave out the first line of
-  column names. With ``json``, each row is an array of its values instead of an
-  object.
-- ``-no-schema``: With ``sql``, leave the schema out of every name and don't write
-  ``CREATE SCHEMA``, so everything is loaded into the current schema. Tables or
-  sequences with the same name in different schemas will have the same name in
-  the output, so use ``-include`` or ``-exclude`` if that's a problem. It can't be
-  used with ``-create-public-schema``.
-- ``-no-transaction``: With ``sql``, leave out ``START TRANSACTION`` and
-  ``COMMIT``. By default they're around the output, so that loading it either
-  works or doesn't change anything.
-- ``-null``: With ``csv`` or ``tsv``, write ``NULL`` as this instead of leaving
-  it empty, such as ``-null '\N'``.
-- ``-query``: Export the result of a query, instead of the schema and data. It
-  can't be used with ``-include`` or ``-exclude``.
-- ``-schema-only``: With ``sql``, write only the definitions, without the rows or
-  the positions of sequences and identity columns. It can't be used with
-  ``-data-only``.
+.. list-table::
+  :header-rows: 1
+
+  * - Option
+    - Formats
+    - What it does
+
+  * - ``-compat``
+    - ``sql``
+    - Writes the SQL for ``vsql`` (the default), ``sqlite3``, ``mysql`` or
+      ``postgresql``. See `Loading into another database`_.
+
+  * - ``-create-public-schema``
+    - ``sql``
+    - Adds ``CREATE SCHEMA "PUBLIC";`` to the output. Without it, the output
+      does not have this statement, because each vsql database has this
+      schema. You cannot use it with ``-no-schema``, or with a ``-compat``
+      other than ``vsql``.
+
+  * - ``-data-only``
+    - ``sql``
+    - Writes only the rows, and the positions of sequences and identity
+      columns (not the indexes). The tables are in the same order as without
+      it. Thus, a table comes after the tables that it refers to, but not in
+      the cases above. You cannot use it with ``-schema-only``.
+
+  * - ``-exclude``
+    - ``sql``
+    - Removes the objects that match this pattern, also if ``-include``
+      selects them (see `Selecting objects`_). You can give it more than one
+      time.
+
+  * - ``-file``
+    - All
+    - Writes to this file, not to stdout. If the export fails, the file does
+      not change.
+
+  * - ``-format``
+    - All
+    - ``sql`` (the default), ``csv``, ``tsv`` or ``json``. Each format other
+      than ``sql`` needs ``-query``. You cannot use ``sql`` with ``-query``.
+
+  * - ``-include``
+    - ``sql``
+    - Selects only the objects that match this pattern (see
+      `Selecting objects`_). You can give it more than one time. Without it,
+      ``out`` selects all objects, which is the same as ``*.*``. If a pattern
+      does not match an object, it is an error.
+
+  * - ``-no-column-names``
+    - ``csv``, ``tsv`` and ``json``
+    - Removes the column names. For ``csv`` or ``tsv``, it removes the first
+      line. For ``json``, each row is an array of its values, not an object.
+
+  * - ``-no-schema``
+    - ``sql``
+    - Removes the schema from each name, and does not write
+      ``CREATE SCHEMA``. Thus, all of the objects go into the current schema
+      (see below).
+
+  * - ``-no-transaction``
+    - ``sql``
+    - Removes ``START TRANSACTION`` and ``COMMIT``. By default, they are
+      around the output, thus the load works fully or changes nothing.
+
+  * - ``-null``
+    - ``csv`` and ``tsv``
+    - Writes ``NULL`` as this text, such as ``-null '\N'``. By default, a
+      ``NULL`` is empty.
+
+  * - ``-query``
+    - ``csv``, ``tsv`` and ``json``
+    - Exports the result of a query, not the schema and the data (see
+      `Exporting a query`_). You cannot use it with ``-include`` or
+      ``-exclude``.
+
+  * - ``-schema-only``
+    - ``sql``
+    - Writes only the definitions, without the rows or the positions of
+      sequences and identity columns. You cannot use it with ``-data-only``.
+
+With ``-no-schema``, tables or sequences with the same name in different
+schemas get the same name in the output. If that is a problem, use
+``-include`` or ``-exclude``.
 
 Loading into another database
 -----------------------------
 
-``-compat`` writes SQL that can be loaded by another database:
+``-compat`` writes SQL for a different database:
 
 .. code-block:: sh
 
@@ -181,137 +162,172 @@ Loading into another database
    $ vsql out -compat mysql mydatabase.vsql | mysql mydb
    $ vsql out -compat postgresql mydatabase.vsql | psql mydb
 
-A name that wasn't delimited is stored in upper case by vsql, and it's written in
-lower case, so that ``SELECT * FROM foo`` still works. Other names don't change.
-Tables in ``PUBLIC`` go into the default schema of the connection. Other schemas
-are ``CREATE SCHEMA`` in PostgreSQL and MySQL (where it's a database). SQLite
-doesn't have schemas, so ``foo.bar`` becomes the table ``foo_bar`` (and an index
-``baz`` of that table becomes ``foo_baz``). An index has the same name as it does
-in vsql, so it can't be the same as the name of a table (or, in PostgreSQL, a
-``UNIQUE`` or ``PRIMARY KEY`` constraint) in the same schema.
+vsql keeps a name that is not delimited in uppercase. ``out`` writes it in
+lowercase, thus ``SELECT * FROM foo`` continues to work. Other names do not
+change:
 
-Each database has its own types for these, and any other type doesn't change:
+- Tables in ``PUBLIC`` go into the default schema of the connection.
+- Other schemas are ``CREATE SCHEMA`` in PostgreSQL and MySQL (where a schema
+  is a database).
+- SQLite does not have schemas. Thus, ``foo.bar`` becomes the table
+  ``foo_bar``, and an index ``baz`` of that table becomes ``foo_baz``.
+- An index has the same name as in vsql. Thus, it cannot have the same name as
+  a table in the same schema. In PostgreSQL, it also cannot have the same name
+  as a ``UNIQUE`` or ``PRIMARY KEY`` constraint.
+
+Each database has its own types for these types. Other types do not change:
 
 .. list-table::
-   :header-rows: 1
+  :header-rows: 1
 
-   * - vsql
-     - ``sqlite3``
-     - ``mysql``
-   * - ``CHARACTER(n)``, over 255
-     -
-     - ``VARCHAR(n)``
-   * - ``CHARACTER VARYING``, without a length or over 768
-     -
-     - ``LONGTEXT``
-   * - ``REAL``
-     -
-     - ``FLOAT``
-   * - ``DECIMAL`` or ``NUMERIC``, without a precision
-     -
-     - ``DECIMAL(65, 30)``
-   * - ``DATE``
-     - ``DATE``, stored as text
-     -
-   * - ``TIME WITHOUT TIME ZONE``
-     - ``TIME``, stored as text
-     - ``TIME(p)``
-   * - ``TIME WITH TIME ZONE``
-     - ``TIME``, stored as text with the offset
-     - ``VARCHAR(30)``, so that the offset is kept
-   * - ``TIMESTAMP WITHOUT TIME ZONE``
-     - ``TIMESTAMP``, stored as text
-     - ``DATETIME(p)``
-   * - ``TIMESTAMP WITH TIME ZONE``
-     - ``TIMESTAMP``, stored as text with the offset
-     - ``DATETIME(p)``, stored as UTC
+  * - vsql
+    - ``sqlite3``
+    - ``mysql``
 
-PostgreSQL has all of the types, except that an identity column can't be
-``DECIMAL`` or ``NUMERIC``, so it's a ``BIGINT``.
+  * - ``CHARACTER(n)``, more than 255
+    -
+    - ``VARCHAR(n)``
 
-The output always has to load, so anything that the database doesn't have is left
-out with a ``--`` comment above the statement it would have been in:
+  * - ``CHARACTER VARYING``, without a length or more than 768
+    -
+    - ``LONGTEXT``
+
+  * - ``REAL``
+    -
+    - ``FLOAT``
+
+  * - ``DECIMAL`` or ``NUMERIC``, without a precision
+    -
+    - ``DECIMAL(65, 30)``
+
+  * - ``DATE``
+    - ``DATE``, as text
+    -
+
+  * - ``TIME WITHOUT TIME ZONE``
+    - ``TIME``, as text
+    - ``TIME(p)``
+
+  * - ``TIME WITH TIME ZONE``
+    - ``TIME``, as text with the offset
+    - ``VARCHAR(30)``, to keep the offset
+
+  * - ``TIMESTAMP WITHOUT TIME ZONE``
+    - ``TIMESTAMP``, as text
+    - ``DATETIME(p)``
+
+  * - ``TIMESTAMP WITH TIME ZONE``
+    - ``TIMESTAMP``, as text with the offset
+    - ``DATETIME(p)``, as UTC
+
+PostgreSQL has all of the types. But an identity column cannot be ``DECIMAL``
+or ``NUMERIC`` in PostgreSQL, thus it is a ``BIGINT``.
+
+The output must always load. Thus, ``out`` removes the items that the database
+does not have. A ``--`` comment above the statement tells about each item that
+it removes:
 
 - A sequence, in SQLite and MySQL.
 - A collation, and the collation of a column (see :ref:`text:Collations`), in
-  every other database.
-- An identity column becomes ``AUTO_INCREMENT`` in MySQL and ``AUTOINCREMENT`` in
-  SQLite, if it's an integer that counts up by 1. In SQLite it also has to be the
-  only column of the ``PRIMARY KEY``. Otherwise, it's a normal column that keeps
-  its values.
-- A ``CHECK`` or generated column that has anything other than columns, literals,
-  ``ABS``, ``COALESCE``, ``LOWER``, ``NULLIF``, ``UPPER``, the logical and
-  comparison operators, ``+``, ``-``, ``*`` and ``||``. A generated column that's
-  left out is a normal column that keeps its values.
-- A ``DEFAULT`` of ``CURRENT_CATALOG`` or ``CURRENT_SCHEMA``, in SQLite and MySQL.
-- An index in MySQL that has a ``LONGTEXT`` column, or a key that can be over
-  3072 bytes (four for each character of a ``CHAR`` or ``VARCHAR`` column).
-- A view, in every database, because its query is vsql's SQL. Its comment is at
-  the end, and has the ``CREATE VIEW`` so that it can be rewritten by hand.
+  all of the other databases.
+- An identity column becomes ``AUTO_INCREMENT`` in MySQL and
+  ``AUTOINCREMENT`` in SQLite, if it is an integer that increases by 1. In
+  SQLite, it must also be the only column of the ``PRIMARY KEY``. Otherwise, it
+  is a usual column that keeps its values.
+- A ``CHECK`` or a generated column that has items other than these: columns,
+  literals, ``ABS``, ``COALESCE``, ``LOWER``, ``NULLIF``, ``UPPER``, the logical
+  and comparison operators, ``+``, ``-``, ``*`` and ``||``. A generated column
+  that ``out`` removes becomes a usual column that keeps its values.
+- A ``DEFAULT`` of ``CURRENT_CATALOG`` or ``CURRENT_SCHEMA``, in SQLite and
+  MySQL.
+- An index in MySQL that has a ``LONGTEXT`` column, or a key that can be more
+  than 3072 bytes (four bytes for each character of a ``CHAR`` or ``VARCHAR``
+  column).
+- A view, in all of the databases, because its query is in the SQL of vsql. Its
+  comment is at the end, with the ``CREATE VIEW``. Thus, you can write the view
+  again.
 
-These are left out without a comment: ``NOT NULL`` constraint names,
-``DEFERRABLE`` and ``INITIALLY DEFERRED`` in SQLite and MySQL (the constraint is
-checked immediately), and ``SET DEFAULT`` of a foreign key in MySQL, because InnoDB
-doesn't have it.
+``out`` removes these items without a comment:
 
-MySQL needs to be at least 8.0.19. It commits at each ``CREATE`` and ``ALTER``, so
-a failed load can't be completely undone, even with the transaction. A key on a
-``CHARACTER VARYING`` that's over 768 characters or has no length won't load,
-because the key would be too long.
+- The names of ``NOT NULL`` constraints.
+- ``DEFERRABLE`` and ``INITIALLY DEFERRED`` in SQLite and MySQL. These
+  databases check the constraint immediately.
+- ``SET DEFAULT`` of a foreign key in MySQL, because InnoDB does not have it.
+
+MySQL must be version 8.0.19 or later. MySQL commits at each ``CREATE`` and
+``ALTER``. Thus, if a load fails, the transaction cannot undo all of it. A key
+on a ``CHARACTER VARYING`` with more than 768 characters, or with no length,
+does not load, because the key is too long.
 
 Selecting objects
 -----------------
 
-The patterns of ``-include`` and ``-exclude`` are in the form ``schema.name``,
-where each part can have the wildcards ``*``, ``?`` and ``[...]``. Case is
-ignored, so there's no way to select ``"foo"`` but not ``FOO``. Remember to quote
-them so that they aren't expanded by your shell.
+The patterns of ``-include`` and ``-exclude`` have the form ``schema.name``.
+Each part can have the wildcards ``*``, ``?`` and ``[...]``. The case of the
+letters is ignored. Thus, you cannot select ``"foo"`` without ``FOO``. Put
+quotes around the patterns, thus your shell does not expand them:
 
 .. code-block:: text
 
    $ vsql out -include 'sales.*' -exclude '*.tmp_*' mydatabase.vsql
 
-They select collations, sequences, tables (with their rows), foreign keys and
-views, by the name of each. Other constraints and identity columns are part of their table. A schema
-is included if any of its objects are, and a schema with nothing in it is
-included unless it's ruled out by the schema of the patterns, such as
-``-exclude 'foo.*'``.
+The patterns select collations, sequences, tables (with their rows), foreign
+keys and views, by the name of each object. Other constraints and identity
+columns are part of their table. An index is part of its table, thus the
+patterns match the name of the table. ``out`` includes a schema if it includes
+an object of the schema. It also includes a schema with no objects, but not if
+the schema part of a pattern removes it, such as ``-exclude 'foo.*'``.
 
-Nothing else is added or removed for you, so the output might not load. For
-example, leaving out a table doesn't leave out the foreign keys that reference
-it, use another ``-exclude`` for those.
+``out`` does not add or remove other items for you. Thus, it is possible that
+the output does not load. For example, if you remove a table, ``out`` does not
+remove the foreign keys that refer to it. Use a different ``-exclude`` for
+them.
 
-``INFORMATION_SCHEMA`` is never included, and it's an error to include it by
-name. ``VSQL_APP`` (the tabs and history of ``vsql app``) is included
-like any other schema, so use ``-exclude 'VSQL_APP.*'`` to leave it out.
+``out`` never includes ``INFORMATION_SCHEMA``. If you include it by name, it is
+an error. ``VSQL_APP`` (the tabs and the history of ``vsql app``) is the same
+as all other schemas. To remove it, use ``-exclude 'VSQL_APP.*'``.
 
 Exporting a query
 -----------------
 
-``-query`` must be one query. It's also how to export a table as CSV, TSV or
-JSON, since ``TABLE foo`` is short for ``SELECT * FROM foo``:
+``-query`` must be one query. Use it also to export a table as CSV, TSV or
+JSON, because ``TABLE foo`` is the short form of ``SELECT * FROM foo``:
 
 .. code-block:: text
 
    $ vsql out -format csv -query 'TABLE foo' mydatabase.vsql
 
-- ``csv`` follows RFC 4180, with ``\r\n`` at the end of each line. ``tsv`` has
-  the same rules, with a tab between values and ``\n`` at the end of each line. A
-  ``NULL`` is empty (see ``-null``). A string that's empty, or the same as
-  ``-null``, is written in quotes to tell it apart.
-- ``json`` is an array of objects with the column names as keys, and each value
-  on its own line. Integers are numbers, booleans are ``true`` or ``false``,
-  ``NULL`` and ``UNKNOWN`` are ``null``, and everything else is a string as it's
-  shown in a result, so decimals stay exact.
+.. list-table::
+  :header-rows: 1
 
-Each ``?`` in the query gets its value from an environment variable: ``P1`` for
-the first, ``P2`` for the second, and so on. Since the value isn't part of the
-SQL, it doesn't need to be escaped:
+  * - Format
+    - Output
+
+  * - ``csv``
+    - RFC 4180, with ``\r\n`` at the end of each line. A ``NULL`` is empty
+      (see ``-null``). A string that is empty, or the same as ``-null``, has
+      quotes, thus it is different from a ``NULL``.
+
+  * - ``tsv``
+    - The same rules as ``csv``, with a tab between the values and ``\n`` at
+      the end of each line.
+
+  * - ``json``
+    - An array of objects, with the column names as keys, and each value on
+      its own line (see below).
+
+In ``json``, integers are numbers, and booleans are ``true`` or ``false``.
+``NULL`` and ``UNKNOWN`` are ``null``. All other values are strings, the same
+as in a result. Thus, decimals stay exact.
+
+Each ``?`` in the query gets its value from an environment variable: ``P1``
+for the first ``?``, ``P2`` for the second ``?``, and so on. The value is not
+part of the SQL, thus it does not need escape characters:
 
 .. code-block:: text
 
    $ P1="O'Brien" vsql out -format json -query 'SELECT * FROM t WHERE name = ?' mydatabase.vsql
 
-It's an error if any of them aren't set. A value is always a string, so use a
-``CAST`` for anything else, such as ``CAST(? AS INTEGER)``. ``\N`` is ``NULL``, and
-a variable that's set but empty is an empty string.
+If a variable is not set, it is an error. A value is always a string. For
+other types, use a ``CAST``, such as ``CAST(? AS INTEGER)``. ``\N`` is
+``NULL``. A variable that is set but empty is an empty string.

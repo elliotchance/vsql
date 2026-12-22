@@ -1,32 +1,56 @@
+.. vernacular: checked
+
 vsql app
 ========
 
-``app`` starts a web server to browse and query database files in a browser.
-Open the address it prints in a browser. See :doc:`app` for what it can do.
+``app`` starts a web server, where you can look at and query database files in
+a browser. Open the address that it prints in a browser. For what the app can
+do, see :doc:`app`.
 
-With no file, ``app.vsql`` in the current directory is used (it's created if it
-doesn't exist). More than one file can be given, the other files are attached
-as catalogs. An in-memory database (``:memory:``) can't be used, since each
-request opens the files again.
+If you do not give a file, ``app`` uses ``app.vsql`` in the current directory.
+If that file does not exist, ``app`` creates it. You can give more than one
+file. ``app`` attaches the other files as catalogs. You cannot use an in-memory
+database (``:memory:``), because each request opens the files again.
 
 .. code-block:: text
 
    $ vsql app mydb.vsql
+   vsql v1.10.0 2026-12-19
    ready on http://127.0.0.1:3211
 
    $ vsql app    # uses app.vsql
+   vsql v1.10.0 2026-12-19
    ready on http://127.0.0.1:3211
 
-Options are:
+The options are:
 
-- ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``: A file or
-  directory that the file functions (such as ``READ_FILE``) can read, change,
-  or read and change, as ``path`` or ``path:name``. Each can be given more than once. See :doc:`functions-file`.
-- ``-host``: Address to listen on (default 127.0.0.1). Use ``0.0.0.0`` or
-  ``::`` to accept connections from other machines.
-- ``-isolation``: The isolation level of a transaction that doesn't have one
-  (see :doc:`transactions`): ``read-uncommitted``, ``read-committed``,
-  ``repeatable-read`` or ``serializable``. The default is ``read-committed``, so
-  that the app can still be used while a file is being imported, which is in
-  one transaction. Imports are run at the same level.
-- ``-port`` or ``-p``: Port number (default 3211).
+.. list-table::
+  :header-rows: 1
+
+  * - Option
+    - Value
+    - Default
+
+  * - ``-fs-read-only``, ``-fs-write-only`` and ``-fs-read-write``
+    - A file or directory that the file functions (such as ``READ_FILE``) can
+      read, change, or read and change. Give it as ``path`` or ``path:name``.
+      You can give each option more than one time. See :doc:`functions-file`.
+    - None
+
+  * - ``-host``
+    - The address to listen on. To accept connections from other machines, use
+      ``0.0.0.0`` or ``::``.
+    - ``127.0.0.1``
+
+  * - ``-isolation``
+    - The isolation level of a transaction that does not set one (see
+      :doc:`transactions`): ``read-uncommitted``, ``read-committed``,
+      ``repeatable-read`` or ``serializable``. Imports also use this level.
+    - ``read-committed``
+
+  * - ``-port`` or ``-p``
+    - The port number.
+    - ``3211``
+
+The default isolation level is ``read-committed``, because an import of a file
+is one transaction. At this level, you can use the app while an import runs.

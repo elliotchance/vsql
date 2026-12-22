@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 vsql version
 ============
 
@@ -7,10 +9,18 @@ vsql version
 
    vsql version
 
-Options are:
+The options are:
 
-- ``-verbose`` or ``-v``: Show how vsql was built, as shell variables, sorted
-  by name:
+.. list-table::
+  :header-rows: 1
+
+  * - Option
+    - What it does
+
+  * - ``-verbose`` or ``-v``
+    - Shows how vsql was built, as shell variables, sorted by name.
+
+For example, ``vsql version -v`` shows:
 
 .. code-block:: text
 
@@ -21,19 +31,46 @@ Options are:
    VSQL_BUILD_V_COMMIT='5634a1f'
    VSQL_BUILD_V_VERSION='0.5.2'
 
-The variable is empty when the item has no value, such as
-``VSQL_BUILD_COMMIT`` for a build that isn't a release or from a git checkout
-(see :doc:`functions-build`). The output can be run
-by a shell:
+A variable is empty when its item has no value. For example,
+``VSQL_BUILD_COMMIT`` is empty for a build that is not a release and not from a
+git checkout (see :doc:`functions-build`). A shell can run the output:
 
 .. code-block:: sh
 
    eval "$(vsql version -v)"
    echo "$VSQL_BUILD_COMMIT"
 
-The same values are returned by ``vsql.build_commit()``,
-``vsql.build_c_compiler()``, ``vsql.build_date()``, ``vsql.build_version()``,
-``vsql.build_v_commit()`` and ``vsql.build_v_version()`` in V.
-In SQL, they're returned by ``BUILD_COMMIT()``, ``BUILD_C_COMPILER()``,
-``BUILD_DATE()``, ``BUILD_VERSION()``, ``BUILD_V_COMMIT()`` and
-``BUILD_V_VERSION()`` (see :doc:`functions-build`).
+These functions return the same values:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Variable
+    - V
+    - SQL
+
+  * - ``VSQL_BUILD_COMMIT``
+    - ``vsql.build_commit()``
+    - ``BUILD_COMMIT()``
+
+  * - ``VSQL_BUILD_C_COMPILER``
+    - ``vsql.build_c_compiler()``
+    - ``BUILD_C_COMPILER()``
+
+  * - ``VSQL_BUILD_DATE``
+    - ``vsql.build_date()``
+    - ``BUILD_DATE()``
+
+  * - ``VSQL_BUILD_VERSION``
+    - ``vsql.build_version()``
+    - ``BUILD_VERSION()``
+
+  * - ``VSQL_BUILD_V_COMMIT``
+    - ``vsql.build_v_commit()``
+    - ``BUILD_V_COMMIT()``
+
+  * - ``VSQL_BUILD_V_VERSION``
+    - ``vsql.build_v_version()``
+    - ``BUILD_V_VERSION()``
+
+For the SQL functions, see :doc:`functions-build`.

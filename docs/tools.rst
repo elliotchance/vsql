@@ -1,9 +1,13 @@
+.. vernacular: checked
+
 Tools
 =====
 
-The ``vsql`` program has a command line interface for running SQL and managing
-databases, a server that any PostgreSQL client can connect to, and an app to
-browse and query databases in a web browser.
+The ``vsql`` program has these tools:
+
+- A command line interface to run SQL and to manage databases.
+- A server that each PostgreSQL client can connect to.
+- An app to look at and query databases in a web browser.
 
 .. toctree::
    :maxdepth: 2

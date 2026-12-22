@@ -1130,6 +1130,7 @@ ExtensionInfo
       pub:
       	is_enabled_on_connection bool
       	enable fn (mut conn Connection, name string) ! = unsafe { nil }
+      	is_dynamic bool
       }
 
    :vtype:`ExtensionInfo` is the information of an extension of a connection.
@@ -1162,6 +1163,12 @@ ExtensionInfo
       enable registers the functions and virtual tables of the extension on
       the connection. enable_extension and SET EXTENSIONS call it with the name
       of the extension. It is nil if there is nothing to run.
+
+   .. vfield:: ExtensionInfo.is_dynamic bool
+
+      :vfield:`is_dynamic <ExtensionInfo.is_dynamic>` is true if the program loaded the code of the extension
+      while it ran, such as from a shared library. It is false if the
+      extension is part of the program.
 
 ExternalFunction
 ~~~~~~~~~~~~~~~~

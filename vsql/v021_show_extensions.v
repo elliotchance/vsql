@@ -32,6 +32,10 @@ pub:
 	// the connection. enable_extension and SET EXTENSIONS call it with the name
 	// of the extension. It is nil if there is nothing to run.
 	enable fn (mut conn Connection, name string) ! = unsafe { nil }
+	// is_dynamic is true if the program loaded the code of the extension
+	// while it ran, such as from a shared library. It is false if the
+	// extension is part of the program.
+	is_dynamic bool
 }
 
 // add_extension records an extension that the connection has, which can be
@@ -41,13 +45,15 @@ pub fn (mut conn Connection) add_extension(extension ExtensionInfo) {
 	conn.extensions << extension
 }
 
-// extensions_rows are the rows of VSQL.EXTENSIONS.
+// extensions_rows are the rows of VSQL.EXTENSIONS. The linkage is STATIC or
+// DYNAMIC (see ExtensionInfo.is_dynamic).
 fn (conn &Connection) extensions_rows() [][]Value {
 	mut rows := [][]Value{}
 	for extension in conn.extensions {
+		linkage := if extension.is_dynamic { 'DYNAMIC' } else { 'STATIC' }
 		rows << [new_varchar_value(extension.name), new_varchar_value(extension.version),
 			new_varchar_value(extension.description), yes_or_no(extension.is_enabled),
-			yes_or_no(extension.is_enabled_on_connection)]
+			yes_or_no(extension.is_enabled_on_connection), new_varchar_value(linkage)]
 	}
 
 	return rows
@@ -55,7 +61,7 @@ fn (conn &Connection) extensions_rows() [][]Value {
 
 // show_extensions_query is the query of SHOW EXTENSIONS (V021-01). It has no
 // options.
-const show_extensions_query = 'SELECT name, version, description, is_enabled, is_enabled_on_connection FROM vsql.extensions ORDER BY name'
+const show_extensions_query = 'SELECT name, version, description, is_enabled, is_enabled_on_connection, linkage FROM vsql.extensions ORDER BY name'
 
 fn (mut p Parser) show_extensions() !Stmt {
 	p.flag(vsql_show_extensions)

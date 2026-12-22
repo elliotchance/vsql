@@ -3350,6 +3350,9 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * connection is not established. For SET EXTENSIONS, it is 38000, and the
  * connection does not keep the objects that the extension registered.
  *
+ * VSQLLoadExtension also enables the extension that it loads. For that routine,
+ * it is an error HY000 and the connection stays established.
+ *
  * Build an extension into vsql
  * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *
@@ -3388,6 +3391,28 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *
  * The program has the extension when it starts, but a connection has the
  * objects of the extension only when the extension is enabled on it.
+ *
+ * Load an extension while the program runs
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * The extensions of the table above are static: they are part of the program.
+ * An extension can also be dynamic. It is a shared library that the program
+ * loads on a connection while it runs, and the source is the same. A connection
+ * that loads an extension also enables it, so it does not need SET EXTENSIONS. The Makefile of the amalgamation builds it, and the vsql command
+ * loads it with -extension on each connection::
+ *
+ *   make vsql
+ *   make extension EXTENSIONS=greeting.c
+ *   echo "VALUES hello();" | bin/vsql cli -extension bin/greeting.so :memory:
+ *
+ * The file is ``bin/greeting.dylib`` on macOS and ``bin/greeting.dll`` on
+ * Windows. A program loads it with VSQLLoadExtension. The column LINKAGE of SHOW
+ * EXTENSIONS is DYNAMIC for these extensions and STATIC for the others.
+ *
+ * The extension gets the routines of this header from the program that loads
+ * it. Thus, the shared library does not contain vsql. But on Windows, the
+ * extension links against libvsql.dll. Thus, only a program that uses
+ * libvsql.dll can load it there, and not the vsql command.
  *
  * The objects of an extension stay until the connection closes. vsql does not
  * know which extension added an object. You cannot disable or unload an
@@ -3448,12 +3473,30 @@ struct VSQLExtension {
 
 /*
  * VSQLRegisterExtension adds an extension to the list of extensions that a
- * connection can enable, in the sequence that they registered.
+ * connection can enable, in the sequence that they registered. While
+ * VSQLLoadExtension loads a library, it is the list of that library.
  * VSQL_EXTENSION calls it, so an extension does not usually call it directly.
  * It does not allocate, and it does not need V's runtime, because a constructor
  * can run before vsql initializes it.
  */
 void VSQLRegisterExtension(struct VSQLExtension *Extension);
+
+/*
+ * VSQLLoadExtension loads the shared library Path, and runs each extension in
+ * it for an established connection. Only this connection has the extensions:
+ * each connection that needs them loads the same Path. The library loads one
+ * time for the process, and stays loaded while the process runs.
+ *
+ * It is an error HY000 if the library does not load, if it has no extension
+ * (or the program already loaded it in a different way), or if a
+ * VSQL_EXTENSION_ENABLE does not return 0. The objects that the extension
+ * registered before it failed stay on the connection. A connection that is not
+ * established is an error 08003. A Path that is NULL is an error HY009.
+ */
+SQLRETURN VSQLLoadExtension(
+    SQLHDBC      ConnectionHandle,
+    SQLCHAR     *Path,
+    SQLSMALLINT  PathLength);
 
 /* The options of VSQL_EXTENSION_SET. */
 #define VSQLExtensionVersion             1 /* a string, "0.0.0" */

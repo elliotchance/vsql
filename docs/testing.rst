@@ -410,7 +410,13 @@ in the Release job of CI. It builds ``vsql`` and libvsql from the amalgamation
 zip with ``EXTENSIONS=greeting.c``. Then the ``vsql`` command runs the function
 and the virtual table of the extension, and ``libvsql/greeting_test.c`` runs
 them with that libvsql. ``make libvsql-c-test`` does not include
-``libvsql/greeting_test.c``, because its libvsql has no extension.
+``libvsql/greeting_test.c``, because its libvsql has no extension. Then the
+script builds ``vsql`` without the extension, and the ``-extension`` option
+loads it from a shared library.
+
+``libvsql/extension_dynamic_test.c`` tests
+``VSQLLoadExtension`` with shared libraries that the Makefile builds from
+``libvsql/greeting.c`` and ``libvsql/failing_extension.c``.
 ``libvsql/extension_loader_test.v`` tests the extensions of a program that
 opens its connections with ``vsql.open_database``, such as the ``vsql``
 command. ``make libvsql-coverage`` also runs it.
@@ -1500,12 +1506,15 @@ connection when it starts):
 
    /* extension greeting enabled_on_connection 1.2.3 Says hello */
    SHOW EXTENSIONS;
-   -- NAME: greeting VERSION: 1.2.3 DESCRIPTION: Says hello IS_ENABLED: YES IS_ENABLED_ON_CONNECTION: YES
+   -- NAME: greeting VERSION: 1.2.3 DESCRIPTION: Says hello IS_ENABLED: YES IS_ENABLED_ON_CONNECTION: YES LINKAGE: STATIC
 
 ``SET EXTENSIONS`` enables the extension, and then the connection has the
 function ``NAME()`` (which returns the name) and the virtual table
 ``NAME_table``. An extension with the name ``failing`` fails, one with the name
 ``nested`` runs statements, and one with the name ``basic`` has no code.
+
+A ``dynamic_extension`` directive is the same, but the ``LINKAGE`` of the
+extension is ``DYNAMIC``.
 
 Directive: external_function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

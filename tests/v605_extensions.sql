@@ -6,8 +6,10 @@ SELECT * FROM vsql.extensions;
 
 /* extension greeting enabled_on_connection 1.2.3 Says hello to each connection */
 /* extension basic disabled */
-SELECT name, version, is_enabled FROM vsql.extensions WHERE version <> '0.0.0';
--- NAME: greeting VERSION: 1.2.3 IS_ENABLED: YES
+/* dynamic_extension geo enabled */
+SELECT name, version, is_enabled, linkage FROM vsql.extensions WHERE version <> '0.0.0' OR linkage = 'DYNAMIC' ORDER BY name;
+-- NAME: geo VERSION: 0.0.0 IS_ENABLED: YES LINKAGE: DYNAMIC
+-- NAME: greeting VERSION: 1.2.3 IS_ENABLED: YES LINKAGE: STATIC
 
 -- # The view is the same in each catalog, because the extensions are of the
 -- # connection.

@@ -153,6 +153,7 @@ fn get_tests() ![]SQLTest {
 				} else if contents.starts_with('create_catalog ')
 					|| contents.starts_with('virtual_table ')
 					|| contents.starts_with('extension ')
+					|| contents.starts_with('dynamic_extension ')
 					|| contents.starts_with('external_function ') {
 					stmts << replace_unicode(contents)
 				} else if contents == 'out' || contents == 'in' {
@@ -565,7 +566,7 @@ fn (test SQLTest) through_server() bool {
 		&& !test.stmts.any(it.starts_with('params '))
 		&& !test.stmts.any(it.starts_with('fault ') || it.starts_with('disconnect ')
 			|| it.starts_with('create_catalog ') || it.starts_with('virtual_table ')
-			|| it.starts_with('extension ')
+			|| it.starts_with('extension ') || it.starts_with('dynamic_extension ')
 			|| it.starts_with('external_function ') || it == 'out' || it == 'in' || it.starts_with('clock '))
 		&& !test.stmts.any(is_empty_query(it))
 }
@@ -1029,8 +1030,10 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 		// current connection. STATE is disabled, enabled or
 		// enabled_on_connection. VERSION and DESCRIPTION are optional. SET
 		// EXTENSIONS runs enable_test_extension, but not for the name "basic".
-		if stmt.starts_with('extension ') {
-			parts := stmt[10..].split_nth(' ', 4)
+		// "dynamic_extension" is the same for an extension that the program
+		// loaded while it ran.
+		if stmt.starts_with('extension ') || stmt.starts_with('dynamic_extension ') {
+			parts := stmt.all_after(' ').split_nth(' ', 4)
 			assert parts.len > 1 && parts[1] in ['disabled', 'enabled', 'enabled_on_connection']
 			db.db.add_extension(ExtensionInfo{
 				name:                     parts[0]
@@ -1043,6 +1046,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 				} else {
 					enable_test_extension
 				}
+				is_dynamic:               stmt.starts_with('dynamic_')
 			})
 			continue
 		}

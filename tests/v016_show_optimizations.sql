@@ -20,6 +20,7 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q103-03 DESCRIPTION: An IN subquery without an outer reference finds the value in a hash table of its rows. IS_ENABLED: YES
 -- CODE: Q103-04 DESCRIPTION: An IN subquery without an outer reference reads a range of a key for each of its values. IS_ENABLED: YES
 -- CODE: Q103-05 DESCRIPTION: A correlated subquery is evaluated one time for each value of its outer references. IS_ENABLED: YES
+-- CODE: Q103-06 DESCRIPTION: A subquery that compares a column of a WITH query with an outer reference finds the rows in a hash table of the result. IS_ENABLED: YES
 -- CODE: Q201 DESCRIPTION: Primary key. IS_ENABLED: NULL
 -- CODE: Q201-01 DESCRIPTION: Read only the rows in a range of the PRIMARY KEY. IS_ENABLED: YES
 -- CODE: Q202 DESCRIPTION: Index. IS_ENABLED: NULL

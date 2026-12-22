@@ -68,6 +68,10 @@ The optimizations of expressions and subqueries. See
      - A correlated subquery is evaluated one time for each value of its outer
        references.
 
+   * - ``Q103-06``
+     - A subquery that compares a column of a ``WITH`` query with an outer
+       reference finds the rows in a hash table of the result.
+
 Q101: Constant Expressions
 --------------------------
 
@@ -385,3 +389,39 @@ outer references.
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT COUNT(*) FROM U WHERE U.T_ID = T.X) OPTIMIZATIONS: Q103-05
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q103-06**: A subquery that compares a column of a ``WITH`` query with an
+outer reference finds the rows in a hash table of the result.
+
+1. The subquery reads only the ``WITH`` query, such as ``FROM m AS b``. Its
+   ``WHERE`` clause compares a column of the ``WITH`` query with ``=`` to an
+   outer reference, such as ``b.t_id = a.t_id``. ``AND`` joins this comparison
+   to the rest of the ``WHERE`` clause. The outer reference has the rules of a
+   key (see :doc:`explain`). Equal values of its data type and of the column
+   must have the same hash value.
+2. vsql runs the query of a ``WITH`` one time for each statement. All of the
+   names that read it share the result (see :doc:`select`). But the subquery
+   runs again for each row of the query that contains it.
+3. The first time that the subquery runs, vsql puts the rows of the result in a
+   hash table by the values of those columns. Each time that the subquery runs,
+   it reads only the rows with the hash value of the outer references. Two
+   reads that compare different columns have different hash tables.
+4. A row that is not read has a value that is not equal to the outer reference,
+   or a ``NULL``. Thus, ``=`` is not ``TRUE`` for it. The ``WHERE`` clause is
+   still applied to each row that is read, so the result is the same. An outer
+   reference that is ``NULL`` reads no rows.
+5. When vsql cannot make the hash value (such as for a ``DECIMAL`` that is too
+   large for a ``DOUBLE PRECISION``), the subquery reads all of the rows.
+6. The steps of a subquery are not in the plan. The code is on the ``FILTER``
+   step of the ``WHERE`` clause that has the subquery.
+7. When Q103-06 is off, the subquery reads all of the rows of the result each
+   time that it runs. See :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('WITH m AS (SELECT id, t_id FROM u) SELECT id FROM m AS a WHERE (SELECT COUNT(*) FROM m AS b WHERE b.t_id = a.t_id) > 1');
+   -- STEP: 1 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Calculate ID, T_ID from step 1 OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Use the rows of step 2 as A OPTIMIZATIONS: NULL
+   -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where (SELECT COUNT(*) FROM (SELECT ID, T_ID FROM U) AS B WHERE B.T_ID = A.T_ID) > 1 OPTIMIZATIONS: Q103-05, Q103-06
+   -- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL

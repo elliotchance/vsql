@@ -1229,6 +1229,15 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				}
 			}
 
+			// A subquery that reads a WITH query by an outer reference reads
+			// only the rows of the result that match it (Q103-06).
+			if filter && subplan.with_result != unsafe { nil }
+				&& conn.optimization_enabled(optimization_with_lookup) {
+				mut read := plan.subplans[table_name.id()] or { &Plan{} }
+				read.with_lookup = with_lookup(body, table, read.columns(), params, mut
+					conn)
+			}
+
 			if filter {
 				add_where_plan(mut &plan, body, params, conn, {
 					table.name.id(): &Table{
@@ -1825,6 +1834,9 @@ mut:
 	// WithResult.
 	with_results []&WithResult
 	with_result  &WithResult = unsafe { nil }
+	// with_lookup is set when the plan reads only the rows of with_result that
+	// match the outer references of a subquery (see WithLookup).
+	with_lookup ?WithLookup
 	// optimizations are the codes of the query optimizations of each
 	// operation, by its position, that the operation itself does not show (see
 	// add_optimization).
@@ -1859,6 +1871,7 @@ fn (mut o Plan) execute(rows []Row) ![]Row {
 	for mut result in o.with_results {
 		result.done = false
 		result.rows = []Row{}
+		result.hash_tables = map[string]WithHashTable{}
 	}
 
 	if o.with_result != unsafe { nil } {
@@ -1866,6 +1879,9 @@ fn (mut o Plan) execute(rows []Row) ![]Row {
 		if !result.done {
 			result.rows = o.execute_view(rows)!
 			result.done = true
+		}
+		if mut lookup := o.with_lookup {
+			return result.lookup(mut lookup)
 		}
 
 		return result.rows

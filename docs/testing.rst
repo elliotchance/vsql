@@ -1,96 +1,126 @@
+.. vernacular: checked
+
 Testing
 =======
 
 .. contents::
 
-vsql is tested in a variety of ways, but most functional tests are SQL files
-(see `sql-test`_). Each section below is a test suite, named after the
-``make`` target that runs it.
+There are many types of tests for vsql, but most functional tests are SQL files
+(see `sql-test`_). Each section below is a test suite. The name of the section
+is the ``make`` target that runs it.
 
-``make test`` runs all of them except ``app-test``, since the app isn't needed
-for the database itself (and its tests need Python and a browser),
-``zig-example``, since it needs Zig, and ``amalgamation-test``, which CI runs at the end on the released amalgamation. See
-`Continuous Integration`_ for what CI runs on each platform.
+``make test`` runs all of the suites, except these:
 
-The V tests in ``vsql/`` are optimized like the binaries that are released,
-with the ``CFLAGS`` for the C compiler (``-O2``), but without ``-prod``, since
-it removes every ``assert``. ``TEST_OPTIMIZE=`` builds them with V's default C
-compiler instead, which is quicker to build but slower to run (see
-:doc:`contributing` for which one CI uses on each platform). The other tests
-are always built with V's default C compiler. Each program that has vsql takes
-time to build, so ``make test`` builds as few of them as it can: `all-test`_
-runs `btree-test`_, `sql-test`_ and `unit-test`_ from one build, and
-`examples-test`_ builds all of the examples as one program.
+.. list-table::
+  :header-rows: 1
+
+  * - Suite
+    - Why ``make test`` does not run it
+
+  * - ``app-test``
+    - The database does not need the app, and its tests need Python and a
+      browser.
+
+  * - ``zig-example``
+    - It needs Zig.
+
+  * - ``amalgamation-test``
+    - CI runs it at the end, on the amalgamation of the release.
+
+See `Continuous Integration`_ for what CI runs on each platform.
+
+The V tests in ``vsql/`` are optimized like the released binaries, with the
+``CFLAGS`` of the C compiler (``-O2``). But they do not use ``-prod``, because
+it removes every ``assert``. ``TEST_OPTIMIZE=`` builds them with the default C
+compiler of V. This is quicker to build, but slower to run (see
+:doc:`contributing` for the option that CI uses on each platform). The other
+tests always use the default C compiler of V.
+
+Each program that has vsql takes time to build. Thus, ``make test`` builds as
+few programs as possible:
+
+- `all-test`_ runs `btree-test`_, `sql-test`_ and `unit-test`_ from one build.
+- `examples-test`_ builds all of the examples as one program.
 
 all-test
 --------
 
 ``make all-test`` runs all of the V tests in ``vsql/`` (``vsql/*_test.v``: the
-SQL, unit and B-tree tests) as one program, so vsql is only built once for
-them. ``scripts/all-tests.sh`` puts them in ``vsql/all_test.v`` (which isn't
-committed). The test files can't have the same names as each other at the top
-level, and a test that runs itself in another process does it from
-``testsuite_begin`` (see ``vsql/sql_test.v`` and ``vsql/storage_test.v``), so
-that nothing else runs in that process.
+SQL, unit and B-tree tests) as one program. Thus, it builds vsql only one time
+for them. ``scripts/all-tests.sh`` puts them in ``vsql/all_test.v`` (which is
+not in git). The top-level names of the test files must be different. A test
+that runs itself in a different process does this from ``testsuite_begin``
+(see ``vsql/sql_test.v`` and ``vsql/storage_test.v``). Thus, no other test runs
+in that process.
 
-Like ``make coverage``, it fails unless the tests cover every line of
-``vsql/`` (see Coverage in `sql-test`_). ``make test`` runs it rather than
-``make sql-test``, ``make unit-test``, ``make btree-test`` and ``make
-coverage``, which each build vsql on their own, and are best for running one of
-them.
+Like ``make coverage``, it fails if the tests do not cover every line of
+``vsql/`` (see `Coverage`_). ``make test`` runs it, not ``make sql-test``,
+``make unit-test``, ``make btree-test`` and ``make coverage``. Each of these
+builds vsql again, so use them to run only one suite.
 
 amalgamation-test
 -----------------
 
-The amalgamation is the C for vsql and libvsql (``vsql.c`` and ``libvsql.c``)
-that the release has, so that they can be built without V (see
-``scripts/amalgamation.sh``). Most of the tests can't run on it, since V builds
-them from the source (such as ``sql-test``), so it has its own test suite,
-which only needs the binaries and the library built from it:
+The amalgamation is the C of vsql and libvsql (``vsql.c`` and ``libvsql.c``)
+that is in the release. With it, you can build vsql without V (see
+``scripts/amalgamation.sh``). Most of the tests cannot run on it, because V
+builds them from the source (such as ``sql-test``). Thus, the amalgamation has
+its own test suite, which needs only the binaries and the library that it
+builds:
 
 .. code-block:: sh
 
    make amalgamation-test
 
 It runs ``make amalgamation`` first, which makes ``amalgamation/`` for the
-current OS and architecture, and builds ``bin/vsql`` and the library from it
-with its own ``Makefile``, like a user without V would. Then it runs:
+current OS and architecture. Then it builds ``bin/vsql`` and the library from
+it with its own ``Makefile``, the same as a user that does not have V. Then it
+runs:
 
-- ``.github/workflows/hello-test.sh``, which creates a database file, writes a
-  row to it and reads it back in another process.
-- ``cli-test``, which covers files (creating, updating, locking, read-only
-  and crash recovery), importing and exporting, and the server with clients
-  connecting to it, including ``psql``.
-- ``libvsql-c-test`` (``libvsql-test`` without the check of the constants,
-  which needs V), ``libvsql-example``, ``module-test`` and ``embed-test``, for
-  libvsql.
-- ``make example`` in ``amalgamation/``, which builds and runs its
-  ``example.c``.
+.. list-table::
+  :header-rows: 1
 
-CI runs it once, at the end (see `Continuous Integration`_), after the
-amalgamation of every OS and architecture is merged into ``amalgamation/``.
-Once it passes, ``amalgamation/`` is what's zipped for the release.
+  * - Test
+    - What it tests
+
+  * - ``.github/workflows/hello-test.sh``
+    - It creates a database file, writes a row to it, and reads the row in a
+      different process.
+
+  * - ``cli-test``
+    - Files (create, update, lock, read-only and crash recovery), import and
+      export, and the server with clients (also ``psql``).
+
+  * - ``libvsql-c-test``, ``libvsql-example``, ``module-test``, ``embed-test``
+    - libvsql. ``libvsql-c-test`` is ``libvsql-test`` without the check of the
+      constants, which needs V.
+
+  * - ``make example`` in ``amalgamation/``
+    - It builds and runs ``example.c``.
+
+CI runs it one time, at the end (see `Continuous Integration`_). It runs after
+CI merges the amalgamation of each OS and architecture into ``amalgamation/``.
+When it passes, CI puts ``amalgamation/`` into the zip of the release.
 
 app-test
 --------
 
-The tests for ``vsql app`` (see :doc:`app`, the app is the ``app/`` module)
-use the page in a headless Chromium like a user would, with
+The tests of ``vsql app`` (see :doc:`app`, the app is the ``app/`` module) use
+the page in a headless Chromium, the same as a user. They use
 `Playwright <https://playwright.dev/python/>`_ and pytest. They are in
-``app/tests/``, with a file for each feature (such as ``test_tabs.py``), so a
-new feature gets its own file:
+``app/tests/``, with a file for each feature (such as ``test_tabs.py``). Thus,
+a new feature gets its own file:
 
-- ``conftest.py`` has the fixtures to create a file (with ``vsql in``) and
+- ``conftest.py`` has the fixtures that create a file (with ``vsql in``) and
   start ``vsql app`` on it. Each test starts its own app on a free port. The
-  ``ui`` fixture is the page of an app started on ``db.vsql``, which has a few
-  tables.
-- ``pages.py`` has ``AppPage``, which finds things on the page (such as
-  ``ui.editor`` or ``ui.tab(title)``) and uses them (such as
-  ``ui.run(sql)``). Tests should use it rather than their own selectors, so a
-  change to the HTML is mostly made in ``pages.py``.
+  ``ui`` fixture is the page of an app on ``db.vsql``, which has some tables.
+- ``pages.py`` has ``AppPage``, which finds items on the page (such as
+  ``ui.editor`` or ``ui.tab(title)``) and uses them (such as ``ui.run(sql)``).
+  Tests must use it, not their own selectors. Thus, when the HTML changes,
+  most of the changes are in ``pages.py``.
 
-They need the packages in ``app/tests/requirements.txt`` and Chromium for
-Playwright, which are best installed in a virtual environment:
+They need the packages in ``app/tests/requirements.txt``, and Chromium for
+Playwright. Install them in a virtual environment:
 
 .. code-block:: sh
 
@@ -99,21 +129,21 @@ Playwright, which are best installed in a virtual environment:
    pip install -r app/tests/requirements.txt
    playwright install chromium
 
-Then, with the virtual environment active, to run all of the app tests:
+Then, with the virtual environment active, run all of the app tests:
 
 .. code-block:: sh
 
    make app-test
 
-Instead of ``playwright install chromium``, they can use a Google Chrome that's
-already installed, which is what CI does:
+Instead of ``playwright install chromium``, the tests can use an installed
+Google Chrome. CI does this:
 
 .. code-block:: sh
 
    make app-test PYTEST="--browser-channel chrome"
 
-pytest options can be passed with ``PYTEST``, such as to run one test and see
-the browser:
+``PYTEST`` gives options to pytest. For example, to run one test and see the
+browser:
 
 .. code-block:: sh
 
@@ -124,19 +154,19 @@ big-test
 
 ``make big-test`` runs the ``big`` suite of ``vsql bench`` (see
 :doc:`benchmark`) with ``-size 1000``, in memory and then in a file. It inserts
-about 1 GiB of values of 1 to 10 MiB, which are split into blob and fragment
-objects, fails unless every value is read back exactly as it was inserted, and
-prints how long it took to write and read them. It's run as part of ``make
-test``, or on its own with:
+approximately 1 GiB of values of 1 to 10 MiB. vsql divides these values into
+blob and fragment objects. The test fails if it does not read each value
+exactly as it inserted it. It shows the time to write and read the values.
+``make test`` runs it, or you can run it with:
 
 .. code-block:: sh
 
    make big-test
 
-``$MAX_RUN_TIME`` also checks how long it takes: each run (in memory, and in a
-file) must take less than that many seconds. Each one takes about 30 to 55
-seconds on the CI runners, so CI runs it with 100 seconds, except on the Intel
-macOS runner, which is about three times slower and gets 250 seconds:
+``$MAX_RUN_TIME`` also checks the time: each run (in memory, and in a file)
+must take less than that number of seconds. Each run takes approximately 30 to
+55 seconds on the CI runners. Thus, CI uses 100 seconds. The Intel macOS runner
+is approximately three times slower, so it uses 250 seconds:
 
 .. code-block:: sh
 
@@ -145,31 +175,30 @@ macOS runner, which is about three times slower and gets 250 seconds:
 btree-test
 ----------
 
-The ``btree_test.v`` stress tests the B-Tree (on-disk and in-memory)
-implementation by creating a variety of sized trees/files with randomly ordered
-keys. This test suite more specifically verifies:
+``btree_test.v`` does stress tests of the B-tree (on disk and in memory). It
+creates trees and files of different sizes, with keys in a random sequence.
+This test suite makes sure that:
 
-1. Trees of different sizes (1, 10, 100 and 1000 keys) can be created by
-   inserting keys in a random order (one at a time).
-2. All keys are correctly iterated and in order.
-3. Keys can be expired by a transaction, which is how rows are deleted and
-   updated.
+1. It can create trees of different sizes (1, 10, 100 and 1000 keys) when it
+   inserts the keys in a random sequence (one at a time).
+2. It can iterate all of the keys, in the correct sequence.
+3. A transaction can expire keys. This is how vsql deletes and updates rows.
 
-The B-Tree tests are run as part of ``make test``. However, you can run this
-suite alone with:
+``make test`` runs the B-tree tests. To run only this suite, use:
 
 .. code-block:: sh
 
    make btree-test
 
-Note: by default, btree_test.v will do just one iteration, which is faster,
-and ok while developing, but before making a PR or a release, you should use:
+By default, ``btree_test.v`` does only one iteration. This is quicker, and
+satisfactory while you develop. But before you make a pull request or a
+release, use:
 
 .. code-block:: sh
 
    TIMES=10 make btree-test
 
-or even ideally:
+or, better:
 
 .. code-block:: sh
 
@@ -178,54 +207,52 @@ or even ideally:
 cli-test
 --------
 
-CLI tests are a collection of shell scripts that are executed. The vast majority
-of these are used to test the ``vsql`` executable itself, however, since they
-are shell scripts they are not limited to this.
+The CLI tests are shell scripts. Most of them test the ``vsql`` command. But
+because they are shell scripts, they can also test other things. ``make
+cli-test`` also runs the V tests in ``cmd/vsql-cli/``.
 
-To run all CLI tests:
+To run all of the CLI tests:
 
 .. code-block:: sh
 
    make cli-test
 
-Or, to run a single command test use the path without the ``.sh`` suffix:
+To run one test, use its path without ``.sh``:
 
 .. code-block:: sh
 
    make cmd/tests/in
 
-Each shell file must return a 0 (success) exit code. However, there are many
-ways to verify that certain commands fail on purpose within the script itself.
+Each shell file must return the exit code 0 (success). A script can make sure
+that a command fails, as necessary (see `Assertions`_).
 
-The server tests connect with ``psql``. They are skipped if ``psql`` is not
-installed, except on CI (when ``CI`` is set) where they fail instead.
+The server tests connect with ``psql``. If ``psql`` is not installed, they do
+not run. But on CI (when ``CI`` is set), they fail.
 
-There are some things to consider when writing CLI tests:
+When you write a CLI test:
 
-1. The file must end with ``.sh`` and contain a
+1. Make sure that the file name ends with ``.sh``. Put a
    `shebang <https://en.wikipedia.org/wiki/Shebang_(Unix)>`_ on the first line.
 
-2. Remember to put ``set -e`` before any other commands. This will ensure that
-   if a command fails, that the script itself will halt and return the exit
-   code.
+2. Put ``set -e`` before all other commands. Then, if a command fails, the
+   script stops and returns the exit code.
 
-3. A ``$VSQL`` will be provided for the true location of the ``vsql``
-   executable, you should not hardcode the binary location. This also makes it
-   easy to test the same scripts against different versions of vsql in the
-   future.
+3. Use ``$VSQL`` for the location of the ``vsql`` command. Do not write the
+   location of the binary in the script. Thus, you can test the same scripts
+   with different versions of vsql.
 
 Debugging
 ^^^^^^^^^
 
-Modify the ``set -e`` at the start of the file to be ``set -ex``. This will
-print out each of the commands before they run.
+Change the ``set -e`` at the start of the file to ``set -ex``. Then the script
+shows each command before it runs.
 
 Temporary Files
 ^^^^^^^^^^^^^^^
 
-Your test files should make temporary files as needed. This will prevent race
-conditions and other errors with inconsistent state. Create a temporary file
-with (replace the ``.vsql`` extension, if needed):
+Make temporary files in your tests as necessary. This prevents race conditions
+and other errors from a state that is not consistent. To create a temporary
+file, use this command (change the ``.vsql`` extension, if necessary):
 
 .. code-block:: sh
 
@@ -234,48 +261,67 @@ with (replace the ``.vsql`` extension, if needed):
 Assertions
 ^^^^^^^^^^
 
-You can use the following to verify that a file contains a string (it will not
-match the whole line):
+To make sure that a file contains a string (it does not have to be the full
+line), use:
 
 .. code-block:: sh
 
    grep -R 'CREATE TABLE "PUBLIC"."FOO"' $SQL_FILE
 
-Conversely, ``grep -vR`` can be used to check a file does not contain a string.
+To make sure that a file does not contain a string, use ``grep -vR``.
 
-To verify that a command failed (specifically did not succeed), you can use:
+To make sure that a command failed, use:
 
 .. code-block:: sh
 
    (echo 'CREATE foo (bar INT);' | $VSQL in $VSQL_FILE) && exit 1 || true
 
-Where ``echo 'CREATE foo (bar INT);' | $VSQL in $VSQL_FILE`` is the command to
-be tested.
+``echo 'CREATE foo (bar INT);' | $VSQL in $VSQL_FILE`` is the command to test.
 
 concurrency-test
 ----------------
 
 ``make concurrency-test`` runs the TPC-B benchmark (see :doc:`benchmark`) on
-one file from 10 processes at the same time, to find transactions that are
-lost, applied twice or only partly applied when connections change the same
+one file from 10 processes at the same time. It finds transactions that are
+lost, applied two times, or partly applied when connections change the same
 rows (see :doc:`transactions`):
 
 1. ``vsql bench -suite tpc-b-setup`` creates the tables.
 2. 10 ``vsql bench -suite tpc-b-oltp -isolation serializable`` run their
    transactions for 5 seconds at the same time.
-3. ``vsql bench -suite tpc-b-check`` checks the balances. None of the
-   transactions may have failed, since ``SERIALIZABLE`` transactions take turns.
+3. ``vsql bench -suite tpc-b-check`` checks the balances. No transaction can
+   fail, because ``SERIALIZABLE`` transactions run one after the other.
 4. 10 ``vsql bench -suite tpc-b-oltp -isolation read-committed`` run for 5
    seconds at the same time.
-5. ``vsql bench -suite tpc-b-check`` checks the balances again. Transactions
-   that fail with a ``40001`` serialization failure (because another one is
-   changing the same row) are rolled back, which is allowed for up to 90% of
-   them.
+5. ``vsql bench -suite tpc-b-check`` checks the balances again. A transaction
+   that fails with a ``40001`` serialization failure (because a different
+   transaction changes the same row) rolls back. Up to 90% of the
+   transactions can fail.
 
-Each check also checks that ``HISTORY`` has exactly one row for each
-transaction that was committed. It fails if any of them fail. The number of
-connections, seconds and the most failures allowed can be changed with
-``CONNECTIONS``, ``DURATION`` and ``MAX_FAILURE_PERCENT``, such as:
+Each check also makes sure that ``HISTORY`` has exactly one row for each
+committed transaction. The test fails if a check fails. These variables
+change the limits:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Variable
+    - Meaning
+    - Default
+
+  * - ``CONNECTIONS``
+    - The number of processes
+    - 10
+
+  * - ``DURATION``
+    - The seconds of transactions
+    - 5
+
+  * - ``MAX_FAILURE_PERCENT``
+    - The most failures that are permitted (step 5)
+    - 90
+
+For example:
 
 .. code-block:: sh
 
@@ -285,92 +331,106 @@ embed-test
 ----------
 
 ``make embed-test`` tests the C that ``vsql precompile`` generates for embedded
-SQL (see :doc:`embedded-sql-c`). It's run as part of ``make test``, or on its own
-with:
+SQL (see :doc:`embedded-sql-c`). ``make test`` runs it, or you can run it with:
 
 .. code-block:: sh
 
    make embed-test
 
 This precompiles ``libvsql/embed/test.sqc`` into ``libvsql/embed/test.c``
-(which isn't committed), compiles it against libvsql and runs it. Like
-`module-test`_, it's compiled as C99 and as C++11, with ``-pedantic-errors
--Wall -Wextra -Werror``, and run both ways. ``CHECK()`` prints the line of each
-check that fails and keeps going, and the program exits with 1 if any failed.
+(which is not in git), compiles it with libvsql, and runs it. Like
+`module-test`_, it compiles as C99 and as C++11, with ``-pedantic-errors
+-Wall -Wextra -Werror``, and runs in the two ways. ``CHECK()`` shows the line
+of each check that fails, and continues. If a check failed, the program exits
+with 1.
 
 examples-test
 -------------
 
-The ``examples/`` directory contains simple programs that are both aimed at
-demonstrating concepts and features but are also a test suite in their own
-right.
+The ``examples/`` directory has simple programs. They show concepts and
+features, and they are also a test suite.
 
-Run all examples with:
+To run all of the examples, use:
 
 .. code-block:: sh
 
    make examples-test
 
-Or, you can run a single example with (notice there is no ``.v`` extension on
-the path):
+To run one example, use its path without ``.v``:
 
 .. code-block:: sh
 
    make examples/virtual-tables
 
 ``make examples-test`` builds all of the examples as one program
-(``examples/all/main.v``, see ``scripts/all-examples.sh``), so vsql is only
-built once for them. Each example has a ``main()`` and an ``example()``, and
-they can't have the same names as each other at the top level otherwise. It
-also runs the C examples in the :doc:`C/C++ page <language-c>`, :doc:`sql-client-modules` and
-:doc:`embedded-sql-c`, with ``make libvsql-example``, ``make module-example``
-and ``make embed-example``.
+(``examples/all/main.v``, see ``scripts/all-examples.sh``). Thus, it builds
+vsql only one time for them. Each example has a ``main()`` and an
+``example()``. Their other top-level names must be different.
+
+It also runs the C examples of the :doc:`C/C++ page <language-c>`,
+:doc:`sql-client-modules` and :doc:`embedded-sql-c`, with
+``make libvsql-example``, ``make module-example`` and ``make embed-example``.
 
 libvsql-test
 ------------
 
-The unit tests for libvsql, the SQL/CLI (Part 3) shared library for C programs
-(see :doc:`sql-compliance-9075-3`), are next to the V file that they test: the tests
-for ``libvsql/std_3_6_30_get_data.v`` are in
+libvsql is the SQL/CLI (Part 3) shared library for C programs (see
+:doc:`sql-compliance-9075-3`). Its unit tests are near the V file that they
+test. For example, the tests of ``libvsql/std_3_6_30_get_data.v`` are in
 ``libvsql/std_3_6_30_get_data_test.c``. ``libvsql/test.h`` has the helpers and
-fixtures that they share (implemented in ``libvsql/test.c``). The tests are
-run as part of ``make test``, or on their own with:
+fixtures that they share (in ``libvsql/test.c``). ``make test`` runs the
+tests, or you can run them with:
 
 .. code-block:: sh
 
    make libvsql-test
 
-This builds the shared library (``bin/libvsql.so``, ``bin/libvsql.dylib`` on
-macOS or ``bin/libvsql.dll`` on Windows), then runs
-``scripts/check-libvsql-constants.vsh``, which checks that every ``#define
-SQL_...`` in ``libvsql/libvsql.h`` has a ``const sql_...`` with the same value
-in ``libvsql/*.v``, and the other way around. Then it compiles
-``libvsql/test.c`` and the ``libvsql/*_test.c`` files against the library into
-one program, and runs it. ``libvsql/first_call.c`` is its own program, run many
-times, since a process only has one first call. ``libvsql/load_thread.c`` is
-also its own program, since it loads the library (which a process does once)
-from a thread that then exits.
+This does these steps:
 
-Then ``make libvsql-coverage`` builds the library again with V's coverage (in
-``bin/coverage/``), and runs the same tests and programs with it. Like ``make
-coverage``, it fails unless they cover every line of ``libvsql/``. ``make
-libvsql-coverage-uncovered`` prints each line that they didn't cover, and the
-results are in ``coverage/libvsql.lcov``. It's skipped with ``COVERAGE=0``, and
-on Windows.
+#. It builds the shared library (``bin/libvsql.so``, ``bin/libvsql.dylib`` on
+   macOS or ``bin/libvsql.dll`` on Windows).
+#. It runs ``scripts/check-libvsql-constants.vsh``. This makes sure that each
+   ``#define SQL_...`` in ``libvsql/libvsql.h`` has a ``const sql_...`` with
+   the same value in ``libvsql/*.v``, and the opposite.
+#. It compiles ``libvsql/test.c`` and the ``libvsql/*_test.c`` files with the
+   library into one program, and runs it.
+
+``libvsql/first_call.c`` is a separate program, which runs many times, because
+a process has only one first call. ``libvsql/load_thread.c`` is also a
+separate program. It loads the library (which a process does one time) from a
+thread that then exits.
+
+Then ``make libvsql-coverage`` builds the library again with the coverage of
+V (in ``bin/coverage/``). Then it runs the same tests and programs with that
+library. Like ``make coverage``, it fails if the tests do not cover every line
+of ``libvsql/``. ``make libvsql-coverage-uncovered`` shows each line that the
+tests did not cover. The results are in ``coverage/libvsql.lcov``. It does not
+run with ``COVERAGE=0``, or on Windows.
 
 The tests use `utest.h <https://github.com/sheredom/utest.h>`_
-(``libvsql/utest.h``). Each test checks one case of a CLI routine, and is named
-after the routine's Subclause of ISO/IEC 9075-3 (such as
+(``libvsql/utest.h``). Each test examines one case of a CLI routine. Its name
+starts with the Subclause of the routine in ISO/IEC 9075-3 (such as
 ``6_30_get_data_null_needs_indicator`` for 6.30, GetData). A fixture gives each
-test its own handles, so the tests don't depend on each other:
+test its own handles. Thus, the tests are independent:
 
-- ``env``: an environment and a connection that isn't connected yet.
-- ``db``: an environment, a connection to a new in-memory database and a
-  statement.
-- ``row``: the same as ``db``, with a row of different data types fetched.
+.. list-table::
+  :header-rows: 1
 
-Add a test with ``UTEST_F()`` (or ``UTEST()`` without a fixture), using the
-``EXPECT_*()`` and ``ASSERT_*()`` macros of utest.h, and ``EXPECT_STATE()`` for
+  * - Fixture
+    - What it gives
+
+  * - ``env``
+    - An environment, and a connection that is not connected yet.
+
+  * - ``db``
+    - An environment, a connection to a new in-memory database, and a
+      statement.
+
+  * - ``row``
+    - The same as ``db``, with a fetched row of different data types.
+
+To add a test, use ``UTEST_F()`` (or ``UTEST()`` without a fixture). Use the
+``EXPECT_*()`` and ``ASSERT_*()`` macros of utest.h. Use ``EXPECT_STATE()`` for
 the SQLSTATE of the first diagnostic record of a handle:
 
 .. code-block:: c
@@ -380,64 +440,64 @@ the SQLSTATE of the first diagnostic record of a handle:
      EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
    }
 
-A failed ``EXPECT_*()`` prints its line and keeps going, so every failure is
-shown. ``ASSERT_*()`` stops the test, for a step that the rest of the test
-depends on.
+A failed ``EXPECT_*()`` shows its line and continues. Thus, the test shows all
+of the failures. ``ASSERT_*()`` stops the test. Use it for a step that is
+necessary for the remaining steps of the test.
 
-The tests, ``libvsql/example.c`` and ``libvsql/libvsql.h`` must be C99, so
-they're compiled with ``-std=c99 -pedantic-errors -Wall -Wextra -Werror``.
-``make examples-test`` runs the example in the :doc:`C/C++ page <language-c>`, and also compiles
-``libvsql/example.c`` as C++ (``-std=c++11``).
+The tests, ``libvsql/example.c`` and ``libvsql/libvsql.h`` must be C99. Thus,
+they compile with ``-std=c99 -pedantic-errors -Wall -Wextra -Werror``.
+``make examples-test`` runs the example of the :doc:`C/C++ page <language-c>`.
+It also compiles ``libvsql/example.c`` as C++ (``-std=c++11``).
 
 module-test
 -----------
 
 ``make module-test`` tests the C that ``vsql module`` generates for an
-SQL-client module (see :doc:`sql-client-modules`). It's run as
-part of ``make test``, or on its own with:
+SQL-client module (see :doc:`sql-client-modules`). ``make test`` runs it, or
+you can run it with:
 
 .. code-block:: sh
 
    make module-test
 
 This compiles ``libvsql/module/test.mod`` into ``libvsql/module/test.h`` and
-``libvsql/module/test.c`` (which aren't committed), then compiles them with
-``libvsql/module/test_main.c`` against libvsql, and runs the program. Like the
-libvsql tests, it's compiled as C99 and as C++11, with ``-pedantic-errors -Wall
--Wextra -Werror``, and run both ways.
+``libvsql/module/test.c`` (which are not in git). Then it compiles them with
+``libvsql/module/test_main.c`` and libvsql, and runs the program. Like the
+libvsql tests, it compiles as C99 and as C++11, with ``-pedantic-errors -Wall
+-Wextra -Werror``, and runs in the two ways.
 
-``libvsql/module/test.mod`` has a procedure for each statement that the tests call.
-``libvsql/module/test_main.c`` calls them in order, and uses ``EXPECT()`` to check the
-SQLSTATE that each one returns:
+``libvsql/module/test.mod`` has a procedure for each statement that the tests
+call. ``libvsql/module/test_main.c`` calls them in sequence. It uses
+``EXPECT()`` to check the SQLSTATE that each procedure returns:
 
 .. code-block:: c
 
    EXPECT(connect_default(sqlstate), "08002");
 
-A failed ``EXPECT()`` prints its line and keeps going, and the program exits
-with 1 if any failed. Since the connections and transactions of a module carry
-over from one call to the next, a new test usually goes where the program is
-already in the state that it needs. The comments give the rule of ISO/IEC
-9075-2 that each part tests.
+A failed ``EXPECT()`` shows its line and continues. If a check failed, the
+program exits with 1. The connections and transactions of a module continue
+from one call to the next. Thus, put a new test where the program is already in
+the necessary state. The comments give the rule of ISO/IEC 9075-2 that each
+part tests.
 
-The V code of the compiler (``vsql/std_2_13_*.v``) is tested by
 ``test_module_compile()`` and ``test_module_errors()`` in
-``vsql/module_test.v``, so it's covered by `unit-test`_.
+``vsql/module_test.v`` test the V code of the compiler (``vsql/std_2_13_*.v``).
+Thus, `unit-test`_ covers it.
 
 sql-test
 --------
 
-The SQL test suite contains most of the functional tests. This is likely the
-only test suite you will use when adding functionality or fixing bugs in vsql.
+The SQL test suite has most of the functional tests. Usually, it is the only
+test suite that you use when you add a feature or fix a bug in vsql.
 
-Run all SQL tests with:
+To run all of the SQL tests, use:
 
 .. code-block:: sh
 
    make sql-test
 
-All tests are in the ``tests/`` directory. Each file contains blocks of
-statements separated by an empty line:
+All of the tests are in the ``tests/`` directory. Each file has blocks of
+statements. An empty line divides the blocks:
 
 .. code-block:: sql
 
@@ -452,97 +512,148 @@ statements separated by an empty line:
    -- COL1: 2
    -- COL1: 3
 
-This describes two blocks, where each block is given a brand new database (ie.
-no tables are carried between blocks). A block is only a way of grouping the
-statements that need the same database, so variations of the same thing can
-share a block, written as the statements followed by their outputs (as above).
-A case that needs its own explanation (a ``-- #`` comment), or a database that
-the statements before it haven't changed, gets its own block. Statements that every block needs go in the setup (see
-`Directive: setup`_), and statements that only some blocks need can be
-defined once and included (see `Directive: define`_).
+This shows two blocks. Each block gets a new database (no tables continue from
+one block to the next). A block only puts together the statements that need
+the same database. Thus, variations of the same thing can be in one block, as
+the statements and then their output (as above).
 
-Each block is run twice, first with an in-memory database and then with a
-database file, and only passes if both pass. A block in a file that ends with
-``_explain.sql`` is only run in memory, because a plan is the same on disk. Both use 256 byte pages so that
-even small tests split pages and store large values across several pages. Tests
-that use the ``connection`` directive only run on disk, and catalogs from
-``create_catalog`` are always in memory.
+These cases get their own block:
 
-The statements are sent through the PostgreSQL server, which is embedded in the
-test like an application would (see :doc:`server`), by a PostgreSQL client over
-TCP. One server is shared by all of the tests. A PostgreSQL client can't use
-some of the directives, so tests with ``types``, ``flags``, ``params``,
-``fault``, ``disconnect``, ``create_catalog``, ``virtual_table``,
-``external_function``, ``out``, ``in`` or ``clock`` use the database directly
-instead. When the database is used directly, every value is also read with the
-getters of a row (such as ``get_int``), which must give the same value.
+- A case that needs its own explanation (a ``-- #`` comment).
+- A case that needs a database that the statements before it did not change.
 
-A failure shows which one failed, such as ``(on disk through server)``.
+The statements that all blocks need go in the setup (see
+`Directive: setup`_). You can define the statements that only some blocks need
+one time, and include them (see `Directive: define`_).
 
-All SQL statements are executed and each of the results collected and compared
-to the comment immediately below.
+Each block runs in memory and in a database file, and passes only if the two
+runs pass. Some blocks run in only one mode:
 
-A statement can span multiple lines but must be terminated by a ``;``.
+.. list-table::
+  :header-rows: 1
 
-Errors will be in the form of ``error SQLSTATE: message``.
+  * - Block
+    - Runs
+    - Why
+
+  * - In a file that ends with ``_explain.sql``
+    - Only in memory
+    - A plan is the same on disk.
+
+  * - With the ``connection`` or ``fault`` directive
+    - Only on disk
+    - Connections cannot share a database in memory, and faults occur when
+      vsql reads and writes the file.
+
+The two modes use pages of 256 bytes. Thus, small tests also divide pages, and
+put large values on many pages. Catalogs from ``create_catalog`` are always in
+memory.
+
+A PostgreSQL client sends the statements over TCP to the PostgreSQL server.
+The test has the server in it, the same as an application (see :doc:`server`).
+All of the tests share one server.
+
+A PostgreSQL client cannot use some directives. Tests with ``types``, ``flags``, ``params``, ``fault``,
+``disconnect``, ``create_catalog``, ``virtual_table``, ``external_function``,
+``out``, ``in`` or ``clock`` use the database directly. When a test uses the
+database directly, it also reads each value with the getters of a row (such as
+``get_int``). These must give the same value.
+
+A failure shows the run that failed, such as ``(on disk through server)``.
+
+The test runs all of the SQL statements, and compares their results with the
+comment immediately below them.
+
+A statement can have many lines, but it must end with a ``;``.
+
+An error has the form ``error SQLSTATE: message``.
 
 Naming Test Files
 ^^^^^^^^^^^^^^^^^
 
-The name of a test file says what it tests, so that ``$TEST`` (see `Running
-Specific Test Files`_) can run every test for one part of the standard, one
-extension or one part of vsql. Each name starts with one of these prefixes,
-followed by a title in lower case:
+The name of a test file tells what it tests. Thus, ``$TEST`` (see `Running
+Specific Test Files`_) can run all of the tests of one part of the standard,
+one extension, or one part of vsql. Each name starts with one of these
+prefixes, and then a title in lower case:
 
-- ``std_PART_SUBCLAUSE_``: a Subclause of the SQL standard (see
-  :doc:`standard-index`), with ``_`` instead of each ``.``. For example,
-  ``std_11_5_21_columns.sql`` tests the COLUMNS view (Part 11, 5.21).
-- ``vNNN_`` or ``vNNN_NN_``: a vsql extension, by its Feature ID (see
-  :doc:`sql-flagging`). For example, ``v302_01_ilike.sql`` tests V302-01.
-- ``qNNN_``: a query optimization, by its group code (see
-  :doc:`query-optimizations`). For example, ``q301_hash_join.sql`` tests
-  Q301. The file tests each rule of the optimization in the docs. A test of a
-  case that uses the optimization runs the query with it, and again after
-  ``SET OPTIMIZATIONS DISABLE`` (see :doc:`set-optimizations`), so it shows
-  what the optimization changes in the plan that runs. A test of a case that
-  the rules leave out runs the query one time, to show that the optimization
-  isn't used. Tests of plans that are more broad, such as how optimizations
-  work together, are in the ``_explain.sql`` files.
-- ``impl_AREA_``: how vsql is implemented, where the standard doesn't say
-  anything. ``AREA`` is one of ``storage`` (pages, the B-tree, the WAL and
-  MVCC), ``planner`` (how a query finds its rows), ``api`` (the V API, such as
-  virtual tables and custom functions), ``server``, ``dump``, ``catalog``
-  (catalogs as separate files) or ``harness`` (the test runner itself). For
-  example, ``impl_planner_primary_key_range.sql``.
+.. list-table::
+  :header-rows: 1
 
-Several files can have the same prefix with different titles, so that tests
-that need a different setup are kept apart (such as
+  * - Prefix
+    - What it tests
+    - Example
+
+  * - ``std_PART_SUBCLAUSE_``
+    - A Subclause of the SQL standard (see :doc:`standard-index`), with ``_``
+      instead of each ``.``.
+    - ``std_11_5_21_columns.sql`` tests the COLUMNS view (Part 11, 5.21).
+
+  * - ``vNNN_`` or ``vNNN_NN_``
+    - A vsql extension, by its Feature ID (see :doc:`sql-flagging`).
+    - ``v302_01_ilike.sql`` tests V302-01.
+
+  * - ``qNNN_``
+    - A query optimization, by its group code (see
+      :doc:`query-optimizations`).
+    - ``q301_hash_join.sql`` tests Q301.
+
+  * - ``impl_AREA_``
+    - How vsql is implemented, where the standard does not tell.
+    - ``impl_planner_primary_key_range.sql``
+
+The ``AREA`` of an ``impl_`` file is one of these:
+
+- ``storage`` (pages, the B-tree, the WAL and MVCC)
+- ``planner`` (how a query finds its rows)
+- ``api`` (the V API, such as virtual tables and custom functions)
+- ``server``
+- ``dump``
+- ``catalog`` (catalogs as separate files)
+- ``harness`` (the test runner)
+
+A ``qNNN_`` file tests each rule of the optimization in the documentation. A
+test of a case that uses the optimization runs the query with it. Then it runs
+the query again after ``SET OPTIMIZATIONS DISABLE`` (see
+:doc:`set-optimizations`). Thus, it shows how the optimization changes the plan
+that runs. A test of a case that the rules do not include runs the query one
+time, to show that vsql does not use the optimization.
+
+The ``_explain.sql``
+files have tests of more general plans, such as how optimizations operate
+together.
+
+Many files can have the same prefix with different titles. Thus, tests that
+need a different setup are in different files (such as
 ``std_11_5_1_information_schema.sql`` and
-``std_11_5_1_information_schema_transactions.sql``). A file is named after the
-Subclause that its tests are mostly about, and a test can also be repeated in
-the files of each Subclause that it tests.
+``std_11_5_1_information_schema_transactions.sql``). The name of a file is the
+Subclause that most of its tests are about. A test can also be in the files of
+each Subclause that it tests.
 
 A file that ends with ``_explain.sql`` has the tests of the plans of its
-queries, and the file without ``_explain`` has the tests of their results. For
+queries. The file without ``_explain`` has the tests of their results. For
 example, ``std_2_7_10_inner_join.sql`` tests which rows an ``INNER JOIN``
-returns, and ``std_2_7_10_inner_join_explain.sql`` tests how they're found
-(see :doc:`explain`). A test that only shows that a query can be explained, or
-the error of a statement that can't be explained, stays with the results.
+returns. ``std_2_7_10_inner_join_explain.sql`` tests how vsql finds them (see
+:doc:`explain`). A test that only shows that vsql can explain a query stays with
+the results. The error of a statement that vsql cannot explain also stays
+there.
+
 ``TEST=_explain`` runs only the tests of plans.
 
 The default weights of ``ACTUAL_COST`` (see :doc:`explain` and
 :doc:`set-costs`) are in ``vsql/cost_weights.v``. ``make calibrate-costs`` runs
-``SET COSTS ALL TO CALIBRATED`` in memory, which runs queries on large tables
-and finds the weights that best match the time of each step. It shows the
-weights and the steps that take much more or less time than their cost (from
-``VSQL.LAST_CALIBRATION``), which is work that isn't counted yet. ``make
-calibrate-costs WRITE=1`` also updates ``vsql/cost_weights.v``. Run it again
-after a change to the work that's counted, or to how fast the work is.
+``SET COSTS ALL TO CALIBRATED`` in memory. This runs queries on large tables,
+and finds the weights that agree best with the time of each step.
 
-Behaviour that the standard leaves to the implementation (implementation-defined)
-is still tested in the ``std_`` file of its Subclause.
+It shows the weights, and the steps that take much more or less time than their
+cost (from ``VSQL.LAST_CALIBRATION``). These steps do work that the cost does
+not count yet. ``make calibrate-costs WRITE=1`` also updates ``vsql/cost_weights.v``. Run
+it again after a change to the work that the cost counts, or to the speed of
+the work.
 
-Each prefix ends with ``_``, so that ``TEST=std_11_5_1_`` doesn't also run
+The ``std_`` file of a Subclause also tests the behavior that the standard
+lets the implementation decide (implementation-defined).
+
+Each prefix ends with ``_``. Thus, ``TEST=std_11_5_1_`` does not also run
 ``std_11_5_14_check_constraints.sql``:
 
 .. code-block:: sh
@@ -559,8 +670,8 @@ Each prefix ends with ``_``, so that ``TEST=std_11_5_1_`` doesn't also run
 Comments
 ^^^^^^^^
 
-Ordinary comments are collected for the expected output. If you want to place an
-ignored comment line you can prefix the line with ``-- #`` and a space:
+The test compares ordinary comments with the output. To write a comment line
+that the test ignores, start the line with ``-- #`` and a space:
 
 .. code-block:: sql
 
@@ -568,18 +679,16 @@ ignored comment line you can prefix the line with ``-- #`` and a space:
    VALUES 1 + 2;
    -- COL1: 3
 
-A line that comes from a directive, and not from the statement, starts with
-``-- #`` and the name of the directive, without a space: ``#flags``, ``#out``
-and ``#params`` (see `Directive: flags`_, `Directive: out`_ and
-`Directive: params`_). The rest of
-the line is the output of that directive, which has its own format. This
-separates them from the rows, because a row starts with the name of a column,
-and a column can have any name.
+A line from a directive, not from the statement, starts with ``-- #`` and the
+name of the directive, without a space: ``#flags``, ``#out`` and ``#params``
+(see `Directive: flags`_, `Directive: out`_ and `Directive: params`_). The
+remaining text of the line is the output of that directive, which has its own
+format. This keeps them separate from the rows. A row starts with the name of a
+column, and a column can have any name.
 
-While the placement of comment lines does not matter, it is by convention that
-comments pertaining to specific statements be joined (without a blank line) and
-comments relating to the entire file or group of blocks below use a empty line
-separator:
+The location of comment lines is not important. But, by convention, put a
+comment about a statement immediately before it (with no empty line). Put an
+empty line after a comment about the full file or about the blocks below it:
 
 .. code-block:: sql
 
@@ -594,24 +703,24 @@ separator:
 Unicode and Whitespace Characters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Unicode characters can be placed in tests as regular characters:
+You can put Unicode characters in tests as usual characters:
 
 .. code-block:: sql
 
    VALUES '✌️';
    -- That's a peace sign (or the logo for V) if the character cannot be read.
 
-However, due to editors/IDEs sometimes handling whitespace in different ways
-you can add a placeholder for a specific Unicode point using ``<U+####>``:
+But some editors and IDEs change whitespace. Thus, you can use ``<U+####>`` as
+a placeholder for a Unicode code point:
 
 .. code-block:: sql
 
    VALUES<U+0009>'hi';
    -- U+0009 is a horizontal tab, equal to \t in most languages.
 
-This will be replaced with the correct character before the test runs.
+The test runner replaces it with the correct character before the test runs.
 
-This is only a feature of SQL Tests, so will not work in any other context.
+This works only in SQL tests.
 
 Debugging Tests
 ^^^^^^^^^^^^^^^
@@ -619,31 +728,42 @@ Debugging Tests
 Verbose Output
 **************
 
-By default tests will be silent, only outputting contextual information on
-failure. A summary of the SQL tests is printed at the end, including the
-location of each failed block:
+By default, the tests show information only when a test fails. At the end, a
+summary of the SQL tests shows the location of each failed block:
 
 .. code-block:: text
 
    SQL tests: 57412 statements, 48210 assertions, 1 failed, 52.31 seconds
      FAILED tests/std_2_6_30_arithmetic.sql:3 (in memory through server, on disk through server)
 
-The "Summary for running V tests" line printed by V counts all of the SQL
-tests as the one V test ``test_all``, so check the SQL tests summary to see
-which ones failed. The number of statements is every statement that was run,
-including each time that the setup or an include was run, and in each mode. The
-number of assertions is every ``--`` line that was checked against the output,
-in each mode. The time is how long they took to run, not counting the build.
+V shows a "Summary for running V tests" line. This line counts all of the SQL
+tests as one V test, ``test_all``. Thus, look at the summary of the SQL tests
+to see which tests failed.
+
+.. list-table::
+  :header-rows: 1
+
+  * - Count
+    - Meaning
+
+  * - Statements
+    - All of the statements that ran, in each mode. This includes each run of
+      the setup or of an include.
+
+  * - Assertions
+    - All of the ``--`` lines that the test compared with the output, in each
+      mode.
+
+  * - Seconds
+    - The time of the tests, without the build.
+
 CI shows the same counts (but not the time) in the "Stats for nerds" status of
-each commit, from the Linux x86-64 job, with the number of rules in the standard
-index (see :doc:`standard-index`) and the mandatory and optional features that
-are supported (see :doc:`sql-compliance`).
+each commit, from the Linux x86-64 job. The status also has the number of
+rules in the standard index (see :doc:`standard-index`), and the supported
+mandatory and optional features (see :doc:`sql-compliance`).
 
-However, in some cases (such as debugging crashes) you might want more
-verbose output.
-
-You can set the environment variable ``$VERBOSE`` to any value other than empty,
-such as:
+For some problems (such as a crash), you can get more output. Set the
+environment variable ``$VERBOSE`` to a value that is not empty, such as:
 
 .. code-block:: sh
 
@@ -652,25 +772,25 @@ such as:
 Running Tests at the Same Time
 ******************************
 
-The SQL tests are split between several processes that run at the same time,
-one for each CPU. ``$SQL_TEST_JOBS`` sets how many there are, and ``1`` runs
-them all in one process:
+The SQL tests run in many processes at the same time, one for each CPU.
+``$SQL_TEST_JOBS`` sets the number of processes. ``1`` runs all of the tests
+in one process:
 
 .. code-block:: sh
 
    SQL_TEST_JOBS=1 make sql-test
 
-Processes are used rather than threads, because V's garbage collector makes
-threads wait on each other each time they allocate memory. With ``$VERBOSE``
-or ``$TEST``, the tests always run in one process, in order, so that the output
-isn't mixed up.
+The tests use processes, not threads. The garbage collector of V makes
+threads wait for each other each time that they allocate memory. With
+``$VERBOSE`` or ``$TEST``, the tests always run in one process, in sequence.
+Thus, the output is not mixed.
 
 Running In Memory, On Disk or Without the Server
 ************************************************
 
-Each test runs in memory and on disk. To only run one of them, set ``$MEMORY``
-or ``$FILE`` to ``0``. ``SERVER=0`` uses the database directly for every test
-instead of through the server:
+Each test runs in memory and on disk. To run only one of them, set ``$MEMORY``
+or ``$FILE`` to ``0``. With ``SERVER=0``, each test uses the database directly,
+not through the server:
 
 .. code-block:: sh
 
@@ -683,14 +803,15 @@ instead of through the server:
    # don't run tests through the server
    SERVER=0 make sql-test
 
-Tests that use the ``connection`` or ``fault`` directive only run on disk, so
-they are skipped with ``FILE=0``. These can be combined with ``$TEST`` below.
+Tests that use the ``connection`` or ``fault`` directive run only on disk.
+Thus, ``FILE=0`` skips them. You can use these variables together with
+``$TEST`` (see below).
 
 Running Specific Test Files
 ***************************
 
-If you need to debug a specific sql test file, or just want quicker iterations,
-you can use the ``$TEST`` environment variable:
+To debug one SQL test file, or to get quicker iterations, use the ``$TEST``
+environment variable:
 
 .. code-block:: sh
 
@@ -700,11 +821,10 @@ you can use the ``$TEST`` environment variable:
 Running Specific Tests
 **********************
 
-Even more specific than test files, you can run a single test by including the
-line referenced in the output. This is the same as the last line of the expected
-output.
+To run only one test, add the line number from the output. This is the line of
+the last expected output.
 
-For example the output a failed test output might be:
+For example, the output of a failed test can be:
 
 .. code-block:: text
 
@@ -715,7 +835,7 @@ For example the output a failed test output might be:
          at tests/std_2_7_6_subquery.sql:32 (in memory):
    error 42703: no such column: Y
 
-Running the specific test again can be done with:
+To run this test again, use:
 
 .. code-block:: sh
 
@@ -724,24 +844,25 @@ Running the specific test again can be done with:
 Coverage
 ^^^^^^^^
 
-``make sql-test`` and ``make unit-test`` each print how many lines in
-``vsql/`` they run:
+``make sql-test`` and ``make unit-test`` each show how many lines of ``vsql/``
+they run:
 
 .. code-block:: text
 
    SQL test coverage: 87.22% (3379 of 3874 lines, run "make sql-test-uncovered" to see the rest)
    Unit test coverage: 64.59% (4811 of 7449 lines, run "make unit-test-uncovered" to see the rest)
 
-Between them, they must cover every line. ``make coverage`` runs both, and
-fails unless every line is covered by one or the other. ``make all-test``
-(which ``make test`` runs) checks the same thing, from one run of all of the
-tests.
-This is every line that V measures: V's coverage doesn't measure some
-statements, such as a function call on its own line (including one ending in
-``!``), an ``if`` condition or assigning to a map key. ``make
-coverage-uncovered`` prints each line that wasn't covered by the last ``make
-coverage`` (``make sql-test-uncovered`` and ``make unit-test-uncovered`` do the
-same for one suite):
+Together, they must cover all lines. ``make coverage`` runs the two suites. It
+fails if a line is not covered by one of them. ``make all-test`` (which
+``make test`` runs) checks the same thing, from one run of all of the tests.
+
+These are all of the lines that V measures. The coverage of V does not measure
+some statements. Examples are a function call on its own line (also one that
+ends in ``!``), an ``if`` condition, or an assignment to a map key.
+
+``make coverage-uncovered`` shows each line that the last ``make coverage`` did
+not cover. ``make sql-test-uncovered`` and ``make unit-test-uncovered`` do the
+same for one suite:
 
 .. code-block:: text
 
@@ -749,32 +870,32 @@ same for one suite):
    vsql/table.v:78: return names
 
 The same results are in ``coverage/vsql.lcov`` (and ``coverage/sql.lcov`` and
-``coverage/unit.lcov`` for each suite), which can be opened with any LCOV viewer
-(such as the "Coverage Gutters" extension for VS Code). When only some of the
-SQL tests are run (such as with ``$TEST``, ``$MEMORY`` or ``$FILE``), ``make
-coverage`` doesn't require every line to be covered.
+``coverage/unit.lcov`` for each suite). Any LCOV viewer can open them (such as
+the "Coverage Gutters" extension for VS Code). When only some of the SQL tests
+run (such as with ``$TEST``, ``$MEMORY`` or ``$FILE``), ``make coverage`` does
+not require that the tests cover all lines.
 
-Code that can't be reached with SQL (such as the V API, the server, or a check
-for something that can't happen) is tested by the unit tests (see
-`unit-test`_). A panic stops the process, so ``run_in_child()`` runs it in a
-child process and checks the message. The child's coverage is still counted
-because it's written when the process exits. The coverage build is compiled
-with ``-d coverage`` so that the code can tell (see ``crash_point()``, which
-would otherwise exit without writing it).
+The unit tests (see `unit-test`_) test the code that SQL cannot get to (such as
+the V API, the server, or a check for a condition that cannot occur). A panic
+stops the process. Thus, ``run_in_child()`` runs it in a child process and
+checks the message. The coverage of the child still counts, because the child
+writes it when the process exits. The coverage build compiles with
+``-d coverage``, so that the code knows about it (see ``crash_point()``, which
+exits without writing the coverage if not).
 
 The helpers that the SQL tests and the unit tests share (such as
-``run_in_child()`` and the PostgreSQL client that the tests use) are in
-``vsql/testing_d_vsqltest.v``. V compiles each ``_test.v`` file on its own, so
-the helpers can't be in one of them. That file is only compiled with ``-d
-vsqltest`` (see ``VSQL_TEST_OPTIONS`` in the Makefile), and it isn't counted in
-the coverage.
+``run_in_child()`` and the PostgreSQL client of the tests) are in
+``vsql/testing_d_vsqltest.v``. V compiles each ``_test.v`` file separately.
+Thus, the helpers cannot be in one of them. V compiles that file only with
+``-d vsqltest`` (see ``VSQL_TEST_OPTIONS`` in the Makefile), and the coverage
+does not count it.
 
 ``make test`` runs ``make all-test``, and the ORM tests with ``make
-vorm-test``, so CI also shows the coverage (in the log and the summary of the
-run).
+vorm-test``. Thus, CI also shows the coverage (in the log and the summary of
+the run).
 
-Coverage makes the tests a few seconds slower. Set ``$COVERAGE`` to ``0`` to
-turn it off:
+The coverage makes the tests a few seconds slower. To stop it, set
+``$COVERAGE`` to ``0``:
 
 .. code-block:: sh
 
@@ -782,34 +903,33 @@ turn it off:
    COVERAGE=0 make unit-test
    COVERAGE=0 make vorm-test
 
-``make vorm-test`` doesn't require 100% coverage of ``vorm/`` when it's turned
-off.
+When the coverage is off, ``make vorm-test`` does not require 100% coverage of
+``vorm/``.
 
 Using Different V Versions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Sometimes there are V language changes which might break tests, or otherwise
-cause issues on newer versions. Fortunately there is an ``oldv`` tool which can
-be used to compile another version of ``v`` for testing. You can run tests
-simply by supplying a different version of V:
+Sometimes changes to the V language break tests, or cause other problems on
+newer versions. The ``oldv`` tool of V can compile a different version of
+``v`` for the tests. To run the tests with a different version of V, use:
 
 .. code-block:: sh
 
    OLDV=a853af2 make sql-test
 
-You can use any commit or tag for ``OLDV``. All tags can be
-`found here <https://github.com/vlang/v/tags>`_.
+You can use any commit or tag for ``OLDV``. All of the tags are on
+`the tags page of V <https://github.com/vlang/v/tags>`_.
 
-``OLDV`` also works with the other suites that are V tests: ``btree-test``,
-``unit-test`` and ``vorm-test``.
+``OLDV`` also works with the other suites that are V tests: ``all-test``,
+``btree-test``, ``unit-test`` and ``vorm-test``.
 
 Directive: clock
 ^^^^^^^^^^^^^^^^
 
-Every test has the same time, 2022-07-04 09:05:03.120056 UTC, in a time zone
-of +05:00. A ``clock`` directive changes the time zone of the current
-connection, such as ``/* clock -05:00 */``, or ``/* clock real */`` uses the
-real time and time zone (so the output can't include them):
+All tests have the same time, 2022-07-04 09:05:03.120056 UTC, in the time zone
++05:00. A ``clock`` directive changes the time zone of the current connection,
+such as ``/* clock -05:00 */``. ``/* clock real */`` uses the real time and
+time zone (thus, the output cannot show them):
 
 .. code-block:: sql
 
@@ -817,9 +937,10 @@ real time and time zone (so the output can't include them):
    VALUES CURRENT_TIME;
    -- COL1: 04:05:03-0500
 
-``/* clock tick */`` starts at the same time, but it's a second later each time
-the clock is read. Every statement reads it when it starts (for its statement
-timestamp), so the next statement has a later time:
+``/* clock tick */`` starts at the same time, but the time increases by one
+second each time that vsql reads the clock. Each statement reads it when it
+starts (for its statement timestamp). Thus, the next statement has a later
+time:
 
 .. code-block:: sql
 
@@ -829,14 +950,14 @@ timestamp), so the next statement has a later time:
    -- COL1: TRUE
    -- COL1: 14:05:04+0500
 
-A test with ``clock`` doesn't run through the server.
+A test with ``clock`` does not run through the server.
 
 Directive: connection
 ^^^^^^^^^^^^^^^^^^^^^
 
 A test can use more than one connection (such as to test transactions). The
-``connection`` directive opens a connection by name, or uses again a connection
-that is already open:
+``connection`` directive opens a connection by name, or uses a connection that
+is already open again:
 
 .. code-block:: sql
 
@@ -847,27 +968,25 @@ that is already open:
    -- 1: msg: START TRANSACTION
    -- 2: msg: START TRANSACTION
 
-The connections only exist for the lifetime of the test. The first time that a
-test uses a connection name, a new connection opens. After that, the name
+The connections exist only for the duration of the test. The first time that
+a test uses a connection name, a new connection opens. After that, the name
 refers to the same connection.
 
-The statements still run one at a time, in order. The output of each statement
-starts with the name of its connection.
+The statements still run one at a time, in sequence. The output of each
+statement starts with the name of its connection.
 
 A connection name can be any single word, such as a number.
 
-The named connections share the database file ``test.vsql``. This file isn't
-the database of the default connection, so a statement before the first
-``connection`` directive uses a different database. Thus, put the
-``connection`` directive before the first statement of the test. The test
-runner doesn't check this. The default connection has no name, so its output
-has no prefix.
+The named connections share the database file ``test.vsql``. This file is not
+the database of the default connection. Thus, a statement before the first
+``connection`` directive uses a different database. Put the ``connection``
+directive before the first statement of the test. The test runner does not
+check this. The default connection has no name, thus its output has no prefix.
 
 Directive: create_catalog
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-If a test needs to use more than one catalog, you can use the ``create_catalog``
-directive:
+If a test uses more than one catalog, use the ``create_catalog`` directive:
 
 .. code-block:: sql
 
@@ -881,10 +1000,10 @@ directive:
 Directive: define
 ^^^^^^^^^^^^^^^^^
 
-``/* define name */`` at the start of a block names its statements, so that they
-can be run by another block with an include (see `Directive: include`_). The
-block isn't a test, so it can only have statements (and includes), not an
-expected output or other directives:
+``/* define name */`` at the start of a block gives a name to its statements.
+Then a different block can run them with an include (see
+`Directive: include`_). The block is not a test. Thus, it can have only
+statements (and includes), not an expected output or other directives:
 
 .. code-block:: sql
 
@@ -895,14 +1014,14 @@ expected output or other directives:
    INSERT INTO required (x) VALUES (NULL);
    -- error 23502: violates non-null constraint: column X
 
-A define must be before each block that includes it, and must be included at
-least once.
+A define must be before each block that includes it. One or more blocks must
+include it.
 
 Directive: disconnect
 ^^^^^^^^^^^^^^^^^^^^^
 
-A ``disconnect`` directive closes a connection without rolling back its
-transaction, like a process that stopped:
+A ``disconnect`` directive closes a connection, but does not roll back its
+transaction. This is the same as a process that stopped:
 
 .. code-block:: sql
 
@@ -914,35 +1033,37 @@ transaction, like a process that stopped:
    /* connection 2 */
    SELECT * FROM t;
 
-If a connection can't be opened (such as because of a fault), the error is in
-the output, after the name of the connection, and the current connection
-doesn't change.
+If a connection cannot open (for example, because of a fault), the error is in
+the output, after the name of the connection. The current connection does not
+change.
 
 Directive: extensions
 ^^^^^^^^^^^^^^^^^^^^^
 
-A test can only use standard SQL, so that the tests show how to write SQL that
-works on other databases. Language that only vsql has (see
-:doc:`sql-flagging`) must be listed by its Feature ID in an
-``/* extensions */`` directive, and each Feature ID that's listed must be used
-by at least one statement in the test:
+A test can use only standard SQL. Thus, the tests show how to write SQL that
+operates on other databases. You must put the Feature ID of each language
+element that only vsql has (see :doc:`sql-flagging`) in an
+``/* extensions */`` directive. One or more statements in the test must use
+each Feature ID in the list:
 
 .. code-block:: sql
 
    /* extensions V001-01 */
    EXPLAIN VALUES 1;
-   -- STEP: 1 DESCRIPTION: VALUES (COL1 SMALLINT) = ROW(1)
+   -- STEP: 1 DESCRIPTION: VALUES (COL1 INTEGER) = ROW(1)
 
-A test fails if it uses an extension that isn't listed, or lists one that it
-doesn't use. The setup and the statements of a define (see `Directive: setup`_
-and `Directive: define`_) can't use any extensions, so write
-``DROP TABLE t RESTRICT`` rather than ``DROP TABLE t``.
+A test fails if it uses an extension that is not in the list. It also fails if
+it does not use an extension in the list.
+
+The setup (see `Directive: setup`_) cannot use extensions. The statements of a
+define (see `Directive: define`_) also cannot use them. Thus, write
+``DROP TABLE t RESTRICT``, not ``DROP TABLE t``.
 
 Directive: fault
 ^^^^^^^^^^^^^^^^
 
-A ``fault`` directive makes an operation fail the next time it's reached, so
-that the code that handles the error can be tested:
+A ``fault`` directive makes an operation fail the next time that vsql gets to
+it. Thus, you can test the code that handles the error:
 
 .. code-block:: sql
 
@@ -953,11 +1074,11 @@ that the code that handles the error can be tested:
    -- msg: CREATE TABLE 1
    -- error 58030: wal_write failed (fault injected by test)
 
-A number after the name makes it fail the nth time it's reached instead, such
-as ``/* fault lock_shared 2 */``.
+A number after the name makes it fail the nth time instead, such as
+``/* fault lock_shared 2 */``.
 
-The C tests of libvsql can't use a directive, so they call
-``vsql_arm_fault("wal_write", 1)`` (declared in ``libvsql/test.h``) instead.
+The C tests of libvsql cannot use a directive. Thus, they call
+``vsql_arm_fault("wal_write", 1)`` (declared in ``libvsql/test.h``).
 
 The faults are:
 
@@ -966,67 +1087,108 @@ The faults are:
 
    * - Fault
      - What fails
+
    * - ``accept``
-     - A server accepting a client. A test with a ``fault`` doesn't run through the server, so this is only used by the server tests in ``vsql/server_test.v``.
+     - A server accepts a client. A test with a ``fault`` does not run through
+       the server. Thus, only the server tests in ``vsql/server_test.v`` use
+       it.
+
    * - ``calibration_size``
-     - ``SET COSTS ... TO CALIBRATED`` makes small tables and runs each query once, so that it's fast enough for a test. The time of each step is its cost with the default weights, so the weights are always the same. This isn't an error.
+     - ``SET COSTS ... TO CALIBRATED`` makes small tables and runs each query
+       one time, so that it is fast enough for a test. The time of each step
+       is its cost with the default weights. Thus, the weights are always the
+       same. This is not an error.
+
    * - ``calibration_time``
-     - ``SET COSTS ... TO CALIBRATED`` finds no step that took long enough to time, so it can't find the weights.
+     - ``SET COSTS ... TO CALIBRATED`` finds no step that is sufficiently long
+       to measure. Thus, it cannot find the weights.
+
    * - ``checkpoint``
-     - Copying a committed statement from the write-ahead log into the database file (including when it's recovered).
+     - The copy of a committed statement from the write-ahead log into the
+       database file (also during recovery).
+
    * - ``constraint_index``
-     - A new table doesn't get the indexes of its constraints, like a table from an older version of vsql. This isn't an error.
+     - A new table does not get the indexes of its constraints, like a table
+       from an older version of vsql. This is not an error.
+
    * - ``create_file``
-     - Creating a new database file.
+     - The creation of a new database file.
+
    * - ``empty_leaf``
-     - A leaf page of the B-tree that's left without objects is kept, like vsql before v1.7.18. This isn't an error.
+     - vsql keeps a leaf page of the B-tree that has no objects, like vsql
+       before v1.7.18. This is not an error.
+
    * - ``isolation_end``
-     - Ending the isolation block of an operation on the file, which removes the rows that were deleted outside of a transaction.
+     - The end of the isolation block of an operation on the file. This
+       removes the rows that were deleted outside of a transaction.
+
    * - ``isolation_lock``
-     - Locking the isolation file, for a ``SERIALIZABLE`` transaction or to commit changes.
+     - The lock of the isolation file, for a ``SERIALIZABLE`` transaction or
+       to commit changes.
+
    * - ``isolation_start``
-     - Starting the isolation block of an operation on the file.
+     - The start of the isolation block of an operation on the file.
+
    * - ``lazy_schema``
-     - Reading a view, or the indexes of a table, when a statement first needs them.
+     - vsql reads a view, or the indexes of a table, when a statement first
+       needs them.
+
    * - ``lock``
-     - Locking the database file to write to it.
+     - The lock of the database file, to write to it.
+
    * - ``lock_shared``
-     - Locking the database file to read it.
+     - The lock of the database file, to read it.
+
    * - ``open``
-     - Opening the database file.
+     - vsql opens the database file.
+
    * - ``read_header``
-     - Reading the header of the database file.
+     - vsql reads the header of the database file.
+
    * - ``read_page``
-     - Reading a page from the database file.
+     - vsql reads a page from the database file.
+
    * - ``recover``
-     - Copying a statement that was left in the write-ahead log into the database file.
+     - The copy of a statement that stayed in the write-ahead log into the
+       database file.
+
    * - ``remove_log``
-     - Removing the write-ahead log when the last connection to the database file is closed.
+     - vsql removes the write-ahead log when the last connection to the
+       database file closes.
+
    * - ``session_shared``
-     - Changing the session lock back to shared, after recovering the transactions of a connection that stopped.
+     - vsql changes the session lock back to shared, after it recovers the
+       transactions of a connection that stopped.
+
    * - ``wal_bad_header``
      - The header of the write-ahead log has the wrong checksum.
+
    * - ``wal_bad_magic``
-     - The write-ahead log doesn't start with its magic number.
+     - The write-ahead log does not start with its magic number.
+
    * - ``wal_corrupt_frame``
      - The commit frame in the write-ahead log has the wrong checksum.
-   * - ``wal_torn_frame``
-     - Only half of the commit frame is written to the write-ahead log.
-   * - ``wal_unknown_frame``
-     - The write-ahead log has a frame of an unknown kind.
-   * - ``wal_write``
-     - Writing a statement to the write-ahead log, before it's committed.
-   * - ``write_version``
-     - The file needs a newer version of vsql to be changed.
 
-Each fault is a ``fault_point()`` or ``fault_reached()`` call in the code, see
-``vsql/fault.v``. A test with a fault only runs on disk.
+   * - ``wal_torn_frame``
+     - vsql writes only half of the commit frame to the write-ahead log.
+
+   * - ``wal_unknown_frame``
+     - The write-ahead log has a frame of an unknown type.
+
+   * - ``wal_write``
+     - vsql writes a statement to the write-ahead log, before the commit.
+
+   * - ``write_version``
+     - The file needs a newer version of vsql to change it.
+
+Each fault is a ``fault_point()`` or ``fault_reached()`` call in the code (see
+``vsql/fault.v``). A test with a fault runs only on disk.
 
 Directive: flags
 ^^^^^^^^^^^^^^^^
 
-Use the ``/* flags */`` directive to include the features outside of Core SQL
-that each statement uses (see :doc:`sql-flagging`):
+Use the ``/* flags */`` directive to show the features outside of Core SQL that
+each statement uses (see :doc:`sql-flagging`):
 
 .. code-block:: sql
 
@@ -1035,23 +1197,34 @@ that each statement uses (see :doc:`sql-flagging`):
    -- #flags F801
    -- COL1: 1
 
-Every feature that can be flagged, including the vsql extensions, must be in
-the flags of at least one test with ``/* flags */``, otherwise the SQL tests
-fail. A feature that a test only happens to use doesn't count.
+Each feature that vsql can flag (also the vsql extensions) must be in the flags
+of one or more tests with ``/* flags */``. If not, the SQL tests fail. A feature
+that a test uses without the directive does not count.
 
 Directive: fs
 ^^^^^^^^^^^^^
 
-The file functions (see :doc:`functions-file`) can only use the files that a
-test gives them with ``fs``. It's followed by the access, then the path:
+The file functions (see :doc:`functions-file`) can use only the files that a
+test gives them with ``fs``. The access and then the path follow it:
 
-- ``read_only`` is the same as ``-fs-read-only`` of ``vsql cli``.
-- ``write_only`` is the same as ``-fs-write-only``.
-- ``read_write`` is the same as ``-fs-read-write``.
+.. list-table::
+  :header-rows: 1
 
-The path is in the directory of the test, which is empty when it starts and
-removed after. A path that ends with ``/`` is a directory, which the test
-creates:
+  * - Access
+    - The same as this option of ``vsql cli``
+
+  * - ``read_only``
+    - ``-fs-read-only``
+
+  * - ``write_only``
+    - ``-fs-write-only``
+
+  * - ``read_write``
+    - ``-fs-read-write``
+
+The path is in the directory of the test. This directory is empty at the start,
+and the test runner removes it after the test. A path that ends with ``/`` is a
+directory, which the test creates:
 
 .. code-block:: sql
 
@@ -1062,52 +1235,78 @@ creates:
    -- COL1: 1
    -- COL1: a
 
-It can be given more than once. The files are used for every connection of the
-test, in memory and on disk, and through the server.
+A test can have more than one ``fs``. The files are available to each
+connection of the test, in memory and on disk, and through the server.
 
 Directive: generate
 ^^^^^^^^^^^^^^^^^^^
 
 A ``generate`` directive makes a table with many rows, such as for a test of a
 plan (see `Naming Test Files`_). It gives the name of the table, the number of
-rows and then each column:
+rows, and then each column:
 
 .. code-block:: sql
 
    /* setup */
    /* generate orders 10000: id serial primary key, customer_id range 1 100 index, amount range 0 1000 nulls 10, status skew 90, note text 200 */
 
-Each column is a name, a kind of value and then options. The column is an
+Each column is a name, a type of value, and then options. The column is an
 ``INTEGER``, but a ``text`` column is a ``CHARACTER VARYING``. These are the
-kinds:
+types of value:
 
-- ``serial``: 1, 2, 3 and so on, in the order of the rows.
-- ``unique``: each number from 1 to the number of rows one time, but not in
-  the order of the rows.
-- ``range A B``: a number from ``A`` to ``B``.
-- ``skew P``: 1 in about ``P`` percent of the rows, and a number from 2 to the
-  number of rows plus one in the other rows.
-- ``text N``: ``N`` characters, with the number of the row at the end, so each
-  value is different.
+.. list-table::
+  :header-rows: 1
+
+  * - Type
+    - Values
+
+  * - ``serial``
+    - 1, 2, 3 and so on, in the sequence of the rows.
+
+  * - ``unique``
+    - Each number from 1 to the number of rows, one time, but not in the
+      sequence of the rows.
+
+  * - ``range A B``
+    - A number from ``A`` to ``B``.
+
+  * - ``skew P``
+    - 1 in approximately ``P`` percent of the rows. In the other rows, a number
+      from 2 to the number of rows plus one.
+
+  * - ``text N``
+    - ``N`` characters, with the number of the row at the end. Thus, each
+      value is different.
 
 These are the options:
 
-- ``nulls P``: about ``P`` percent of the values are ``NULL``.
-- ``primary key``: the column is the ``PRIMARY KEY``.
-- ``index``: an index of only that column, named ``TABLE_COLUMN``.
+.. list-table::
+  :header-rows: 1
 
-The values aren't random, so they're the same each time. The directive can be
-in the setup, in a define (see `Directive: define`_) or in a test. Its output
-isn't checked, and it can use vsql extensions without the ``extensions``
-directive. A table can have 0 rows.
+  * - Option
+    - What it does
+
+  * - ``nulls P``
+    - Approximately ``P`` percent of the values are ``NULL``.
+
+  * - ``primary key``
+    - The column is the ``PRIMARY KEY``.
+
+  * - ``index``
+    - An index of only that column, with the name ``TABLE_COLUMN``.
+
+The values are not random. Thus, they are the same each time. The directive can
+be in the setup, in a define (see `Directive: define`_) or in a test. The test
+does not check its output, and it can use vsql extensions without the
+``extensions`` directive. A table can have 0 rows.
 
 Directive: in
 ^^^^^^^^^^^^^
 
-The ``in`` directive replaces the database with a new one, which the last dump
-(see `Directive: out`_) is loaded into like ``vsql in``. Only the errors from loading the dump are in the output. The
-statements after it use the restored database, so they can check that it's the
-same:
+The ``in`` directive replaces the database with a new database. It loads the
+last dump (see `Directive: out`_) into it, the same as ``vsql in``. The output
+has only the errors from the load of the dump. The statements after it use the
+restored database. Thus, they can make sure that it is the same:
 
 .. code-block:: sql
 
@@ -1124,16 +1323,16 @@ same:
    -- #out INSERT INTO "PUBLIC"."T" ("X") VALUES (1);
    -- X: 1
 
-``out`` and ``in`` can't be used with the ``connection`` directive.
+You cannot use ``out`` and ``in`` with the ``connection`` directive.
 
 Directive: include
 ^^^^^^^^^^^^^^^^^^
 
 ``/* include name ... */`` runs the statements of each define (see
-`Directive: define`_), in the order they're listed, where the directive is in
-the block. Like the setup, their output isn't checked, and the test fails if one
-of them fails. An include can be anywhere in a block, such as to put a table
-back the way it was:
+`Directive: define`_), in the sequence of the list, at the location of the
+directive in the block. Like the setup, the test does not check their output,
+and the test fails if one of them fails. An include can be at any location in a
+block, such as to put a table back in its initial state:
 
 .. code-block:: sql
 
@@ -1153,19 +1352,20 @@ back the way it was:
 Directive: out
 ^^^^^^^^^^^^^^
 
-The ``out`` directive dumps the database like ``vsql out`` (see :doc:`cli-out`).
-Each line of the dump is in the output, after ``#out``. The ``in`` directive
-loads the last dump into a new database (see `Directive: in`_).
+The ``out`` directive dumps the database, the same as ``vsql out`` (see
+:doc:`cli-out`). Each line of the dump is in the output, after ``#out``. The
+``in`` directive loads the last dump into a new database (see
+`Directive: in`_).
 
 Directive: page_size
 ^^^^^^^^^^^^^^^^^^^^
 
-Every database in a test has 256-byte pages, so that even a few rows are split
-across several pages (see ``sql_test_options`` in ``vsql/testing_d_vsqltest.v``). A test
-that relies on how its rows are laid out in the pages, such as one that needs a
-page to be split at a certain point, should say what page size it needs with a
-``page_size`` directive. Then it still tests the same thing if the default
-changes:
+All databases in a test have pages of 256 bytes. Thus, vsql divides even a
+small number of rows across many pages (see ``sql_test_options`` in
+``vsql/testing_d_vsqltest.v``). Some tests need a specified layout of their
+rows in the pages, such as a page that vsql divides at a known point. Such a
+test must give the necessary page size with a ``page_size`` directive. Then it
+still tests the same thing if the default changes:
 
 .. code-block:: sql
 
@@ -1174,17 +1374,18 @@ changes:
    CREATE TABLE t (id INT, x INT);
    INSERT INTO t (id, x) VALUES (1, 0), (2, 0);
 
-It's used for every database the test opens (a file keeps the page size it was
-created with), in memory and on disk, and through the server.
+It applies to each database that the test opens, in memory and on disk, and
+through the server. (A file keeps the page size that it had when vsql created
+it.)
 
 Directive: params
 ^^^^^^^^^^^^^^^^^
 
-The values of the dynamic parameters (each ``?``) are set with
-``/* params value ... */``, in order. They're used by the statements that follow
-it, until the next ``params`` or the end of the test. Each statement that has a
-``?`` with a value also shows the statement with each value in place of its
-``?``, so that the values can be checked:
+``/* params value ... */`` sets the values of the dynamic parameters (each
+``?``), in sequence. The statements after it use them, until the next
+``params`` or the end of the test. Each statement that has a ``?`` with a value
+also shows the statement with each value instead of its ``?``. Thus, you can
+check the values:
 
 .. code-block:: sql
 
@@ -1205,33 +1406,33 @@ it, until the next ``params`` or the end of the test. Each statement that has a
    -- msg: UPDATE 1
    -- X: 5e0 Y: a
 
-Each value is one of:
+Each value is one of these:
 
 - A number, such as ``123``, which is a ``DOUBLE PRECISION``.
 - A string, such as ``'it''s'``.
-- ``NULL`` followed by its type, such as ``NULL BOOLEAN``.
+- ``NULL`` and then its type, such as ``NULL BOOLEAN``.
 
-``/* params */`` on its own removes all of the values.
+``/* params */`` without values removes all of the values.
 
 Directive: postgresql
 ^^^^^^^^^^^^^^^^^^^^^
 
-The functions and virtual tables that the server registers for PostgreSQL
-clients (such as ``version()`` and ``pg_class``) are only registered for a test
-with the ``postgresql`` directive, so that the test has them whether or not it
-runs through the server:
+The server registers functions and virtual tables for PostgreSQL clients (such
+as ``version()`` and ``pg_class``). A test gets them only with the
+``postgresql`` directive. Thus, the test has them when it runs through the
+server, and when it does not:
 
 .. code-block:: sql
 
    /* postgresql */
-   SELECT * FROM pg_database;
-   -- DATNAME: vsql
+   SELECT datname = current_database() FROM pg_database;
+   -- COL1: TRUE
 
 Directive: setup
 ^^^^^^^^^^^^^^^^
 
-A ``/* setup */`` block is run before every block of statements in the file, so
-it can only be before the first one:
+A ``/* setup */`` block runs before each block of statements in the file.
+Thus, it can be only before the first block:
 
 .. code-block:: sql
 
@@ -1245,16 +1446,15 @@ it can only be before the first one:
    UPDATE t1 SET x = 2;
    -- msg: UPDATE 1
 
-The output of the setup isn't checked, and the test fails if one of its
-statements fails. Statements that only some of the blocks need can be defined
-instead (see `Directive: define`_).
+The test does not check the output of the setup, and the test fails if one of
+its statements fails. You can define the statements that only some of the
+blocks need (see `Directive: define`_).
 
 Directive: types
 ^^^^^^^^^^^^^^^^
 
-Use the ``/* types */`` directive to include each value type in the output. This
-is useful to verify that literals or expressions are being represented as the
-expected type.
+Use the ``/* types */`` directive to show the type of each value in the output.
+Use it to make sure that literals or expressions have the expected type:
 
 .. code-block:: sql
 
@@ -1266,8 +1466,8 @@ Directive: virtual_table
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
 A ``virtual_table`` directive registers a virtual table (see
-:ref:`language-v:Virtual Tables`) on the current connection. It's a ``CREATE VIRTUAL TABLE``,
-followed by ``AS`` and a query for its rows:
+:ref:`language-v:Virtual Tables`) on the current connection. It is a
+``CREATE VIRTUAL TABLE``, and then ``AS`` and a query for its rows:
 
 .. code-block:: sql
 
@@ -1276,17 +1476,17 @@ followed by ``AS`` and a query for its rows:
    -- ID: 1 NAME: kiwi
    -- ID: 2 NAME: pear
 
-The query is run when the virtual table is registered. If it can't be
-registered, the error is in the output.
+The query runs when the directive registers the virtual table. If the
+registration fails, the error is in the output.
 
 Directive: external_function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 An ``external_function`` directive registers a function from a
 ``CREATE FUNCTION`` (the same as ``VSQLCreateFunction`` in
-:doc:`libvsql.h`) on the current connection. It must return an ``INTEGER``,
-which is the number of its arguments that are ``NULL``, so a test can tell
-whether it was called:
+:doc:`libvsql.h`) on the current connection. The function can return an
+``INTEGER``, which is the number of its arguments that are ``NULL``. Thus, a
+test can see if vsql called it:
 
 .. code-block:: sql
 
@@ -1294,8 +1494,8 @@ whether it was called:
    VALUES ROW(count_nulls(1), count_nulls(CAST(NULL AS INTEGER)));
    -- COL1: 0 COL2: NULL
 
-Or it returns a ``CHARACTER VARYING``, which is each of its arguments between
-square brackets, so a test can see the values that the function gets:
+It can also return a ``CHARACTER VARYING``, which has each of its arguments in
+square brackets. Thus, a test can see the values that the function gets:
 
 .. code-block:: sql
 
@@ -1303,64 +1503,66 @@ square brackets, so a test can see the values that the function gets:
    VALUES show_args('a', 12);
    -- COL1: [a  ][12]
 
-If it can't be registered, the error is in the output.
+If the registration fails, the error is in the output.
 
 unit-test
 ---------
 
-``make unit-test`` runs the V tests in ``vsql/`` (the ``vsql/*_test.v`` files),
-except ``vsql/btree_test.v`` (see `btree-test`_) and ``vsql/sql_test.v`` (see
-`sql-test`_), which have their own targets. They test what the SQL tests can't
-reach, with a file for each area, such as the server (``server_test.v``),
-modules and embedded SQL (``module_test.v``), dumps (``dump_test.v``) and the
-isolation levels (``isolation_test.v``). ``api_test.v`` has the rest of the V
-API. They're run as part of ``make test``, or on their own with:
+``make unit-test`` runs the V tests in ``vsql/`` (the ``vsql/*_test.v``
+files). It does not run ``vsql/btree_test.v`` (see `btree-test`_) and
+``vsql/sql_test.v`` (see `sql-test`_), which have their own targets. The unit
+tests examine what the SQL tests cannot get to. There is a file for each area,
+such as the server (``server_test.v``), modules and embedded SQL
+(``module_test.v``), dumps (``dump_test.v``) and the isolation levels
+(``isolation_test.v``). ``api_test.v`` has the remaining parts of the V API.
+``make test`` runs them, or you can run them with:
 
 .. code-block:: sh
 
    make unit-test
 
-Write an SQL test whenever you can. A unit test is for something that SQL can't
-show, such as the exact bytes that are written (``vsql/bytes_test.v``), a
-``Row`` that doesn't match its table (``vsql/row_test.v``), a database that's
-closed and opened again, or several connections at the same time
-(``vsql/connection_test.v``).
+When possible, write an SQL test. A unit test is for something that SQL cannot
+show, such as:
 
-Run a single file with (``-d vsqltest`` adds the helpers that the tests share,
-see Coverage in `sql-test`_):
+- The exact bytes that vsql writes (``vsql/bytes_test.v``).
+- A ``Row`` that does not agree with its table (``vsql/row_test.v``).
+- A database that closes and opens again, or many connections at the same time
+  (``vsql/connection_test.v``).
+
+To run one file, use this command (``-d vsqltest`` adds the helpers that the
+tests share, see `Coverage`_):
 
 .. code-block:: sh
 
    v -d vsqltest test vsql/row_test.v
 
-Like ``make sql-test``, it prints how many lines of ``vsql/`` the unit tests
-cover. Every line must be covered by the SQL tests or the unit tests, see
-Coverage in `sql-test`_.
+Like ``make sql-test``, it shows how many lines of ``vsql/`` the unit tests
+cover. The SQL tests or the unit tests must cover all lines (see `Coverage`_).
 
 vorm-test
 ---------
 
-``vorm/vorm_test.v`` tests the ORM driver (see :doc:`v-orm`) with V's
-``sql db { ... }`` syntax. It's run as part of ``make test``, or on its own
-with:
+``vorm/vorm_test.v`` tests the ORM driver (see :doc:`v-orm`) with the
+``sql db { ... }`` syntax of V. ``make test`` runs it, or you can run it with:
 
 .. code-block:: sh
 
    make vorm-test
 
-Like ``make sql-test``, it also prints how many lines of ``vorm/`` are covered
-(see Coverage in `sql-test`_). ``make vorm-test-uncovered`` prints each line that wasn't
-covered.
+Like ``make sql-test``, it also shows how many lines of ``vorm/`` it covers
+(see `Coverage`_). ``make vorm-test-uncovered`` shows each line that it did not
+cover.
 
-The tests must cover every line of ``vorm/``, so ``make vorm-test`` fails if
-they don't (unless ``$COVERAGE`` is ``0``).
+The tests must cover all lines of ``vorm/``. If not, ``make vorm-test`` fails
+(unless ``$COVERAGE`` is ``0``).
 
 zig-example
 -----------
 
 ``make zig-example`` runs ``libvsql/example.zig`` (see :doc:`language-zig`)
-against libvsql. It makes ``libvsql.zig`` from ``libvsql.h`` with ``zig
-translate-c``, both in ``bin/zig-example/``. ``ZIG`` is the ``zig`` to use:
+with libvsql. It makes ``libvsql.zig`` from ``libvsql.h`` with ``zig
+translate-c``. The two files are in ``bin/zig-example/``. ``ZIG`` is the
+``zig`` command to use:
 
 .. code-block:: sh
 
@@ -1369,30 +1571,59 @@ translate-c``, both in ``bin/zig-example/``. ``ZIG`` is the ``zig`` to use:
 Continuous Integration
 ----------------------
 
-CI (``.github/workflows/ci.yml``) runs on every pull request and tag, on
-Linux, macOS and Windows, each on x86-64 and ARM64, with V master:
+CI (``.github/workflows/ci.yml``) runs on each pull request and tag, on Linux,
+macOS and Windows. Each OS runs on x86-64 and ARM64, with V master:
 
-- **Every job** builds the release binary and runs a few statements with it
-  (``.github/workflows/hello-test.sh``), then runs ``make test`` (``make -k
-  test`` on Windows). If V master doesn't build on a job, it uses an earlier
-  commit that does (see ``.github/workflows/setup-v.sh``).
-- **Linux** also runs the checks that don't depend on the OS:
-  ``make fmt-verify`` (the code is formatted with ``make fmt``),
-  ``make check-standard-index``, ``make check-function-index``,
-  ``make check-vernacular``,
-  ``make clean-docs docs`` (warnings are errors, and
-  ``docs/v-api.rst`` and ``docs/libvsql.h.rst`` must not
-  change), ``make app-test`` and
-  ``make zig-example`` (with the Zig release that the example is written for).
-- **Windows** on ARM64 builds V and everything else with llvm-mingw's native
-  toolchain.
+- **Each job** builds the release binary and runs some statements with it
+  (``.github/workflows/hello-test.sh``). Then it runs ``make test`` (``make -k
+  test`` on Windows). If V master does not build on a job, the job uses an
+  earlier commit that builds (see ``.github/workflows/setup-v.sh``).
+- **Linux** (x86-64) also runs the checks that are the same on all OSes (see
+  the table below).
+- **Windows** on ARM64 builds V and all other parts with the native toolchain
+  of llvm-mingw.
 
-The binaries (``bin/vsql`` and the library) are always built from the
-amalgamation, locally and on CI (``make amalgamation``, see the Makefile and
-``scripts/amalgamation.sh``). V only generates the C, so the binaries that are
-tested are built the same way as the released ones. The V tests (such as
-``make sql-test`` and ``make unit-test``) are still built by V. Once every job
-has passed, the release job merges the C from each job
+.. list-table::
+  :header-rows: 1
+
+  * - Check
+    - What it does
+
+  * - ``make fmt-verify``
+    - The V code is formatted with ``make fmt``.
+
+  * - ``make c-fmt-verify``
+    - The C code is formatted with ``make c-fmt``.
+
+  * - ``make check-standard-index``
+    - See :doc:`standard-index`.
+
+  * - ``make check-function-index``
+    - The function tables of ``docs/functions-index.rst`` agree with the
+      function pages.
+
+  * - ``make check-docs-links``
+    - Each link to the documentation goes to a page and heading that exist.
+
+  * - ``make check-vernacular``
+    - See :ref:`contributing:Comments`.
+
+  * - ``make clean-docs docs``
+    - Warnings are errors, and the generated pages must not change.
+
+  * - ``make app-test``
+    - See `app-test`_.
+
+  * - ``make zig-example``
+    - With the Zig release that the example is for.
+
+The binaries (``bin/vsql`` and the library) always come from the amalgamation,
+on your computer and on CI (``make amalgamation``, see the Makefile and
+``scripts/amalgamation.sh``). V only generates the C. Thus, the tested binaries
+are built the same way as the released binaries. V still builds the V tests
+(such as ``make sql-test`` and ``make unit-test``).
+
+When all jobs pass, the release job merges the C of each job
 (``amalgamation/generated/``) into ``vsql.c`` and ``libvsql.c`` (see
-``scripts/amalgamation-merge.py``), runs `amalgamation-test`_ on it, on Linux
-x86-64, and zips it.
+``scripts/amalgamation-merge.py``). Then it runs `amalgamation-test`_ on it,
+on Linux x86-64, and puts it in a zip.

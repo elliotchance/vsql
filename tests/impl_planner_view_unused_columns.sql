@@ -86,15 +86,15 @@ SELECT x FROM v GROUP BY x ORDER BY MAX(c);
 -- error 22012: division by zero
 
 -- # Each other query calculates all of the columns. DISTINCT and GROUP BY in
--- # the view can give different rows without a column (V3 has DISTINCT). A WITH query can
--- # be read again.
+-- # the view can give different rows without a column (V3 has DISTINCT). All of
+-- # the reads of a WITH query that is read more than once have the same result.
 SELECT x FROM v3;
 -- error 22012: division by zero
 
 SELECT x FROM (SELECT x, COUNT(*) AS n, (SELECT 1 / (MIN(x) - 1) FROM t) AS c FROM t GROUP BY x) AS d;
 -- error 22012: division by zero
 
-WITH w AS (SELECT x, (SELECT 1 / (MIN(x) - 1) FROM t) AS c FROM t) SELECT x FROM w;
+WITH w AS (SELECT x, (SELECT 1 / (MIN(x) - 1) FROM t) AS c FROM t) SELECT x FROM w WHERE x IN (SELECT x FROM w);
 -- error 22012: division by zero
 
 SELECT x FROM (SELECT x FROM t UNION SELECT (SELECT 1 / (MIN(x) - 1) FROM t) FROM t) AS d;

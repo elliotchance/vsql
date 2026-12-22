@@ -296,9 +296,9 @@ decreases the two versions, also if the file does not use the feature now.
 
   * - 14
     - SQL procedures (see `Procedure Object`_). The first ``CREATE
-      PROCEDURE`` raises the *Write Version* to 14, because an older version
-      would ignore the procedure, so it could drop or change an object that the
-      procedure uses. The *Read Version* isn't raised, because older versions
+      PROCEDURE`` raises the *Write Version* to 14. An older version would
+      ignore the procedure, so it could drop or change an object that the
+      procedure uses. The *Read Version* is not raised, because older versions
       ignore the new objects.
 
 A `Free Page`_ does not need a newer version:
@@ -1409,7 +1409,7 @@ Procedure Object
 ----------------
 
 A Procedure Object (has the ``J`` prefix, followed by the name of the
-procedure, as it's written in a key, such as ``PUBLIC.RAISE``) contains an SQL
+procedure, as it is written in a key, such as ``PUBLIC.RAISE``) contains an SQL
 procedure, as a ``CREATE PROCEDURE`` statement:
 
 .. code-block:: sql
@@ -1424,8 +1424,8 @@ read, in the schema of the procedure.
 Index Object
 ------------
 
-An Index Object (with the prefix ``N``, followed by the table ID and then the
-index ID, each as a u64) contains the definition of an index (see
+An Index Object has the prefix ``N``, followed by the table ID and then the
+index ID, each as a u64. It contains the definition of an index (see
 :doc:`create-index`), as a ``CREATE INDEX`` (or ``CREATE UNIQUE INDEX``)
 statement:
 

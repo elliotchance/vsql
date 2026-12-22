@@ -1444,7 +1444,7 @@ Optional Features
    * - ✅ **T312**
      - **OVERLAY function**
 
-   * - ❌ **T323**
+   * - ✅ **T323**
      - **Explicit security for external routines**
 
    * - ❌ **T324**

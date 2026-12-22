@@ -93,9 +93,10 @@ struct RoutineCharacteristic {
 	value string
 }
 
-// An ExternalBodyReference is an <external body reference>. The name, the
-// parameter style and the security are empty when the statement does not
-// have them.
+// An ExternalBodyReference is an <external body reference>. The name and the
+// parameter style are empty when the statement does not have them. The
+// security is DEFINER, INVOKER or IMPLEMENTATION DEFINED (see
+// new_schema_function).
 struct ExternalBodyReference {
 mut:
 	name            string
@@ -180,6 +181,14 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 24.c
 	if f.body.name == '' {
 		f.body.name = f.name.entity_name
+	}
+
+	// Without an <external security clause>, the security is IMPLEMENTATION
+	// DEFINED.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 24.b
+	if f.body.security == '' {
+		f.body.security = 'IMPLEMENTATION DEFINED'
 	}
 
 	return f
@@ -403,6 +412,12 @@ pub:
 	// external_name is the name of the external routine, which is the name of
 	// the function unless it has EXTERNAL NAME.
 	external_name string
+	// security is the external security characteristic: DEFINER, INVOKER or
+	// IMPLEMENTATION DEFINED (the default). vsql does not have users yet, so
+	// the function runs the same for each security.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 6.b
+	security string
 }
 
 // create_function registers func as the body of a function that a CREATE
@@ -439,6 +454,7 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		return_type:          f.return_type
 		called_on_null_input: f.called_on_null_input
 		external_name:        f.body.name
+		security:             f.body.security
 	}
 
 	// vsql always calls the function, like all other functions that it
@@ -673,6 +689,8 @@ fn (mut p Parser) parameter_style() !string {
 
 // external_body_reference is an <external body reference>. An <external
 // security clause> is flagged with T323.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Conformance Rules, 12
 fn (mut p Parser) external_body_reference() !ExternalBodyReference {
 	p.expect(token_external)!
 	mut name := ''

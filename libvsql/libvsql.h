@@ -2390,8 +2390,9 @@ SQLRETURN SQLTables(
  * You can qualify the name with the VSQL schema, which has all of the
  * functions. The external routine name is only for the
  * INFORMATION_SCHEMA.ROUTINES view. If you do not give it, it is the name of
- * the function. EXTERNAL SECURITY has no effect, because vsql does not have
- * privileges.
+ * the function. The EXTERNAL SECURITY is the SECURITY_TYPE of the view. If you
+ * do not give it, it is IMPLEMENTATION DEFINED. It has no other effect,
+ * because vsql does not have privileges.
  *
  * For example (or see Custom function macros for a shorter way)::
  *

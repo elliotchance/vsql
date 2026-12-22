@@ -624,8 +624,9 @@ as ``ABS`` or ``NOW``) isn't a routine, so it isn't in ``ROUTINES``.
     - ``YES``, ``0``, ``NO``, ``NO`` and ``NO``.
 
   * - ``SECURITY_TYPE``
-    - Always ``IMPLEMENTATION DEFINED``. vsql doesn't have users yet, so a
-      routine runs the same way for everyone.
+    - The ``EXTERNAL SECURITY`` of the function: ``DEFINER``, ``INVOKER`` or
+      ``IMPLEMENTATION DEFINED`` (the default). vsql doesn't have users yet, so
+      a routine runs the same way for everyone.
 
   * - ``CREATED``, ``LAST_ALTERED``
     - Always ``NULL``, since functions aren't kept in the file.

@@ -30,9 +30,10 @@ module vsql
 // - IS_NULL_CALL is YES for RETURNS NULL ON NULL INPUT, and NO for CALLED ON
 //   NULL INPUT (Description, 10).
 //
-// - The security characteristic is IMPLEMENTATION DEFINED, because vsql does
-//   not have authorization identifiers yet (#732). Thus, a routine runs the
-//   same for all users (Description, 18).
+// - SECURITY_TYPE is the external security characteristic of the CREATE
+//   FUNCTION: DEFINER, INVOKER or IMPLEMENTATION DEFINED (Description, 18).
+//   vsql does not have authorization identifiers yet (#732). Thus, a routine
+//   runs the same for all users, whatever its security characteristic is.
 //
 // - The file does not keep functions, so CREATED and LAST_ALTERED are NULL
 //   (Description, 24 and 25).
@@ -211,10 +212,12 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 	mut external_name := f.name
 	mut parameter_style := 'GENERAL'
 	mut called_on_null_input := f.called_on_null_input
+	mut security := 'IMPLEMENTATION DEFINED'
 	if external := routine_external {
 		external_name = external.external_name
 		parameter_style = 'SQL'
 		called_on_null_input = external.called_on_null_input
+		security = external.security
 	}
 	null_varchar := new_null_value(.is_varchar)
 	null_integer := new_null_value(.is_integer)
@@ -256,7 +259,7 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		new_integer_value(0), // MAX_DYNAMIC_RESULT_SETS
 		yes_or_no(false), // IS_USER_DEFINED_CAST
 		null_varchar, // IS_IMPLICITLY_INVOCABLE
-		new_varchar_value('IMPLEMENTATION DEFINED'), // SECURITY_TYPE
+		new_varchar_value(security), // SECURITY_TYPE
 		null_varchar, // TO_SQL_SPECIFIC_CATALOG
 		null_varchar, // TO_SQL_SPECIFIC_SCHEMA
 		null_varchar, // TO_SQL_SPECIFIC_NAME

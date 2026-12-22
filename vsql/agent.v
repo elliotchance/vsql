@@ -115,8 +115,19 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 		}
 	}
 
+	// When the SQL-transaction is active on a different SQL-connection, the
+	// statement starts a branch of it, also with autocommit. Thus, autocommit
+	// does not commit the statement by itself.
+	mut conn_options := options
+	if conn.branch_of != none {
+		conn_options = DirectOptions{
+			...options
+			autocommit: false
+		}
+	}
+
 	was_active := conn.is_active()
-	result := conn.direct(sql_stmt, options) or {
+	result := conn.direct(sql_stmt, conn_options) or {
 		a.warnings = conn.warnings.clone()
 		// An error that rolled back the branch (such as a serialization
 		// failure) rolls back the whole SQL-transaction.

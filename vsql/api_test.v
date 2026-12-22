@@ -1790,6 +1790,27 @@ fn test_agent_multiple_server_transactions() ! {
 	a.close(true)!
 }
 
+// With autocommit, a statement on a different SQL-connection also starts a
+// branch of an active SQL-transaction. Autocommit does not commit it.
+//
+// ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
+fn test_agent_autocommit_branch() ! {
+	mut a := new_agent(':memory:')
+	a.direct('START TRANSACTION;', autocommit: true)!
+	a.direct("CONNECT TO ':memory:' AS 'b';", autocommit: true)!
+	a.direct('CREATE TABLE t (x INT);', autocommit: true)!
+	assert a.current.is_active()
+	a.direct('SET CONNECTION DEFAULT;', autocommit: true)!
+	a.direct('ROLLBACK;', autocommit: true)!
+	assert !a.in_transaction()
+
+	// Without an active SQL-transaction, autocommit commits the statement.
+	a.direct("SET CONNECTION 'B';", autocommit: true)!
+	a.direct('CREATE TABLE t (x INT);', autocommit: true)!
+	assert !a.current.is_active()
+	a.close(false)!
+}
+
 // An error that rolls back a branch of an SQL-transaction, such as a
 // serialization failure, also rolls back the other branches.
 //

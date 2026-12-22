@@ -43,6 +43,7 @@ const query_optimizations = [
 	QueryOptimization{optimization_decorrelated_exists, 'A correlated EXISTS reads its rows one time for each statement, into a hash table.'},
 	QueryOptimization{optimization_in_hash, 'An IN subquery without an outer reference finds the value in a hash table of its rows.'},
 	QueryOptimization{optimization_in_key_range, 'An IN subquery without an outer reference reads a range of a key for each of its values.'},
+	QueryOptimization{optimization_subquery_outer_cache, 'A correlated subquery is evaluated one time for each value of its outer references.'},
 	QueryOptimization{'Q201', 'Primary key.'},
 	QueryOptimization{optimization_primary_key_range, 'Read only the rows in a range of the PRIMARY KEY.'},
 	QueryOptimization{'Q202', 'Index.'},
@@ -92,6 +93,7 @@ const optimization_subquery_once = 'Q103-01'
 const optimization_decorrelated_exists = 'Q103-02'
 const optimization_in_hash = 'Q103-03'
 const optimization_in_key_range = 'Q103-04'
+const optimization_subquery_outer_cache = 'Q103-05'
 const optimization_primary_key_range = 'Q201-01'
 const optimization_index_range = 'Q202-01'
 const optimization_scan_instead_of_index = 'Q202-02'
@@ -218,6 +220,8 @@ fn operation_optimizations(operation PlanOperation) []string {
 //   SubqueryPlan.query).
 // - It is an EXISTS that vsql decorrelated (see DecorrelatedExists).
 // - It is an IN subquery that has a hash table (see InHash).
+// - It has a correlated subquery that vsql evaluates one time for each value of
+//   its outer references (see OuterCache).
 fn (e &BoundExpr) add_optimizations(mut codes []string) {
 	mut code := ''
 	if e.op == fold_op {
@@ -227,6 +231,8 @@ fn (e &BoundExpr) add_optimizations(mut codes []string) {
 	} else if plan := bound_subquery_plan(e.data) {
 		if plan.query != unsafe { nil } {
 			code = optimization_subquery_once
+		} else if !isnil(plan.outer) {
+			code = optimization_subquery_outer_cache
 		}
 	}
 	if code != '' && code !in codes {

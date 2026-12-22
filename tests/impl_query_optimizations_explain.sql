@@ -96,6 +96,12 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id I
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01, Q103-03
 -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL
 
+-- # Q103-05: The subquery is evaluated one time for each value of T.X.
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x > (SELECT COUNT(*) FROM u WHERE u.t_id = t.x)');
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT COUNT(*) FROM U WHERE U.T_ID = T.X) OPTIMIZATIONS: Q103-05
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
 -- # Q201-01 and Q203-01: Only the row with ID 2 is read, and the condition
 -- # isn't checked again.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id = 2');

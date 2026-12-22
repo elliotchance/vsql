@@ -191,7 +191,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	}
 	if !found_func.is_deterministic && !found_func.is_agg {
 		c.check_deterministic('non-deterministic function ${func_name}')!
-		c.conn.vary_subqueries(0)
+		c.conn.nondeterministic_subqueries()
 	}
 
 	if found_func.is_agg {

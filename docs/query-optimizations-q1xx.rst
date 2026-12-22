@@ -64,6 +64,10 @@ The optimizations of expressions and subqueries. See
      - An ``IN`` subquery without an outer reference reads a range of a key for
        each of its values.
 
+   * - ``Q103-05``
+     - A correlated subquery is evaluated one time for each value of its outer
+       references.
+
 Q101: Constant Expressions
 --------------------------
 
@@ -349,3 +353,35 @@ key for each of its values.
    -- STEP: 1 DESCRIPTION: Read T by its primary key where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-04, Q201-01
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT T_ID FROM U) OPTIMIZATIONS: Q103-01, Q103-03
    -- STEP: 3 DESCRIPTION: Calculate X from step 2 OPTIMIZATIONS: NULL
+
+**Q103-05**: A correlated subquery is evaluated one time for each value of its
+outer references.
+
+1. A correlated subquery has an outer reference (see Q103-01). The outer
+   references are the columns of the queries that contain it, also when they
+   are in a subquery in it. Two rows with the same values in those columns
+   have the same result of the subquery.
+2. vsql evaluates the subquery the first time for each set of values, and
+   keeps the result. A row with the same values then uses that result. A
+   ``NULL`` is a value here, so two rows with ``NULL`` use the same result.
+   Two values are the same only when they have the same data type and the
+   same text. For example, ``'a'`` and ``'A'`` are different values, also when
+   a collation makes them equal.
+3. A subquery with a function that can have a different value each time (such
+   as ``RANDOM()``), or with an aggregate function of a query that contains
+   it, is evaluated again for each row.
+4. Each statement evaluates it again. A statement keeps at most 10,000 results,
+   and at most 100,000 rows in them, for each subquery. After that, a new set
+   of values evaluates the subquery, but vsql does not keep the result.
+5. The code is on the ``FILTER`` step of a ``WHERE`` clause that has the
+   subquery. A subquery in the other parts of a query also uses this
+   optimization, but those steps do not show the code.
+6. When Q103-05 is off, the subquery is evaluated again for each row. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x > (SELECT COUNT(*) FROM u WHERE u.t_id = t.x)');
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT COUNT(*) FROM U WHERE U.T_ID = T.X) OPTIMIZATIONS: Q103-05
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL

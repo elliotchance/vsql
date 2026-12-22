@@ -851,7 +851,7 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
 		return err
 	}
 	c.conn.subquery_scopes = scopes
-	c.conn.vary_subqueries(i)
+	c.conn.add_outer_key(i, e.str(), compiled)
 
 	return BoundExpr{
 		eval_fn:      eval_outer_reference

@@ -485,8 +485,8 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 	// add_correlation_plan) is still a column reference, from "SELECT *".
 	is_column_reference := e.custom_id == '' || e.is_position_key()
 	if grouping_columns := c.grouping_columns {
-		if is_column_reference && !c.in_aggregate && !is_outer_reference
-			&& !e.is_grouping_column(grouping_columns) {
+		if is_column_reference && !c.in_aggregate && !c.in_unevaluated_argument
+			&& !is_outer_reference && !e.is_grouping_column(grouping_columns) {
 			return sqlstate_42803(e.column_str())
 		}
 
@@ -833,7 +833,7 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
 	// Compiler.aggregation_scope).
 	if c.in_aggregate {
 		c.aggregated_columns << AggregatedColumn{i, e.str(), ungrouped}
-	} else if ungrouped {
+	} else if ungrouped && !c.in_unevaluated_argument {
 		return sqlstate_42803(e.str())
 	}
 

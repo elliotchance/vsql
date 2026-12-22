@@ -389,6 +389,9 @@ the language is flagged.
    * - ``V414-02``
      - ``SLEEP``.
 
+   * - ``V414-03``
+     - ``TYPEOF``.
+
    * - ``V415``
      - Diagnostics functions (see :doc:`functions-diagnostics`).
 
@@ -1520,6 +1523,13 @@ The functions that raise an error or wait (see :doc:`functions-utility`).
    .. code-block:: sql
 
       VALUES SLEEP(0.5);
+
+3. Without Feature V414-03, "``TYPEOF``", conforming SQL language shall not
+   contain a ``<routine invocation>`` of ``TYPEOF``.
+
+   .. code-block:: sql
+
+      VALUES TYPEOF(1);
 
 V415: Diagnostics Functions
 ---------------------------

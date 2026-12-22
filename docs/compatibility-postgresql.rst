@@ -6855,7 +6855,7 @@ pg_typeof
 
 Returns the data type of a value.
 
-No equivalent.
+See :ref:`TYPEOF <functions-utility:TYPEOF>`. PostgreSQL returns a ``regtype`` (such as ``integer``) and drops the modifiers of the type, but ``TYPEOF`` returns a ``CHARACTER VARYING`` with the modifiers (such as ``NUMERIC(10, 2)``).
 
 pg_visible_in_snapshot
 ^^^^^^^^^^^^^^^^^^^^^^

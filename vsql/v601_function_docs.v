@@ -192,9 +192,10 @@ or 1 (where the result would be infinite), otherwise it's a ``22003`` error.
 		long_description:  "Returns the average value. The average of exact numbers (including integers)
 has the scale of a division (see :doc:`numbers`): at least 16 digits after the
 decimal point, truncated. For example, the average of the ``INTEGER`` values 1,
-2 and 4 is 2.3333333333333333. The average of approximate numbers and
-``DECFLOAT`` has the same type as the values. The average of intervals is
-truncated to the last field of their type.
+2 and 4 is 2.3333333333333333, and ``TYPEOF(AVG(x))`` for an ``INTEGER`` column
+is ``NUMERIC(26, 16)``. The average of approximate numbers and ``DECFLOAT`` has
+the same type as the values. The average of intervals is truncated to the last
+field of their type.
 
 A value that isn't a number or an interval (such as a ``VARCHAR``) is a
 ``42883`` error."
@@ -3225,6 +3226,16 @@ than 34 significant digits is rounded to 34, like a ``CAST`` to a
 of the result is the same as ``ROUND``, but without the extra digit.
 
 ``TRUNC`` is a vsql extension flagged by ``V403-03`` (see :doc:`sql-flagging`).'
+	},
+	FunctionDoc{
+		name:              'TYPEOF'
+		category:          'Utility'
+		short_description: 'Declared type of an expression'
+		long_description:  'Returns the declared type of ``expression`` as a character string, such as ``INTEGER``, ``DECIMAL(10, 2)`` or ``CHARACTER VARYING(10)``. It is ``Type.str``, the form that ``CAST`` and error messages use, so it has the modifiers of the type: ``TYPEOF(CAST(x AS VARCHAR(10)))`` is ``CHARACTER VARYING(10)``. (The ``DATA_TYPE`` column of ``INFORMATION_SCHEMA.COLUMNS`` has no modifiers.)
+
+The type of an expression is static, so the result is the same for every row and the argument is not evaluated: ``TYPEOF(1 / 0)`` is ``INTEGER``, not a division by zero error. A ``NULL`` still has its type (``TYPEOF(CAST(NULL AS INTEGER))`` is ``INTEGER``), but a bare ``NULL`` has no type, and the argument list needs a cast after it.
+
+``TYPEOF`` is a vsql extension flagged by ``V414-03`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'UNICODE'

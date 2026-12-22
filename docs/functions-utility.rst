@@ -282,3 +282,37 @@ constraint or a generated column.
   - SQL Server: the ``WAITFOR DELAY`` statement.
   - Oracle: the ``DBMS_SESSION.SLEEP`` procedure.
   - SQLite doesn't have one.
+
+TYPEOF
+^^^^^^
+
+.. code-block:: sql
+
+   TYPEOF(ANY) CHARACTER VARYING
+
+Returns the declared type of ``expression`` as a character string, such as ``INTEGER``, ``DECIMAL(10, 2)`` or ``CHARACTER VARYING(10)``. It is ``Type.str``, the form that ``CAST`` and error messages use, so it has the modifiers of the type: ``TYPEOF(CAST(x AS VARCHAR(10)))`` is ``CHARACTER VARYING(10)``. (The ``DATA_TYPE`` column of ``INFORMATION_SCHEMA.COLUMNS`` has no modifiers.)
+
+The type of an expression is static, so the result is the same for every row and the argument is not evaluated: ``TYPEOF(1 / 0)`` is ``INTEGER``, not a division by zero error. A ``NULL`` still has its type (``TYPEOF(CAST(NULL AS INTEGER))`` is ``INTEGER``), but a bare ``NULL`` has no type, and the argument list needs a cast after it.
+
+``TYPEOF`` is a vsql extension flagged by ``V414-03`` (see :doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES TYPEOF(1);
+  -- COL1: INTEGER
+
+  VALUES TYPEOF(CAST(NULL AS INTEGER));
+  -- COL1: INTEGER
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - PostgreSQL: ``pg_typeof``, which returns a ``regtype`` without the modifiers.
+  - DuckDB: ``typeof``, which has the modifiers.
+  - SQLite: ``typeof``, which is the storage class of the value (such as
+    ``'integer'``), not the declared type.
+  - MySQL, SQL Server and Oracle: none.

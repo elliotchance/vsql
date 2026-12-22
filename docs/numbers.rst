@@ -166,7 +166,9 @@ as ``9000 * 8``, isn't out of range.
 
 The precision and scale of a ``NUMERIC`` literal are taken directly from the
 literal, so ``1.0`` (a ``NUMERIC(2, 1)``) and ``1.00`` (a ``NUMERIC(3, 2)``)
-are equal in value but have different types.
+are equal in value but have different types. ``TYPEOF`` shows the type of a
+literal: ``TYPEOF(1.0)`` is ``NUMERIC(2, 1)`` and ``TYPEOF(1.00)`` is
+``NUMERIC(3, 2)``.
 
 An integer can also be hexadecimal (``0x``), octal (``0o``) or binary (``0b``),
 in either case, such as ``0xFF``, ``0o17`` and ``0b1010``. It has the same type
@@ -310,7 +312,8 @@ scale of the two operands, if that's more), so that dividing small numbers
 doesn't lose most of the result, like PostgreSQL, which keeps at least 16
 significant digits. The result is truncated, not rounded. The integer part has
 room for the largest possible quotient, which is when the divisor is
-``10^-s2``. Two integers are divided as integers, so ``7 / 2`` is ``3``.
+``10^-s2``. Two integers are divided as integers, so ``7 / 2`` is ``3``, and
+``TYPEOF(7 / 2)`` is ``INTEGER``.
 
 Decimal Floating-Point Numbers
 ------------------------------

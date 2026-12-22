@@ -756,7 +756,7 @@ typeof
 
 Returns the storage class of a value: null, integer, real, text or blob.
 
-No equivalent.
+See :ref:`TYPEOF <functions-utility:TYPEOF>`. SQLite returns the storage class of the value (such as ``'integer'``), but ``TYPEOF`` returns the declared type of the expression (such as ``INTEGER``).
 
 unhex
 ^^^^^

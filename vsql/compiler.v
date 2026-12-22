@@ -50,6 +50,10 @@ mut:
 	// ISO/IEC 9075-2:2023, 7.16, <query specification>, Conformance Rules, 3
 	grouping_columns ?[]Column
 	in_aggregate     bool
+	// in_unevaluated_argument is set while it compiles an argument that its
+	// function does not evaluate (see TYPEOF). A column reference then does
+	// not have to be a grouping column, because its value is never used.
+	in_unevaluated_argument bool
 	// recursive_refs is the number of the column references that it compiled
 	// to a recursive column (see Column.recursive).
 	recursive_refs int
@@ -563,6 +567,7 @@ type BoundData = AtTimeZoneData
 	| TransliterationData
 	| TrimData
 	| Type
+	| TypeofData
 	| UniqueData
 	| Value
 	| bool

@@ -50,7 +50,7 @@
 5.2/CR/3                 implemented  vsql/lexer.v tests/std_2_5_2_bracketed_comments.sql
 5.2/CR/4                 implemented  vsql/lexer.v tests/std_2_5_2_unicode_escapes.sql
 5.2/CR/5                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
-5.2/CR/6                 n/a          - - a length with P is always longer than the maximum (1125899906842623)
+5.2/CR/6                 implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_large_object_length.sql
 # 5.3, <literal>
 5.3                      implemented  vsql/std_2_5_3_literal.v tests/std_2_5_3_literal.sql
 5.3/SR/1                 implemented  vsql/lexer.v tests/std_2_5_3_literal.sql

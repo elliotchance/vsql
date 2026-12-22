@@ -38,22 +38,45 @@ SELECT column_name, character_maximum_length, character_octet_length FROM inform
 -- COLUMN_NAME: C CHARACTER_MAXIMUM_LENGTH: 2147483647 CHARACTER_OCTET_LENGTH: 2147483647
 -- COLUMN_NAME: D CHARACTER_MAXIMUM_LENGTH: 2147483647 CHARACTER_OCTET_LENGTH: 2147483647
 
--- # The length can't be more than 1125899906842623 (6.1, Syntax Rules, 17), so
--- # 1024T and anything with P (1125899906842624) is too long.
-CREATE TABLE t (a CLOB(1024T));
--- error 42601: syntax error: CHARACTER LARGE OBJECT length must not be greater than 1125899906842623
+-- # P is 1125899906842624, so the longest length with P is 8191P.
+/* types */
+CREATE TABLE t (a CLOB(1P), b BLOB(8191 p), c BLOB(9223372036854775807));
+INSERT INTO t VALUES ('a', X'01', X'02');
+SELECT * FROM t;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- A: a (CHARACTER LARGE OBJECT(1125899906842624)) B: 01 (BINARY LARGE OBJECT(9222246136947933184)) C: 02 (BINARY LARGE OBJECT(9223372036854775807))
 
-CREATE TABLE t (a BLOB(1125899906842624));
--- error 42601: syntax error: BINARY LARGE OBJECT length must not be greater than 1125899906842623
+-- # The multiplier P is Feature T044 (5.2, Conformance Rules, 6).
+/* flags */
+VALUES CAST(X'01' AS BLOB(2P));
+-- #flags F641, F661, T021, T044, T045
+-- COL1: 01
 
-CREATE TABLE t (a BLOB(1 P));
--- error 42601: syntax error: BINARY LARGE OBJECT length must not be greater than 1125899906842623
+-- # A concatenation is never longer than the maximum length.
+/* types */
+VALUES CAST('a' AS CLOB(8191P)) || CAST('b' AS CLOB(8191P));
+VALUES CAST(X'01' AS BLOB(8191P)) || CAST(X'02' AS BLOB(1P));
+VALUES CAST('a' AS CLOB(1P)) || CAST('b' AS CLOB(1P));
+-- COL1: ab (CHARACTER LARGE OBJECT)
+-- COL1: 0102 (BINARY LARGE OBJECT)
+-- COL1: ab (CHARACTER LARGE OBJECT(2251799813685248))
+
+-- # The length can't be more than 9223372036854775807 (6.1, Syntax Rules, 17).
+CREATE TABLE t (a CLOB(8192P));
+-- error 42601: syntax error: CHARACTER LARGE OBJECT length must not be greater than 9223372036854775807
+
+CREATE TABLE t (a BLOB(9223372036854775808));
+-- error 42601: syntax error: BINARY LARGE OBJECT length must not be greater than 9223372036854775807
 
 CREATE TABLE t (a BLOB(99999P));
--- error 42601: syntax error: BINARY LARGE OBJECT length must not be greater than 1125899906842623
+-- error 42601: syntax error: BINARY LARGE OBJECT length must not be greater than 9223372036854775807
 
 CREATE TABLE t (a CLOB(99999999999999999999));
--- error 42601: syntax error: CHARACTER LARGE OBJECT length must not be greater than 1125899906842623
+-- error 42601: syntax error: CHARACTER LARGE OBJECT length must not be greater than 9223372036854775807
+
+CREATE TABLE t (a CLOB(99999999999999999999K));
+-- error 42601: syntax error: CHARACTER LARGE OBJECT length must not be greater than 9223372036854775807
 
 -- # The length must be at least 1 (6.1, Syntax Rules, 12), and only K, M, G, T
 -- # and P are multipliers.

@@ -1258,7 +1258,7 @@ Optional Features
    * - ✅ **T043**
      - **Multiplier T**
 
-   * - ⭕ **T044**
+   * - ✅ **T044**
      - **Multiplier P**
 
    * - ✅ **T045**

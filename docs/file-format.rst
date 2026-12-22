@@ -391,7 +391,12 @@ followed by the *Data*. The format of the data is different for each *Kind*.
     - `Free Page`_
 
 The maximum value of *Used* is 65535. Thus, this is also the maximum size of a
-page. The default page size for new files is 4096 bytes. [1]_
+page. The default page size for new files is 16384 bytes (before v1.11, it was
+4096 bytes). [1]_
+
+Each version of vsql reads the page size from the *Header*. Thus, each version
+can open a file with pages of any size. A file always keeps the page size that
+it had when vsql created it.
 
 Thus, an empty page has a *Used* of 16, and a full page has a *Used* that is
 equal to the page size.

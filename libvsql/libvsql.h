@@ -428,8 +428,8 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_ATTR_VSQL_LOCK_TIMEOUT         11100 /* milliseconds, 5000 */
 #define SQL_ATTR_VSQL_CREATE_INDEX_TIMEOUT 11101 /* milliseconds, 60000 */
 #define SQL_ATTR_VSQL_ISOLATION_LEVEL      11102 /* SQL_TRANSACTION_SERIALIZABLE */
-#define SQL_ATTR_VSQL_CACHE_SIZE           11103 /* pages, 2000 */
-#define SQL_ATTR_VSQL_PAGE_SIZE            11104 /* octets, 4096 */
+#define SQL_ATTR_VSQL_CACHE_SIZE           11103 /* pages, 500 */
+#define SQL_ATTR_VSQL_PAGE_SIZE            11104 /* octets, 16384 */
 #define SQL_ATTR_VSQL_FULL_FSYNC           11105 /* SQL_FALSE */
 
 /*

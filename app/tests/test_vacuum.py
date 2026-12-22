@@ -103,7 +103,7 @@ def test_vacuum_file(page, db_file, make_file, start_app):
     # The size of each file is next to its heading. Vacuum in the menu of a file
     # is only that file (the catalog is delimited, it's named after the file),
     # and makes it smaller after rows are deleted.
-    rows = ', '.join(f"({i}, '{'x' * 400}')" for i in range(2000))
+    rows = ', '.join(f"({i}, '{'x' * 400}')" for i in range(4000))
     other_file = make_file('other.vsql', f'CREATE TABLE t (x INT, s VARCHAR(500)); INSERT INTO t VALUES {rows};')
     ui = AppPage(page, start_app(db_file, other_file))
     expect(ui.file_size('db')).to_have_text(size)

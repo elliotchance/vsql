@@ -133,18 +133,23 @@ The options are:
     - Description
 
   * - ``page_size``
-    - ``4096``
+    - ``16384``
     - The size of each page in bytes, which must be more than 16 and at most
       65535. It's only used for a new file or a ``:memory:`` database, since a
-      file always uses the page size it was created with.
+      file always uses the page size it was created with. A larger page makes
+      the B-tree less deep, so a statement reads fewer pages. Before v1.11, the
+      default was ``4096``. To use the larger pages for a file made before
+      that, dump it and load it into a new file (see :doc:`cli-out` and
+      :doc:`cli-in`).
 
   * - ``cache_size``
-    - ``2000``
+    - ``500``
     - The number of pages of a file that are kept in memory (8 MiB with the
       default ``page_size``), so that a page that's used again doesn't need to
       be read from the file again. ``0`` doesn't keep any. The pages are kept
       for the next statement, unless another connection changed the file in
-      between.
+      between. A file from before v1.11 can have pages of 4096 bytes, then
+      ``2000`` keeps 8 MiB.
 
   * - ``lock_timeout``
     - 5 seconds

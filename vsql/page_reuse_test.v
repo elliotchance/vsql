@@ -22,7 +22,10 @@ fn test_page_reuse() ! {
 		}
 
 		rand.seed([u32(1736), 1])
-		mut db := open(file_name)!
+		// The sizes below are for pages of 4 KiB.
+		mut options := default_connection_options()
+		options.page_size = 4096
+		mut db := open_database(file_name, options)!
 		db.query('CREATE TABLE t (id INT PRIMARY KEY, round INT, body VARCHAR(200))')!
 		mut sizes := []i64{}
 		mut used := map[int]bool{}

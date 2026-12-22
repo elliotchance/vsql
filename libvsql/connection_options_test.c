@@ -20,8 +20,8 @@ UTEST_F(env, connection_options_defaults) {
             60000);
   EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_ISOLATION_LEVEL),
             SQL_TRANSACTION_SERIALIZABLE);
-  EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_CACHE_SIZE), 2000);
-  EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_PAGE_SIZE), 4096);
+  EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_CACHE_SIZE), 500);
+  EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_PAGE_SIZE), 16384);
   EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_FULL_FSYNC), SQL_FALSE);
 }
 
@@ -69,7 +69,7 @@ UTEST_F(env, connection_options_invalid) {
     EXPECT_EQ(set_attr(dbc, values[i].attribute, values[i].value), SQL_ERROR);
     EXPECT_STATE(SQL_HANDLE_DBC, dbc, "HY024");
   }
-  EXPECT_EQ(get_attr(dbc, SQL_ATTR_VSQL_PAGE_SIZE), 4096);
+  EXPECT_EQ(get_attr(dbc, SQL_ATTR_VSQL_PAGE_SIZE), 16384);
 
   EXPECT_EQ(SQLSetConnectAttr(dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, NULL, 0),
             SQL_ERROR);

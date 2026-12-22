@@ -191,9 +191,10 @@ Big Values
 ----------
 
 vsql divides a value that is larger than half a page into blob and fragment
-objects (see :doc:`file-format`). The default page size is 4096 bytes. Thus,
-vsql divides each value of the ``big`` suite into 512 to 5,120 objects. This
-measures how quickly vsql stores large values and puts them together again.
+objects (see :doc:`file-format`). The default page size is 16384 bytes. Thus,
+vsql divides each value of the ``big`` suite into approximately 130 to 1,300
+objects. This measures how quickly vsql stores large values and puts them
+together again.
 
 The size of each value is random, from 1 MiB to 10 MiB. But the size of the
 last value is only the remaining part of ``-size``. The sizes come from a fixed

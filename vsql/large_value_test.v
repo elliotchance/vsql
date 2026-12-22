@@ -20,6 +20,14 @@ fn large_value_path(name string) string {
 	return os.join_path(os.temp_dir(), 'vsql-large-value-${name}-${os.getpid()}.vsql')
 }
 
+// large_value_open opens the file with pages of 4 KiB. Then a value of a few
+// thousand bytes is a large value.
+fn large_value_open(path string) !&Connection {
+	mut options := default_connection_options()
+	options.page_size = 4096
+	return open_database(path, options)
+}
+
 fn remove_large_value_files(path string) {
 	os.rm(path) or {}
 	os.rm(session_path(path)) or {}
@@ -36,7 +44,7 @@ fn test_large_value_is_read_when_needed() ! {
 		remove_large_value_files(path)
 	}
 
-	mut db := open(path)!
+	mut db := large_value_open(path)!
 	defer {
 		db.close()
 	}
@@ -99,7 +107,7 @@ fn test_large_value_lifetime() ! {
 		remove_large_value_files(path)
 	}
 
-	mut db := open(path)!
+	mut db := large_value_open(path)!
 	defer {
 		db.close()
 	}
@@ -140,11 +148,11 @@ fn test_large_value_removed_before_read() ! {
 		remove_large_value_files(path)
 	}
 
-	mut db1 := open(path)!
+	mut db1 := large_value_open(path)!
 	defer {
 		db1.close()
 	}
-	mut db2 := open(path)!
+	mut db2 := large_value_open(path)!
 	defer {
 		db2.close()
 	}

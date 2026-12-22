@@ -153,7 +153,9 @@ fn (mut p Parser) user_defined_type_definition() !UserDefinedTypeDefinition {
 	p.expect(token_type)!
 	name := p.distinct_type_name()!
 	p.expect(token_as)!
-	typ := p.data_type()!
+	// The source type can be a domain or a distinct type here, but only so that
+	// vsql can say that it must be a predefined type.
+	typ := p.collated_data_type(true, true)!
 	// The representation of a distinct type is a <predefined type>.
 	//
 	// ISO/IEC 9075-2:2023, 11.51, <user-defined type definition>, Syntax Rules, 5.a

@@ -102,6 +102,15 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x >
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT COUNT(*) FROM U WHERE U.T_ID = T.X) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
+-- # Q103-06: The subquery finds the rows of M with the same T_ID in a hash
+-- # table of the result of M.
+SELECT step, description, optimizations FROM EXPLAIN('WITH m AS (SELECT id, t_id FROM u) SELECT id FROM m AS a WHERE (SELECT COUNT(*) FROM m AS b WHERE b.t_id = a.t_id) > 1');
+-- STEP: 1 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Calculate ID, T_ID from step 1 OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as A OPTIMIZATIONS: NULL
+-- STEP: 4 DESCRIPTION: Keep the rows of step 3 where (SELECT COUNT(*) FROM (SELECT ID, T_ID FROM U) AS B WHERE B.T_ID = A.T_ID) > 1 OPTIMIZATIONS: Q103-05, Q103-06
+-- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL
+
 -- # Q201-01 and Q203-01: Only the row with ID 2 is read, and the condition
 -- # isn't checked again.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id = 2');

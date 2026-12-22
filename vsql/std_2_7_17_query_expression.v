@@ -88,6 +88,9 @@ struct WithResult {
 mut:
 	done bool
 	rows []Row
+	// hash_tables are the hash tables of the rows, by WithLookup.key. vsql
+	// makes each of them again when it runs the query again (see Plan.execute).
+	hash_tables map[string]WithHashTable
 }
 
 // A RecursiveQuery is a <with list element> of a WITH RECURSIVE. All of the

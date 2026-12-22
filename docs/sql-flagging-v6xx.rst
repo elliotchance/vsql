@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 V6XX: Objects of the Database
 =============================
 

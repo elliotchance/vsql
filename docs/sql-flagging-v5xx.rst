@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 V5XX: PostgreSQL Compatibility
 ==============================
 

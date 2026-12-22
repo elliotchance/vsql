@@ -111,8 +111,8 @@ grep -rniE 'the_name|TXXX' docs vsql libvsql tests README.md
 
 ### Comments and text
 
-- Comments, and each page that starts with `.. vernacular: checked`, are in
-  Simplified Technical English. CI checks them. Write short sentences, with no
+- Comments, the pages of `docs/` and the README are in Simplified Technical
+  English. CI checks them. Write short sentences, with no
   contractions and no Latin abbreviations ("e.g.", "i.e."). Write "lets" or
   "permits", not "allows".
 - `vernacular.baseline` is only for bugs of vernacular. Do not add your own errors

@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 V1XX: Statements of the Standard
 ================================
 

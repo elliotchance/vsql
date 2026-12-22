@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 ISO/IEC 9075-11:2006 (Information and Definition Schemas)
 =========================================================
 

@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Fuzzy Matching Functions
 ========================
 

@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 SQLite3 Functions
 =================
 

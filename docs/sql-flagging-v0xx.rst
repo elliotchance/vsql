@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 V0XX: Statements That Are not in the Standard
 =============================================
 

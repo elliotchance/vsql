@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Q2XX: Access Paths
 ==================
 

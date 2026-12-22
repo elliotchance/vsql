@@ -114,6 +114,51 @@ fn test_page_size_limits() ! {
 	assert result.next()?.get_int('L')! == 60000
 }
 
+// A new file has pages of 16 KiB. A file with pages of 4 KiB (the default
+// before v1.11) keeps them, and still opens and changes with the default
+// options.
+fn test_default_page_size() ! {
+	assert default_connection_options().page_size == 16384
+
+	path := os.join_path(os.temp_dir(), 'vsql-default-page-size-${os.getpid()}.vsql')
+	old_path := os.join_path(os.temp_dir(), 'vsql-old-page-size-${os.getpid()}.vsql')
+	defer {
+		for name in [path, old_path] {
+			os.rm(name) or {}
+			os.rm(session_path(name)) or {}
+		}
+	}
+
+	mut db := open(path)!
+	db.query('CREATE TABLE t (x INT)')!
+	db.close()
+	mut file := os.open(path)!
+	assert read_header(mut file)!.page_size == 16384
+	file.close()
+
+	mut options := default_connection_options()
+	options.page_size = 4096
+	db = open_database(old_path, options)!
+	db.query('CREATE TABLE t (x INT PRIMARY KEY, s VARCHAR(100))')!
+	db.query("INSERT INTO t (x, s) VALUES (1, 'one')")!
+	db.close()
+
+	db = open(old_path)!
+	for i in 2 .. 200 {
+		db.query("INSERT INTO t (x, s) VALUES (${i}, '${'x'.repeat(90)}')")!
+	}
+	mut result := db.query('SELECT COUNT(*) AS c, SUM(x) AS s FROM t')!
+	row := result.next()?
+	assert row.get_int('C')! == 199
+	assert row.get_int('S')! == 19900
+	db.close()
+	file = os.open(old_path)!
+	header := read_header(mut file)!
+	file.close()
+	assert header.page_size == 4096
+	assert (os.file_size(old_path) - header_size) % 4096 == 0
+}
+
 // A cache_size of 0 reads every page from the file.
 fn test_page_cache_off() ! {
 	path := os.join_path(os.temp_dir(), 'vsql-sql-test-cache-off-${os.getpid()}.vsql')

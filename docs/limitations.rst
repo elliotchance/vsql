@@ -19,7 +19,7 @@ File
     - Limit
 
   * - The default page size (for a new file)
-    - 4096 bytes
+    - 16384 bytes (16 KiB)
 
   * - The maximum page size (for a new file)
     - 65535 bytes (64 KB)
@@ -28,7 +28,7 @@ File
     - 2147483647 (~2.1 billion)
 
   * - The maximum file size (with the default page size)
-    - 8 TB
+    - 32 TB
 
   * - The maximum file size (with the maximum page size)
     - 128 TB

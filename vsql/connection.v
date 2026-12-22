@@ -2042,7 +2042,13 @@ pub struct ConnectionOptions {
 pub mut:
 	// page_size is the size of each page in bytes, which must be more than 16
 	// and at most 65535. It is only used for ``:memory:`` databases and new
-	// files, a file always uses the page size it was created with.
+	// files, a file always uses the page size it was created with. The default
+	// is 16384 (16 KiB). Before v1.11, the default was 4096 (4 KiB).
+	//
+	// A larger page has more keys, so the B-tree has fewer levels and a search
+	// reads fewer pages. A scan also reads fewer pages. On a disk that must
+	// seek, a read of 16 KiB takes approximately the same time as a read of 4
+	// KiB.
 	page_size int
 	// mutex protects a file that more than one connection in the same process
 	// opens. vsql (with the default options) gives these protections for
@@ -2071,9 +2077,12 @@ pub mut:
 	// cache_size is the number of pages of a file that vsql keeps in memory.
 	// When vsql uses a page again (such as for a scan or a search of the
 	// B-tree), it then does not read the page from the file again. The default
-	// is 2000 (8 MiB with the default page_size). 0 does not keep any. vsql
+	// is 500 (8 MiB with the default page_size). 0 does not keep any. vsql
 	// keeps the pages for the next statement, unless another connection changed
 	// the file in between.
+	//
+	// A file from before v1.11 can have pages of 4 KiB. Then 500 pages are only
+	// 2 MiB, and a cache_size of 2000 keeps 8 MiB.
 	cache_size int
 	// lock_timeout is how long a SERIALIZABLE transaction (and a statement that
 	// changes the database outside of a transaction) waits for another
@@ -2122,10 +2131,10 @@ pub mut:
 // and the correct base for your own options. See ConnectionOptions.
 pub fn default_connection_options() ConnectionOptions {
 	return ConnectionOptions{
-		page_size:            4096
+		page_size:            16384
 		mutex:                sync.new_rwmutex()
 		create_index_timeout: 60 * time.second
-		cache_size:           2000
+		cache_size:           500
 		lock_timeout:         5 * time.second
 	}
 }

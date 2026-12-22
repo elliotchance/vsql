@@ -125,6 +125,14 @@ fn test_duplicate_column_names() ! {
 	}
 }
 
+// open_small_pages opens a new file with pages of 4 KiB (the default before
+// v1.11). Then the rows of a few hundred bytes of the tests below split pages.
+fn open_small_pages(file_name string) !&Connection {
+	mut options := default_connection_options()
+	options.page_size = 4096
+	return open_database(file_name, options)
+}
+
 fn test_empty_pages_after_rollback() ! {
 	file_name := 'test_empty_pages_after_rollback.vsql'
 	if os.exists(file_name) {
@@ -133,7 +141,7 @@ fn test_empty_pages_after_rollback() ! {
 
 	// A ROLLBACK of sufficient rows leaves some empty leaf pages in the
 	// B-tree.
-	mut db := open(file_name)!
+	mut db := open_small_pages(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(200), PRIMARY KEY (id))')!
 	db.query('START TRANSACTION')!
 	for i in 0 .. 60 {
@@ -154,7 +162,7 @@ fn test_split_with_stale_parent_key() ! {
 	// When vsql deletes the first row of a page, the old key stays in the
 	// parent. A new first row that splits the page must replace that key. If
 	// it adds a second key for the same page, the page shows two times.
-	mut db := open(file_name)!
+	mut db := open_small_pages(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(1000), PRIMARY KEY (id))')!
 	for i in 2 .. 41 {
 		db.query("INSERT INTO t (id, s) VALUES (${i}, '${'y'.repeat(200)}')")!
@@ -174,7 +182,7 @@ fn test_rollback_after_split() ! {
 
 	// The INSERTs that are rolled back split pages, so some of the rows are on
 	// the new pages of the split. ROLLBACK must also remove those rows.
-	mut db := open(file_name)!
+	mut db := open_small_pages(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(900), PRIMARY KEY (id))')!
 	for i in 0 .. 10 {
 		db.query("INSERT INTO t (id, s) VALUES (${i}, '${'y'.repeat(300)}')")!
@@ -197,7 +205,7 @@ fn test_large_rows() ! {
 
 	// The B-tree moves a row that is larger than half a page to blob storage.
 	// When vsql reads the row, it must put the parts together again.
-	mut db := open(file_name)!
+	mut db := open_small_pages(file_name)!
 	db.query('CREATE TABLE t (id INT NOT NULL, s VARCHAR(20000), PRIMARY KEY (id))')!
 	db.query("INSERT INTO t (id, s) VALUES (1, '${'a'.repeat(5000)}')")!
 	db.query("INSERT INTO t (id, s) VALUES (2, '${'b'.repeat(100)}')")!
@@ -227,7 +235,7 @@ fn test_large_rows() ! {
 	defer {
 		f.close()
 	}
-	mut pager := new_file_pager(mut f, default_connection_options().page_size, 0, 0)!
+	mut pager := new_file_pager(mut f, 4096, 0, 0)!
 	for i in 0 .. pager.total_pages() {
 		page := pager.fetch_page(i)!
 		if page.kind == kind_leaf {

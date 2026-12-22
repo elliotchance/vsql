@@ -59,7 +59,7 @@ mut:
 	// as CREATE TABLE or DROP TABLE. A connection (even if it is the only
 	// connection) reads the schema again only if the schema changed.
 	schema_version int
-	// The page_size is the size of each page in bytes. The default is 4096
+	// The page_size is the size of each page in bytes. The default is 16384
 	// bytes (see ConnectionOptions.page_size).
 	page_size int
 	// The root_page is the number of the page at the top of the B-tree. Page 0

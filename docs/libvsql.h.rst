@@ -1046,12 +1046,12 @@ Each is an :c:type:`SQLINTEGER`.
 
 .. c:macro:: SQL_ATTR_VSQL_CACHE_SIZE
 
-   ``11103``: pages, 2000
+   ``11103``: pages, 500
 
 
 .. c:macro:: SQL_ATTR_VSQL_PAGE_SIZE
 
-   ``11104``: octets, 4096
+   ``11104``: octets, 16384
 
 
 .. c:macro:: SQL_ATTR_VSQL_FULL_FSYNC

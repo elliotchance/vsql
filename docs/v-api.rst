@@ -1047,6 +1047,7 @@ ExternalFunction
       	return_type Type
       	called_on_null_input bool
       	external_name string
+      	security string
       }
 
    An :vtype:`ExternalFunction` is a function that :vfunc:`Connection.create_function` registers
@@ -1078,6 +1079,14 @@ ExternalFunction
 
       :vfield:`external_name <ExternalFunction.external_name>` is the name of the external routine, which is the name of
       the function unless it has EXTERNAL NAME.
+
+   .. vfield:: ExternalFunction.security string
+
+      security is the external security characteristic: DEFINER, INVOKER or
+      IMPLEMENTATION DEFINED (the default). vsql does not have users yet, so
+      the function runs the same for each security.
+
+      ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 6.b
 
 FileAccess
 ~~~~~~~~~~

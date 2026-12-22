@@ -152,3 +152,25 @@ UTEST_F(db, 6_22_fetch_scroll_empty) {
   EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, 1),
             SQL_NO_DATA);
 }
+
+/* An absolute position before the first row, but by not more than the rowset
+ * size, is the first rowset. */
+UTEST_F(db, 6_22_fetch_scroll_absolute_before_first_rowset) {
+  SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
+  SQLINTEGER x[2];
+
+  ASSERT_EQ(SQLSetDescField(ard, 0, SQL_DESC_ARRAY_SIZE, INTEGER_VALUE(2), 0),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_SCROLLABLE,
+                           INTEGER_VALUE(SQL_SCROLLABLE), 0),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2, 3, 4, 5"), SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLBindCol(utest_fixture->stmt, 1, SQL_INTEGER, x, sizeof(x[0]), NULL),
+      SQL_SUCCESS);
+
+  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, -7),
+            SQL_SUCCESS);
+  EXPECT_EQ(x[0], 1);
+  EXPECT_EQ(x[1], 2);
+}

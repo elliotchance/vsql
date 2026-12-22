@@ -76,9 +76,7 @@ fn sql_alloc_handle(handle_type i16, input_handle SQLInteger, output_handle &SQL
 
 			// - 3.c.vi, 3.d.vi. The SQL-connection becomes the current
 			// SQL-connection (see implicit_set_connection).
-			implicit_set_connection(ih) or {
-				return set_zero(output_handle, dbc.diag.error(err))
-			}
+			implicit_set_connection(ih)
 
 			// - 3.c.ix, 3.c.x, 3.c.xi. A new statement gets its own ARD, APD,
 			// IRD and IPD (see new_stmt).

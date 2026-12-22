@@ -30,3 +30,13 @@ UTEST_F(db, 6_29_get_cursor_name_truncated) {
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01004");
   EXPECT_STREQ((char *)name, "SQL");
 }
+
+/* The BufferLength must not be negative. */
+UTEST_F(db, 6_29_get_cursor_name_negative_buffer_length) {
+  SQLCHAR name[32];
+  SQLSMALLINT length;
+
+  EXPECT_EQ(SQLGetCursorName(utest_fixture->stmt, name, -1, &length),
+            SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY090");
+}

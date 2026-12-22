@@ -175,14 +175,13 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 		}
 	}
 
-	if errors.len > 0 {
-		for err in errors[..errors.len - 1] {
-			diag.error(err)
-		}
-		return errors.last()
+	// Each error is a status record. The last one is the error of EndTran.
+	mut code := sql_success
+	for err in errors {
+		code = diag.error(err)
 	}
 
-	return sql_success
+	return code
 }
 
 // rollback_branches rolls back the other branches of the SQL-transaction of the

@@ -94,3 +94,10 @@ UTEST(libvsql, 6_3_alloc_handle_desc_unallocated_connection) {
   EXPECT_EQ(SQLAllocHandle(SQL_HANDLE_DESC, 999999, &desc), SQL_INVALID_HANDLE);
   EXPECT_EQ(desc, 0);
 }
+
+/* The OutputHandle of a statement cannot be a null pointer. */
+UTEST_F(db, 6_3_alloc_handle_stmt_null_output_handle) {
+  EXPECT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, NULL),
+            SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY009");
+}

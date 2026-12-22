@@ -237,13 +237,7 @@ fn origin(value string) string {
 // - 12.j. The SERVER_NAME (and CONNECTION_NAME, which is the same) of the
 // SQL-connection, or a zero-length string for an SQL-environment.
 fn server_name(handle_type i16, h i64) string {
-	dbc := match handle_type {
-		sql_handle_dbc { dbcs[h] or { return '' } }
-		sql_handle_stmt { dbcs[(stmts[h] or { return '' }).dbc] or { return '' } }
-		sql_handle_desc { dbcs[(descs[h] or { return '' }).dbc] or { return '' } }
-		else { return '' }
-	}
-
+	dbc := dbcs[handle_dbc(handle_type, h)] or { return '' }
 	return dbc.server_name
 }
 
@@ -252,14 +246,13 @@ fn server_name(handle_type i16, h i64) string {
 // includes an SQL-transaction that StartTran started for the SQL-environment
 // before any of its connections executed a statement.
 fn transaction_active(handle_type i16, h i64) bool {
-	for dh, dbc in dbcs {
-		matches := match handle_type {
-			sql_handle_env { dbc.env == h }
-			sql_handle_dbc { dh == h }
-			sql_handle_desc { dh == (descs[h] or { return false }).dbc }
-			else { dh == (stmts[h] or { return false }).dbc }
+	if handle_type != sql_handle_env {
+		if connection_active(handle_dbc(handle_type, h)) {
+			return true
 		}
-		if matches && connection_active(dh) {
+	}
+	for dh, dbc in dbcs {
+		if handle_type == sql_handle_env && dbc.env == h && connection_active(dh) {
 			return true
 		}
 	}
@@ -271,7 +264,8 @@ fn transaction_active(handle_type i16, h i64) bool {
 // has an active SQL-transaction, which makes it an active SQL-connection
 // (ISO/IEC 9075-2:2023, 4.44, SQL-connections).
 fn connection_active(dh i64) bool {
-	if mut conn := (dbcs[dh] or { return false }).conn {
+	mut dbc := dbcs[dh] or { return false }
+	if mut conn := dbc.conn {
 		return conn.in_transaction()
 	}
 	return false

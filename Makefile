@@ -1,4 +1,4 @@
-.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test libvsql-coverage libvsql-coverage-uncovered module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -529,11 +529,43 @@ embed-test: $(LIBVSQL) $(VSQL_BIN)
 	$(LIBVSQL_CXX) libvsql/embed/test.c -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/embed-test-cpp
 	bin/embed-test-cpp
 
-# libvsql-test is libvsql-c-test and the check of libvsql.h's constants, which
-# needs V. libvsql-c-test is only the C tests, so amalgamation-test can run it
-# without V.
-libvsql-test: libvsql-c-test
+# libvsql-test is libvsql-c-test, the check of libvsql.h's constants and
+# libvsql-coverage, which need V. libvsql-c-test is only the C tests, so
+# amalgamation-test can run it without V.
+libvsql-test: libvsql-c-test libvsql-coverage
 	v run scripts/check-libvsql-constants.vsh
+
+# libvsql-coverage builds libvsql with V's coverage (in bin/coverage/), runs the
+# C tests and programs of libvsql-c-test with it, and fails unless they cover
+# every line of libvsql/. It's skipped with COVERAGE=0, and on Windows, where
+# the release build of the DLL is the only one.
+LIBVSQL_COVERAGE = bin/coverage/$(notdir $(LIBVSQL))
+LIBVSQL_COVERAGE_LINK = -Lbin/coverage -lvsql -Wl,-rpath,$(CURDIR)/bin/coverage
+LIBVSQL_COVERAGE_SKIP = $(filter 0,$(COVERAGE))$(filter Windows_NT,$(OS))
+
+libvsql-coverage:
+ifeq ($(LIBVSQL_COVERAGE_SKIP),)
+	rm -rf coverage/libvsql-data bin/coverage
+	mkdir -p bin/coverage
+	$(V) $(V3_OPTIONS) -enable-globals -shared $(call COVERAGE_OPTIONS,coverage/libvsql-data) $(BUILD_OPTIONS) -o bin/coverage/libvsql libvsql
+ifeq ($(shell uname),Darwin)
+	install_name_tool -id @rpath/libvsql.dylib $(LIBVSQL_COVERAGE)
+endif
+	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
+	bin/coverage/libvsql-test
+	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-first-call
+	bin/coverage/libvsql-first-call
+	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/coverage/libvsql-load-thread
+	bin/coverage/libvsql-load-thread $(LIBVSQL_COVERAGE)
+	$(V) cover coverage/libvsql-data --filter "$(CURDIR)/libvsql/" --lcov coverage/libvsql.lcov > /dev/null
+	$(call coverage_summary,coverage/libvsql.lcov,libvsql test,libvsql-coverage-uncovered)
+	$(call verify_full_coverage,coverage/libvsql.lcov)
+endif
+
+# libvsql-coverage-uncovered prints each line that the last "make
+# libvsql-coverage" didn't cover.
+libvsql-coverage-uncovered:
+	$(call coverage_uncovered,coverage/libvsql.lcov,libvsql-coverage)
 
 libvsql-c-test: $(LIBVSQL)
 	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test

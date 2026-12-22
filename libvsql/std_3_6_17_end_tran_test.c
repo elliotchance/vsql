@@ -386,3 +386,107 @@ UTEST_F(env, 6_17_end_tran_commit_after_rollback) {
   EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
   remove("libvsql_end_tran_test.vsql");
 }
+
+#define BRANCH_ACTIVE(dbc)                                                     \
+  diag_int(SQL_HANDLE_DBC, dbc, SQL_DIAG_TRANSACTION_ACTIVE)
+
+/* A commit of more than one branch skips a connection that does not have an
+ * active branch. */
+UTEST_F(env, 6_17_end_tran_commit_inactive_connection) {
+  SQLHDBC dbc2, dbc3;
+  SQLHSTMT stmt2, stmt3;
+
+  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocConnect(utest_fixture->env, &dbc2), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocConnect(utest_fixture->env, &dbc3), SQL_SUCCESS);
+  ASSERT_EQ(connect_memory(dbc2), SQL_SUCCESS);
+  ASSERT_EQ(connect_memory(dbc3), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocStmt(dbc2, &stmt2), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocStmt(dbc3, &stmt3), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt2, "VALUES 1"), SQL_SUCCESS);
+  ASSERT_EQ(SQLCloseCursor(stmt2), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt3, "VALUES 1"), SQL_SUCCESS);
+
+  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
+            SQL_SUCCESS);
+  EXPECT_EQ(BRANCH_ACTIVE(dbc2), 0);
+  EXPECT_EQ(BRANCH_ACTIVE(dbc3), 0);
+
+  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt3), SQL_SUCCESS);
+  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt2), SQL_SUCCESS);
+  EXPECT_EQ(SQLDisconnect(dbc3), SQL_SUCCESS);
+  EXPECT_EQ(SQLDisconnect(dbc2), SQL_SUCCESS);
+  EXPECT_EQ(SQLFreeConnect(dbc3), SQL_SUCCESS);
+  EXPECT_EQ(SQLFreeConnect(dbc2), SQL_SUCCESS);
+}
+
+/* A serialization failure rolls back the other branches too, and a commit of
+ * any of them raises it. It is not remembered for an SQL-transaction that
+ * AUTOCOMMIT started. */
+UTEST_F(env, 6_17_end_tran_serialization_failure_branches) {
+  SQLHENV env2;
+  SQLHDBC dbc2, dbc3;
+  SQLHSTMT stmt, stmt2, stmt3, cursor;
+
+  remove("libvsql_end_tran_branches.vsql");
+  ASSERT_EQ(SQLConnect(utest_fixture->dbc,
+                       (SQLCHAR *)"libvsql_end_tran_branches.vsql", SQL_NTS,
+                       NULL, 0, NULL, 0),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt, "CREATE TABLE t (x INT)"), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt, "INSERT INTO t (x) VALUES (1)"), SQL_SUCCESS);
+  ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
+            SQL_SUCCESS);
+
+  ASSERT_EQ(SQLAllocEnv(&env2), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocConnect(env2, &dbc2), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocConnect(env2, &dbc3), SQL_SUCCESS);
+  ASSERT_EQ(
+      SQLSetConnectAttr(dbc2, SQL_ATTR_VSQL_LOCK_TIMEOUT, INTEGER_VALUE(0), 0),
+      SQL_SUCCESS);
+  ASSERT_EQ(SQLSetConnectAttr(dbc2, SQL_ATTR_VSQL_ISOLATION_LEVEL,
+                              INTEGER_VALUE(SQL_TRANSACTION_READ_COMMITTED), 0),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLConnect(dbc2, (SQLCHAR *)"libvsql_end_tran_branches.vsql",
+                       SQL_NTS, NULL, 0, NULL, 0),
+            SQL_SUCCESS);
+  ASSERT_EQ(connect_memory(dbc3), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocStmt(dbc2, &stmt2), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocStmt(dbc2, &cursor), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocStmt(dbc3, &stmt3), SQL_SUCCESS);
+
+  /* The branch on dbc3 is rolled back with the branch on dbc2. */
+  ASSERT_EQ(run_sql(stmt, "UPDATE t SET x = 2"), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt2, "VALUES 1"), SQL_SUCCESS);
+  ASSERT_EQ(SQLCloseCursor(stmt2), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt3, "VALUES 1"), SQL_SUCCESS);
+  EXPECT_EQ(run_sql(stmt2, "UPDATE t SET x = 3"), SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "40001");
+  EXPECT_EQ(BRANCH_ACTIVE(dbc3), 0);
+  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, dbc3, SQL_COMMIT), SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_DBC, dbc3, "40001");
+  EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, env2, SQL_ROLLBACK), SQL_SUCCESS);
+
+  /* With AUTOCOMMIT, an open cursor keeps the SQL-transaction active. */
+  ASSERT_EQ(SQLSetConnectAttr(dbc2, SQL_ATTR_AUTOCOMMIT,
+                              INTEGER_VALUE(SQL_AUTOCOMMIT_ON), 0),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(cursor, "SELECT x FROM t"), SQL_SUCCESS);
+  EXPECT_EQ(run_sql(stmt2, "UPDATE t SET x = 3"), SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "40001");
+  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, dbc2, SQL_COMMIT), SQL_SUCCESS);
+
+  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
+            SQL_SUCCESS);
+  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, cursor), SQL_SUCCESS);
+  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt3), SQL_SUCCESS);
+  EXPECT_EQ(SQLDisconnect(dbc3), SQL_SUCCESS);
+  EXPECT_EQ(SQLFreeConnect(dbc3), SQL_SUCCESS);
+  free_handles(env2, dbc2, stmt2);
+  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+  EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  remove("libvsql_end_tran_branches.vsql");
+  remove("libvsql_end_tran_branches.vsql.wal");
+  remove("libvsql_end_tran_branches.vsql.session");
+}

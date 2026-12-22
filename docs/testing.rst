@@ -351,6 +351,13 @@ times, since a process only has one first call. ``libvsql/load_thread.c`` is
 also its own program, since it loads the library (which a process does once)
 from a thread that then exits.
 
+Then ``make libvsql-coverage`` builds the library again with V's coverage (in
+``bin/coverage/``), and runs the same tests and programs with it. Like ``make
+coverage``, it fails unless they cover every line of ``libvsql/``. ``make
+libvsql-coverage-uncovered`` prints each line that they didn't cover, and the
+results are in ``coverage/libvsql.lcov``. It's skipped with ``COVERAGE=0``, and
+on Windows.
+
 The tests use `utest.h <https://github.com/sheredom/utest.h>`_
 (``libvsql/utest.h``). Each test checks one case of a CLI routine, and is named
 after the routine's Subclause of ISO/IEC 9075-3 (such as

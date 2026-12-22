@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DROP SCHEMA
 ===========
+
+``DROP SCHEMA`` deletes a schema.
 
 .. contents::
 
@@ -10,33 +14,63 @@ Syntax
 
   DROP SCHEMA [ IF EXISTS ] <schema_name> { CASCADE | RESTRICT }
 
-Drop (delete) a schema.
+The statement must have ``CASCADE`` or ``RESTRICT``:
 
-If ``RESTRICT`` is specified and the schema is not empty, an error will be
-returned and no action will be taken.
+.. list-table::
+  :header-rows: 1
 
-If ``CASCADE`` is specified then the schema is dropped, including any objects
-within it. A ``FOREIGN KEY`` of a table in another schema that
-references one of its tables, and a view or function in another schema that
-reads one of its tables or views or calls one of its functions, are also
-dropped (see :doc:`drop-table`, :doc:`drop-view` and :doc:`drop-function`).
-Each collation of the schema is dropped like :doc:`drop-collation` with
-``CASCADE``, so a column in another schema that uses it gets the default
-collation.
-Each translation, and then each character set, of the schema is dropped like a
-``DROP TRANSLATION`` and a ``DROP CHARACTER SET``, so it's an error if an object
-in another schema uses it (see :doc:`drop-translation` and
-:doc:`drop-character-set`).
+  * - Option
+    - What it does
 
-One of ``CASCADE`` or ``RESTRICT`` must be provided.
+  * - ``RESTRICT``
+    - If the schema is not empty, the error is ``2BP01``, and nothing changes.
 
-With ``IF EXISTS``, a schema that doesn't exist isn't an error. Nothing changes,
-and the result is ``DROP SCHEMA 0``. A catalog that doesn't exist is still an
-error. If the schema exists, it's the same as ``DROP SCHEMA``, including
-``CASCADE``, ``RESTRICT`` and their errors, so one of them is still required.
+  * - ``CASCADE``
+    - vsql drops the schema and all of the objects in it.
 
-``IF EXISTS`` is a vsql extension, not standard SQL. It's flagged as ``V102-01``
-(see :doc:`sql-flagging`).
+``CASCADE`` also drops these objects in other schemas (see :doc:`drop-table`,
+:doc:`drop-view` and :doc:`drop-function`):
+
+- A ``FOREIGN KEY`` that references one of the tables of the schema.
+- A view or function that reads one of the tables or views of the schema, or
+  that calls one of the functions of the schema.
+
+``CASCADE`` drops each collation of the schema like :doc:`drop-collation` with
+``CASCADE``. Thus, a column in a different schema that uses the collation gets
+the default collation.
+
+``CASCADE`` then drops each translation, and then each character set, of the
+schema like a ``DROP TRANSLATION`` and a ``DROP CHARACTER SET``. Thus, if an
+object in a different schema uses one of them, the error is ``2BP01`` (see
+:doc:`drop-translation` and :doc:`drop-character-set`).
+
+With ``IF EXISTS``, a schema that does not exist does not cause an error.
+Nothing changes, and the result is ``DROP SCHEMA 0``. A catalog that does not
+exist is still an error. If the schema exists, the statement is the same as
+``DROP SCHEMA``, with the same ``CASCADE``, ``RESTRICT`` and errors. Thus, the
+statement must still have ``CASCADE`` or ``RESTRICT``.
+
+``IF EXISTS`` is a vsql extension, not standard SQL. The SQL flagger flags it
+with ``V102-01`` (see :doc:`sql-flagging`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2BP01``
+    - With ``RESTRICT``, the schema is not empty. With ``CASCADE``, an object in
+      a different schema uses a translation or character set of the schema.
+
+  * - ``3D000``
+    - The catalog does not exist.
+
+  * - ``3F000``
+    - The schema does not exist (without ``IF EXISTS``).
 
 Examples
 --------

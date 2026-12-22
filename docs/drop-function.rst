@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DROP FUNCTION
 =============
+
+``DROP FUNCTION`` deletes an SQL function (see :doc:`create-function`).
 
 .. contents::
 
@@ -10,19 +14,47 @@ Syntax
 
   DROP FUNCTION <function_name> [ ( <type> , ... ) ] { CASCADE | RESTRICT }
 
-Delete an SQL function (see :doc:`create-function`). If the types of the
-parameters are given, the function must have parameters of those types (the
-lengths and precisions of the types aren't compared).
+If the statement has the types of the parameters, the function must have
+parameters of those types. vsql does not compare the lengths and precisions of
+the types.
 
-``RESTRICT`` returns an error ``2BP01`` (and takes no action) if a view or
-another function calls the function. ``CASCADE`` also drops those views and
-functions, and the views and functions that use them.
+The statement must have ``CASCADE`` or ``RESTRICT``:
 
-One of ``CASCADE`` or ``RESTRICT`` must be given. ``CASCADE`` is flagged as
-``F032`` (see :doc:`sql-flagging`).
+.. list-table::
+  :header-rows: 1
 
-The routines of the ``VSQL`` schema can't be dropped. ``DROP SCHEMA ... CASCADE``
+  * - Option
+    - When a view or a different function calls the function
+
+  * - ``RESTRICT``
+    - The error is ``2BP01``, and nothing changes.
+
+  * - ``CASCADE``
+    - vsql also drops those views and functions, and the views and functions
+      that use them. The SQL flagger flags ``CASCADE`` with ``F032`` (see
+      :doc:`sql-flagging`).
+
+You cannot drop the routines of the ``VSQL`` schema. ``DROP SCHEMA ... CASCADE``
 (see :doc:`drop-schema`) also drops the functions in the schema.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2BP01``
+    - A view or a different function calls the function, and the statement has
+      ``RESTRICT``.
+
+  * - ``42501``
+    - The function is in the ``VSQL`` schema.
+
+  * - ``42883``
+    - The function does not exist, or it does not have parameters of the types.
 
 Examples
 --------

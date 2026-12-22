@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 ALTER SEQUENCE
 ==============
+
+``ALTER SEQUENCE`` changes the options of a sequence.
 
 .. contents::
 
@@ -10,12 +14,10 @@ Syntax
 
   ALTER SEQUENCE <sequence_name> { <option> ... }
 
-Modify properties of a sequence.
-
 Options
 -------
 
-Each ``<option>`` can be one of (in any order):
+Each ``<option>`` is one of these options (in any order):
 
 .. code-block:: text
 
@@ -29,28 +31,45 @@ Each ``<option>`` can be one of (in any order):
    CYCLE
    NO CYCLE
 
-``RESTART`` (without using ``WITH <number>``) will go back to the ``START WITH``
-value of the sequence.
+``RESTART`` (without ``WITH <number>``) goes back to the ``START WITH`` value
+of the sequence.
 
-Only ``RESTART`` changes the current value of the sequence, which is the last
-value that ``NEXT VALUE FOR`` returned. For example, after changing the
-``INCREMENT BY``, the next value is the last value plus the new increment. A
-sequence that hasn't returned a value yet (or has been restarted) will still
-return its ``START WITH`` (or ``RESTART``) value first.
+Only ``RESTART`` changes the current value of the sequence. The current value
+is the last value that ``NEXT VALUE FOR`` returned. For example, after you
+change the ``INCREMENT BY``, the next value is the last value plus the new
+increment. A sequence that did not return a value yet (or that restarted) still
+returns its ``START WITH`` (or ``RESTART``) value first.
 
-``NO MINVALUE`` and ``NO MAXVALUE`` are the default limits described in
-:doc:`create-sequence`, for the direction of the new ``INCREMENT BY``. Limits
-that aren't given stay the same, even when ``INCREMENT BY`` changes the
-direction of the sequence. For example, a sequence created without any options
-that's changed to ``INCREMENT BY -1`` still has a minimum value of 1.
+``NO MINVALUE`` and ``NO MAXVALUE`` are the default limits of
+:ref:`create-sequence:Options`, for the direction of the new ``INCREMENT BY``.
+The limits that the statement does not have stay the same, also when
+``INCREMENT BY`` changes the direction of the sequence. For example, a sequence
+without options that changes to ``INCREMENT BY -1`` still has a minimum value
+of 1.
 
-A new ``MINVALUE``, ``MAXVALUE``, ``NO MINVALUE`` or ``NO MAXVALUE`` must not
-exclude the next value (or the ``RESTART`` value). Limits that aren't changed
-aren't checked, so a sequence that has gone past its ``MAXVALUE`` can be
-continued with ``CYCLE``, ``NO MAXVALUE`` or a higher ``MAXVALUE``.
+A new ``MINVALUE``, ``MAXVALUE``, ``NO MINVALUE`` or ``NO MAXVALUE`` must
+include the next value (or the ``RESTART`` value). vsql does not check the
+limits that do not change. Thus, a sequence that went past its ``MAXVALUE`` can
+continue with ``CYCLE``, ``NO MAXVALUE`` or a higher ``MAXVALUE``.
 
-The data type of a sequence can't be changed. The new options must be values of
-its data type (see :doc:`create-sequence`).
+You cannot change the data type of a sequence. The new options must be values
+of its data type (see :ref:`create-sequence:Data Type`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``42601``
+    - An option is not valid, such as a limit that does not include the next
+      value.
+
+  * - ``42P01``
+    - The sequence does not exist.
 
 Examples
 --------

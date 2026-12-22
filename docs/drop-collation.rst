@@ -1,5 +1,9 @@
+.. vernacular: checked
+
 DROP COLLATION
 ==============
+
+``DROP COLLATION`` deletes a collation from :doc:`create-collation`.
 
 .. contents::
 
@@ -10,21 +14,50 @@ Syntax
 
   DROP COLLATION <collation_name> { CASCADE | RESTRICT }
 
-Delete a collation that was made with :doc:`create-collation`. A collation
-that doesn't exist is an error ``42704``. The collations of
-``INFORMATION_SCHEMA`` can't be dropped.
+You cannot drop the collations of ``INFORMATION_SCHEMA``.
 
-Each column of the collation gets the default collation (``UCS_BASIC``). This
-rewrites the keys of its ``PRIMARY KEY``, ``UNIQUE`` constraints and indexes,
-so two values that were different can be duplicates (an error ``23505``).
+Each column of the collation gets the default collation (``UCS_BASIC``). vsql
+writes the keys of its ``PRIMARY KEY``, ``UNIQUE`` constraints and indexes
+again. Thus, two values that were different can become the same (``23505``).
 
-``RESTRICT`` returns an error ``2BP01`` (and takes no action) if a view or a
-``CHECK`` constraint uses the collation. ``CASCADE`` drops them, and the views
-that use a dropped view.
+.. list-table::
+  :header-rows: 1
+
+  * - Option
+    - When a view or a ``CHECK`` constraint uses the collation
+
+  * - ``RESTRICT``
+    - The error is ``2BP01``, and nothing changes.
+
+  * - ``CASCADE``
+    - vsql drops the views and the ``CHECK`` constraints. It also drops the
+      views that use a dropped view.
 
 :doc:`drop-schema` with ``CASCADE`` also drops the collations of the schema.
 
-``DROP COLLATION`` can't be explained, see :doc:`explain`.
+You cannot use ``DROP COLLATION`` with :doc:`explain`.
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``23505``
+    - Two values of a key become the same with the default collation.
+
+  * - ``2BP01``
+    - A view or a ``CHECK`` constraint uses the collation, and the statement
+      has ``RESTRICT``.
+
+  * - ``42501``
+    - The collation is in ``INFORMATION_SCHEMA``.
+
+  * - ``42704``
+    - The collation does not exist.
 
 Examples
 --------

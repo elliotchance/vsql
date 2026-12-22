@@ -1,5 +1,11 @@
+.. vernacular: checked
+
 CREATE TRANSLATION
 ==================
+
+``CREATE TRANSLATION`` creates a translation. A translation (also known as a
+transliteration) changes a string of one character set into a string of a
+different character set.
 
 .. contents::
 
@@ -19,41 +25,95 @@ Syntax
     | SPECIFIC FUNCTION <specific_name>
     | SPECIFIC ROUTINE <specific_name>
 
-A translation (also called a transliteration) changes a string of one character
-set into a string of another character set. It's used with ``TRANSLATE(x USING
-name)`` (see :doc:`functions-string`), and it's listed in the ``TRANSLATIONS``
-view (see :doc:`information-schema`).
+You use a translation with ``TRANSLATE(x USING name)`` (see
+:doc:`functions-string`). The ``TRANSLATIONS`` view shows the translations (see
+:doc:`information-schema`).
 
-The new translation is in the current schema if its name doesn't have a schema.
-The source and target character sets (see :doc:`create-character-set`), and an
-existing translation, are in the ``INFORMATION_SCHEMA`` if they don't have a
-schema.
+If the name of the new translation has no schema, the translation is in the
+current schema. If the source and target character sets (see
+:doc:`create-character-set`) and the translation to copy have no schema, they
+are in the ``INFORMATION_SCHEMA``.
 
-The translation can be a copy of an existing translation. Every character set
-has the same characters and encoding, so the character sets of the existing
-translation don't need to be the same. These translations are in the
-``INFORMATION_SCHEMA``:
+Copy of a Translation
+---------------------
 
-- ``UPPERCASE`` and ``LOWERCASE``, which are the same as ``UPPER`` and
-  ``LOWER``.
-- ``NFC``, which is the same as ``NORMALIZE(x, NFC)``. It composes characters,
-  such as ``e`` and a combining acute accent into ``é``.
+The translation can be a copy of a translation that exists. All of the
+character sets have the same characters and encoding. Thus, the character sets
+of the translation to copy do not have to be the same. These translations are
+in the ``INFORMATION_SCHEMA``:
 
-Or the translation can use a function that the connection registered with
-``create_function`` (see :doc:`language-v`), which is in the
-``VSQL`` schema. Without argument types, there must be only one function with
-the name. ``SPECIFIC`` names the function by its specific name, which is listed
-in ``INFORMATION_SCHEMA.ROUTINES``. ``ROUTINE`` is the same as ``FUNCTION``.
+.. list-table::
+  :header-rows: 1
+
+  * - Translation
+    - What it does
+
+  * - ``UPPERCASE``
+    - The same as ``UPPER``.
+
+  * - ``LOWERCASE``
+    - The same as ``LOWER``.
+
+  * - ``NFC``
+    - The same as ``NORMALIZE(x, NFC)``. It composes characters, such as ``e``
+      and a combining acute accent into ``é``.
+
+Translation Function
+--------------------
+
+The translation can also use a function that the connection registered with
+``create_function`` (see :doc:`language-v`). This function is in the ``VSQL``
+schema:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Source
+    - Function
+
+  * - ``FUNCTION <function_name>``
+    - The function with this name. Without argument types, only one function
+      can have the name.
+
+  * - ``ROUTINE <function_name>``
+    - The same as ``FUNCTION``.
+
+  * - ``SPECIFIC FUNCTION <specific_name>`` or
+      ``SPECIFIC ROUTINE <specific_name>``
+    - The function with this specific name. ``INFORMATION_SCHEMA.ROUTINES``
+      shows the specific names.
+
 The function must have one character string parameter of the source character
-set, and return a character string of the target character set.
+set. It must return a character string of the target character set.
 
-Only the name and argument types of the function are in the file, so each
-connection that uses the translation must register the function. A translation
-with a function can't be used in a ``CHECK`` constraint, because the function
-isn't deterministic.
+The file keeps only the name and argument types of the function. Thus, each
+connection that uses the translation must register the function. You cannot
+use a translation with a function in a ``CHECK`` constraint, because the
+function is not deterministic.
 
 A ``CREATE TRANSLATION`` can also be an element of a ``CREATE SCHEMA`` (see
 :doc:`create-schema`).
+
+Errors
+------
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLSTATE
+    - Cause
+
+  * - ``2C000``
+    - A character set does not exist.
+
+  * - ``42704``
+    - The translation to copy does not exist.
+
+  * - ``42710``
+    - A translation with the same name is in the schema.
+
+  * - ``42883``
+    - The function does not exist.
 
 Examples
 --------

@@ -283,16 +283,16 @@ fn (mut s Speedtest1) test_deletes() ! {
 }
 
 // 310 joins four tables on their PRIMARY KEYs and an index, and 320 is a
-// subquery for each row. SQLite's 310 lists the tables after FROM and joins
-// them in the WHERE. vsql would run that as a cross join of all four tables, so
-// this 310 uses JOIN ... ON.
+// subquery for each row. Like SQLite's 310, the tables are after FROM and the
+// WHERE joins them. vsql starts with T4, which has a key for the WHERE clause
+// (see Q305-03).
 fn (mut s Speedtest1) test_joins() ! {
 	sz := s.size * 500
 	n := sz / 5
 
 	s.begin_test(310, '${n} four-ways joins')
 	s.begin()!
-	mut join := s.conn.prepare('SELECT z1.c FROM t4 JOIN t3 ON t3.a = t4.b JOIN z2 ON z2.a = t3.b JOIN z1 ON z1.c = z2.c WHERE t4.a BETWEEN ? AND ?')!
+	mut join := s.conn.prepare('SELECT z1.c FROM z1, z2, t3, t4 WHERE t4.a BETWEEN ? AND ? AND t3.a = t4.b AND z2.a = t3.b AND z1.c = z2.c')!
 	for _ in 0 .. n {
 		x1 := s.random() % u32(sz) + 1
 		x2 := s.random() % 10 + x1 + 4

@@ -222,6 +222,19 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t J
 -- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-02
 -- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 OPTIMIZATIONS: NULL
 
+-- # Q305-03: Only U has a key for the WHERE clause. vsql reads U first, then
+-- # finds the rows of W and T by their PRIMARY KEYs.
+CREATE TABLE w (id INT PRIMARY KEY);
+SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id, w.id FROM w, t, u WHERE u.t_id = t.id AND w.id = u.id AND u.id > 1');
+-- msg: CREATE TABLE 1
+-- STEP: 1 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01, Q203-01
+-- STEP: 2 DESCRIPTION: Read W by its primary key where W.ID = U.ID OPTIMIZATIONS: Q201-01
+-- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of W found by its primary key where W.ID = U.ID OPTIMIZATIONS: Q302-01, Q303-02
+-- STEP: 4 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
+-- STEP: 5 DESCRIPTION: INNER join each row of step 3 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q303-02, Q305-03
+-- STEP: 6 DESCRIPTION: Keep the rows of step 5 where U.T_ID = T.ID AND W.ID = U.ID AND U.ID > 1 OPTIMIZATIONS: NULL
+-- STEP: 7 DESCRIPTION: Calculate ID, ID, ID from step 6 OPTIMIZATIONS: NULL
+
 -- # Q306-01: The join reads T in the order of Y, and finds the rows of U for
 -- # each row of T, until it has 2 rows.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT u.id, t.y FROM u JOIN t ON t.id = u.id ORDER BY t.y, u.id FETCH FIRST 2 ROWS ONLY');

@@ -62,6 +62,10 @@ side) that can match it.
      - An ``INNER JOIN`` reads the right side first when it has fewer estimated
        rows.
 
+   * - ``Q305-03``
+     - A comma join reads first the table that has a key for the ``WHERE``
+       clause, then the tables that it finds by a key.
+
    * - ``Q306``
      - Join in the order of the sort keys.
 
@@ -311,6 +315,44 @@ estimated rows.
    -- STEP: 2 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
    -- STEP: 3 DESCRIPTION: INNER join each row of step 2 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q305-02
    -- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3 OPTIMIZATIONS: NULL
+
+**Q305-03**: A comma join reads first the table that has a key for the
+``WHERE`` clause, then the tables that it finds by a key.
+
+1. The ``FROM`` clause has three or more tables with commas (or
+   ``CROSS JOIN``) between them. Each one is a table, not a view, a derived
+   table or a join with ``ON``. Q305-01 and Q305-02 already choose the order
+   of two tables.
+2. The ``WHERE`` clause makes a range of a key of one or more of the tables
+   (see Q201-01 and Q202-01). vsql reads that table first. When more than one
+   table has a key, it is the table with the fewest estimated rows (see
+   Q305-02). Without statistics, it is the first of them after ``FROM``.
+3. Then vsql joins the next table that it can find by a key, with the
+   equalities of the ``WHERE`` clause that use the tables before it (see
+   Q302 and Q303-02). When no table has such a key, the next table is a table
+   that has such an equality, and the join uses a hash table (see Q301-01).
+   Each other table is joined last, in the order after ``FROM``.
+4. The query has no ``ORDER BY``, ``OFFSET`` or ``FETCH FIRST``, and it is not
+   in a query that has one (see Q305-02).
+5. An ``INNER`` join of tables has the same rows in each order. The columns
+   of ``SELECT *`` are in the order after ``FROM``. The rows are in a
+   different order, so a query needs ``ORDER BY`` for an order.
+6. The code is on the last join step. vsql does not show it when the order
+   does not change.
+7. When Q305-03 is off, vsql joins the tables in the order after ``FROM``.
+   See :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   -- W is a table with the column ID, which is its PRIMARY KEY.
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id, w.id FROM w, t, u WHERE u.t_id = t.id AND w.id = u.id AND u.id > 1');
+   -- STEP: 1 DESCRIPTION: Read U by its primary key where U.ID > 1 OPTIMIZATIONS: Q201-01, Q203-01
+   -- STEP: 2 DESCRIPTION: Read W by its primary key where W.ID = U.ID OPTIMIZATIONS: Q201-01
+   -- STEP: 3 DESCRIPTION: INNER join each row of step 1 to the rows of W found by its primary key where W.ID = U.ID OPTIMIZATIONS: Q302-01, Q303-02
+   -- STEP: 4 DESCRIPTION: Read T by its primary key where T.ID = U.T_ID OPTIMIZATIONS: Q201-01
+   -- STEP: 5 DESCRIPTION: INNER join each row of step 3 to the rows of T found by its primary key where U.T_ID = T.ID OPTIMIZATIONS: Q302-01, Q303-02, Q305-03
+   -- STEP: 6 DESCRIPTION: Keep the rows of step 5 where U.T_ID = T.ID AND W.ID = U.ID AND U.ID > 1 OPTIMIZATIONS: NULL
+   -- STEP: 7 DESCRIPTION: Calculate ID, ID, ID from step 6 OPTIMIZATIONS: NULL
 
 Q306: Join in the Order of the Sort Keys
 ----------------------------------------

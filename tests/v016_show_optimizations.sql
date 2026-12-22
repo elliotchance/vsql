@@ -42,6 +42,7 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q305 DESCRIPTION: Join order. IS_ENABLED: NULL
 -- CODE: Q305-01 DESCRIPTION: An INNER JOIN reads the right side first when only that side has a key for the WHERE clause. IS_ENABLED: YES
 -- CODE: Q305-02 DESCRIPTION: An INNER JOIN reads the right side first when it has fewer estimated rows. IS_ENABLED: YES
+-- CODE: Q305-03 DESCRIPTION: A comma join reads first the table that has a key for the WHERE clause, then the tables that it finds by a key. IS_ENABLED: YES
 -- CODE: Q306 DESCRIPTION: Join in the order of the sort keys. IS_ENABLED: NULL
 -- CODE: Q306-01 DESCRIPTION: A join with ORDER BY and FETCH FIRST reads the rows in the order of the sort keys, and stops when it has the rows. IS_ENABLED: YES
 -- CODE: Q401 DESCRIPTION: Key order. IS_ENABLED: NULL
@@ -73,5 +74,6 @@ SELECT code, description FROM vsql.optimizations WHERE code LIKE 'Q3%' ORDER BY 
 -- CODE: Q305 DESCRIPTION: Join order.
 -- CODE: Q305-01 DESCRIPTION: An INNER JOIN reads the right side first when only that side has a key for the WHERE clause.
 -- CODE: Q305-02 DESCRIPTION: An INNER JOIN reads the right side first when it has fewer estimated rows.
+-- CODE: Q305-03 DESCRIPTION: A comma join reads first the table that has a key for the WHERE clause, then the tables that it finds by a key.
 -- CODE: Q306 DESCRIPTION: Join in the order of the sort keys.
 -- CODE: Q306-01 DESCRIPTION: A join with ORDER BY and FETCH FIRST reads the rows in the order of the sort keys, and stops when it has the rows.

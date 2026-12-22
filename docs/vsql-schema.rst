@@ -134,6 +134,9 @@ A function that ``create_function`` registers has no properties. An object from
 a version of vsql that did not keep the properties also has none. The flags of
 the views are ``V606-01`` and ``V606-02`` (see :doc:`sql-flagging-v6xx`).
 
+``EXTENSIONS`` is the extensions of the connection, see
+:doc:`show-extensions`.
+
 Functions
 ---------
 

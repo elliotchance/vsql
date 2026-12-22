@@ -19,7 +19,7 @@ fn loader_extension() &LoaderExtension {
 	return &state
 }
 
-fn loader_extension_init(connection SQLInteger) int {
+fn loader_extension_enable(_ &Extension, connection SQLInteger) int {
 	mut state := unsafe { loader_extension() }
 	state.calls++
 	// The handle is an SQL-connection.
@@ -30,11 +30,23 @@ fn loader_extension_init(connection SQLInteger) int {
 	return state.result
 }
 
+// enabled_states is IS_ENABLED and IS_ENABLED_ON_CONNECTION of each extension.
+fn enabled_states(mut conn vsql.Connection) ![]string {
+	mut states := []string{}
+	for row in conn.query('SHOW EXTENSIONS')! {
+		states << row.get_string('IS_ENABLED')! + ' ' +
+			row.get_string('IS_ENABLED_ON_CONNECTION')!
+	}
+
+	return states
+}
+
 fn test_connection_hooks() ! {
 	mut state := unsafe { loader_extension() }
 	mut extension := &Extension{
-		init: loader_extension_init
-		next: unsafe { nil }
+		enabled_on_connection: 1
+		enable:                loader_extension_enable
+		next:                  unsafe { nil }
 	}
 	vsql_register_extension(mut extension)
 	use_connection_hooks()
@@ -45,6 +57,12 @@ fn test_connection_hooks() ! {
 	dbcs := cli_dbcs.len
 	mut conn := vsql.open(':memory:')!
 	assert state.calls == 1
+	// An extension with no name, version or description.
+	mut extensions := []string{}
+	for row in conn.query('SHOW EXTENSIONS')! {
+		extensions << row.get_string('NAME')! + '/' + row.get_string('VERSION')!
+	}
+	assert extensions == ['/0.0.0']
 	assert cli_envs.len == envs + 1
 	assert cli_dbcs.len == dbcs + 1
 	assert cli_attached.len == 1
@@ -55,6 +73,22 @@ fn test_connection_hooks() ! {
 
 	// A connection that is not attached.
 	detach_connection(mut conn)!
+
+	// An extension that is not enabled does not run, but the connection has its
+	// information.
+	extension.enabled_on_connection = 0
+	calls := state.calls
+	conn = vsql.open(':memory:')!
+	assert state.calls == calls
+	assert enabled_states(mut conn)! == ['NO NO']
+
+	// SET EXTENSIONS runs it, but only one time. The name is empty.
+	conn.query("SET EXTENSIONS ENABLE ''")!
+	conn.query("SET EXTENSIONS ENABLE ''")!
+	assert state.calls == calls + 1
+	assert enabled_states(mut conn)! == ['YES NO']
+	conn.close()
+	extension.enabled_on_connection = 1
 
 	// If an extension fails, the connection is not established.
 	state.result = 7

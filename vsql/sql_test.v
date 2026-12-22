@@ -152,6 +152,7 @@ fn get_tests() ![]SQLTest {
 					stmts << replace_unicode(contents)
 				} else if contents.starts_with('create_catalog ')
 					|| contents.starts_with('virtual_table ')
+					|| contents.starts_with('extension ')
 					|| contents.starts_with('external_function ') {
 					stmts << replace_unicode(contents)
 				} else if contents == 'out' || contents == 'in' {
@@ -564,6 +565,7 @@ fn (test SQLTest) through_server() bool {
 		&& !test.stmts.any(it.starts_with('params '))
 		&& !test.stmts.any(it.starts_with('fault ') || it.starts_with('disconnect ')
 			|| it.starts_with('create_catalog ') || it.starts_with('virtual_table ')
+			|| it.starts_with('extension ')
 			|| it.starts_with('external_function ') || it == 'out' || it == 'in' || it.starts_with('clock '))
 		&& !test.stmts.any(is_empty_query(it))
 }
@@ -1023,6 +1025,28 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			continue
 		}
 
+		// "extension NAME STATE VERSION DESCRIPTION" adds an extension to the
+		// current connection. STATE is disabled, enabled or
+		// enabled_on_connection. VERSION and DESCRIPTION are optional. SET
+		// EXTENSIONS runs enable_test_extension, but not for the name "basic".
+		if stmt.starts_with('extension ') {
+			parts := stmt[10..].split_nth(' ', 4)
+			assert parts.len > 1 && parts[1] in ['disabled', 'enabled', 'enabled_on_connection']
+			db.db.add_extension(ExtensionInfo{
+				name:                     parts[0]
+				version:                  if parts.len > 2 { parts[2] } else { '0.0.0' }
+				description:              if parts.len > 3 { parts[3] } else { '' }
+				is_enabled:               parts[1] != 'disabled'
+				is_enabled_on_connection: parts[1] == 'enabled_on_connection'
+				enable:                   if parts[0] == 'basic' {
+					unsafe { nil }
+				} else {
+					enable_test_extension
+				}
+			})
+			continue
+		}
+
 		// "virtual_table CREATE TABLE ... AS <query>" registers a virtual table
 		// on the current connection, with the rows of the query.
 		if stmt.starts_with('virtual_table ') {
@@ -1333,6 +1357,30 @@ fn sql_test_files(directives []string, dir string) ![]FileAlias {
 	}
 
 	return files
+}
+
+// enable_test_extension enables an extension of the "extension" directive. It
+// registers a function with the name of the extension, which returns the name,
+// and the virtual table NAME_table. The extension "failing" fails after that.
+// The extension "nested" runs statements.
+fn enable_test_extension(mut conn Connection, name string) ! {
+	conn.create_function('CREATE FUNCTION ${name}() RETURNS VARCHAR(20) LANGUAGE C NO SQL EXTERNAL',
+		fn [name] (_ FunctionContext, _ []Value) !Value {
+			return new_varchar_value(name)
+		})!
+	conn.create_virtual_table('CREATE VIRTUAL TABLE ${name}_table (x INTEGER)', fn (mut t VirtualTable) ! {
+		t.next_values([new_integer_value(42)])
+		t.done()
+	})!
+	if name == 'failing' {
+		return sqlstate_22023('extension failing failed')
+	}
+	if name == 'nested' {
+		conn.query('CREATE TABLE nested_rows (x VARCHAR(20))')!
+		conn.query('INSERT INTO nested_rows (x) VALUES (nested())')!
+		conn.query("SET EXTENSIONS ENABLE 'nested'")!
+		conn.query("SET EXTENSIONS ENABLE 'greeting'")!
+	}
 }
 
 // new_sql_test_conn opens a connection for a test. postgresql registers the

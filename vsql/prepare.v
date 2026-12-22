@@ -46,6 +46,7 @@ type Stmt = AlterSequenceGeneratorStatement
 	| SetNamesStatement
 	| SetSessionCollationStatement
 	| SetCostsStatement
+	| SetExtensionsStatement
 	| SetOptimizationsStatement
 	| SetLocalTimeZoneStatement
 	| SetSessionCharacteristicsStatement
@@ -159,14 +160,19 @@ fn (mut p PreparedStmt) query_frame(params map[string]Value) !Result {
 	ran := c.run_frame()
 	c.frame_stmt = unsafe { nil }
 	if !ran {
-		return p.query_statement(params)
+		result := p.query_statement(params)!
+		c.enable_pending_extension()!
+
+		return result
 	}
 
 	if c.frame_err !is none {
 		return c.frame_err
 	}
+	result := c.frame_result
+	c.enable_pending_extension()!
 
-	return c.frame_result
+	return result
 }
 
 // run_frame runs frame_work in a frame of the lifetime, so vsql releases the
@@ -291,8 +297,8 @@ fn (mut p PreparedStmt) with_parameters(params map[string]Value) !map[string]Val
 // DYNAMIC_FUNCTION of a diagnostics area). A query is a
 // <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
 // CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE, SET COSTS,
-// SET OPTIMIZATIONS and COMMENT are not standard statements, so their codes
-// are negative.
+// SET OPTIMIZATIONS, SET EXTENSIONS and COMMENT are not standard statements, so
+// their codes are negative.
 pub fn (p PreparedStmt) command_function() (string, int) {
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.c to 2.e
 	if p.explain {
@@ -339,6 +345,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		SetNamesStatement { 'SET NAMES', 72 }
 		SetSessionCollationStatement { 'SET COLLATION', 136 }
 		SetCostsStatement { 'SET COSTS', -9 }
+		SetExtensionsStatement { 'SET EXTENSIONS', -11 }
 		SetOptimizationsStatement { 'SET OPTIMIZATIONS', -8 }
 		SetLocalTimeZoneStatement { 'SET TIME ZONE', 71 }
 		SetSessionCharacteristicsStatement { 'SET SESSION CHARACTERISTICS', 109 }
@@ -902,6 +909,13 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		SetCatalogStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		SetExtensionsStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

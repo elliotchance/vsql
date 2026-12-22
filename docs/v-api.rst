@@ -831,6 +831,19 @@ Connection
       The conversion is the same as when a column of that type stores the value. It
       returns an error if a column of that type cannot store the value.
 
+   .. vfunc:: pub fn (mut conn Connection) add_extension(extension ExtensionInfo)
+
+      :vfunc:`add_extension <Connection.add_extension>` records an extension that the connection has, which can be
+      enabled or not. SHOW EXTENSIONS and VSQL.EXTENSIONS show it until the
+      connection closes.
+
+   .. vfunc:: pub fn (mut conn Connection) enable_extension(name string) !
+
+      :vfunc:`enable_extension <Connection.enable_extension>` enables an extension of the connection (see :vfunc:`add_extension <Connection.add_extension>`),
+      the same as SET EXTENSIONS ENABLE. It does nothing if the extension is enabled
+      already. If the extension fails, the connection does not keep the functions
+      and virtual tables that the extension registered before it failed.
+
 ConnectionHook
 ~~~~~~~~~~~~~~
 
@@ -1070,6 +1083,56 @@ DumpOptions
       SCHEMA, so the output goes into the current schema of whatever loads it.
       Tables with the same name in different schemas will have the same name in
       the output. Do not use it with :vfield:`create_public_schema <DumpOptions.create_public_schema>`.
+
+ExtensionInfo
+~~~~~~~~~~~~~
+
+.. vtype:: pub struct ExtensionInfo
+
+   .. code-block:: v
+
+      pub struct ExtensionInfo {
+      pub:
+      	name string
+      	version string = '0.0.0'
+      	description string
+      pub mut:
+      	is_enabled bool
+      pub:
+      	is_enabled_on_connection bool
+      	enable fn (mut conn Connection, name string) ! = unsafe { nil }
+      }
+
+   :vtype:`ExtensionInfo` is the information of an extension of a connection.
+
+   .. vfield:: ExtensionInfo.name string
+
+      name is the name of the extension.
+
+   .. vfield:: ExtensionInfo.version string = '0.0.0'
+
+      version is the version of the extension, which is a semantic version
+      (such as "1.2.3"). It is "0.0.0" if the extension does not give one.
+
+   .. vfield:: ExtensionInfo.description string
+
+      description says what the extension does. It can be empty.
+
+   .. vfield:: ExtensionInfo.is_enabled bool
+
+      :vfield:`is_enabled <ExtensionInfo.is_enabled>` is true if the extension is enabled on the connection now, so
+      the connection has its functions and virtual tables.
+
+   .. vfield:: ExtensionInfo.is_enabled_on_connection bool
+
+      :vfield:`is_enabled_on_connection <ExtensionInfo.is_enabled_on_connection>` is true if the extension is enabled on each
+      connection when it starts.
+
+   .. vfield:: ExtensionInfo.enable fn (mut conn Connection, name string) ! = unsafe { nil }
+
+      enable registers the functions and virtual tables of the extension on
+      the connection. enable_extension and SET EXTENSIONS call it with the name
+      of the extension. It is nil if there is nothing to run.
 
 ExternalFunction
 ~~~~~~~~~~~~~~~~
@@ -1583,8 +1646,8 @@ PreparedStmt
       DYNAMIC_FUNCTION of a diagnostics area). A query is a
       <dynamic select statement> ("SELECT CURSOR"). EXPLAIN, DECLARE CURSOR,
       CREATE INDEX, DROP INDEX, VACUUM, SHOW CREATE, SHOW STORAGE, SET COSTS,
-      SET OPTIMIZATIONS and COMMENT are not standard statements, so their codes
-      are negative.
+      SET OPTIMIZATIONS, SET EXTENSIONS and COMMENT are not standard statements, so
+      their codes are negative.
 
    .. vfunc:: pub fn (p PreparedStmt) positioned_cursor() string
 

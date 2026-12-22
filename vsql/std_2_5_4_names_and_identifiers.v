@@ -851,8 +851,6 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
 		return err
 	}
 	c.conn.subquery_scopes = scopes
-	c.conn.subquery_scopes = scopes
-	c.conn.add_outer_key(i, e.str(), compiled)
 
 	// A parameter of a procedure has its value now, so it is a constant. It
 	// does not change while the statement runs, so the subqueries that use it
@@ -865,7 +863,7 @@ fn (e Identifier) compile_outer(mut c Compiler, i int) !BoundExpr {
 		}.compile(mut c)
 	}
 
-	c.conn.vary_subqueries(i)
+	c.conn.add_outer_key(i, e.str(), compiled)
 
 	return BoundExpr{
 		eval_fn:      eval_outer_reference

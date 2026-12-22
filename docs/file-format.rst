@@ -294,15 +294,6 @@ decreases the two versions, also if the file does not use the feature now.
       function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
 
-<<<<<<< HEAD
-A `Free Page`_ does not need a newer version:
-
-- An older version of vsql never gets to a free page from the B-tree.
-- An older version writes the *First Free Page* back with no change (it is in
-  the old *Reserved* space). Thus, the list is still correct when a newer
-  version uses it again.
-- An older version adds pages only to the end of the file.
-=======
   * - 14
     - SQL procedures (see `Procedure Object`_). The first ``CREATE
       PROCEDURE`` raises the *Write Version* to 14, because an older version
@@ -310,12 +301,13 @@ A `Free Page`_ does not need a newer version:
       procedure uses. The *Read Version* isn't raised, because older versions
       ignore the new objects.
 
-`Free Page`_\ s don't need a newer version. An older version of vsql never
-reaches them from the B-tree, and it writes the *First Free Page* back as it
-was (it's in what was the *Reserved* space), so the list is still right when a
-newer version uses it again. An older version only adds pages to the end of the
-file.
->>>>>>> e7167a6c (std_2_11_60: Add SQL procedures, CALL and DROP PROCEDURE (T321))
+A `Free Page`_ does not need a newer version:
+
+- An older version of vsql never gets to a free page from the B-tree.
+- An older version writes the *First Free Page* back with no change (it is in
+  the old *Reserved* space). Thus, the list is still correct when a newer
+  version uses it again.
+- An older version adds pages only to the end of the file.
 
 These rules keep changes compatible:
 

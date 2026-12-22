@@ -1,5 +1,13 @@
 .. vernacular: checked
 
+``NULL``. A variable that is set but empty is an empty string.
+after the functions that it calls. A view comes after the views that it reads.
+A procedure comes after the procedures that its body calls. Otherwise, they
+are in the order of their names. If a table calls a function (in a ``CHECK``
+constraint or a generated column), the functions come before the tables. All
+of the schemas come before the functions.
+.. vernacular: checked
+
 vsql out
 ========
 

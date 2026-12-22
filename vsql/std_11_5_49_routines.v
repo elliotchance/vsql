@@ -310,9 +310,6 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		new_varchar_value(external_name), // EXTERNAL_NAME
 		new_varchar_value('C'), // EXTERNAL_LANGUAGE
 		new_varchar_value(parameter_style), // PARAMETER_STYLE
-		// A routine is NOT DETERMINISTIC, which is implicit.
-		//
-		// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
 		yes_or_no(f.is_deterministic), // IS_DETERMINISTIC
 		new_varchar_value('NO SQL'), // SQL_DATA_ACCESS
 		yes_or_no(!called_on_null_input), // IS_NULL_CALL

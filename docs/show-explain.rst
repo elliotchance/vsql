@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SHOW EXPLAIN
 ============
 
@@ -5,8 +7,8 @@ SHOW EXPLAIN
 
   SHOW EXPLAIN
 
-``SHOW EXPLAIN`` returns the steps of the plan of the statement before it,
-with the rows, loops and time of each step that ran. It's a query of
+``SHOW EXPLAIN`` gives the steps of the plan of the statement before it, with
+the rows, loops and time of each step that ran. It is a query of
 ``VSQL.LAST_EXPLAIN`` (see :ref:`explain:After a Statement Runs`):
 
 .. code-block:: sql
@@ -16,12 +18,12 @@ with the rows, loops and time of each step that ran. It's a query of
    FROM vsql.last_explain
    ORDER BY step
 
-``SHOW EXPLAIN`` is a vsql extension, not standard SQL. It's a query, so it can
-be prepared, and :doc:`explain` shows the plan of its query. Its rows are
-sorted. The features of its query aren't flagged, because the statement doesn't
-have the query in it.
+``SHOW EXPLAIN`` is a vsql extension, not standard SQL. It is a query. Thus, you
+can prepare it, and :doc:`explain` shows the plan of its query. Its rows are in
+sequence. vsql does not flag the features of its query, because the statement
+does not contain the query.
 
-It can't have ``IN`` or ``LIKE``. It's flagged as ``V015-01``.
+It cannot have ``IN`` or ``LIKE``. Its flag is ``V015-01``.
 
 .. code-block:: sql
 

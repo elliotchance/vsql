@@ -17,7 +17,22 @@ SELECT * FROM t;
 -- msg: ALTER DOMAIN 1
 -- msg: INSERT 1
 -- X: 1
--- X: NULL
+-- X: 1
+
+-- # DROP DEFAULT gives the default to each column that has none (GR 2).
+
+CREATE DOMAIN d AS INTEGER DEFAULT 5;
+CREATE TABLE t (a d, b INTEGER);
+ALTER DOMAIN d DROP DEFAULT;
+INSERT INTO t (b) VALUES (2);
+SELECT a FROM t;
+SELECT column_default FROM information_schema.columns WHERE table_name = 'T' AND column_name = 'A';
+-- msg: CREATE DOMAIN 1
+-- msg: CREATE TABLE 1
+-- msg: ALTER DOMAIN 1
+-- msg: INSERT 1
+-- A: 5
+-- COLUMN_DEFAULT: 5
 
 -- # A column with its own DEFAULT keeps it.
 

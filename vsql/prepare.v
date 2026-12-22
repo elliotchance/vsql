@@ -301,7 +301,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 	}
 
 	return match p.stmt {
-		AlterDomainStatement { 'ALTER DOMAIN', 0 }
+		AlterDomainStatement { 'ALTER DOMAIN', 3 }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
 		CharacterSetDefinition { 'CREATE CHARACTER SET', 8 }

@@ -6,11 +6,12 @@ module vsql
 
 struct DropDomainDefaultClause {}
 
-// execute removes the default of the domain, and of each column that uses it
-// with the default of the domain. A column that has its own default keeps it.
-// The domain must have a default (which can be DEFAULT NULL).
+// execute removes the default of the domain. Each column that uses the domain
+// and has no default of its own gets the default of the domain, because its
+// descriptor keeps it (GR 2). A column that has its own default keeps it. The
+// domain must have a default (which can be DEFAULT NULL).
 fn (c DropDomainDefaultClause) execute(mut conn Connection, mut catalog CatalogConnection, domain Domain) ! {
-	_ := domain.default_value or {
+	default := domain.default_value or {
 		return sqlstate_42601('domain ${domain.name} has no DEFAULT')
 	}
 
@@ -22,11 +23,12 @@ fn (c DropDomainDefaultClause) execute(mut conn Connection, mut catalog CatalogC
 			if columns[i].identity != none || columns[i].generated != none {
 				continue
 			}
-			if columns[i].default_text == domain.default_text {
+			// The column descriptor does not already contain a default value.
+			if columns[i].default_value == none {
 				columns[i] = Column{
 					...columns[i]
-					default_value: none
-					default_text:  ''
+					default_value: default
+					default_text:  domain.default_text
 				}
 				changed = true
 			}

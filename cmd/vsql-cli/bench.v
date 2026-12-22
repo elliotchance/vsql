@@ -87,11 +87,14 @@ fn bench_command(cmd cli.Command) ! {
 		return error('-size must be at least 1')
 	}
 
+	mut options := vsql.default_connection_options()
+	options.full_fsync = cmd.flags.get_bool('full-fsync') or { false }
+
 	if suite == 'speedtest1' {
 		if (cmd.flags.get_int('duration') or { 0 }) != 0 {
 			return error('-duration can not be used with -suite speedtest1, which runs each test once')
 		}
-		return speedtest1(file, if size > 0 { size } else { 10 }, isolation)
+		return speedtest1(file, options, if size > 0 { size } else { 10 }, isolation)
 	}
 
 	// tpc-b-oltp and tpc-b-check need the rows that tpc-b-setup inserted. A new
@@ -109,8 +112,6 @@ fn bench_command(cmd cli.Command) ! {
 		return error('-size can not be used with -suite ${suite}, which uses the size of the -file')
 	}
 
-	mut options := vsql.default_connection_options()
-	options.full_fsync = cmd.flags.get_bool('full-fsync') or { false }
 	mut conn := vsql.open_database(file, options)!
 
 	mut benchmark := new_benchmark(conn, if size > 0 { size } else { 1 })
@@ -159,8 +160,8 @@ fn bench_command(cmd cli.Command) ! {
 
 // speedtest1 runs -suite speedtest1, with the same "name=value" heading as the
 // other suites. Its results are one line for each test, like SQLite's.
-fn speedtest1(file string, size int, isolation string) ! {
-	mut conn := vsql.open(file)!
+fn speedtest1(file string, options vsql.ConnectionOptions, size int, isolation string) ! {
+	mut conn := vsql.open_database(file, options)!
 
 	println('# vsql bench')
 	print_value('build_version', vsql.build_version())

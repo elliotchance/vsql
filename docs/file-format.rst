@@ -296,8 +296,8 @@ decreases the two versions, also if the file does not use the feature now.
 
   * - 14
     - Domains. The first ``CREATE DOMAIN`` raises the *Read Version* and the
-      *Write Version* to 14, because an older version can't read a table that
-      uses a domain as the type of a column.
+      *Write Version* to 14. An older version cannot read a table that uses a
+      domain as the type of a column.
 
 A `Free Page`_ does not need a newer version:
 

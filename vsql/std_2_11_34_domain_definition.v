@@ -133,8 +133,8 @@ fn (mut p Parser) domain_definition() !DomainDefinition {
 	p.expect(token_domain)!
 	name := p.domain_name()!
 	p.accept(token_as)
-	// The data type of a domain can be a domain name here, but only so that vsql
-	// can say that it must be a predefined type.
+	// The data type of a domain can be a domain name here, so that vsql can
+	// say that it must be a predefined type.
 	typ := p.collated_data_type(true, true)!
 	// The data type is a <predefined type>, not a domain.
 	if p.last_domain.entity_name != '' {

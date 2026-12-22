@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.33, GetDiagField
 //
 // This file contains GetDiagField, which reads one field of a CLI diagnostics
@@ -161,8 +163,8 @@ fn get_diag_field(handle_type i16, h i64, diag &Diagnostics, record_number i16, 
 
 			// - 17, 18, 19. The value is truncated (without a warning). It ends
 			//   with a null terminator if null termination is True.
-			set_length(string_length, 2, value.len)
-			copy_c_string(diag_info, value, buffer_length, null_termination(handle_env(handle_type,
+			vsql.c_set_length(string_length, 2, value.len)
+			vsql.c_copy_string(diag_info, value, buffer_length, null_termination(handle_env(handle_type,
 				h)))
 		}
 	}

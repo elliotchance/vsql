@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.45, GetTypeInfo
 //
 // This file contains GetTypeInfo, which returns a result set that describes one
@@ -48,7 +50,7 @@ fn interval_type_info() []TypeInfo {
 	mut rows := []TypeInfo{}
 	for fields, code in interval_codes {
 		typ := new_interval_type(code, 8, 6)
-		start, end := interval_fields(typ)
+		start, end := vsql.c_interval_fields(typ)
 		names := ['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND']
 		qualifier := if start == end {
 			names[start - 1]
@@ -58,7 +60,7 @@ fn interval_type_info() []TypeInfo {
 		rows << TypeInfo{
 			name:               'INTERVAL ${qualifier}'
 			code:               100 + code
-			column_size:        interval_length(typ)
+			column_size:        vsql.c_interval_length(typ)
 			literal_prefix:     "INTERVAL '"
 			literal_suffix:     "' ${qualifier}"
 			searchable:         2

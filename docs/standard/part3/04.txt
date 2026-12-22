@@ -17,7 +17,7 @@
 # 4.4.2, Null terminated strings
 4.4.2                    implemented  libvsql/std_3_4_4_2_null_terminated_strings.v libvsql/std_3_6_35_get_env_attr_test.c
 # 4.4.3, Null pointers
-4.4.3                    implemented  libvsql/std_3_5_9_character_string_retrieval.v libvsql/std_3_6_29_get_cursor_name_test.c see 5.9/GR/2 for a zero buffer size
+4.4.3                    implemented  vsql/c_values.v libvsql/std_3_6_29_get_cursor_name_test.c see 5.9/GR/2 for a zero buffer size
 # 4.4.4, Environment attributes
 4.4.4                    implemented  libvsql/std_3_6_58_set_env_attr.v libvsql/std_3_6_58_set_env_attr_test.c
 # 4.4.5, Connection attributes

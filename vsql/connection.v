@@ -52,6 +52,9 @@ mut:
 @[heap]
 pub struct Connection {
 mut:
+	// c_handle is the handle that C functions use for the connection, or 0
+	// (zero) if it has none (see c_routines.v).
+	c_handle i64
 	// files are the files and directories that the file functions can use
 	// (see ConnectionOptions.files and check_file_aliases).
 	files []FileAlias
@@ -662,6 +665,7 @@ fn (mut conn Connection) make_frame_work() {
 // also removes its write-ahead log and lock files, see ``remove_log`` and
 // ``remove_lock_files``. Do not use the connection after you close it.
 pub fn (mut conn Connection) close() {
+	conn.c_detach()
 	conn.kept.dispose() or {}
 	conn.plan_cache.lifetime.dispose() or {}
 	for _, mut catalog in conn.catalogs {

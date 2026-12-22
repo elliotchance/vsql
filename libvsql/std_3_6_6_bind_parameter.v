@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.6, BindParameter
 //
 // This file contains BindParameter, which binds a dynamic parameter to a
@@ -70,7 +72,7 @@ fn bind_parameter(mut stmt Stmt, parameter_number i16, iom i16, value_type i16, 
 	// - 10. ValueType must be DEFAULT or an application data type that has a
 	// C data type (HY003, CLI-specific condition — invalid data type in
 	// application descriptor).
-	if value_type != sql_default && c_type(value_type) == none {
+	if value_type != sql_default && vsql.c_type(value_type) == none {
 		return cli_error('HY003', 'invalid data type in application descriptor')
 	}
 

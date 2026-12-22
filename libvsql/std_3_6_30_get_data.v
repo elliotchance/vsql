@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.30, GetData
 //
 // This file contains GetData, which gets the value of one column of the current
@@ -91,7 +93,7 @@ fn get_data(mut stmt Stmt, column_number i16, target_type i16, target_value void
 	// - 18. If T is not DEFAULT or ARD TYPE, it must be an application data
 	// type with a C data type (HY003, CLI-specific condition — invalid data
 	// type in application descriptor).
-	if target_type != sql_default && target_type != sql_ard_type && c_type(target_type) == none {
+	if target_type != sql_default && target_type != sql_ard_type && vsql.c_type(target_type) == none {
 		return cli_error('HY003', 'invalid data type in application descriptor')
 	}
 
@@ -116,7 +118,7 @@ fn get_data(mut stmt Stmt, column_number i16, target_type i16, target_value void
 
 	// - 22. The type must have a C data type (07002, dynamic SQL error —
 	// using clause does not match target specifications).
-	typ := c_type(i16(tt)) or {
+	typ := vsql.c_type(i16(tt)) or {
 		return cli_error('07002', 'using clause does not match target specifications')
 	}
 
@@ -170,7 +172,7 @@ fn get_data(mut stmt Stmt, column_number i16, target_type i16, target_value void
 		}
 	}
 
-	assign_number(tv, typ, target_value)
+	vsql.c_assign_number(tv, typ, target_value)
 
 	return sql_success
 }

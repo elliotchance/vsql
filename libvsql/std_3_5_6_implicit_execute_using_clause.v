@@ -1,7 +1,6 @@
 module main
 
 import encoding.utf8
-import math
 import vsql
 
 // ISO/IEC 9075-3:2003, 5.6, Implicit EXECUTE USING and OPEN USING clauses
@@ -31,7 +30,7 @@ import vsql
 //
 // A binary string (SQL_BLOB, SQL_BINARY or SQL_VARBINARY) is the octets at
 // DATA_POINTER. A CHARACTER LARGE OBJECT (SQL_CLOB) is a character string (see
-// c_type). Thus, the rule for the length is the same for all of them. The
+// vsql.c_type). Thus, the rule for the length is the same for all of them. The
 // length of a binary string is the value at OCTET_LENGTH_POINTER. If
 // OCTET_LENGTH_POINTER is a null pointer, the length is OCTET_LENGTH (the
 // BufferLength of BindParameter).
@@ -120,7 +119,7 @@ fn parameter_values(mut stmt Stmt, prepared vsql.PreparedStmt) !(map[string]vsql
 		if (typ in [.is_varchar, .is_varbinary]) && q <= 0 && q != sql_nts {
 			return using_clause_error()
 		}
-		mut sv := read_c_value(typ, data, q)!
+		mut sv := vsql.c_read_value(typ, data, q)!
 
 		// - 4.m.iii.2.A. A character string with a length of Q octets has only
 		// the full characters in those octets (II). Thus, it does not end with
@@ -149,7 +148,7 @@ fn application_type(apd &Desc, ipd &Desc, i int) ?vsql.SQLType {
 		code = ipd.record_int(i, sql_desc_type)
 	}
 
-	return c_type(i16(code))
+	return vsql.c_type(i16(code))
 }
 
 // ipd_type is the SQL data type of item descriptor area i of an IPD.
@@ -262,49 +261,6 @@ fn ipd_type(ipd &Desc, i int) vsql.Type {
 	}
 }
 
-// read_c_value is the value of a host variable of a C type. The length of a
-// string is in octets, or SQL_NTS. The length of a binary string is the same,
-// and SQL_NTS gives the octets before the first X'00'. A REAL or DOUBLE
-// PRECISION must be finite, because SQL has no NaN or infinity. If not, the
-// error is 22003 (data exception — numeric value out of range).
-fn read_c_value(typ vsql.SQLType, data voidptr, length i64) !vsql.Value {
-	if (typ == .is_real && !is_finite(f64(unsafe { *&f32(data) })))
-		|| (typ == .is_double_precision && !is_finite(unsafe { *&f64(data) })) {
-		return cli_error('22003', 'numeric value out of range')
-	}
-
-	return unsafe {
-		match typ {
-			.is_varbinary {
-				n := if length == sql_nts { vstrlen(&u8(data)) } else { int(length) }
-				vsql.new_binary_value((&u8(data)).vbytes(n))
-			}
-			.is_smallint {
-				vsql.new_smallint_value(*&i16(data))
-			}
-			.is_integer {
-				vsql.new_bigint_value(i64(*&SQLInteger(data)))
-			}
-			.is_bigint {
-				vsql.new_bigint_value(*&i64(data))
-			}
-			.is_real {
-				vsql.new_real_value(*&f32(data))
-			}
-			.is_double_precision {
-				vsql.new_double_precision_value(*&f64(data))
-			}
-			else {
-				vsql.new_varchar_value(input_string(&char(data), length)!)
-			}
-		}
-	}
-}
-
-fn is_finite(f f64) bool {
-	return !math.is_nan(f) && !math.is_inf(f, 0)
-}
-
 // character_value is a character string value. If is_partial is true (the
 // length was a number of octets), it removes the part of a character at the
 // end. The remaining octets must be valid UTF-8.
@@ -354,27 +310,11 @@ fn parameter_value(stmt &Stmt, prepared vsql.PreparedStmt, i int, sv vsql.Value,
 }
 
 // cast_parameter is CAST ( SV AS TDT ) on the connection of the statement (see
-// cast_host_value).
+// vsql.c_cast_host_value).
 fn cast_parameter(stmt &Stmt, sv vsql.Value, tdt vsql.Type) !vsql.Value {
 	mut conn := stmt_connection(stmt)!
 
-	return cast_host_value(mut conn, sv, tdt)
-}
-
-// cast_host_value is CAST ( SV AS TDT ) for a value from a host variable. Only
-// a character string can become a datetime, an interval or a BOOLEAN. Only a
-// binary string can become a binary string, and a binary string can become
-// only a binary string. If not, the error is 07006 (dynamic SQL error —
-// restricted data type attribute violation).
-fn cast_host_value(mut conn vsql.Connection, sv vsql.Value, tdt vsql.Type) !vsql.Value {
-	if !sv.is_null && ((sv.typ.typ != .is_varchar && tdt.typ in [.is_date, .is_time_without_time_zone,
-		.is_time_with_time_zone, .is_timestamp_without_time_zone, .is_timestamp_with_time_zone,
-		.is_boolean, .is_interval_year_month, .is_interval_day_time])
-		|| is_binary_string(sv.typ.typ) != is_binary_string(tdt.typ)) {
-		return cli_error('07006', 'restricted data type attribute violation')
-	}
-
-	return conn.cast(sv, tdt)!
+	return vsql.c_cast_host_value(mut conn, sv, tdt)
 }
 
 // is_restricted_cast is true if a CAST cannot change a value of one type to
@@ -386,7 +326,7 @@ fn cast_host_value(mut conn vsql.Connection, sv vsql.Value, tdt vsql.Type) !vsql
 // - A year-month interval and a day-time interval are different kinds of
 //   type.
 fn is_restricted_cast(from vsql.SQLType, to vsql.SQLType) bool {
-	if is_binary_string(from) != is_binary_string(to) {
+	if vsql.c_is_binary_string(from) != vsql.c_is_binary_string(to) {
 		return true
 	}
 	kind := fn (t vsql.SQLType) int {

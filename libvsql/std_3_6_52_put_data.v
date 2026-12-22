@@ -64,7 +64,7 @@ fn put_data(mut stmt Stmt, data voidptr, iv i64) !i16 {
 		if typ == .is_varbinary && iv < 0 {
 			return cli_error('HY024', 'invalid attribute value')
 		}
-		read_c_value(typ, data, iv)!
+		vsql.c_read_value(typ, data, iv)!
 	}
 
 	// - 10, 11. Concatenate the value to the previous pieces. A piece cannot

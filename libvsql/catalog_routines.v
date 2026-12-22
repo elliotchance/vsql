@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // The catalog routines (such as Tables and Columns) return a result set from
 // the INFORMATION_SCHEMA. Each routine implicitly calls ExecDirect with a query
 // that the standard defines for it (see 4.1, "Introduction to SQL/CLI").
@@ -36,7 +38,7 @@ fn catalog_arg(name &char, name_length i16) !CatalogArg {
 	}
 
 	return CatalogArg{
-		value: input_string(name, i64(name_length))!
+		value: vsql.c_input_string(name, i64(name_length))!
 	}
 }
 

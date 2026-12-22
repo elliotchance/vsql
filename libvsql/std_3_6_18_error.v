@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.18, Error
 //
 // This file contains Error, which returns diagnostic information.
@@ -39,7 +41,7 @@ fn sql_error_routine(environment_handle SQLInteger, connection_handle SQLInteger
 	// no data with the Sqlstate 00000.
 	if diag.processed >= diag.records.len {
 		if sqlstate != unsafe { nil } {
-			copy_c_string(sqlstate, '00000', 6, null_termination(handle_env(ht, ih)))
+			vsql.c_copy_string(sqlstate, '00000', 6, null_termination(handle_env(ht, ih)))
 		}
 		return sql_no_data
 	}

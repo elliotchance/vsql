@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.9, ColAttribute
 //
 // This file contains ColAttribute, which returns the value of one field of the
@@ -58,7 +60,7 @@ fn col_attribute(mut stmt Stmt, column_number i16, fi i16, character_attribute &
 	// and interval type).
 	mut v := desc_field_value(ird, rn, fi)!
 	if fi == sql_desc_type {
-		v = DescValue(concise_type_code(ird.record_int(rn, sql_desc_type), ird.record_int(rn,
+		v = DescValue(vsql.c_concise_type_code(ird.record_int(rn, sql_desc_type), ird.record_int(rn,
 			sql_desc_datetime_interval_code)))
 	}
 	if info.kind == .string {

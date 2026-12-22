@@ -537,101 +537,28 @@ fn describe_type(typ vsql.Type, catalog string) map[int]DescValue {
 	}
 
 	record[sql_desc_level] = i64(0)
-	record[sql_desc_type] = i64(implementation_type_code(typ))
+	record[sql_desc_type] = i64(vsql.c_implementation_type_code(typ))
 	record[sql_desc_key_member] = i64(0)
 
 	// - 5.c.iv. Other fields depend on the TYPE.
-	match typ.typ {
-		.is_character, .is_varchar {
-			// Character strings are UTF-8, which uses up to 4 octets for each
-			// character (the same as the INFORMATION_SCHEMA).
-			record[sql_desc_length] = i64(typ.size)
-			record[sql_desc_octet_length] = i64(typ.size) * 4
-			record[sql_desc_character_set_catalog] = catalog
-			record[sql_desc_character_set_schema] = 'INFORMATION_SCHEMA'
-			record[sql_desc_character_set_name] = 'UTF8'
-			collation_schema, collation_name := typ.collation_name()
-			record[sql_desc_collation_catalog] = catalog
-			record[sql_desc_collation_schema] = collation_schema
-			record[sql_desc_collation_name] = collation_name
-		}
-		.is_clob {
-			// A CHARACTER LARGE OBJECT without a length has the maximum length.
-			length := lob_length(typ)
-			record[sql_desc_length] = length
-			record[sql_desc_octet_length] = if length > max_lob_length / 4 {
-				max_lob_length
-			} else {
-				length * 4
-			}
-			record[sql_desc_character_set_catalog] = catalog
-			record[sql_desc_character_set_schema] = 'INFORMATION_SCHEMA'
-			record[sql_desc_character_set_name] = 'UTF8'
-			collation_schema, collation_name := typ.collation_name()
-			record[sql_desc_collation_catalog] = catalog
-			record[sql_desc_collation_schema] = collation_schema
-			record[sql_desc_collation_name] = collation_name
-		}
-		.is_binary, .is_varbinary {
-			// The length of a binary string is in octets.
-			record[sql_desc_length] = i64(typ.size)
-			record[sql_desc_octet_length] = i64(typ.size)
-		}
-		.is_blob {
-			// - 5.c.iv.2. The length of a BINARY LARGE OBJECT is in octets.
-			record[sql_desc_length] = lob_length(typ)
-			record[sql_desc_octet_length] = lob_length(typ)
-		}
-		.is_interval_year_month, .is_interval_day_time {
-			// - 5.c.iv.6. The length in positions, the code from Table 9, the
-			// leading field precision and the fractional seconds precision.
-			record[sql_desc_length] = i64(interval_length(typ))
-			record[sql_desc_datetime_interval_code] = i64(interval_code(typ))
-			record[sql_desc_datetime_interval_precision] = i64(typ.size % 100)
-			record[sql_desc_precision] = i64(typ.scale)
-		}
-		.is_smallint, .is_integer, .is_bigint, .is_decimal, .is_numeric, .is_real,
-		.is_double_precision {
-			record[sql_desc_precision] = i64(numeric_precision_of(typ))
-			record[sql_desc_scale] = i64(typ.scale)
-		}
-		.is_date, .is_time_without_time_zone, .is_time_with_time_zone,
-		.is_timestamp_without_time_zone, .is_timestamp_with_time_zone {
-			record[sql_desc_length] = i64(datetime_length(typ))
-			record[sql_desc_datetime_interval_code] = i64(datetime_interval_code(typ))
-			record[sql_desc_precision] = i64(typ.size)
-		}
-		.is_decfloat {
-			// The precision is in decimal digits (16 or 34).
-			record[sql_desc_precision] = i64(typ.size)
-		}
-		.is_boolean, .is_json {}
+	d := vsql.c_describe_type(typ)
+	record[sql_desc_length] = d.length
+	record[sql_desc_octet_length] = d.octet_length
+	record[sql_desc_datetime_interval_code] = d.datetime_interval_code
+	record[sql_desc_datetime_interval_precision] = d.datetime_interval_precision
+	record[sql_desc_precision] = d.precision
+	record[sql_desc_scale] = d.scale
+	if typ.typ in [.is_character, .is_varchar, .is_clob] {
+		record[sql_desc_character_set_catalog] = catalog
+		record[sql_desc_character_set_schema] = 'INFORMATION_SCHEMA'
+		record[sql_desc_character_set_name] = 'UTF8'
+		collation_schema, collation_name := typ.collation_name()
+		record[sql_desc_collation_catalog] = catalog
+		record[sql_desc_collation_schema] = collation_schema
+		record[sql_desc_collation_name] = collation_name
 	}
 
 	return record
-}
-
-// implementation_type_code is the code for the data type of a column from
-// Table 6, "Codes used for implementation data types in SQL/CLI". Unlike
-// data_type_code, each datetime type is DATETIME and each interval type is
-// INTERVAL.
-fn implementation_type_code(typ vsql.Type) i16 {
-	if typ.typ in [.is_interval_year_month, .is_interval_day_time] {
-		return sql_interval
-	}
-
-	return if datetime_interval_code(typ) > 0 { sql_datetime } else { data_type_code(typ) }
-}
-
-// max_lob_length is the maximum length of a CHARACTER LARGE OBJECT (in
-// characters) or BINARY LARGE OBJECT (in octets), the same as the
-// INFORMATION_SCHEMA.
-const max_lob_length = i64(max_i32)
-
-// lob_length is the length of a large object type. If the type does not
-// specify a length, it is the maximum length.
-fn lob_length(typ vsql.Type) i64 {
-	return if typ.size == 0 { max_lob_length } else { i64(typ.size) }
 }
 
 // The codes from Table 9, "Codes associated with <interval qualifier> in
@@ -684,19 +611,6 @@ const interval_codes = {
 	56: sql_code_minute_to_second
 }
 
-// interval_fields is the start field and end field of an interval type, which
-// are part of its size (see vsql.new_interval_type).
-fn interval_fields(typ vsql.Type) (int, int) {
-	return typ.size / 1000, typ.size / 100 % 10
-}
-
-// interval_code is the code from Table 9 for an interval type.
-fn interval_code(typ vsql.Type) i16 {
-	start, end := interval_fields(typ)
-
-	return interval_codes[start * 10 + end] or { 0 }
-}
-
 // new_interval_type is the interval type for a code from Table 9, with its
 // leading field precision and fractional seconds precision. A code that is
 // not in Table 9 is a DAY TO SECOND.
@@ -712,70 +626,6 @@ fn new_interval_type(code i64, leading_precision int, fractional_precision int) 
 		typ:   if fields / 10 <= 2 { .is_interval_year_month } else { .is_interval_day_time }
 		size:  fields / 10 * 1000 + fields % 10 * 100 + leading_precision
 		scale: i16(if fields % 10 == 6 { fractional_precision } else { 0 })
-	}
-}
-
-// interval_length is the length in positions of an interval type. It is the
-// sum of:
-//
-// - 1 for the sign.
-// - The digits of the leading field.
-// - 3 for each other field (2 digits and a separator).
-// - The fractional seconds and the period before them, if any.
-//
-// ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, General Rules, 4
-fn interval_length(typ vsql.Type) int {
-	start, end := interval_fields(typ)
-	mut length := 1 + typ.size % 100 + 3 * (end - start)
-	if end == 6 && typ.scale > 0 {
-		length += int(typ.scale) + 1
-	}
-
-	return length
-}
-
-// datetime_interval_code is the code from Table 8, "Codes associated with
-// datetime data types in SQL/CLI", or 0 (zero) if the type is not a
-// datetime.
-fn datetime_interval_code(typ vsql.Type) i16 {
-	return match typ.typ {
-		.is_date { sql_code_date }
-		.is_time_without_time_zone { sql_code_time }
-		.is_timestamp_without_time_zone { sql_code_timestamp }
-		.is_time_with_time_zone { sql_code_time_zone }
-		.is_timestamp_with_time_zone { sql_code_timestamp_zone }
-		else { 0 }
-	}
-}
-
-// numeric_precision_of is the precision of a numeric type, which is in bits for
-// SMALLINT, INTEGER, BIGINT, REAL and DOUBLE PRECISION (the same as the
-// INFORMATION_SCHEMA).
-fn numeric_precision_of(typ vsql.Type) int {
-	return match typ.typ {
-		.is_smallint { 16 }
-		.is_integer { 32 }
-		.is_bigint { 64 }
-		.is_real { 24 }
-		.is_double_precision { 53 }
-		else {
-			if typ.size == 0 { 1000 } else { typ.size }
-		}
-	}
-}
-
-// concise_type_code converts a TYPE (and DATETIME_INTERVAL_CODE) to the code
-// that DescribeCol and ColAttribute use. In these codes, each datetime type has
-// its own code from Table 40, "Concise codes used with datetime data types in
-// SQL/CLI". Each interval type has its own code from Table 41, "Concise codes
-// used with interval data types in SQL/CLI".
-fn concise_type_code(typ i64, datetime_interval_code i64) i64 {
-	return if typ == sql_datetime {
-		90 + datetime_interval_code
-	} else if typ == sql_interval {
-		100 + datetime_interval_code
-	} else {
-		typ
 	}
 }
 

@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.54, SetConnectAttr
 //
 // This file contains SetConnectAttr, which sets an attribute of an
@@ -44,7 +46,7 @@ fn sql_set_connect_attr(connection_handle SQLInteger, attribute SQLInteger, valu
 	}
 
 	// ISO/IEC 9075-3:2003, 6.54, SetConnectAttr, General Rules, 4
-	dbc.savepoint_name = input_string(unsafe { &char(value) }, i64(string_length)) or { return dbc.diag.error(err) }
+	dbc.savepoint_name = vsql.c_input_string(unsafe { &char(value) }, i64(string_length)) or { return dbc.diag.error(err) }
 
 	return sql_success
 }

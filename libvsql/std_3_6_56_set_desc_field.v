@@ -1,6 +1,7 @@
 module main
 
 import encoding.utf8
+import vsql
 
 // ISO/IEC 9075-3:2003, 6.56, SetDescField
 //
@@ -188,7 +189,7 @@ fn set_desc_field(mut desc Desc, rn int, fi int, value voidptr, buffer_length i6
 // SQL_NTS). The CHARACTER_SET_CATALOG, CHARACTER_SET_SCHEMA and
 // CHARACTER_SET_NAME must be an <identifier> (see 13.i).
 fn desc_string_value(mut diag Diagnostics, fi int, value voidptr, buffer_length i64) !string {
-	s := input_string(unsafe { &char(value) }, buffer_length)!
+	s := vsql.c_input_string(unsafe { &char(value) }, buffer_length)!
 	if fi !in [int(sql_desc_character_set_catalog), sql_desc_character_set_schema,
 		sql_desc_character_set_name] {
 		return s
@@ -289,7 +290,11 @@ fn (mut desc Desc) set_type_defaults(rn int, code i64) {
 			record[sql_desc_character_set_catalog] = catalog
 			record[sql_desc_character_set_schema] = 'INFORMATION_SCHEMA'
 			record[sql_desc_character_set_name] = 'UTF8'
-			record[sql_desc_length] = if code == sql_clob { max_lob_length } else { i64(10485760) }
+			record[sql_desc_length] = if code == sql_clob {
+				vsql.c_max_lob_length
+			} else {
+				i64(10485760)
+			}
 		}
 		sql_binary, sql_varbinary {
 			// The maximum length of a binary string, the same as a character
@@ -298,7 +303,7 @@ fn (mut desc Desc) set_type_defaults(rn int, code i64) {
 		}
 		sql_blob {
 			// - 19.b.ii. The maximum length of a BINARY LARGE OBJECT.
-			record[sql_desc_length] = max_lob_length
+			record[sql_desc_length] = vsql.c_max_lob_length
 		}
 		sql_datetime {
 			record[sql_desc_precision] = i64(0)
@@ -346,7 +351,7 @@ fn (desc &Desc) is_consistent(record map[int]DescValue) bool {
 	code := if typ is i64 { typ } else { return false }
 
 	if desc.is_application() {
-		return code == sql_default || c_type(i16(code)) != none
+		return code == sql_default || vsql.c_type(i16(code)) != none
 	}
 
 	int_field := fn [record] (field int) i64 {

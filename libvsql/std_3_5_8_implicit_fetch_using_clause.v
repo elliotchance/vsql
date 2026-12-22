@@ -64,7 +64,7 @@ fn bound_targets(stmt &Stmt) ![]BoundTarget {
 		if code == sql_default {
 			code = ird.record_int(i, sql_desc_type)
 		}
-		typ := c_type(i16(code)) or {
+		typ := vsql.c_type(i16(code)) or {
 			return cli_error('07002', 'using clause does not match target specifications')
 		}
 
@@ -195,7 +195,7 @@ fn assign_target(mut diag Diagnostics, stmt &Stmt, nts bool, target BoundTarget,
 		return
 	}
 
-	assign_number(tv, target.typ, data)
+	vsql.c_assign_number(tv, target.typ, data)
 }
 
 // set_integer sets element i of an SQLINTEGER array, if the array is not a

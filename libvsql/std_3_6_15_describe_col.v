@@ -62,7 +62,7 @@ fn describe_col(mut stmt Stmt, column_number i16, column_name &char, buffer_leng
 	cn := int(column_number)
 	typ := ird.record_int(cn, sql_desc_type)
 	unsafe {
-		*data_type = i16(concise_type_code(typ, ird.record_int(cn, sql_desc_datetime_interval_code)))
+		*data_type = i16(vsql.c_concise_type_code(typ, ird.record_int(cn, sql_desc_datetime_interval_code)))
 		*column_size = SQLInteger(describe_column_size(ird, cn))
 		*decimal_digits = i16(if typ in [i64(sql_numeric), sql_decimal, sql_datetime, sql_interval] {
 			ird.record_int(cn, if typ in [i64(sql_datetime), sql_interval] {
@@ -90,19 +90,12 @@ fn describe_col(mut stmt Stmt, column_number i16, column_name &char, buffer_leng
 // or the length in positions of a datetime or interval. For a BOOLEAN, it is
 // the length of FALSE.
 fn describe_column_size(ird &Desc, cn int) i64 {
-	return match ird.record_int(cn, sql_desc_type) {
-		sql_char, sql_varchar, sql_binary, sql_varbinary, sql_clob, sql_blob {
-			ird.record_int(cn, sql_desc_octet_length)
-		}
-		sql_smallint { 5 }
-		sql_integer { 10 }
-		sql_bigint { 19 }
-		sql_real { 7 }
-		sql_double { 15 }
-		sql_numeric, sql_decimal, sql_decfloat { ird.record_int(cn, sql_desc_precision) }
-		sql_datetime, sql_interval { ird.record_int(cn, sql_desc_length) }
-		else { 5 }
-	}
+	return vsql.CTypeDescription{
+		typ:          ird.record_int(cn, sql_desc_type)
+		length:       ird.record_int(cn, sql_desc_length)
+		octet_length: ird.record_int(cn, sql_desc_octet_length)
+		precision:    ird.record_int(cn, sql_desc_precision)
+	}.column_size()
 }
 
 fn result_column(cursor vsql.Result, column_number int) !vsql.Column {
@@ -111,19 +104,4 @@ fn result_column(cursor vsql.Result, column_number int) !vsql.Column {
 	}
 
 	return cursor.columns[column_number - 1]
-}
-
-// datetime_length is the length in positions of a datetime type, with the
-// fractional seconds (and the period before them).
-fn datetime_length(typ vsql.Type) int {
-	fraction := if typ.size > 0 { typ.size + 1 } else { 0 }
-
-	return match typ.typ {
-		.is_date { 10 }
-		.is_time_without_time_zone { 8 + fraction }
-		.is_time_with_time_zone { 14 + fraction }
-		.is_timestamp_without_time_zone { 19 + fraction }
-		.is_timestamp_with_time_zone { 25 + fraction }
-		else { 0 }
-	}
 }

@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.12, Connect
 //
 // This file contains Connect, which opens a connection to a database.
@@ -45,14 +47,14 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 	// - 4, 5, 6. ServerName may be a null pointer. vsql does not limit the
 	//   length of ServerName to 128 octets, because ServerName is a path, and
 	//   a path can be longer (#1917).
-	sn := input_string(server_name, name_length1)!
+	sn := vsql.c_input_string(server_name, name_length1)!
 	// - 6.a. An empty ServerName (L1 is zero) is 'DEFAULT'.
 	dbc.server_name = if sn == '' { 'DEFAULT' } else { sn }
 	is_default := dbc.server_name == 'DEFAULT'
 
 	// - 8, 9, 10, 11. UserName and Authentication may also be null pointers.
-	un := input_string(user_name, name_length2)!
-	au := input_string(authentication, name_length3)!
+	un := vsql.c_input_string(user_name, name_length2)!
+	au := vsql.c_input_string(authentication, name_length3)!
 
 	path := if is_default {
 		// - 12.a. With the SN 'DEFAULT', there must be no user name and
@@ -81,6 +83,12 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 	// - 14. The new SQL-connection becomes the current SQL-connection, and the
 	//   connection that was current becomes dormant.
 	set_current_connection(dbc.env, h)
+
+	// C functions use the handle of the SQL-connection for the connection (see
+	// custom_functions.v).
+	if mut conn := dbc.conn {
+		conn.c_attach(h, null_termination(dbc.env))
+	}
 
 	return sql_success
 }

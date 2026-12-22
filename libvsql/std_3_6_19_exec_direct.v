@@ -107,7 +107,7 @@ fn preparable_statement(mut stmt Stmt, statement_text &char, text_length SQLInte
 
 	// - 4, 5. The length of the text must not be zero (HY090, CLI-specific
 	// condition — invalid string length or buffer length).
-	p := input_string(statement_text, i64(text_length))!
+	p := vsql.c_input_string(statement_text, i64(text_length))!
 	if p.len == 0 {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}

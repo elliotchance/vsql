@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.5, BindCol
 //
 // This file contains BindCol, which binds a column of a result to a variable
@@ -47,7 +49,7 @@ fn bind_col(mut stmt Stmt, column_number i16, target_type i16, target_value void
 	// - 9. TargetType must be DEFAULT or an application data type that has a
 	// C data type (HY003, CLI-specific condition — invalid data type in
 	// application descriptor).
-	typ := c_type(target_type)
+	typ := vsql.c_type(target_type)
 	if target_type != sql_default && typ == none {
 		return cli_error('HY003', 'invalid data type in application descriptor')
 	}

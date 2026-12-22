@@ -1,6 +1,7 @@
 module main
 
 import encoding.utf8
+import vsql
 
 // ISO/IEC 9075-3:2003, 6.55, SetCursorName
 //
@@ -39,7 +40,7 @@ fn set_cursor_name(mut stmt Stmt, cursor_name &char, name_length i16) !i16 {
 
 	// ISO/IEC 9075-3:2003, 6.55, SetCursorName, General Rules, 3-5: the
 	// name cannot be empty, and must have only full characters.
-	cv := input_string(cursor_name, i64(name_length))!
+	cv := vsql.c_input_string(cursor_name, i64(name_length))!
 	if cv.len == 0 {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}

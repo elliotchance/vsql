@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 5.10, Binary large object string retrieval
 //
 // This file contains retrieve_octets, which copies a binary string value (such
@@ -13,16 +15,7 @@ module main
 // null character at the end. If the value is truncated, it adds the warning
 // 01004 (string data, right truncation).
 fn retrieve_octets(mut diag Diagnostics, target &char, value string, target_length i64, returned_length voidptr) ! {
-	// ISO/IEC 9075-3:2003, 5.10, Binary large object string retrieval, General Rules, 2
-	if target_length <= 0 {
-		return cli_error('HY090', 'invalid string length or buffer length')
-	}
-
-	// ISO/IEC 9075-3:2003, 5.10, Binary large object string retrieval, General Rules, 3 and 4
-	set_length(returned_length, 4, value.len)
-
-	// ISO/IEC 9075-3:2003, 5.10, Binary large object string retrieval, General Rules, 5
-	if !copy_c_string(target, value, target_length, false) {
+	if !vsql.c_retrieve_octets(target, value, target_length, returned_length)! {
 		diag.warning('01004', 'string data, right truncation')
 	}
 }

@@ -11,6 +11,12 @@ Every public function and type of the ``vsql`` module.
 Constants
 ---------
 
+.. vconst:: pub const c_max_lob_length = i64(max_i32)
+
+   c_max_lob_length is the maximum length of a CHARACTER LARGE OBJECT (in
+   characters) or BINARY LARGE OBJECT (in octets), the same as the
+   INFORMATION_SCHEMA.
+
 .. vconst:: pub const default_schema_name = 'PUBLIC'
 
    default_schema_name is the schema that a connection starts with (its
@@ -66,6 +72,222 @@ Functions
    such as "v1.8.5-12-g1a2b3c4" (12 commits after v1.8.5). It ends with "-dirty"
    when the checkout has changes that are not committed. It is an empty string
    for any other build.
+
+.. vfunc:: pub fn c_add_row(table_handle i32) i16
+
+   :vfunc:`c_add_row` is VSQLAddRow. It adds the row to the table, and starts a new row.
+
+.. vfunc:: pub fn c_assign_number(value Value, typ SQLType, target voidptr)
+
+   :vfunc:`c_assign_number` sets the host variable (of the C type for typ) at target to
+   a number.
+
+.. vfunc:: pub fn c_cast_host_value(mut conn Connection, sv Value, tdt Type) !Value
+
+   :vfunc:`c_cast_host_value` is CAST ( SV AS TDT ) for a value from a host variable.
+   Only a character string can become a datetime, an interval or a BOOLEAN. Only
+   a binary string can become a binary string, and a binary string can become
+   only a binary string. If not, the error is 07006 (dynamic SQL error —
+   restricted data type attribute violation).
+
+.. vfunc:: pub fn c_cast_to_host_type(mut conn Connection, value Value, from SQLType, typ SQLType) !Value
+
+   :vfunc:`c_cast_to_host_type` is CAST ( SV AS TDT ) for a value of the from type, as a
+   store assignment, where typ is the SQL type of the C data type (from :vfunc:`c_type`).
+   For SQL_CHAR, TDT is a CHARACTER VARYING of the maximum length. There is no
+   maximum length, so this function never truncates the value. The same is true
+   for a binary string, which is a BINARY VARYING.
+
+   A datetime, an interval or a BOOLEAN can become only a character string. A
+   binary string can become only a binary string, and only a binary string can
+   become a binary string. If not, the error is 07006 (dynamic SQL error —
+   restricted data type attribute violation).
+
+   ISO/IEC 9075-3:2003, 5.8, General Rules, 3.h.iii.1
+   ISO/IEC 9075-3:2003, 6.30, General Rules, 24.a
+
+.. vfunc:: pub fn c_concise_type_code(typ i64, datetime_interval_code i64) i64
+
+   :vfunc:`c_concise_type_code` converts a TYPE (and DATETIME_INTERVAL_CODE) to the code
+   that DescribeCol and ColAttribute use. In these codes, each datetime type has
+   its own code from Table 40, "Concise codes used with datetime data types in
+   SQL/CLI". Each interval type has its own code from Table 41, "Concise codes
+   used with interval data types in SQL/CLI".
+
+.. vfunc:: pub fn c_copy_string(target &char, value string, target_length i64, nts bool) bool
+
+   :vfunc:`c_copy_string` copies as much of value as fits into target. When nts is true,
+   it also adds a null character at the end. It returns false if it truncated
+   the value.
+
+.. vfunc:: pub fn c_create_function(connection i64, statement &char, statement_length i16, func CFunctionPtr, user_data voidptr) !
+
+   :vfunc:`c_create_function` registers the C function as the body of the CREATE
+   FUNCTION, on the connection of the handle (see :vfunc:`Connection.create_function`).
+   Each time a statement calls the SQL function, vsql calls the C function
+   with the handle of the call.
+
+.. vfunc:: pub fn c_create_virtual_table(connection i64, create_table &char, create_table_length i16, func CTableFunctionPtr, user_data voidptr) !
+
+   :vfunc:`c_create_virtual_table` registers the C function as the rows of the CREATE
+   VIRTUAL TABLE, on the connection of the handle (see
+   :vfunc:`Connection.create_virtual_table`). Each time that a statement reads the
+   table, vsql calls the C function (with a batch number from 0) until the C
+   function calls :vfunc:`c_end_table`.
+
+.. vfunc:: pub fn c_data_type_code(typ Type) i16
+
+   :vfunc:`c_data_type_code` is the code for a data type. For a datetime or an interval
+   type, it is the concise code (Table 40 and Table 41). The concise code is the
+   datetime interval code, plus 90 or 100.
+
+.. vfunc:: pub fn c_datetime_code(typ Type) i16
+
+   :vfunc:`c_datetime_code` is the code from Table 8, "Codes associated with datetime
+   data types in SQL/CLI", or 0 (zero) if the type is not a datetime.
+
+.. vfunc:: pub fn c_datetime_length(typ Type) int
+
+   :vfunc:`c_datetime_length` is the length in positions of a datetime type, with the
+   fractional seconds (and the period before them).
+
+.. vfunc:: pub fn c_describe_argument(call_handle i32, argument_number i16, data_type &i16, argument_size &i32, decimal_digits &i16) i16
+
+   :vfunc:`c_describe_argument` is VSQLDescribeArgument. It is DescribeCol (without the
+   name and nullability) for the type of a parameter of the function.
+
+.. vfunc:: pub fn c_describe_type(typ Type) CTypeDescription
+
+   :vfunc:`c_describe_type` is the description of a data type for an item descriptor
+   area.
+
+   ISO/IEC 9075-3:2003, 5.5, Implicit DESCRIBE USING clause, General Rules, 5.c.iv
+
+.. vfunc:: pub fn c_end_table(table_handle i32) i16
+
+   :vfunc:`c_end_table` is VSQLEndTable. vsql does not call the C function again for
+   this read.
+
+.. vfunc:: pub fn c_error(sqlstate string, msg string) IError
+
+   :vfunc:`c_error` is an exception condition with an SQLSTATE of the SQL/CLI, such as
+   HY009.
+
+.. vfunc:: pub fn c_get_argument(call_handle i32, argument_number i16, target_type i16, target_value voidptr, buffer_length i32, str_len_or_ind &i32) i16
+
+   :vfunc:`c_get_argument` is VSQLGetArgument. It is GetData for an argument, which is
+   converted to the target type in the same way.
+
+.. vfunc:: pub fn c_host_value(mut conn Connection, value_type i16, value voidptr, str_len_or_ind i64, typ Type) !Value
+
+   :vfunc:`c_host_value` is the value of a host variable (that is not NULL), CAST to typ
+   in the same way as a dynamic parameter (see BindParameter in libvsql).
+
+.. vfunc:: pub fn c_implementation_type_code(typ Type) i16
+
+   :vfunc:`c_implementation_type_code` is the code for a data type from Table 6, "Codes
+   used for implementation data types in SQL/CLI". Unlike :vfunc:`c_data_type_code`, each
+   datetime type is DATETIME and each interval type is INTERVAL.
+
+.. vfunc:: pub fn c_input_string(s &char, len i64) !string
+
+   :vfunc:`c_input_string` returns the first len octets of s. The length is in octets,
+   or NULL TERMINATED (SQL_NTS) to use the length of the C string. A null
+   pointer has a length of zero.
+
+   ISO/IEC 9075-3:2003, 4.4.2, Null terminated strings
+
+.. vfunc:: pub fn c_interval_code(typ Type) i16
+
+   :vfunc:`c_interval_code` is the code from Table 9 for an interval type.
+
+.. vfunc:: pub fn c_interval_fields(typ Type) (int, int)
+
+   :vfunc:`c_interval_fields` is the start field and end field of an interval type,
+   which are part of its size (see new_interval_type).
+
+.. vfunc:: pub fn c_interval_length(typ Type) int
+
+   :vfunc:`c_interval_length` is the length of an interval in positions:
+
+   - 1 for the sign.
+   - The leading field precision.
+   - 3 for each other field (2 digits and a separator).
+   - The fractional seconds and the period before them, if any.
+
+   ISO/IEC 9075-2:2023, 10.1, <interval qualifier>, General Rules, 4
+
+.. vfunc:: pub fn c_is_binary_string(typ SQLType) bool
+
+   :vfunc:`c_is_binary_string` is true for BINARY, BINARY VARYING and BINARY LARGE
+   OBJECT.
+
+.. vfunc:: pub fn c_lob_length(typ Type) i64
+
+   :vfunc:`c_lob_length` is the length of a large object type. If the type does not
+   specify a length, it is the maximum length.
+
+.. vfunc:: pub fn c_numeric_precision(typ Type) int
+
+   :vfunc:`c_numeric_precision` is the precision of a numeric type, which is in bits for
+   SMALLINT, INTEGER, BIGINT, REAL and DOUBLE PRECISION (the same as the
+   INFORMATION_SCHEMA).
+
+.. vfunc:: pub fn c_read_value(typ SQLType, data voidptr, length i64) !Value
+
+   :vfunc:`c_read_value` is the value of a host variable of a C type (from :vfunc:`c_type`). The
+   length of a string is in octets, or SQL_NTS. The length of a binary string is
+   the same, and SQL_NTS gives the octets before the first X'00'. A REAL or
+   DOUBLE PRECISION must be finite, because SQL has no NaN or infinity. If not,
+   the error is 22003 (data exception — numeric value out of range).
+
+.. vfunc:: pub fn c_retrieve_octets(target &char, value string, target_length i64, returned_length voidptr) !bool
+
+   :vfunc:`c_retrieve_octets` copies value into target (which has space for
+   target_length octets), and sets returned_length to the length of value. It
+   does not add a null character at the end. It returns false if it truncated
+   the value, which is the warning 01004 (string data, right truncation).
+
+   ISO/IEC 9075-3:2003, 5.10, Binary large object string retrieval
+
+.. vfunc:: pub fn c_retrieve_string(nts bool, target &char, value string, target_length i64, returned_length voidptr, returned_length_size int) !bool
+
+   :vfunc:`c_retrieve_string` copies value into target (which has space for
+   target_length octets), and sets returned_length to the length of value (if
+   it is not a null pointer). When nts is true, it adds a null character at the
+   end, which must also fit. It returns false if it truncated the value, which
+   is the warning 01004 (string data, right truncation).
+
+   ISO/IEC 9075-3:2003, 5.9, Character string retrieval
+
+.. vfunc:: pub fn c_set_column(table_handle i32, column_number i16, value_type i16, value voidptr, str_len_or_ind i32) i16
+
+   :vfunc:`c_set_column` is VSQLSetColumn. It sets a column of the row to the value of a
+   host variable, which is CAST to the type of the column, like :vfunc:`c_set_result`.
+
+.. vfunc:: pub fn c_set_error(handle i32, sqlstate &char, message &char, message_length i16) i16
+
+   :vfunc:`c_set_error` is VSQLSetError. It sets the exception condition that the call
+   or the read raises if the C function returns SQL_ERROR.
+
+.. vfunc:: pub fn c_set_length(ptr voidptr, size int, len int)
+
+   :vfunc:`c_set_length` sets a SMALLINT (size 2) or INTEGER output length, if ptr is
+   not a null pointer.
+
+.. vfunc:: pub fn c_set_result(call_handle i32, value_type i16, value voidptr, str_len_or_ind i32) i16
+
+   :vfunc:`c_set_result` is VSQLSetResult. It sets the result to the value of a host
+   variable. It casts the value to the return type, in the same way as a
+   dynamic parameter (see BindParameter in libvsql).
+
+.. vfunc:: pub fn c_type(code i16) ?SQLType
+
+   :vfunc:`c_type` returns the SQL type for a C data type, or none if the type has no C
+   data type in Table 45. A CHARACTER LARGE OBJECT becomes a CHARACTER VARYING,
+   and all binary string types become BINARY VARYING, because their C data
+   types are the same. An interval has no C data type. Thus, you can get (or
+   bind) an interval only as a character string.
 
 .. vfunc:: pub fn catalog_name_from_path(path string) string
 
@@ -466,6 +688,89 @@ Boolean
 
       str returns ``TRUE``, ``FALSE`` or ``UNKNOWN``.
 
+CFunctionPtr
+~~~~~~~~~~~~
+
+.. vtype:: pub type CFunctionPtr = fn (call i32, argument_count i16, user_data voidptr) i16
+
+   :vtype:`CFunctionPtr` is a VSQLFUNCTION.
+
+CTableFunctionPtr
+~~~~~~~~~~~~~~~~~
+
+.. vtype:: pub type CTableFunctionPtr = fn (table i32, batch i32, user_data voidptr) i16
+
+   :vtype:`CTableFunctionPtr` is a VSQLTABLEFUNCTION.
+
+CTypeDescription
+~~~~~~~~~~~~~~~~
+
+.. vtype:: pub struct CTypeDescription
+
+   .. code-block:: v
+
+      pub struct CTypeDescription {
+      pub:
+      	typ i64
+      	length i64
+      	octet_length i64
+      	datetime_interval_code i64
+      	datetime_interval_precision i64
+      	precision i64
+      	scale i64
+      }
+
+   :vtype:`CTypeDescription` has the fields of an item descriptor area of the SQL/CLI
+   that depend on the data type (ISO/IEC 9075-3:2003, 5.13, Description of CLI
+   item descriptor areas). A field that is not applicable to the data type is
+   0 (zero).
+
+   .. vfield:: CTypeDescription.typ i64
+
+      typ is the TYPE (see :vfunc:`c_implementation_type_code`).
+
+   .. vfield:: CTypeDescription.length i64
+
+      length is the LENGTH: in characters for a character string, in octets
+      for a binary string, and in positions for a datetime or interval.
+
+   .. vfield:: CTypeDescription.octet_length i64
+
+      :vfield:`octet_length <CTypeDescription.octet_length>` is the OCTET_LENGTH of a character string or binary string.
+
+   .. vfield:: CTypeDescription.datetime_interval_code i64
+
+      :vfield:`datetime_interval_code <CTypeDescription.datetime_interval_code>` is the DATETIME_INTERVAL_CODE, from Table 8 or
+      Table 9.
+
+   .. vfield:: CTypeDescription.datetime_interval_precision i64
+
+      :vfield:`datetime_interval_precision <CTypeDescription.datetime_interval_precision>` is the leading field precision of an
+      interval.
+
+   .. vfield:: CTypeDescription.precision i64
+
+      precision is the PRECISION of a number, or the fractional seconds
+      precision of a datetime or interval.
+
+   .. vfield:: CTypeDescription.scale i64
+
+      scale is the SCALE of a number.
+
+   .. vfunc:: pub fn (d CTypeDescription) column_size() i64
+
+      :vfunc:`column_size <CTypeDescription.column_size>` is the maximum length in octets of a character string or binary
+      string, the maximum length in decimal digits of a number, or the length in
+      positions of a datetime or interval. For a BOOLEAN, it is the length of
+      FALSE.
+
+      ISO/IEC 9075-3:2003, 6.15, DescribeCol, General Rules, 9.b
+
+   .. vfunc:: pub fn (d CTypeDescription) decimal_digits() i64
+
+      :vfunc:`decimal_digits <CTypeDescription.decimal_digits>` is the scale of an exact number, the fractional seconds
+      precision of a datetime or interval, or 0 (zero) for the other types.
+
 CatalogConnection
 ~~~~~~~~~~~~~~~~~
 
@@ -607,6 +912,11 @@ Connection
       last :vfunc:`clear_warnings <Connection.clear_warnings>`\ (), because there were more than the limit.
 
       ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.b
+
+   .. vfunc:: pub fn (mut conn Connection) c_attach(handle i64, nts bool)
+
+      :vfunc:`c_attach <Connection.c_attach>` gives the connection a handle. nts is the NULL TERMINATION of the
+      SQL-environment. :vfunc:`Connection.close` removes the handle.
 
    .. vfunc:: pub fn (mut conn Connection) close()
 

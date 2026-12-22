@@ -1,5 +1,7 @@
 module main
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.36, GetFeatureInfo
 //
 // This file contains GetFeatureInfo, which tells if vsql supports a feature or
@@ -91,7 +93,7 @@ fn feature_info_arg(s &char, length i16) !string {
 	if length < 0 && length != sql_nts {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}
-	v := input_string(s, i64(length))!
+	v := vsql.c_input_string(s, i64(length))!
 	if v == '' {
 		return cli_error('HY090', 'invalid string length or buffer length')
 	}

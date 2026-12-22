@@ -536,9 +536,10 @@ libvsql-test: libvsql-c-test libvsql-coverage
 	v run scripts/check-libvsql-constants.vsh
 
 # libvsql-coverage builds libvsql with V's coverage (in bin/coverage/), runs the
-# C tests and programs of libvsql-c-test with it, and fails unless they cover
-# every line of libvsql/. It's skipped with COVERAGE=0, and on Windows, where
-# the release build of the DLL is the only one.
+# C tests and programs of libvsql-c-test with it, and also the greeting tests
+# (see greeting-test), and fails unless they cover every line of libvsql/. It's
+# skipped with COVERAGE=0, and on Windows, where the release build of the DLL is
+# the only one.
 LIBVSQL_COVERAGE = bin/coverage/$(notdir $(LIBVSQL))
 LIBVSQL_COVERAGE_LINK = -Lbin/coverage -lvsql -Wl,-rpath,$(CURDIR)/bin/coverage
 LIBVSQL_COVERAGE_SKIP = $(filter 0,$(COVERAGE))$(filter Windows_NT,$(OS))
@@ -557,6 +558,10 @@ endif
 	bin/coverage/libvsql-first-call
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/coverage/libvsql-load-thread
 	bin/coverage/libvsql-load-thread $(LIBVSQL_COVERAGE)
+	$(LIBVSQL_CC) libvsql/test.c libvsql/greeting.c libvsql/greeting_test.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-greeting-test
+	bin/coverage/libvsql-greeting-test
+	$(LIBVSQL_CC) libvsql/extension_failure.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-extension-failure
+	bin/coverage/libvsql-extension-failure
 	$(V) cover coverage/libvsql-data --filter "$(CURDIR)/libvsql/" --lcov coverage/libvsql.lcov > /dev/null
 	$(call coverage_summary,coverage/libvsql.lcov,libvsql test,libvsql-coverage-uncovered)
 	$(call verify_full_coverage,coverage/libvsql.lcov)

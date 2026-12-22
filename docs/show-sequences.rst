@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SHOW SEQUENCES
 ==============
 
@@ -5,17 +7,13 @@ SHOW SEQUENCES
 
   SHOW SEQUENCES [ IN <schema> ] [ LIKE <pattern> ]
 
-``SHOW SEQUENCES`` returns the ``SEQUENCE_NAME`` of each sequence of a schema.
-It's a query of ``INFORMATION_SCHEMA.SEQUENCES`` (see :doc:`information-schema`).
-For ``IN`` and ``LIKE``, see :doc:`show-tables`.
+``SHOW SEQUENCES`` gives the ``SEQUENCE_NAME`` of each sequence of a schema. It
+is a query of ``INFORMATION_SCHEMA.SEQUENCES`` (see :doc:`information-schema`).
 
-``SHOW SEQUENCES`` is a vsql extension, not standard SQL. It's a query, so it
-can be prepared, and :doc:`explain` shows the plan of its query. Its rows are
-sorted. The features of its query aren't flagged, because the statement doesn't
-have the query in it. The options can be in any order, but each one only one
-time.
+``SHOW SEQUENCES`` is a vsql extension, not standard SQL. For ``IN``, ``LIKE``
+and the other rules, see :doc:`show-tables`.
 
-It's flagged as ``V009-01``, ``LIKE`` as ``V009-02`` and ``IN`` as
+Its flag is ``V009-01``. The flag of ``LIKE`` is ``V009-02``, and of ``IN`` is
 ``V009-03``.
 
 .. code-block:: sql

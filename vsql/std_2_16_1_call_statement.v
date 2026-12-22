@@ -69,7 +69,7 @@ fn (stmt CallStatement) explain(mut conn Connection, params map[string]Value, el
 	mut plan := procedure.plan_body(mut conn, unsafe { nil })!
 	conn.set_last_explain(plan)
 
-	return plan.explain(elapsed_parse)
+	return plan.explain(elapsed_parse, conn.cost_weights()!)
 }
 
 // prepare finds the procedure and evaluates the arguments of the call.

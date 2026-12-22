@@ -51,3 +51,14 @@ grep 'CONNECT' $TXT_FILE
 grep 'Error 42P01' $TXT_FILE
 grep 'DISCONNECT' $TXT_FILE
 grep -Ex ' *2' $TXT_FILE
+
+# With autocommit, a statement on another connection is a part of the active
+# transaction. It is not committed by itself, so the ROLLBACK removes the table.
+BRANCH_FILE="$(mktemp).vsql" || exit 1
+printf "START TRANSACTION;\nCONNECT TO '$BRANCH_FILE' AS 'b';\nCREATE TABLE b (x INT);\nDISCONNECT CURRENT;\nSET CONNECTION DEFAULT;\nROLLBACK;\n" | $VSQL cli $VSQL_FILE > $TXT_FILE
+cat $TXT_FILE
+grep 'Error 25001' $TXT_FILE
+grep 'ROLLBACK' $TXT_FILE
+echo 'SELECT * FROM b;' | $VSQL cli $BRANCH_FILE > $TXT_FILE
+cat $TXT_FILE
+grep 'Error 42P01' $TXT_FILE

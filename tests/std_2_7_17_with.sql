@@ -138,6 +138,21 @@ WITH r AS (SELECT RANDOM() AS z FROM t FETCH FIRST 1 ROW ONLY) SELECT COUNT(*) F
 -- COL1: 3
 -- COL1: 1
 
+-- # A subquery in the select list also reads the same rows (#2449). Its
+-- # expression is compiled when the query runs, and the query of R doesn't run
+-- # again for each row.
+WITH r AS (SELECT x, RANDOM() AS z FROM t) SELECT COUNT(*) FROM (SELECT r1.z = (SELECT r2.z FROM r AS r2 WHERE r2.x = r1.x) AS same FROM r AS r1) AS d WHERE same;
+WITH r AS (SELECT x FROM t) SELECT r1.x, (SELECT COUNT(*) FROM r AS r2 WHERE r2.x <= r1.x) AS n FROM r AS r1;
+SELECT step, operator, actual_rows_read FROM vsql.last_explain;
+-- COL1: 3
+-- X: 1 N: 1
+-- X: 2 N: 2
+-- X: 3 N: 3
+-- STEP: 1 OPERATOR: SCAN ACTUAL_ROWS_READ: 3
+-- STEP: 2 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0
+-- STEP: 3 OPERATOR: SUBPLAN ACTUAL_ROWS_READ: 0
+-- STEP: 4 OPERATOR: PROJECT ACTUAL_ROWS_READ: 0
+
 -- # The WHERE clause of one read doesn't change the rows of the other reads
 -- # (#2436), also when that read runs first. A query with only one read can
 -- # still use the WHERE clause to read its table.

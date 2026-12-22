@@ -1618,9 +1618,11 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 
 	// Each read of a <query name> shares the result of its query.
 	mut with_results := []&WithResult{}
+	mut with_keys := []voidptr{}
 	mut hidden := map[voidptr]&WithResult{}
 	for element in stmt.with_list {
 		key := element.key()
+		with_keys << key
 		if previous := conn.with_results[key] {
 			hidden[key] = previous
 		}
@@ -1801,6 +1803,10 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	plan.count_rows_in_scan()!
 	use_join_drive(mut plan, mut conn)
 	plan.with_results = with_results
+	if with_results.len > 0 {
+		plan.with_keys = with_keys
+		plan.with_conn = conn
+	}
 
 	return plan
 }
@@ -1833,7 +1839,12 @@ mut:
 	// reads a <query name>. The plan then runs only the first time. See
 	// WithResult.
 	with_results []&WithResult
-	with_result  &WithResult = unsafe { nil }
+	// with_keys are the keys of with_results in Connection.with_results, in
+	// the same order (see Plan.execute). with_conn is the connection that has
+	// them.
+	with_keys   []voidptr
+	with_conn   &Connection = unsafe { nil }
+	with_result &WithResult = unsafe { nil }
 	// with_lookup is set when the plan reads only the rows of with_result that
 	// match the outer references of a subquery (see WithLookup).
 	with_lookup ?WithLookup
@@ -1874,6 +1885,42 @@ fn (mut o Plan) execute(rows []Row) ![]Row {
 		result.hash_tables = map[string]WithHashTable{}
 	}
 
+	if o.with_keys.len > 0 {
+		return o.execute_with_list(rows)
+	}
+
+	return o.execute_shared(rows)
+}
+
+// execute_with_list runs a plan that has a <with list>. An operation can
+// compile an expression only when it runs, such as the select list (see
+// ExprOperation). A subquery in the expression is then planned after the plan
+// of the query. It must read the same results of the <with list> (see
+// WithResult). Thus, they are in Connection.with_results while the plan runs.
+fn (mut o Plan) execute_with_list(rows []Row) ![]Row {
+	mut hidden := map[voidptr]&WithResult{}
+	for i, key in o.with_keys {
+		if previous := o.with_conn.with_results[key] {
+			hidden[key] = previous
+		}
+		o.with_conn.with_results[key] = o.with_results[i]
+	}
+	defer {
+		for key in o.with_keys {
+			if previous := hidden[key] {
+				o.with_conn.with_results[key] = previous
+			} else {
+				o.with_conn.with_results.delete(key)
+			}
+		}
+	}
+
+	return o.execute_shared(rows)
+}
+
+// execute_shared runs the plan, or returns the result of the query of a
+// <query name> after its first read (see WithResult).
+fn (mut o Plan) execute_shared(rows []Row) ![]Row {
 	if o.with_result != unsafe { nil } {
 		mut result := o.with_result
 		if !result.done {

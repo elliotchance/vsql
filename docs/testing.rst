@@ -407,6 +407,16 @@ of ``libvsql/``. ``make libvsql-coverage-uncovered`` shows each line that the
 tests did not cover. The results are in ``coverage/libvsql.lcov``. It does not
 run with ``COVERAGE=0``, or on Windows.
 
+``.github/workflows/greeting-test.sh`` tests extensions (see :doc:`language-c`)
+in the Release job of CI. It builds ``vsql`` and libvsql from the amalgamation
+zip with ``EXTENSIONS=greeting.c``. Then the ``vsql`` command runs the function
+and the virtual table of the extension, and ``libvsql/greeting_test.c`` runs
+them with that libvsql. ``make libvsql-c-test`` does not include
+``libvsql/greeting_test.c``, because its libvsql has no extension.
+``libvsql/extension_loader_test.v`` tests the extensions of a program that
+opens its connections with ``vsql.open_database``, such as the ``vsql``
+command. ``make libvsql-coverage`` also runs it.
+
 The tests use `utest.h <https://github.com/sheredom/utest.h>`_
 (``libvsql/utest.h``). Each test examines one case of a CLI routine. Its name
 starts with the Subclause of the routine in ISO/IEC 9075-3 (such as

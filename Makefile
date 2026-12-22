@@ -73,7 +73,7 @@ SOURCES = $(filter-out vsql/all_test.v,$(wildcard vsql/*.v vsql/*.c cmd/vsql-cli
 # replaced when they're different, so changing libvsql doesn't build vsql
 # again.
 AMALGAMATION_FILES = amalgamation/Makefile amalgamation/gc.h amalgamation/libvsql.exports amalgamation/libvsql.map
-AMALGAMATION_SOURCES = $(SOURCES) $(wildcard libvsql/*.v libvsql/lib/*.v) libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c scripts/amalgamation.sh scripts/amalgamation-merge.py $(AMALGAMATION_FILES)
+AMALGAMATION_SOURCES = $(SOURCES) $(wildcard libvsql/*.v libvsql/lib/*.v) libvsql/greeting.c libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c scripts/amalgamation.sh scripts/amalgamation-merge.py $(AMALGAMATION_FILES)
 
 amalgamation: amalgamation/stamp
 
@@ -433,7 +433,7 @@ endif
 
 # cli-test runs the V tests in cmd/vsql-cli/ and then each test in cmd/tests/.
 cli-test: $(VSQL_BIN)
-	$(V) $(V3_OPTIONS) $(BUILD_OPTIONS) test cmd/vsql-cli/
+	$(V) $(V3_OPTIONS) -enable-globals $(BUILD_OPTIONS) test cmd/vsql-cli/
 	for f in `ls cmd/tests/*.sh`; do \
 		echo $$f; $(CLI_TEST_ENV) VSQL=$(VSQL_BIN) ./$$f || exit 1; \
 	done
@@ -535,6 +535,12 @@ embed-test: $(LIBVSQL) $(VSQL_BIN)
 libvsql-test: libvsql-c-test libvsql-coverage
 	v run scripts/check-libvsql-constants.vsh
 
+# GREETING_TESTS are the tests of the greeting extension, which need a libvsql
+# that has it compiled in. The Release job runs them (see
+# .github/workflows/greeting-test.sh).
+GREETING_TESTS = libvsql/greeting_test.c
+LIBVSQL_TESTS = $(filter-out $(GREETING_TESTS),$(wildcard libvsql/*_test.c))
+
 # libvsql-coverage builds libvsql with V's coverage (in bin/coverage/), runs the
 # C tests and programs of libvsql-c-test with it, and fails unless they cover
 # every line of libvsql/. It's skipped with COVERAGE=0, and on Windows, where
@@ -555,12 +561,13 @@ ifeq ($(LIBVSQL_COVERAGE_SKIP),)
 ifeq ($(shell uname),Darwin)
 	install_name_tool -id @rpath/libvsql.dylib $(LIBVSQL_COVERAGE)
 endif
-	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
+	$(LIBVSQL_CC) libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
 	GITHUB_REF= bin/coverage/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-first-call
 	bin/coverage/libvsql-first-call
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/coverage/libvsql-load-thread
 	bin/coverage/libvsql-load-thread $(LIBVSQL_COVERAGE)
+	$(V) $(V3_OPTIONS) -enable-globals $(call COVERAGE_OPTIONS,coverage/libvsql-data) $(BUILD_OPTIONS) test libvsql/extension_loader_test.v
 	$(V) cover coverage/libvsql-data --filter "$(CURDIR)/libvsql/" --lcov coverage/libvsql.lcov > /dev/null
 	$(call coverage_summary,coverage/libvsql.lcov,libvsql test,libvsql-coverage-uncovered)
 	$(call verify_full_coverage,coverage/libvsql.lcov)
@@ -572,7 +579,7 @@ libvsql-coverage-uncovered:
 	$(call coverage_uncovered,coverage/libvsql.lcov,libvsql-coverage)
 
 libvsql-c-test: $(LIBVSQL)
-	$(LIBVSQL_CC) libvsql/test.c libvsql/*_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
+	$(LIBVSQL_CC) libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
 	bin/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-first-call
 	i=0; while [ $$i -lt 20 ]; do bin/libvsql-first-call || exit 1; i=$$((i+1)); done

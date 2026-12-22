@@ -610,6 +610,15 @@ jobs:
           scripts/amalgamation.sh package ${GITHUB_REF##*/}
           unzip -l vsql-*-amalgamation.zip
 
+      # The greeting extension is compiled into vsql and into libvsql, from
+      # the amalgamation as the release has it, like docs/language-c.rst
+      # shows. Then the vsql command and the C tests check that each
+      # connection has its function and virtual table. There's no amalgamation
+      # when a job failed.
+      - name: Extension tests
+        if: needs.linux.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'
+        run: .github/workflows/greeting-test.sh vsql-*-amalgamation.zip
+
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
         env:

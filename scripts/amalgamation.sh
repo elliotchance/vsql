@@ -79,8 +79,10 @@ generate() {
 
   for program in vsql libvsql; do
     if [ $program = vsql ]; then
+      # The vsql command imports libvsql, which has globals, for the
+      # extensions that are compiled into it (see libvsql.h).
       v_program="cmd/vsql-cli"
-      v_program_options=""
+      v_program_options="-enable-globals"
     else
       v_program="libvsql/lib"
       v_program_options="-enable-globals -shared"
@@ -234,7 +236,7 @@ assemble() {
 
   for file in "$merge/vsql.c" "$merge/libvsql.c" "$merge/vsql.mk" "$merge/LICENSE-V" \
     amalgamation/Makefile amalgamation/libvsql.exports amalgamation/libvsql.map \
-    libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c LICENSE; do
+    libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c libvsql/greeting.c LICENSE; do
     if ! cmp -s "$file" "$folder/$(basename "$file")"; then
       cp "$file" "$folder/"
     fi
@@ -244,7 +246,7 @@ assemble() {
 
 # amalgamation_files are the files of the amalgamation that assemble puts in
 # FOLDER, which are what the release has.
-amalgamation_files="vsql.c libvsql.c vsql.mk LICENSE-V Makefile libvsql.exports libvsql.map libvsql.h libvsql.def example.c LICENSE"
+amalgamation_files="vsql.c libvsql.c vsql.mk LICENSE-V Makefile libvsql.exports libvsql.map libvsql.h libvsql.def example.c greeting.c LICENSE"
 
 package() {
   name="vsql-$1-amalgamation"

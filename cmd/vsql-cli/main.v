@@ -1,9 +1,14 @@
 module main
 
 import cli
+import libvsql
 import os
 
 fn main() {
+	// The extensions that are compiled into the command register their
+	// objects on each connection that it opens (see libvsql.h).
+	libvsql.use_connection_hooks()
+
 	mut cmd := cli.Command{
 		name:        'vsql'
 		description: 'vsql is a single-file or PostgreSQL-compatible SQL database written in V.\nhttps://github.com/elliotchance/vsql'

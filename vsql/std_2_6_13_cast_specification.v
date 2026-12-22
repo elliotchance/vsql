@@ -550,7 +550,7 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	// so vsql flags it as V303-02.
 	//
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 1.b
-	target := p.collated_data_type(true)!
+	target := p.collated_data_type(true, true)!
 	if !target.collation.is_default() {
 		p.flag(vsql_cast_collate)
 	}

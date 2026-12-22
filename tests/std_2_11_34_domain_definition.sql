@@ -135,3 +135,12 @@ CREATE TABLE trb2 (r rb);
 -- msg: ROLLBACK
 -- COL1: 0
 -- error 42601: syntax error: unexpected ")" at line 1, column 24 near "(r rb)", expecting "."
+
+-- # A domain is not a <data type>, so a function cannot have it as a parameter
+-- # type or as its result type (11.60).
+CREATE DOMAIN rb2 AS INTEGER CHECK (VALUE > 0);
+CREATE FUNCTION f(x rb2) RETURNS INTEGER CONTAINS SQL RETURN x;
+CREATE FUNCTION g(x INTEGER) RETURNS rb2 CONTAINS SQL RETURN x;
+-- msg: CREATE DOMAIN 1
+-- error 42601: syntax error: unexpected identifier at line 1, column 21 near "f(x rb2)"
+-- error 42601: syntax error: unexpected identifier at line 1, column 38 near "INTEGER) RETURNS rb2 CONTAINS"

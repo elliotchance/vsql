@@ -372,7 +372,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			})
 		})
 	} else {
-		typ := p.collated_data_type(true)!
+		typ := p.collated_data_type(true, true)!
 		domain_name := p.last_domain
 		if p.peek() == token_default {
 			clause := p.default_clause()!

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 DELETE
 ======
 
@@ -13,16 +15,16 @@ Syntax
 
   DELETE FROM <table_name> WHERE CURRENT OF <cursor_name>
 
-Deletes the rows of a table that match the ``WHERE`` condition. If ``WHERE`` is
-not provided, all rows will be deleted.
+``DELETE`` deletes the rows of a table that match the ``WHERE`` condition. If
+there is no ``WHERE``, it deletes all rows.
 
-``AS <correlation_name>`` gives the table a *correlation name*. The table must
-then be referred to by that name instead (such as ``p.price``), which is useful
-when a subquery reads the same table.
+``AS <correlation_name>`` gives the table a *correlation name*. You must then
+use that name for the table (such as ``p.price``). This helps when a subquery
+reads the same table.
 
-The result (such as ``DELETE 3``) contains the number of rows deleted. If no
-rows are deleted, the result is ``DELETE 0`` with the completion condition
-``02000`` (no data), see :doc:`sqlstate`.
+The result (such as ``DELETE 3``) contains the number of rows that the
+``DELETE`` deleted. If it deletes no rows, the result is ``DELETE 0`` with the
+completion condition ``02000`` (no data). See :doc:`sqlstate`.
 
 Examples
 --------
@@ -42,26 +44,16 @@ Positioned DELETE
 -----------------
 
 ``DELETE ... WHERE CURRENT OF`` deletes the row that a cursor is on (see
-:doc:`cursors`). The cursor is then before the next row, so it has to be
-fetched again (see :doc:`fetch`) before another positioned ``DELETE`` or
-``UPDATE``.
+:doc:`cursors`). The cursor is then before the next row. Thus, you must fetch
+again (see :doc:`fetch`) before another positioned ``DELETE`` or ``UPDATE``.
 
-The SQL standard only allows a positioned ``DELETE`` in an SQL-client module
-(see :doc:`sql-client-modules`). Running it directly is a vsql
-extension, flagged by ``V112-01`` (see :doc:`sql-flagging`).
+The SQL standard lets you use a positioned ``DELETE`` only in an SQL-client
+module (see :doc:`sql-client-modules`). To run it directly is a vsql extension,
+with the flag ``V112-01`` (see :doc:`sql-flagging`).
 
-The cursor must be updatable (see :ref:`declare-cursor:Updatable Cursors`).
-The rows of a cursor are found when it's opened, so a ``FETCH`` returns the row
-as it was then, even if it has been changed since. A ``WITH HOLD`` cursor must
-be fetched in the current transaction before its row can be deleted.
-
-A positioned ``DELETE`` raises the warning ``01001`` (see :doc:`sqlstate`) if the
-current row has been changed by another statement since the cursor was opened.
-A row that has been updated is still changed. A row that has been deleted can't
-be, so the statement changes no rows. The warning is also raised by a searched
-``DELETE`` or ``UPDATE`` (or a referential action) that changes a row that a
-positioned ``UPDATE`` of a cursor that's still open has already changed. That's
-only for the cursors of the same connection.
+The cursor must be updatable (see :ref:`declare-cursor:Updatable Cursors`). The
+rules for the rows of the cursor and for the warning ``01001`` are the same as
+for a positioned ``UPDATE`` (see :ref:`update:Positioned UPDATE`).
 
 .. code-block:: sql
 
@@ -91,15 +83,15 @@ only for the cursors of the same connection.
 EXPLAIN
 -------
 
-The query planner will decide the best strategy to execute the ``DELETE``. You
-can see this plan by using the ``EXPLAIN`` prefix. See :doc:`explain`.
+The query planner finds the best plan to run the ``DELETE``. To see this plan,
+put ``EXPLAIN`` before the statement. See :doc:`explain`.
 
 Errors
 ------
 
-A row that has been changed or deleted by another transaction that hasn't been
-committed yet can't be deleted. This returns a ``40001`` serialization failure,
-and the transaction is rolled back so that it can be retried, see
+A ``DELETE`` cannot delete a row that another transaction changed or deleted
+and did not commit. The result is a ``40001`` serialization failure, and vsql
+rolls back the transaction, thus you can try it again. See
 :doc:`transactions`.
 
 See Also

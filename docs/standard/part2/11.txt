@@ -1327,7 +1327,7 @@
 11.36                    implemented  vsql/std_2_11_36_set_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
 11.36/GR/1               implemented  vsql/std_2_11_36_set_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
 11.36/GR/2               implemented  vsql/std_2_11_36_set_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
-11.36/CR/1               implemented  vsql/std_2_11_35_alter_domain_statement.v tests/std_2_11_35_alter_domain.sql
+11.36/CR/1               implemented  vsql/std_2_11_36_set_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
 # 11.37, <drop domain default clause>
 11.37                    implemented  vsql/std_2_11_37_drop_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
 11.37/SR/1               implemented  vsql/std_2_11_37_drop_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
@@ -1335,15 +1335,15 @@
 11.37/GR/1               implemented  vsql/std_2_11_37_drop_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
 11.37/GR/2               implemented  vsql/std_2_11_37_drop_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
 11.37/GR/3               implemented  vsql/std_2_11_37_drop_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
-11.37/CR/1               implemented  vsql/std_2_11_35_alter_domain_statement.v tests/std_2_11_35_alter_domain.sql
+11.37/CR/1               implemented  vsql/std_2_11_37_drop_domain_default_clause.v tests/std_2_11_35_alter_domain.sql
 # 11.38, <add domain constraint definition>
 11.38                    implemented  vsql/std_2_11_38_add_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
 11.38/SR/1               implemented  vsql/std_2_11_38_add_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
-11.38/SR/2               missing      - - domain constraint cycles are not checked
+11.38/SR/2               missing      - - domain constraint cycles are not checked (#1272)
 11.38/SR/3               n/a          - - vsql has no temporary tables
 11.38/GR/1               implemented  vsql/std_2_11_38_add_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
 11.38/GR/2               implemented  vsql/std_2_11_38_add_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
-11.38/CR/1               implemented  vsql/std_2_11_35_alter_domain_statement.v tests/std_2_11_35_alter_domain.sql
+11.38/CR/1               implemented  vsql/std_2_11_38_add_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
 # 11.39, <drop domain constraint definition>
 11.39                    implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
 11.39/SR/1               implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
@@ -1352,8 +1352,8 @@
 11.39/GR/1               implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
 11.39/GR/2               implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
 11.39/GR/3               implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
-11.39/CR/1               implemented  vsql/std_2_11_35_alter_domain_statement.v tests/std_2_11_35_alter_domain.sql
-11.39/CR/2               implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_35_alter_domain.sql
+11.39/CR/1               implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
+11.39/CR/2               implemented  vsql/std_2_11_39_drop_domain_constraint_definition.v tests/std_2_11_35_alter_domain.sql
 # 11.40, <drop domain statement>
 11.40                    implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/SR/1               n/a          - - domains (F251)

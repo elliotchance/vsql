@@ -55,7 +55,8 @@ meaning, so programs can read them:
 - ``BLOCKING BOOLEAN``: ``TRUE`` when it must have all of its input rows before
   it can give a row, such as a sort.
 - ``DESCRIPTION VARCHAR``: the description that the ``EXPLAIN`` statement
-  shows.
+  shows. When the step has an estimate, it ends with the estimated rows and
+  cost (see `Estimated Rows`_).
 - ``ESTIMATED_ROWS BIGINT``: the number of rows that the step is expected to
   give each time that it runs, from the statistics of the tables (see
   `Estimated Rows`_). It's ``NULL`` without statistics.
@@ -67,6 +68,9 @@ meaning, so programs can read them:
 - ``ESTIMATE_SOURCE VARCHAR``: ``STATISTICS`` when ``ESTIMATED_ROWS`` comes
   from the statistics, ``DEFAULT`` when part of it is a guess, or ``NULL``
   without an estimate (see `Estimated Rows`_).
+- ``ESTIMATE_ERROR DOUBLE PRECISION``: how far ``ESTIMATED_ROWS`` was from the
+  rows that the step gave (see `After a Statement Runs`_). It's always
+  ``NULL`` in ``EXPLAIN()``.
 - ``OPTIMIZATIONS VARCHAR``: the codes of the query optimizations of the step,
   sorted and separated by ``,`` (such as ``Q201-01, Q203-01``), or ``NULL``
   when it has none. Each code always means the same optimization (see
@@ -343,6 +347,20 @@ group for each combination of the distinct values of its columns, but not more
 than its rows, and ``FETCH FIRST`` and ``OFFSET`` are applied when their values
 are known before the rows are read.
 
+When a step has an estimate from the statistics of a table, its
+``DESCRIPTION`` (which the ``EXPLAIN`` statement shows) ends with it, such as ``(estimated 20 rows, cost 52.3)``. It
+says ``guessed`` instead of ``estimated`` when ``ESTIMATE_SOURCE`` is
+``DEFAULT``, and also has the loops when the step runs more than once (see
+`Estimated Work and Cost`_):
+
+.. code-block:: text
+
+  EXPLAIN SELECT COUNT(*) FROM big JOIN mid ON mid.big_id = big.id WHERE big.c = 3;
+  -- STEP: 1 DESCRIPTION: Read all of BIG (estimated 2000 rows, cost 4675.0)
+  -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where BIG.C = 3 (estimated 200 rows, cost 2201.0)
+  -- STEP: 3 DESCRIPTION: Read MID by index MID_BIG_ID where MID.BIG_ID = BIG.ID (estimated 1 row in each of 200 loops, cost 3302.7)
+  -- ...
+
 ``ESTIMATE_SOURCE`` is ``DEFAULT`` when the step used one of the defaults
 above (for a condition, a column without statistics, or a ``GROUP BY``
 column), or uses the rows of a step that did. Otherwise, it's ``STATISTICS``,
@@ -458,6 +476,15 @@ a step do more work shows in them:
   other weights are relative to it, so the cost is about the same on each
   computer. Use it to find the steps that do the most work. The weights are
   kept in the catalog, and ``SET COSTS`` changes them (see :doc:`set-costs`).
+
+- ``ESTIMATE_ERROR`` is how many times more (or fewer) rows each loop of the
+  step gave than ``ESTIMATED_ROWS``. It's 1 for an exact estimate. It's 10
+  for an estimate of 5 rows when there were 50, and also for an estimate of
+  500 rows when there were 50.
+  Each number is at least 1 for this, so a step without rows doesn't divide by
+  0. It's ``NULL`` without an estimate. A large ``ESTIMATE_ERROR`` shows where
+  the planner had the wrong idea of the rows, such as when the statistics are
+  old (see :ref:`vacuum:Statistics`).
 
 They're ``NULL`` for a step that didn't run, such as a step after one that
 failed, or the other side of a join that found its rows with a key.

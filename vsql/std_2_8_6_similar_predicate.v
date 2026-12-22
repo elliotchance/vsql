@@ -563,16 +563,20 @@ fn (mut p RegularParser) parse_enumerations() ![]RegularRange {
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules, 8
 fn (n RegularNode) matches(s string) bool {
 	chars := s.trim_right(' ').runes()
-	mut start := []bool{len: chars.len + 1}
-	start[0] = true
 
-	return n.ends(chars, start)[chars.len]
+	return chars.len in n.ends(chars, [0])
 }
 
 // ends returns all of the positions in s where a match of this node can end.
-// The match starts at one of the positions in starts. ends keeps all of
-// the possible positions (and does not try each choice and backtrack). Thus,
-// the time increases only with the length of the string and the pattern.
+// The match starts at one of the positions in starts, which has each position
+// only one time. The result also has each position only one time. ends keeps
+// all of the possible positions (and does not try each choice and backtrack).
+//
+// The time of a node increases with the number of positions in starts and in
+// the result, not with the length of s. Thus, a repeat can do work only for
+// the positions that are new after each match of its child. Thus, the time to
+// match a string increases only with the length of the string and the
+// pattern. This is also true for a repeat in a repeat, such as "(a*)*".
 //
 // The last position means the end of s with any number of spaces after it, so
 // a character that matches a space can stay there. It is one position, because
@@ -580,27 +584,37 @@ fn (n RegularNode) matches(s string) bool {
 // them. Thus, "a {1000}" does not need a try with 1000 spaces.
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, General Rules, 7
-fn (n RegularNode) ends(s []rune, starts []bool) []bool {
-	mut ends := []bool{len: starts.len}
+fn (n RegularNode) ends(s []rune, starts []int) []int {
+	mut ends := []int{}
 
 	match n.kind {
 		.character, .any, .set {
-			for i in 0 .. s.len {
-				if starts[i] && n.matches_character(s[i]) {
-					ends[i + 1] = true
+			// Only the last two positions can give the same end.
+			mut at_end := false
+			for i in starts {
+				if i < s.len {
+					if n.matches_character(s[i]) && (i + 1 < s.len || !at_end) {
+						ends << i + 1
+						if i + 1 == s.len {
+							at_end = true
+						}
+					}
+				} else if n.matches_character(` `) && !at_end {
+					ends << i
+					at_end = true
 				}
-			}
-			if starts[s.len] && n.matches_character(` `) {
-				ends[s.len] = true
 			}
 		}
 		.percent {
-			for i in 0 .. starts.len {
-				if starts[i] {
-					for j in i .. ends.len {
-						ends[j] = true
+			if starts.len > 0 {
+				mut first := starts[0]
+				for i in starts {
+					if i < first {
+						first = i
 					}
-					break
+				}
+				for i in first .. s.len + 1 {
+					ends << i
 				}
 			}
 		}
@@ -611,10 +625,13 @@ fn (n RegularNode) ends(s []rune, starts []bool) []bool {
 			}
 		}
 		.alternation {
+			mut seen := map[int]bool{}
 			for child in n.children {
-				child_ends := child.ends(s, starts)
-				for i in 0 .. ends.len {
-					ends[i] = ends[i] || child_ends[i]
+				for i in child.ends(s, starts) {
+					if i !in seen {
+						seen[i] = true
+						ends << i
+					}
 				}
 			}
 		}
@@ -630,19 +647,26 @@ fn (n RegularNode) ends(s []rune, starts []bool) []bool {
 				current = next.clone()
 			}
 
+			// A position that a repeat finds again has more matches before it,
+			// so it cannot find a new position. Thus, only the new positions
+			// match again.
+			mut seen := map[int]bool{}
+			for i in current {
+				seen[i] = true
+			}
 			ends = current.clone()
 			mut repeats := n.min
-			for n.max == -1 || repeats < n.max {
-				next := child.ends(s, current)
-				if next == current || !next.any(it) {
-					break
+			for current.len > 0 && (n.max == -1 || repeats < n.max) {
+				mut next := []int{}
+				for i in child.ends(s, current) {
+					if i !in seen {
+						seen[i] = true
+						next << i
+					}
 				}
+				ends << next
 				current = next.clone()
 				repeats++
-
-				for i in 0 .. ends.len {
-					ends[i] = ends[i] || current[i]
-				}
 			}
 		}
 	}

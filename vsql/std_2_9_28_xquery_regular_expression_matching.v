@@ -803,6 +803,11 @@ struct XqueryMatch {
 
 // find returns the first match that starts at or after the index from, or
 // none if there is no such match.
+//
+// The matcher that keeps the groups uses each state alone, which can make the
+// time quadratic for a repeat in a repeat. Thus, without back-references, find
+// first gets the start of the match from first_start. Then it uses that matcher
+// only one time.
 fn (r XqueryRegex) find(chars []rune, from int) ?XqueryMatch {
 	m := XqueryMatcher{
 		chars:      chars
@@ -810,7 +815,8 @@ fn (r XqueryRegex) find(chars []rune, from int) ?XqueryMatch {
 		track:      true
 		key_groups: r.back_references
 	}
-	for pos in from .. chars.len + 1 {
+	start := if r.back_references { from } else { r.first_start(chars, from)? }
+	for pos in start .. chars.len + 1 {
 		ends := m.ends(r.root, [XqueryState{pos, []int{len: 2 * r.groups, init: -1}}])
 		if ends.len > 0 {
 			return XqueryMatch{pos, ends[0].pos, ends[0].groups}
@@ -818,6 +824,58 @@ fn (r XqueryRegex) find(chars []rune, from int) ?XqueryMatch {
 	}
 
 	return none
+}
+
+// first_start returns the first index at or after from where a match starts,
+// or none if there is no such match. It must not be used for a pattern with a
+// back-reference.
+//
+// has_match finds if a match starts in a range of indexes, with all of the
+// starts together. first_start doubles the size of the range until it has a
+// match. Then it halves the range until the range has only one index. Thus,
+// it uses has_match only a small number of times, and it does not try each
+// index alone.
+fn (r XqueryRegex) first_start(chars []rune, from int) ?int {
+	m := XqueryMatcher{
+		chars: chars
+		flags: r.flags
+	}
+	mut low := from
+	mut size := 1
+	for low <= chars.len {
+		mut high := low + size
+		if high > chars.len + 1 {
+			high = chars.len + 1
+		}
+		if m.has_match(r.root, low, high) {
+			for high - low > 1 {
+				middle := (low + high) / 2
+				if m.has_match(r.root, low, middle) {
+					high = middle
+				} else {
+					low = middle
+				}
+			}
+			return low
+		}
+		low = high
+		size *= 2
+	}
+
+	return none
+}
+
+// has_match reports whether a match starts at one of the indexes from low to
+// high (but not high).
+fn (m XqueryMatcher) has_match(root XqueryNode, low int, high int) bool {
+	mut starts := []XqueryState{}
+	for pos in low .. high {
+		starts << XqueryState{
+			pos: pos
+		}
+	}
+
+	return m.ends(root, starts).len > 0
 }
 
 // match_vectors returns the list of matches that do not overlap, from the index
@@ -840,11 +898,14 @@ fn (r XqueryRegex) match_vectors(chars []rune, from int) []XqueryMatch {
 
 // ends returns each state after a match of the node that starts at one of the
 // states. It keeps all of the possible states (and does not try each choice
-// and backtrack). Without back-references, a state is only a position. Thus,
-// the time increases only with the length of the string and the pattern.
+// and backtrack). Without back-references, a state is only a position.
 //
-// The states are in the sequence that a backtracking matcher finds them. Thus,
-// the first state is the end of the match that it finds first.
+// If track is true, the states are in the sequence that a backtracking matcher
+// finds them. Thus, the first state is the end of the match that it finds
+// first. If track is false, the sequence is not important. Then each node uses
+// all of the states together, and the time increases only with the length of
+// the string and the pattern. This is also true for a repeat in a repeat, such
+// as "(a*)*".
 fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 	mut out := []XqueryState{}
 	mut seen := map[string]bool{}
@@ -857,6 +918,14 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			return current
 		}
 		.alternation {
+			if !m.track {
+				for arg in n.args {
+					for end in m.ends(arg, states) {
+						m.add(mut out, mut seen, end)
+					}
+				}
+				return out
+			}
 			for state in states {
 				for arg in n.args {
 					for end in m.ends(arg, [state]) {
@@ -909,6 +978,9 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			}
 		}
 		.repeat {
+			if !m.track {
+				return m.repeat_positions(n, states)
+			}
 			return m.repeat(n, states)
 		}
 		.group {
@@ -1018,6 +1090,51 @@ fn (m XqueryMatcher) repeat(n XqueryNode, states []XqueryState) []XqueryState {
 				count: count
 			}
 		}
+	}
+
+	return out
+}
+
+// repeat_positions returns the states after min to max matches of args[0] (or
+// any number of matches more than min, if max is -1), when the sequence of the
+// states is not important. Each state is only a position. A position that it
+// finds again has more matches before it, so it cannot find a new position.
+// Thus, after min matches, only the new positions match again. Each position
+// is used only one time, which keeps the time linear for a repeat in a repeat.
+//
+// If a match before min gives the same positions again, each match after it
+// also gives those positions. Thus, it stops then, and a large min (such as
+// "(a?){1000000000}") does not use a large time.
+fn (m XqueryMatcher) repeat_positions(n XqueryNode, states []XqueryState) []XqueryState {
+	mut current := states.clone()
+	for _ in 0 .. n.min {
+		if current.len == 0 {
+			break
+		}
+		next := m.ends(n.args[0], current)
+		if same_positions(next, current) {
+			break
+		}
+		current = next.clone()
+	}
+
+	mut seen := map[int]bool{}
+	for state in current {
+		seen[state.pos] = true
+	}
+	mut out := current.clone()
+	mut repeats := n.min
+	for current.len > 0 && (n.max < 0 || repeats < n.max) {
+		mut next := []XqueryState{}
+		for state in m.ends(n.args[0], current) {
+			if state.pos !in seen {
+				seen[state.pos] = true
+				next << state
+			}
+		}
+		out << next
+		current = next.clone()
+		repeats++
 	}
 
 	return out
@@ -1158,4 +1275,15 @@ fn unicode_category(c rune) int {
 	}
 
 	return unicode_general_categories.len - 1
+}
+
+// same_positions reports whether a and b have the same positions, in any
+// sequence.
+fn same_positions(a []XqueryState, b []XqueryState) bool {
+	mut x := a.map(it.pos)
+	mut y := b.map(it.pos)
+	x.sort()
+	y.sort()
+
+	return x == y
 }

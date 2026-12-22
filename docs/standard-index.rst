@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Standard Index
 ==============
 
@@ -6,12 +8,12 @@ Standard Index
 The standard index (in ``docs/standard/``) has a row for every Subclause and
 every numbered rule (Syntax Rules, Access Rules, General Rules, Conformance
 Rules and, for Part 11, the numbered items of the Description) of the parts of
-the SQL standard that vsql implements. Each row records whether vsql implements
-it, where, and how it's tested.
+the SQL standard that vsql implements. Each row shows if vsql implements the
+rule, where, and how the tests examine it.
 
-:doc:`sql-compliance` lists which features are supported. The index is the
-detail underneath that: it's how to find what isn't covered yet, or what needs
-a closer look, one rule at a time.
+:doc:`sql-compliance` shows which features vsql supports. The index has more
+detail. Use it to find each rule that vsql does not do yet, or that needs
+more examination.
 
 The standard is copyrighted, so the index only has the numbers and titles of
 the Subclauses, never the text of the rules. Notes are in our own words.
@@ -19,9 +21,10 @@ the Subclauses, never the text of the rules. Notes are in our own words.
 Editions
 --------
 
-vsql is pinned to one edition of each part of the SQL standard. The index, every
-citation in the code and the behavior of vsql all follow the pinned edition, even
-when a newer edition (or another draft) of the same part is available:
+vsql is pinned to one edition of each part of the SQL standard. The index, all
+citations in the code and the behavior of vsql follow the pinned edition. This
+is also true when a newer edition (or a different draft) of the part is
+available:
 
 .. list-table::
    :header-rows: 1
@@ -51,25 +54,27 @@ when a newer edition (or another draft) of the same part is available:
      - SQL:2008 committee draft (2006-02)
      - ``ISO_IEC 9075-11 2006 CD Information and Definition Schemas (Schemata)``
 
-The editions are listed in ``docs/standard/editions.txt``, with the folder and
-the SHA-256 of the PDF that the index is generated from. The PDF in the folder
-can have any file name, but it must have that SHA-256. A draft that doesn't
-have a year of its own (the Part 11 draft is "ISO/IEC CD 9075-11:200x(E)") is
-cited with the year it's dated.
+``docs/standard/editions.txt`` has the editions. For each edition, it has the
+folder and the SHA-256 of the PDF that the index comes from. The PDF in the
+folder can have any file name, but it must have that SHA-256. Some drafts do
+not have a year of their own (the Part 11 draft is
+"ISO/IEC CD 9075-11:200x(E)"). A citation of such a draft uses the year of the
+date on the draft.
 
-Every other document in ``standard_docs/`` is for reference only, such as
+All other documents in ``standard_docs/`` are only for reference, such as
 ISO/IEC 9075-2:2016, the other SQL:2003 drafts and SQL/MM (ISO/IEC 13249). They
-can explain the background of a rule, but they are never cited, and vsql doesn't
-follow them where they differ from the pinned edition. Moving a part to another
-edition is a change of its own:
+can explain the background of a rule. But the code never cites them, and vsql
+does not follow them where they are different from the pinned edition. A change
+to a different edition of a part is a change of its own:
 
-1. Put its PDF in its own folder in ``standard_docs/`` and update the part in
+#. Put the PDF in its own folder in ``standard_docs/``. Update the part in
    ``editions.txt`` (its citation, SHA-256 and folder) and in the table above.
-2. Run ``scripts/standard-index.py generate``. It keeps the status, code, tests
-   and note of every row that still exists, and prints the reviewed rows that
-   don't (because the edition renumbered them), so they can be moved by hand.
-3. Run ``make check-standard-index``. It fails for every citation of the old
-   edition, which then needs to be checked against the new one.
+#. Run ``scripts/standard-index.py generate``. It keeps the status, code, tests
+   and note of each row that still exists. It shows the reviewed rows that do
+   not exist in the new edition (because it gave them new numbers). Move these
+   rows manually.
+#. Run ``make check-standard-index``. It fails for each citation of the old
+   edition. Compare each of these citations with the new edition.
 
 Files
 -----
@@ -79,24 +84,41 @@ file for each clause (``08.txt`` for 8), which has the rows of every Subclause
 within it (such as 8.8 and 8.8.1). Each Subclause starts with a heading line
 (such as ``# 8.8, <null predicate>``).
 
-Each row is one line with the columns separated by spaces:
+Each row is one line. Spaces divide the columns:
 
 .. code-block:: text
 
   8.8/GR/2.a               implemented  vsql/std_2_8_8_null_predicate.v tests/std_2_8_8_null.sql NULL is NULL
 
-1. **ID**: the Subclause, then (for a rule) the section (``SR`` for Syntax
-   Rules, ``AR`` for Access Rules, ``GR`` for General Rules, ``CR`` for
-   Conformance Rules and ``DE`` for Description) and the rule, with a dot
-   between each level. So ``8.8/GR/2.b.i`` is General Rule 2) b) i) of 8.8.
-2. **Status**: one of the statuses below.
-3. **Code**: the files (separated by commas, without spaces) that implement the
-   rule, or ``-``. Each must cite the rule (or a rule that contains it, or is
-   within it).
-4. **Tests**: the test files (separated by commas) that test the rule, or
-   ``-``.
-5. **Note**: the rest of the line, in our own words. It's optional, except for
-   some statuses.
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Content
+
+  * - ID
+    - The Subclause. For a rule, the section and the rule follow it (see
+      below).
+
+  * - Status
+    - One of the `Statuses`_.
+
+  * - Code
+    - The files that implement the rule, or ``-``. Commas (with no spaces)
+      divide the files. Each file must cite the rule (or a rule that contains
+      it, or a rule in it).
+
+  * - Tests
+    - The test files of the rule, or ``-``. Commas divide the files.
+
+  * - Note
+    - The remaining text of the line, in our own words. It is optional, but
+      some statuses need it.
+
+The section of a rule is ``SR`` (Syntax Rules), ``AR`` (Access Rules), ``GR``
+(General Rules), ``CR`` (Conformance Rules) or ``DE`` (Description). A dot
+divides each level of the rule. Thus, ``8.8/GR/2.b.i`` is General Rule 2) b) i)
+of 8.8.
 
 Statuses
 --------
@@ -114,15 +136,15 @@ Statuses
      - Implemented and tested. Needs code and tests.
 
    * - ``untested``
-     - Implemented, but there's no test for it. Needs code. It counts as
-       implemented, but it's listed by the report.
+     - Implemented, but no test examines it. Needs code. It counts as
+       implemented, but the report shows it.
 
    * - ``partial``
-     - Implemented, but not completely. Needs code and tests, and the note says
-       what's missing.
+     - Implemented, but not fully. Needs code and tests. The note says what is
+       missing.
 
    * - ``missing``
-     - Applies to vsql, but isn't implemented. The note needs an issue
+     - Applies to vsql, but vsql does not implement it. The note needs an issue
        (``#123``).
 
    * - ``deviates``
@@ -130,8 +152,8 @@ Statuses
        that explains why.
 
    * - ``n/a``
-     - Doesn't apply, because it depends on something vsql doesn't support. The
-       note says what (ideally a Feature ID, such as ``S023``).
+     - Does not apply, because it needs something that vsql does not support.
+       The note says what (if possible, a Feature ID, such as ``S023``).
 
    * - ``definition``
      - Only defines terms that other rules use, so there is nothing to
@@ -145,11 +167,11 @@ Statuses
      - Implementation-defined. The note says what vsql does.
 
    * - ``untestable``
-     - Can't be observed by a test (such as which of several equal values is
-       returned). The note says why.
+     - A test cannot see it (such as which of many equal values a function
+       returns). The note says why.
 
    * - ``unclear``
-     - Needs someone to interpret it. The note says what's unclear.
+     - Needs someone to interpret it. The note says what is not clear.
 
 Citations
 ---------
@@ -163,11 +185,11 @@ A citation of the standard in the code looks like:
 The title (``<null predicate>``) and the rules are optional. The title must be
 the title of the Subclause, or one of the ``<...>`` names in it (such as
 ``<token>`` for 5.2, ``<token> and <separator>``). Several rules are written as
-``2, 4 and 5`` or ``2-4``. Rules are always plural ("Syntax Rules, 2") and each
-level is separated by a dot (``2.b.i``, not ``2b.i``).
+``2, 4 and 5`` or ``2-4``. Rules are always plural ("Syntax Rules, 2"), and a
+dot divides each level (``2.b.i``, not ``2b.i``).
 
-A citation can be wrapped over several lines of a comment. Describe the rule in
-your own words next to it, rather than quoting the standard.
+A citation can continue on more lines of a comment. Describe the rule in your
+own words near it. Do not copy the text of the standard.
 
 Checking
 --------
@@ -183,30 +205,33 @@ checks (without the PDFs) that:
 - Every row has a known status, and the code, tests and note that its status
   needs. Each code file must cite the rule.
 
-Then it prints how many rows of every part are ``implemented``, ``deviates``
+Then it shows how many rows of all parts are ``implemented``, ``deviates``
 or ``impl-defined``, such as::
 
-  Standard index: 5103 of 18806 rules (implemented, deviates or impl-defined)
+  Standard index: 8009 of 18806 rules (implemented, deviates or impl-defined)
 
-It runs in CI, which also shows that count in the "Stats for nerds" status of
-each commit.
+CI runs it, and shows that count in the "Stats for nerds" status of each
+commit.
 
 Reviewing a Subclause
 ---------------------
 
-The PDFs are in ``standard_docs/``, which isn't committed. With them (and
-``pypdf``), this prints the rows of a Subclause, each with the text of the rule
-and the code that cites it:
+The PDFs are in ``standard_docs/``, which is not in git. With them (and
+``pypdf``), this command shows the rows of a Subclause. Each row has the text of
+the rule and the code that cites it:
 
 .. code-block:: sh
 
   scripts/standard-index.py show 2 8.8
 
-That's everything needed to review a Subclause: set the status of each row (and
-its code, tests and note), add a citation to the code where a rule is
-implemented, then run ``make check-standard-index``. Rows can be edited by hand,
-or with ``set`` (which doesn't need the PDFs). An ID ending with ``*`` sets the
-row and every rule within it:
+To review a Subclause:
+
+#. Set the status of each row (and its code, tests and note).
+#. Add a citation to the code that implements each rule.
+#. Run ``make check-standard-index``.
+
+You can change the rows manually, or with ``set`` (which does not need the
+PDFs). An ID that ends with ``*`` sets the row and all rules in it:
 
 .. code-block:: sh
 
@@ -218,10 +243,10 @@ Reports
 -------
 
 ``scripts/standard-index.py report`` (or ``report 2`` for each clause of Part 2)
-prints how much has been reviewed and implemented, and lists the rows that need
-attention (see :doc:`sql-compliance`). It doesn't need the PDFs.
+shows how much of the index is reviewed and implemented. It also shows the rows
+that need attention (see :doc:`sql-compliance`). It does not need the PDFs.
 
-Since every row is one line, the work left is also easy to find, for example:
+Each row is one line, thus it is easy to find the remaining work, for example:
 
 .. code-block:: sh
 

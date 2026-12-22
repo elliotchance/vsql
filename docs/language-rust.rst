@@ -37,16 +37,18 @@ Replace ``src/main.rs`` with:
    use vsql::Connection;
 
    fn main() -> vsql::Result<()> {
-       let conn = Connection::open("test.vsql")?;
-       conn.execute("CREATE TABLE foo (x INTEGER, y VARCHAR(10))", ())?;
-       conn.execute("INSERT INTO foo (x, y) VALUES (?, ?)", (1, "a"))?;
+       let conn = Connection::open_in_memory()?;
+       conn.execute("CREATE TABLE products (id INTEGER, name VARCHAR(50))", ())?;
+       for (id, name) in [(1, "Bolt"), (2, "Nut")] {
+           conn.execute("INSERT INTO products (id, name) VALUES (?, ?)", (id, name))?;
+       }
 
-       let mut stmt = conn.prepare("SELECT x, y FROM foo")?;
+       let mut stmt = conn.prepare("SELECT id, name FROM products ORDER BY id")?;
        for row in stmt.query(())? {
            let row = row?;
-           let x: i64 = row.get(0)?;
-           let y: String = row.get("y")?;
-           println!("{x} {y}");
+           let id: i64 = row.get(0)?;
+           let name: String = row.get("name")?;
+           println!("{id} {name}");
        }
 
        Ok(())
@@ -58,11 +60,9 @@ Then run it:
 
    cargo run
 
-Which creates ``test.vsql`` and prints:
+Which prints:
 
 .. code-block:: text
 
-   1 a
-
-The table is in the file, so running it again fails because the table already
-exists.
+   1 Bolt
+   2 Nut

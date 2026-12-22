@@ -82,7 +82,7 @@ generate() {
       v_program="cmd/vsql-cli"
       v_program_options=""
     else
-      v_program="libvsql"
+      v_program="libvsql/lib"
       v_program_options="-enable-globals -shared"
     fi
 

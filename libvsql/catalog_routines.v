@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // The catalog routines (such as Tables and Columns) return a result set from
 // the INFORMATION_SCHEMA. Each routine implicitly calls ExecDirect with a query

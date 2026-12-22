@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.39, GetLength
 //
@@ -16,7 +16,7 @@ fn sql_get_length(statement_handle SQLInteger, locator_type i16, locator SQLInte
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 	stmt.invoke(false) or { return stmt.diag.error(err) }
 

@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.32, GetDescRec
 //
@@ -11,7 +11,7 @@ fn sql_get_desc_rec(descriptor_handle SQLInteger, record_number i16, name &char,
 	defer {
 		entry.leave()
 	}
-	mut desc := descs[i64(descriptor_handle)] or { return sql_invalid_handle }
+	mut desc := cli_descs[i64(descriptor_handle)] or { return sql_invalid_handle }
 	desc.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,

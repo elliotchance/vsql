@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import sync
 import vsql
@@ -22,10 +22,10 @@ const sql_null_handle = 0
 
 // The allocated resources. These maps also keep the resources reachable for
 // the GC, since the C program only has their handles.
-__global envs = map[i64]&Env{}
-__global dbcs = map[i64]&Dbc{}
-__global stmts = map[i64]&Stmt{}
-__global last_handle = i64(0)
+__global cli_envs = map[i64]&Env{}
+__global cli_dbcs = map[i64]&Dbc{}
+__global cli_stmts = map[i64]&Stmt{}
+__global cli_last_handle = i64(0)
 
 // An allocated SQL-environment.
 struct Env {
@@ -178,7 +178,7 @@ fn new_stmt(dbc i64) i64 {
 	h := new_handle()
 	ard := new_desc(dbc, .ard, h)
 	apd := new_desc(dbc, .apd, h)
-	stmts[h] = &Stmt{
+	cli_stmts[h] = &Stmt{
 		handle:   h
 		dbc:      dbc
 		ard:      ard
@@ -195,22 +195,22 @@ fn new_stmt(dbc i64) i64 {
 // free_stmt frees an SQL-statement and its automatically allocated
 // descriptors.
 fn free_stmt(h i64) {
-	stmt := stmts[h] or { return }
+	stmt := cli_stmts[h] or { return }
 	for dh in [stmt.auto_ard, stmt.auto_apd, stmt.ird, stmt.ipd] {
-		descs.delete(dh)
+		cli_descs.delete(dh)
 	}
-	stmts.delete(h)
+	cli_stmts.delete(h)
 }
 
 fn new_handle() i64 {
 	for {
-		last_handle = if last_handle == max_i32 { 1 } else { last_handle + 1 }
-		if last_handle !in envs && last_handle !in dbcs && last_handle !in stmts
-			&& last_handle !in descs {
+		cli_last_handle = if cli_last_handle == max_i32 { 1 } else { cli_last_handle + 1 }
+		if cli_last_handle !in cli_envs && cli_last_handle !in cli_dbcs && cli_last_handle !in cli_stmts
+			&& cli_last_handle !in cli_descs {
 			break
 		}
 	}
-	return last_handle
+	return cli_last_handle
 }
 
 // close_cursor closes the cursor of a statement (if it is open). It also
@@ -249,7 +249,7 @@ fn (mut stmt Stmt) destroy_cursor() {
 	stmt.has_cursor = false
 
 	name := normalize_cursor_name(stmt.cursor_name)
-	for _, mut other in stmts {
+	for _, mut other in cli_stmts {
 		if other.dbc == stmt.dbc {
 			if prepared := other.prepared {
 				if prepared.positioned_cursor() == name {
@@ -278,7 +278,7 @@ fn (mut stmt Stmt) remove_dynamic_cursor() {
 // ISO/IEC 9075-3:2003, 6.19, ExecDirect, General Rules, 6
 // ISO/IEC 9075-3:2003, 6.50, Prepare, General Rules, 6
 fn (stmt &Stmt) check_positioned_cursor(name string) ! {
-	for h, other in stmts {
+	for h, other in cli_stmts {
 		if h != stmt.handle && other.dbc == stmt.dbc && other.has_cursor
 			&& normalize_cursor_name(other.cursor_name) == name {
 			return
@@ -328,9 +328,9 @@ fn (mut stmt Stmt) position_cursor() {
 fn handle_env(handle_type i16, h i64) i64 {
 	return match handle_type {
 		sql_handle_env { h }
-		sql_handle_dbc { (dbcs[h] or { return 0 }).env }
-		sql_handle_stmt { (dbcs[(stmts[h] or { return 0 }).dbc] or { return 0 }).env }
-		sql_handle_desc { (dbcs[(descs[h] or { return 0 }).dbc] or { return 0 }).env }
+		sql_handle_dbc { (cli_dbcs[h] or { return 0 }).env }
+		sql_handle_stmt { (cli_dbcs[(cli_stmts[h] or { return 0 }).dbc] or { return 0 }).env }
+		sql_handle_desc { (cli_dbcs[(cli_descs[h] or { return 0 }).dbc] or { return 0 }).env }
 		else { 0 }
 	}
 }
@@ -339,11 +339,11 @@ fn handle_env(handle_type i16, h i64) i64 {
 // SQL-environment.
 fn handle_dbc(handle_type i16, h i64) i64 {
 	if handle_type == sql_handle_stmt {
-		stmt := stmts[h] or { return 0 }
+		stmt := cli_stmts[h] or { return 0 }
 		return stmt.dbc
 	}
 	if handle_type == sql_handle_desc {
-		desc := descs[h] or { return 0 }
+		desc := cli_descs[h] or { return 0 }
 		return desc.dbc
 	}
 	return if handle_type == sql_handle_dbc { h } else { 0 }
@@ -351,11 +351,11 @@ fn handle_dbc(handle_type i16, h i64) i64 {
 
 // null_termination is the NULL TERMINATION attribute of an SQL-environment.
 fn null_termination(env i64) bool {
-	return (envs[env] or { return true }).null_termination
+	return (cli_envs[env] or { return true }).null_termination
 }
 
 fn (stmt &Stmt) null_termination() bool {
-	return null_termination((dbcs[stmt.dbc] or { return true }).env)
+	return null_termination((cli_dbcs[stmt.dbc] or { return true }).env)
 }
 
 // deferred is the deferred parameter number, or 0 (zero) if there is none.

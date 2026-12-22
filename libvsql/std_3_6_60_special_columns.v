@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.60, SpecialColumns
 //
@@ -33,7 +33,7 @@ fn sql_special_columns(statement_handle SQLInteger, identifier_type i16, catalog
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 	stmt.invoke(false) or { return stmt.diag.error(err) }
 

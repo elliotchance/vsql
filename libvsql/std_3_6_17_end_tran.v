@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -94,7 +94,7 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 	if handle_type == sql_handle_dbc {
 		branches << active_branches(l1[0])
 	}
-	for _, stmt in stmts {
+	for _, stmt in cli_stmts {
 		if stmt.dbc in branches {
 			stmt.check_deferred()!
 		}
@@ -112,7 +112,7 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 	// rollback), it forgets the exception condition.
 	mut rolled_back := ?CLIError(none)
 	for dh in branches {
-		mut dbc := dbcs[dh] or { continue }
+		mut dbc := cli_dbcs[dh] or { continue }
 		if err := dbc.rolled_back {
 			if rolled_back == none {
 				rolled_back = err
@@ -123,7 +123,7 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 	if is_commit {
 		if err := rolled_back {
 			for dh in branches {
-				mut conn := (dbcs[dh] or { continue }).conn or { continue }
+				mut conn := (cli_dbcs[dh] or { continue }).conn or { continue }
 				close_cursors(dh, false)
 				if conn.in_transaction() {
 					end_transaction(mut diag, mut conn, dh, false, false) or {}
@@ -134,13 +134,13 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 	}
 	if is_commit && branches.filter(connection_active(it)).len > 1 {
 		for dh in branches {
-			mut conn := (dbcs[dh] or { continue }).conn or { continue }
+			mut conn := (cli_dbcs[dh] or { continue }).conn or { continue }
 			if !conn.in_transaction() {
 				continue
 			}
 			db_query(mut conn, 'SET CONSTRAINTS ALL IMMEDIATE') or {
 				for other in branches {
-					mut c := (dbcs[other] or { continue }).conn or { continue }
+					mut c := (cli_dbcs[other] or { continue }).conn or { continue }
 					close_cursors(other, false)
 					if c.in_transaction() {
 						end_transaction(mut diag, mut c, other, false, false) or {}
@@ -152,7 +152,7 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 	}
 	mut errors := []IError{}
 	for dh in branches {
-		mut dbc := dbcs[dh] or { continue }
+		mut dbc := cli_dbcs[dh] or { continue }
 		mut conn := dbc.conn or { continue }
 
 		// - 10, 11. A rollback closes every open cursor, and a commit closes
@@ -189,7 +189,7 @@ fn end_tran(mut diag Diagnostics, handle_type i16, l1 []i64, completion_type i16
 // any of the branches then raises err (see mark_rolled_back).
 fn rollback_branches(mut diag Diagnostics, dh i64, err IError) {
 	for h in active_branches(dh) {
-		mut conn := (dbcs[h] or { continue }).conn or { continue }
+		mut conn := (cli_dbcs[h] or { continue }).conn or { continue }
 		close_cursors(h, false)
 		end_transaction(mut diag, mut conn, h, false, false) or {}
 		mark_rolled_back(h, err)
@@ -203,7 +203,7 @@ fn rollback_branches(mut diag Diagnostics, dh i64, err IError) {
 // does not end an SQL-transaction that AUTOCOMMIT started, so mark_rolled_back
 // does not remember it.
 fn mark_rolled_back(dh i64, err IError) {
-	mut dbc := dbcs[dh] or { return }
+	mut dbc := cli_dbcs[dh] or { return }
 	if dbc.autocommit_transaction {
 		return
 	}
@@ -222,7 +222,7 @@ fn mark_rolled_back(dh i64, err IError) {
 //   cursors from before the savepoint.
 // - 15.i. EndTran does not deallocate the prepared statements.
 fn end_savepoint(dh i64, is_rollback bool) !i16 {
-	mut dbc := dbcs[dh] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[dh] or { return sql_invalid_handle }
 	mut conn := dbc.conn or { return sql_invalid_handle }
 	name := savepoint_identifier(dbc.savepoint_name) or {
 		return cli_error('3B001', 'savepoint exception: invalid specification: ${dbc.savepoint_name}')
@@ -287,7 +287,7 @@ fn end_transaction(mut diag Diagnostics, mut conn vsql.Connection, dh i64, is_co
 fn transaction_handles(handle_type i16, h i64) ?(&Diagnostics, []i64) {
 	mut diag := handle_diagnostics(handle_type, h)?
 	mut l1 := []i64{}
-	for dh, dbc in dbcs {
+	for dh, dbc in cli_dbcs {
 		if dbc.conn != none && ((handle_type == sql_handle_dbc && dh == h)
 			|| (handle_type == sql_handle_env && dbc.env == h)) {
 			l1 << dh
@@ -301,7 +301,7 @@ fn transaction_handles(handle_type i16, h i64) ?(&Diagnostics, []i64) {
 // close_cursors closes the open cursor of every statement of a connection, or
 // only the cursors that are not holdable for a commit.
 fn close_cursors(dbc i64, is_commit bool) {
-	for _, mut stmt in stmts {
+	for _, mut stmt in cli_stmts {
 		if stmt.dbc == dbc && !(is_commit && stmt.cursor_holdable == sql_holdable) {
 			stmt.close_cursor()
 		}

@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.42, GetSessionInfo
 //
@@ -35,7 +35,7 @@ fn sql_get_session_info(connection_handle SQLInteger, info_type i16, info_value 
 		entry.leave()
 	}
 	// ISO/IEC 9075-3:2003, 6.42, GetSessionInfo, General Rules, 1
-	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	return get_session_info(mut dbc, i64(connection_handle), info_type) or { dbc.diag.error(err) }

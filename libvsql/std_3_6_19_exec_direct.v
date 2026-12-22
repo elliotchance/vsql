@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -26,7 +26,7 @@ fn sql_exec_direct(statement_handle SQLInteger, statement_text &char, text_lengt
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -70,7 +70,7 @@ fn exec_direct_text(mut stmt Stmt, text string) !i16 {
 // (#1851).
 fn implicit_first_row(mut diag Diagnostics, dh i64, text string) ![]vsql.Value {
 	sh := new_stmt(dh)
-	mut stmt := stmts[sh] or { return cli_error('HY000', 'statement handle not allocated') }
+	mut stmt := cli_stmts[sh] or { return cli_error('HY000', 'statement handle not allocated') }
 	values := implicit_values(mut stmt, text) or {
 		stmt.destroy_cursor()
 		free_stmt(sh)
@@ -237,7 +237,7 @@ fn run_statement(mut stmt Stmt, mut prepared &vsql.PreparedStmt, params map[stri
 		characteristics := conn.next_transaction_characteristics()
 		conn.set_branch_of(conn)
 		db_query(mut conn, 'START TRANSACTION ${characteristics}')!
-		mut dbc := dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }
+		mut dbc := cli_dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }
 		dbc.autocommit_transaction = dbc.autocommit && !is_branch
 		dbc.rolled_back = none
 	}
@@ -319,7 +319,7 @@ fn query_statement(mut prepared vsql.PreparedStmt, name string, hold bool, param
 
 // stmt_connection is the established SQL-connection of a statement.
 fn stmt_connection(stmt &Stmt) !&vsql.Connection {
-	dbc := dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }
+	dbc := cli_dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }
 
 	return dbc.conn or { return cli_error('08003', 'connection does not exist') }
 }

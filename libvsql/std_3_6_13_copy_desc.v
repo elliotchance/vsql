@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.13, CopyDesc
 //
@@ -14,8 +14,8 @@ fn sql_copy_desc(source_desc_handle SQLInteger, target_desc_handle SQLInteger) i
 	// ISO/IEC 9075-3:2003, 6.13, CopyDesc, General Rules, 1 and 2: the two
 	// handles must identify allocated CLI descriptor areas. If not, CopyDesc
 	// returns SQL_INVALID_HANDLE.
-	source := descs[i64(source_desc_handle)] or { return sql_invalid_handle }
-	mut target := descs[i64(target_desc_handle)] or { return sql_invalid_handle }
+	source := cli_descs[i64(source_desc_handle)] or { return sql_invalid_handle }
+	mut target := cli_descs[i64(target_desc_handle)] or { return sql_invalid_handle }
 	target.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 6.13, CopyDesc, General Rules, 3 and 4 (ISO/IEC

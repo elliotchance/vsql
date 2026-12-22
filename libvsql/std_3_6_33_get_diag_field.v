@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.33, GetDiagField
 //
@@ -237,7 +237,7 @@ fn origin(value string) string {
 // - 12.j. The SERVER_NAME (and CONNECTION_NAME, which is the same) of the
 // SQL-connection, or a zero-length string for an SQL-environment.
 fn server_name(handle_type i16, h i64) string {
-	dbc := dbcs[handle_dbc(handle_type, h)] or { return '' }
+	dbc := cli_dbcs[handle_dbc(handle_type, h)] or { return '' }
 	return dbc.server_name
 }
 
@@ -251,7 +251,7 @@ fn transaction_active(handle_type i16, h i64) bool {
 			return true
 		}
 	}
-	for dh, dbc in dbcs {
+	for dh, dbc in cli_dbcs {
 		if handle_type == sql_handle_env && dbc.env == h && connection_active(dh) {
 			return true
 		}
@@ -264,7 +264,7 @@ fn transaction_active(handle_type i16, h i64) bool {
 // has an active SQL-transaction, which makes it an active SQL-connection
 // (ISO/IEC 9075-2:2023, 4.44, SQL-connections).
 fn connection_active(dh i64) bool {
-	mut dbc := dbcs[dh] or { return false }
+	mut dbc := cli_dbcs[dh] or { return false }
 	if mut conn := dbc.conn {
 		return conn.in_transaction()
 	}
@@ -309,11 +309,11 @@ fn cursor_name_of(handle_type i16, h i64, record DiagnosticRecord) string {
 	if handle_type != sql_handle_stmt || record.sqlstate != '24000' {
 		return ''
 	}
-	stmt := stmts[h] or { return '' }
+	stmt := cli_stmts[h] or { return '' }
 	if record.cursor == '' {
 		return stmt.name_of_cursor()
 	}
-	for _, other in stmts {
+	for _, other in cli_stmts {
 		if other.dbc == stmt.dbc && other.cursor_name != ''
 			&& normalize_cursor_name(other.cursor_name) == record.cursor {
 			return other.cursor_name

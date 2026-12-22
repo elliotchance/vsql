@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.14, DataSources
 //
@@ -22,7 +22,7 @@ fn sql_data_sources(environment_handle SQLInteger, direction i16, server_name &c
 	}
 	// ISO/IEC 9075-3:2003, 6.14, DataSources, General Rules, 1-3. vsql
 	// never has a skeleton SQL-environment.
-	mut env := envs[i64(environment_handle)] or { return sql_invalid_handle }
+	mut env := cli_envs[i64(environment_handle)] or { return sql_invalid_handle }
 	env.diag.clear()
 
 	return data_sources_routine(mut env, direction, server_name, buffer_length1, name_length1,

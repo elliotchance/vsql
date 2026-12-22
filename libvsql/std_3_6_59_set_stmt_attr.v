@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.59, SetStmtAttr
 //
@@ -18,7 +18,7 @@ fn sql_set_stmt_attr(statement_handle SQLInteger, attribute SQLInteger, value vo
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -37,7 +37,7 @@ fn set_stmt_attr(mut stmt Stmt, attribute SQLInteger, v i64) !i16 {
 		//   allocated automatically for this statement.
 		sql_attr_app_param_desc, sql_attr_app_row_desc {
 			is_ard := attribute == sql_attr_app_row_desc
-			desc := descs[v] or { return cli_error('HY024', 'invalid attribute value') }
+			desc := cli_descs[v] or { return cli_error('HY024', 'invalid attribute value') }
 			if desc.stmt != 0 && v != (if is_ard { stmt.auto_ard } else { stmt.auto_apd }) {
 				return cli_error('HY017', 'invalid use of automatically-allocated descriptor handle')
 			}
@@ -69,7 +69,7 @@ fn set_stmt_attr(mut stmt Stmt, attribute SQLInteger, v i64) !i16 {
 			if stmt.cursor == none {
 				return cli_error('24000', 'invalid cursor state')
 			}
-			ard := descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
+			ard := cli_descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
 			if v > ard.header_int(sql_desc_array_size) {
 				return cli_error('HY107', 'row value out of range')
 			}

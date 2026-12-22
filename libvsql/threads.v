@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import os
 import sync
@@ -10,8 +10,8 @@ import vsql
 // Each SQL-environment is an SQL-agent (see 5.3, "Implicit set connection"),
 // which runs one routine at a time: a routine locks the mutex of the
 // SQL-environment of its handle. All of the SQL-environments share the handles
-// (envs, dbcs, stmts and descs). Thus, the registry mutex protects them. A
-// routine also holds the registry mutex, but not while it waits for the
+// (cli_envs, cli_dbcs, cli_stmts and cli_descs). Thus, the cli_registry mutex protects them. A
+// routine also holds the cli_registry mutex, but not while it waits for the
 // database (see release). Thus, a routine of one SQL-environment can wait for a
 // lock that a transaction of a different SQL-environment holds, and that
 // transaction can still commit.
@@ -28,16 +28,16 @@ import vsql
 // thread is not registered with the GC, the routine registers it until the
 // routine ends.
 
-__global registry = sync.new_mutex()
+__global cli_registry = sync.new_mutex()
 
-// registry_owner is the thread that holds the registry mutex, or 0. The code
+// cli_registry_owner is the thread that holds the cli_registry mutex, or 0. The code
 // compares it only to the current thread, and only the current thread can set
 // it to its own ID.
-__global registry_owner = u64(0)
+__global cli_registry_owner = u64(0)
 
 // The database files that are open, and the mutex that every connection to the
 // same file must share (see vsql.ConnectionOptions).
-__global file_mutexes = map[string]&sync.RwMutex{}
+__global cli_file_mutexes = map[string]&sync.RwMutex{}
 
 // Entry is a routine that started with enter. The routine must end with
 // leave.
@@ -49,25 +49,25 @@ struct Entry {
 
 // Each routine must call enter at its start (and defer leave), with the handle
 // that identifies the SQL-environment. A handle that is not allocated does not
-// lock an SQL-environment, but enter still locks the registry. The routine must
+// lock an SQL-environment, but enter still locks the cli_registry. The routine must
 // not allocate memory before enter, because the thread is possibly not
 // registered with the GC yet.
 fn enter(handle_type i16, h i64) Entry {
 	registered := register_thread()
-	if registry_owner == sync.thread_id() {
+	if cli_registry_owner == sync.thread_id() {
 		return Entry{
 			registered: registered
 		}
 	}
 
-	registry.lock()
-	mut env := envs[handle_env(handle_type, h)] or { unsafe { nil } }
-	registry.unlock()
+	cli_registry.lock()
+	mut env := cli_envs[handle_env(handle_type, h)] or { unsafe { nil } }
+	cli_registry.unlock()
 	if env != unsafe { nil } {
 		env.mutex.lock()
 	}
-	registry.lock()
-	registry_owner = sync.thread_id()
+	cli_registry.lock()
+	cli_registry_owner = sync.thread_id()
 	if env != unsafe { nil } {
 		env.running_type = handle_type
 		env.running_handle = h
@@ -117,8 +117,8 @@ fn (e Entry) leave() {
 			env.running_type = 0
 			env.running_handle = 0
 		}
-		registry_owner = 0
-		registry.unlock()
+		cli_registry_owner = 0
+		cli_registry.unlock()
 		if env := e.env {
 			env.mutex.unlock()
 		}
@@ -128,7 +128,7 @@ fn (e Entry) leave() {
 
 // cancel_running tells the SQL-statement that a routine on statement_handle
 // (on a different thread) executes to stop. It returns true if a routine runs
-// on statement_handle. It locks only the registry, which the routine does not
+// on statement_handle. It locks only the cli_registry, which the routine does not
 // hold while it waits for the database (see release). Thus, the routine did not
 // start the statement yet, or it executes the statement now, or the statement
 // is done. vsql.Connection.cancel cancels only a statement that it executes
@@ -139,18 +139,18 @@ fn cancel_running(statement_handle i64) bool {
 		unregister_thread(registered)
 	}
 
-	// The thread that holds the registry cannot wait for it.
-	return registry_owner != sync.thread_id() && cancel_locked(statement_handle)
+	// The thread that holds the cli_registry cannot wait for it.
+	return cli_registry_owner != sync.thread_id() && cancel_locked(statement_handle)
 }
 
 fn cancel_locked(statement_handle i64) bool {
-	registry.lock()
+	cli_registry.lock()
 	defer {
-		registry.unlock()
+		cli_registry.unlock()
 	}
-	stmt := stmts[statement_handle] or { return false }
-	dbc := dbcs[stmt.dbc] or { return false }
-	env := envs[dbc.env] or { return false }
+	stmt := cli_stmts[statement_handle] or { return false }
+	dbc := cli_dbcs[stmt.dbc] or { return false }
+	env := cli_envs[dbc.env] or { return false }
 	if env.running_type != sql_handle_stmt || env.running_handle != statement_handle {
 		return false
 	}
@@ -194,7 +194,7 @@ fn register_thread() bool {
 	}
 }
 
-fn unregister_thread(registered bool) {
+pub fn unregister_thread(registered bool) {
 	$if gcboehm ? {
 		if registered {
 			C.GC_unregister_my_thread()
@@ -202,14 +202,14 @@ fn unregister_thread(registered bool) {
 	}
 }
 
-// release unlocks the registry while the database is used, and returns true
+// release unlocks the cli_registry while the database is used, and returns true
 // if it did. The routine must call reacquire with it before it uses a handle
 // again.
 fn release() bool {
-	owned := registry_owner == sync.thread_id()
+	owned := cli_registry_owner == sync.thread_id()
 	if owned {
-		registry_owner = 0
-		registry.unlock()
+		cli_registry_owner = 0
+		cli_registry.unlock()
 	}
 
 	return owned
@@ -217,13 +217,13 @@ fn release() bool {
 
 fn reacquire(released bool) {
 	if released {
-		registry.lock()
-		registry_owner = sync.thread_id()
+		cli_registry.lock()
+		cli_registry_owner = sync.thread_id()
 	}
 }
 
 // The database operations that can wait (such as for a lock). They unlock the
-// registry while they run.
+// cli_registry while they run.
 
 fn db_open(path string, connection_options vsql.ConnectionOptions) !&vsql.Connection {
 	mut options := connection_options
@@ -232,9 +232,9 @@ fn db_open(path string, connection_options vsql.ConnectionOptions) !&vsql.Connec
 		// link. The file may not exist yet, but its folder should.
 		abs := os.abs_path(path)
 		key := os.join_path(os.real_path(os.dir(abs)), os.base(abs))
-		options.mutex = file_mutexes[key] or {
+		options.mutex = cli_file_mutexes[key] or {
 			mutex := sync.new_rwmutex()
-			file_mutexes[key] = mutex
+			cli_file_mutexes[key] = mutex
 			mutex
 		}
 	}

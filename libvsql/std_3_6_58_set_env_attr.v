@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.58, SetEnvAttr
 //
@@ -19,12 +19,12 @@ fn sql_set_env_attr(environment_handle SQLInteger, attribute SQLInteger, value v
 	// ISO/IEC 9075-3:2003, 6.58, SetEnvAttr, General Rules, 1. vsql never
 	// has a skeleton SQL-environment.
 	h := i64(environment_handle)
-	mut env := envs[h] or { return sql_invalid_handle }
+	mut env := cli_envs[h] or { return sql_invalid_handle }
 	env.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 6.58, SetEnvAttr, General Rules, 2: it cannot
 	// have any allocated SQL-connections.
-	for _, dbc in dbcs {
+	for _, dbc in cli_dbcs {
 		if dbc.env == h {
 			return env.diag.error(cli_error('HY011', 'attribute cannot be set now'))
 		}

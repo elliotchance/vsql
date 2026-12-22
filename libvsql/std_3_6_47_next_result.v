@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.47, NextResult
 //
@@ -13,9 +13,9 @@ fn sql_next_result(statement_handle1 SQLInteger, statement_handle2 SQLInteger) i
 	defer {
 		entry.leave()
 	}
-	mut stmt1 := stmts[i64(statement_handle1)] or { return sql_invalid_handle }
+	mut stmt1 := cli_stmts[i64(statement_handle1)] or { return sql_invalid_handle }
 	stmt1.diag.clear()
-	stmt2 := stmts[i64(statement_handle2)] or { return sql_invalid_handle }
+	stmt2 := cli_stmts[i64(statement_handle2)] or { return sql_invalid_handle }
 	stmt1.invoke(false) or { return stmt1.diag.error(err) }
 
 	// ISO/IEC 9075-3:2003, 6.47, NextResult, General Rules, 1 and 2: an

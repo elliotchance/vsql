@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -17,7 +17,7 @@ fn sql_describe_col(statement_handle SQLInteger, column_number i16, column_name 
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -38,7 +38,7 @@ fn describe_col(mut stmt Stmt, column_number i16, column_name &char, buffer_leng
 	// - 3, 4. The statement must have result columns. N is the
 	// TOP_LEVEL_COUNT of the IRD, and it must not be zero (07005, dynamic SQL
 	// error — prepared statement not a cursor specification).
-	ird := descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
+	ird := cli_descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
 	n := ird.header_int(sql_desc_top_level_count)
 	if n == 0 {
 		return cli_error('07005', 'prepared statement not a cursor specification')

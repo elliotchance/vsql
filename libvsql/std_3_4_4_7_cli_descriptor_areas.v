@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -323,18 +323,18 @@ const desc_fields = {
 }
 
 // The allocated CLI descriptor areas.
-__global descs = map[i64]&Desc{}
+__global cli_descs = map[i64]&Desc{}
 
 // new_desc allocates a CLI descriptor area with the default values from Table
 // 23, "SQL/CLI descriptor field default values".
 fn new_desc(dbc i64, typ DescType, stmt i64) i64 {
 	h := new_handle()
-	descs[h] = &Desc{
+	cli_descs[h] = &Desc{
 		dbc:  dbc
 		typ:  typ
 		stmt: stmt
 	}
-	mut desc := descs[h] or { return h }
+	mut desc := cli_descs[h] or { return h }
 	desc.reset()
 
 	return h
@@ -436,8 +436,8 @@ fn (desc &Desc) field_index() int {
 // descriptors. Thus, the item descriptor areas are the columns in order
 // (General Rules, 5.b).
 fn describe(stmt &Stmt, mut conn vsql.Connection, columns []vsql.Column) {
-	mut ird := descs[stmt.ird] or { return }
-	mut ipd := descs[stmt.ipd] or { return }
+	mut ird := cli_descs[stmt.ird] or { return }
+	mut ipd := cli_descs[stmt.ipd] or { return }
 
 	// - 4. The value of DYNAMIC_FUNCTION and DYNAMIC_FUNCTION_CODE in IRD and
 	// IPD identify the prepared statement.
@@ -478,7 +478,7 @@ fn describe(stmt &Stmt, mut conn vsql.Connection, columns []vsql.Column) {
 // a value (see vsql.PreparedStmt.dynamic_parameter_type). Such a parameter
 // keeps the item descriptor area that the application set, if any.
 fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
-	mut ipd := descs[stmt.ipd] or { return }
+	mut ipd := cli_descs[stmt.ipd] or { return }
 
 	// - 8.a, 8.b. COUNT and TOP_LEVEL_COUNT are the number of dynamic
 	// parameters.
@@ -785,7 +785,7 @@ fn concise_type_code(typ i64, datetime_interval_code i64) i64 {
 // statement can be a statement of a different connection.
 fn free_desc(h i64) {
 	for sh in desc_statements(h) {
-		mut stmt := stmts[sh] or { continue }
+		mut stmt := cli_stmts[sh] or { continue }
 		if stmt.ard == h {
 			stmt.ard = stmt.auto_ard
 		}
@@ -794,14 +794,14 @@ fn free_desc(h i64) {
 		}
 	}
 
-	descs.delete(h)
+	cli_descs.delete(h)
 }
 
 // desc_statements is the statements for which the descriptor is the current
 // ARD or APD.
 fn desc_statements(h i64) []i64 {
 	mut result := []i64{}
-	for sh, stmt in stmts {
+	for sh, stmt in cli_stmts {
 		if stmt.ard == h || stmt.apd == h {
 			result << sh
 		}
@@ -814,7 +814,7 @@ fn desc_statements(h i64) []i64 {
 // has_prepared_or_executed is true if the IRD belongs to a statement that is
 // prepared or executed (for the fields that are "PS" in Table 22).
 fn (desc &Desc) has_prepared_or_executed() bool {
-	stmt := stmts[desc.stmt] or { return false }
+	stmt := cli_stmts[desc.stmt] or { return false }
 
 	return stmt.executed || stmt.prepared != none
 }
@@ -825,8 +825,8 @@ fn (desc &Desc) has_prepared_or_executed() bool {
 // 9075-3:2003, 5.11, Deferred parameter check). It checks only the statements
 // of the connection of the descriptor (General Rules, 3).
 fn check_desc_deferred(h i64) ! {
-	dbc := descs[h] or { return }.dbc
-	for _, stmt in stmts {
+	dbc := cli_descs[h] or { return }.dbc
+	for _, stmt in cli_stmts {
 		if stmt.dbc == dbc && (stmt.apd == h || stmt.ipd == h) && stmt.deferred() > 0 {
 			return cli_error('HY010', 'function sequence error')
 		}

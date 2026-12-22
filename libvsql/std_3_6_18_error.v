@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.18, Error
 //
@@ -21,11 +21,11 @@ fn sql_error_routine(environment_handle SQLInteger, connection_handle SQLInteger
 	// StatementHandle if it identifies an allocated SQL-statement. Otherwise,
 	// it uses the ConnectionHandle if the StatementHandle is zero. Otherwise,
 	// it uses the EnvironmentHandle if the ConnectionHandle is zero.
-	ht, ih := if sh in stmts {
+	ht, ih := if sh in cli_stmts {
 		sql_handle_stmt, sh
-	} else if sh == 0 && ch in dbcs {
+	} else if sh == 0 && ch in cli_dbcs {
 		sql_handle_dbc, ch
-	} else if ch == 0 && eh in envs {
+	} else if ch == 0 && eh in cli_envs {
 		sql_handle_env, eh
 	} else {
 		// ISO/IEC 9075-3:2003, 6.18, Error, General Rules, 1.d

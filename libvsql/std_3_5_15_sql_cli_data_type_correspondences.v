@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -119,7 +119,7 @@ fn c_type(code i16) ?vsql.SQLType {
 // ISO/IEC 9075-3:2003, 5.8, General Rules, 3.h.iii.1
 // ISO/IEC 9075-3:2003, 6.30, General Rules, 24.a
 fn cast_value(stmt &Stmt, value vsql.Value, column vsql.Column, typ vsql.SQLType) !vsql.Value {
-	mut conn := dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }.conn or {
+	mut conn := cli_dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }.conn or {
 		return cli_error('08003', 'connection does not exist')
 	}
 

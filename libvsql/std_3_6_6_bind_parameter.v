@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.6, BindParameter
 //
@@ -41,7 +41,7 @@ fn sql_bind_parameter(statement_handle SQLInteger, parameter_number i16, input_o
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	return bind_parameter(mut stmt, parameter_number, input_output_mode, value_type,
@@ -51,8 +51,8 @@ fn sql_bind_parameter(statement_handle SQLInteger, parameter_number i16, input_o
 
 fn bind_parameter(mut stmt Stmt, parameter_number i16, iom i16, value_type i16, parameter_type i16, column_size i64, decimal_digits i16, parameter_value voidptr, buffer_length i64, str_len_or_ind &SQLInteger) !i16 {
 	stmt.invoke(false)!
-	mut apd := descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
-	mut ipd := descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
+	mut apd := cli_descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
+	mut ipd := cli_descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 
 	// - 5. The parameter number must be at least 1 (one) (07009, dynamic SQL
 	// error — invalid descriptor index).

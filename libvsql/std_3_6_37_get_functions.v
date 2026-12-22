@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.37, GetFunctions
 //
@@ -143,7 +143,7 @@ fn sql_get_functions(connection_handle SQLInteger, function_id i16, supported &i
 		entry.leave()
 	}
 	// ISO/IEC 9075-3:2003, 6.37, GetFunctions, General Rules, 1
-	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 6.37, GetFunctions, General Rules, 2: the

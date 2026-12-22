@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -36,7 +36,7 @@ fn sql_param_data(statement_handle SQLInteger, value &voidptr) i16 {
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -53,8 +53,8 @@ fn param_data(mut stmt Stmt, value &voidptr) !i16 {
 	if dpn == 0 {
 		return cli_error('HY010', 'function sequence error')
 	}
-	apd := descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
-	ipd := descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
+	apd := cli_descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
+	ipd := cli_descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 
 	// - 7. If the parameter has no value yet, set Value to its DATA_POINTER,
 	// and wait for PutData to give the value. ParamData returns the

@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -110,12 +110,12 @@ fn start_tran(handle_type i16, h i64, l1 []i64, access_mode i64, isolation_level
 	//   statement. In the two cases, TXN replaces an SQL-transaction that
 	//   StartTran started for the SQL-environment, if that SQL-transaction did
 	//   not start in a connection yet.
-	mut e := envs[handle_env(handle_type, h)] or { return sql_invalid_handle }
+	mut e := cli_envs[handle_env(handle_type, h)] or { return sql_invalid_handle }
 	if handle_type == sql_handle_env {
 		e.start_tran = '${access}, ISOLATION LEVEL ${level}'
 		return sql_success
 	}
-	mut dbc := dbcs[h] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[h] or { return sql_invalid_handle }
 	mut conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
 	implicit_set_connection(h)
 	// The SQL-transaction is already active when it has a branch on another
@@ -133,15 +133,15 @@ fn start_tran(handle_type i16, h i64, l1 []i64, access_mode i64, isolation_level
 // SQL-environment, and that SQL-transaction did not start in one of its
 // connections yet.
 fn start_tran_pending(env i64) bool {
-	return (envs[env] or { return false }).start_tran != ''
+	return (cli_envs[env] or { return false }).start_tran != ''
 }
 
 // join_start_tran starts the SQL-transaction that StartTran started for the
 // SQL-environment of a connection in that connection (General Rules, 10),
 // when it does not have an active SQL-transaction.
 fn join_start_tran(mut conn vsql.Connection, dh i64) ! {
-	mut dbc := dbcs[dh] or { return }
-	mut e := envs[dbc.env] or { return }
+	mut dbc := cli_dbcs[dh] or { return }
+	mut e := cli_envs[dbc.env] or { return }
 	if e.start_tran == '' || conn.in_transaction() {
 		return
 	}

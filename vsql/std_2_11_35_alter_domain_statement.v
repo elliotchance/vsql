@@ -103,11 +103,13 @@ fn (mut p Parser) alter_domain_statement() !Stmt {
 }
 
 // set_domain_not_null_clause is SET NOT NULL, which is not in the standard (it
-// is the syntax of PostgreSQL). It is the same as ADD NOT NULL, without a name.
+// is the syntax of PostgreSQL, V605-02). It is the same as ADD NOT NULL,
+// without a name.
 fn (mut p Parser) set_domain_not_null_clause() !SetDomainNotNullClause {
 	p.expect(token_set)!
 	p.expect(token_not)!
 	p.expect(token_null)!
+	p.flag('V605-02')
 
 	return SetDomainNotNullClause{}
 }
@@ -129,13 +131,14 @@ fn (c SetDomainNotNullClause) execute(mut conn Connection, mut catalog CatalogCo
 	})!
 }
 
-// drop_domain_not_null_clause is DROP NOT NULL, which is not in the standard (it
-// is the syntax of PostgreSQL). It is the same as DROP CONSTRAINT of the NOT
-// NULL, without a name.
+// drop_domain_not_null_clause is DROP NOT NULL, which is not in the standard
+// (it is the syntax of PostgreSQL, V605-03). It is the same as DROP CONSTRAINT
+// of the NOT NULL, without a name.
 fn (mut p Parser) drop_domain_not_null_clause() !DropDomainNotNullClause {
 	p.expect(token_drop)!
 	p.expect(token_not)!
 	p.expect(token_null)!
+	p.flag('V605-03')
 
 	return DropDomainNotNullClause{}
 }

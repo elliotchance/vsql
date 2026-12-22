@@ -118,6 +118,7 @@ SELECT * FROM t;
 
 -- # ADD NOT NULL checks the rows of the column that uses the domain.
 
+/* extensions V605-01 */
 CREATE DOMAIN d AS INTEGER;
 CREATE TABLE t (x d);
 INSERT INTO t VALUES (NULL);
@@ -135,6 +136,7 @@ INSERT INTO t VALUES (NULL);
 
 -- # A constraint name must be new.
 
+/* extensions V605-01 */
 CREATE DOMAIN d AS INTEGER;
 ALTER DOMAIN d ADD CONSTRAINT c CHECK (VALUE > 0);
 ALTER DOMAIN d ADD CONSTRAINT c CHECK (VALUE < 10);
@@ -144,17 +146,23 @@ ALTER DOMAIN d ADD CONSTRAINT c NOT NULL;
 -- error 42710: duplicate constraint: C
 -- error 42710: duplicate constraint: C
 
--- # DROP CONSTRAINT removes a constraint. RESTRICT fails when a column uses
--- # the domain, and CASCADE removes it from the column too.
+-- # DROP CONSTRAINT removes a constraint from the domain and from the columns
+-- # that use it. RESTRICT is an extension that fails when a column uses the
+-- # domain, and CASCADE removes it from the column too.
 
+/* extensions V606-01 */
 CREATE DOMAIN d AS INTEGER;
 CREATE TABLE t (x d);
 ALTER DOMAIN d ADD CONSTRAINT pos CHECK (VALUE > 0);
 ALTER DOMAIN d DROP CONSTRAINT pos;
+ALTER DOMAIN d ADD CONSTRAINT pos CHECK (VALUE > 0);
+ALTER DOMAIN d DROP CONSTRAINT pos RESTRICT;
 ALTER DOMAIN d DROP CONSTRAINT pos CASCADE;
 INSERT INTO t VALUES (-1);
 -- msg: CREATE DOMAIN 1
 -- msg: CREATE TABLE 1
+-- msg: ALTER DOMAIN 1
+-- msg: ALTER DOMAIN 1
 -- msg: ALTER DOMAIN 1
 -- error 2BP01: dependent objects still exist on constraint POS on ":memory:".PUBLIC.D
 -- msg: ALTER DOMAIN 1
@@ -162,22 +170,29 @@ INSERT INTO t VALUES (-1);
 
 -- # DROP CONSTRAINT of a NOT NULL, and of a constraint that does not exist.
 
-/* extensions V605-01 */
+/* extensions V605-01 V606-01 */
 CREATE DOMAIN d AS INTEGER CONSTRAINT nn NOT NULL;
 CREATE TABLE t (x d);
 ALTER DOMAIN d DROP CONSTRAINT nn;
-ALTER DOMAIN d DROP CONSTRAINT nn CASCADE;
 INSERT INTO t VALUES (NULL);
+DELETE FROM t;
+ALTER DOMAIN d ADD CONSTRAINT nn NOT NULL;
+ALTER DOMAIN d DROP CONSTRAINT nn RESTRICT;
+ALTER DOMAIN d DROP CONSTRAINT nn CASCADE;
 ALTER DOMAIN d DROP CONSTRAINT nope;
 -- msg: CREATE DOMAIN 1
 -- msg: CREATE TABLE 1
--- error 2BP01: dependent objects still exist on constraint NN on ":memory:".PUBLIC.D
 -- msg: ALTER DOMAIN 1
 -- msg: INSERT 1
+-- msg: DELETE 1
+-- msg: ALTER DOMAIN 1
+-- error 2BP01: dependent objects still exist on constraint NN on ":memory:".PUBLIC.D
+-- msg: ALTER DOMAIN 1
 -- error 42704: no such constraint: NOPE on ":memory:".PUBLIC.D
 
 -- # SET NOT NULL and DROP NOT NULL.
 
+/* extensions V605-02 V605-03 */
 CREATE DOMAIN d AS INTEGER;
 CREATE TABLE t (x d);
 INSERT INTO t VALUES (NULL);
@@ -209,6 +224,7 @@ ALTER DOMAIN information_schema.domains SET DEFAULT 1;
 -- # Every form of ALTER DOMAIN is flagged with F711 (and a named constraint
 -- # is flagged with F491).
 
+/* extensions V605-01 V605-02 V605-03 V606-01 */
 /* flags */
 CREATE DOMAIN d AS INTEGER;
 /* flags */
@@ -231,15 +247,15 @@ ALTER DOMAIN d DROP NOT NULL;
 -- msg: ALTER DOMAIN 1
 -- #flags F711
 -- msg: ALTER DOMAIN 1
--- #flags F491, F711
+-- #flags F491, F711, V605-01
 -- msg: ALTER DOMAIN 1
 -- #flags F711
 -- msg: ALTER DOMAIN 1
--- #flags F491, F711
+-- #flags F491, F711, V606-01
 -- msg: ALTER DOMAIN 1
--- #flags F711
+-- #flags F711, V605-02
 -- msg: ALTER DOMAIN 1
--- #flags F711
+-- #flags F711, V605-03
 -- msg: ALTER DOMAIN 1
 
 -- # A ROLLBACK restores the domain and the columns.
@@ -284,6 +300,7 @@ SELECT * FROM t;
 -- 2: X: 2
 
 -- # The dump has the changed domain, and loading it keeps it.
+/* extensions V605-02 */
 CREATE DOMAIN d AS INTEGER;
 CREATE TABLE t (x d);
 INSERT INTO t VALUES (1);
@@ -334,6 +351,7 @@ SELECT * FROM t2;
 
 -- # A repeated SET NOT NULL or DROP NOT NULL changes nothing.
 
+/* extensions V605-02 V605-03 */
 CREATE DOMAIN d AS INTEGER;
 ALTER DOMAIN d SET NOT NULL;
 ALTER DOMAIN d SET NOT NULL;
@@ -348,6 +366,7 @@ ALTER DOMAIN d DROP NOT NULL;
 -- # A column that already has its own NOT NULL is not changed by SET NOT NULL,
 -- # and DROP NOT NULL leaves a column without NOT NULL alone.
 
+/* extensions V605-02 V605-03 */
 CREATE DOMAIN d AS INTEGER;
 CREATE TABLE t (x d NOT NULL);
 ALTER DOMAIN d SET NOT NULL;
@@ -373,6 +392,7 @@ ALTER DOMAIN d DROP DEFAULT;
 
 -- # The constraint characteristics of ADD NOT NULL and ADD CHECK are kept.
 
+/* extensions V605-01 */
 CREATE DOMAIN d AS INTEGER;
 ALTER DOMAIN d ADD NOT NULL DEFERRABLE;
 ALTER DOMAIN d ADD CHECK (VALUE > 0) DEFERRABLE;

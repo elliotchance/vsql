@@ -81,6 +81,7 @@ fn (mut p Parser) add_domain_constraint_definition() !AddDomainConstraintDefinit
 	if p.peek() == token_not {
 		p.pos++
 		p.expect(token_null)!
+		p.flag('V605-01')
 		for p.at_constraint_characteristic() {
 			characteristics = characteristics.add(p.constraint_characteristic()!)!
 		}

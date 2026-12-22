@@ -182,3 +182,31 @@ standard, so a domain uses ``CHECK (VALUE IS NOT NULL)`` rather than
    .. code-block:: sql
 
       CREATE DOMAIN d AS INTEGER NOT NULL;
+
+2. Without Feature V605-02, "``SET NOT NULL`` of a domain", conforming SQL
+   language shall not contain a ``SET NOT NULL`` clause of an ``ALTER DOMAIN``.
+
+   .. code-block:: sql
+
+      ALTER DOMAIN d SET NOT NULL;
+
+3. Without Feature V605-03, "``DROP NOT NULL`` of a domain", conforming SQL
+   language shall not contain a ``DROP NOT NULL`` clause of an ``ALTER DOMAIN``.
+
+   .. code-block:: sql
+
+      ALTER DOMAIN d DROP NOT NULL;
+
+V606: DROP CONSTRAINT behavior of a domain
+------------------------------------------
+
+The standard has no drop behavior for ``DROP CONSTRAINT`` of a domain (11.39).
+
+**Conformance Rules**
+
+1. Without Feature V606-01, "``DROP CONSTRAINT`` of a domain with ``RESTRICT``
+   or ``CASCADE``", conforming SQL language shall not contain one.
+
+   .. code-block:: sql
+
+      ALTER DOMAIN d DROP CONSTRAINT c CASCADE;

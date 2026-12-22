@@ -5,17 +5,19 @@ module vsql
 // This file contains DROP CONSTRAINT, which removes a CHECK or NOT NULL
 // constraint from a domain.
 
-// The standard requires CASCADE or RESTRICT. Without it, the behavior is
-// RESTRICT, like DROP DOMAIN.
+// The standard has no drop behavior for DROP CONSTRAINT: GR 1 removes the
+// constraint from the domain. RESTRICT and CASCADE are a PostgreSQL extension
+// (V606-01). Without one, vsql also removes the constraint from the columns
+// that use the domain, like CASCADE.
 struct DropDomainConstraintDefinition {
 	name     Identifier
-	behavior string // CASCADE or RESTRICT
+	behavior string // '', CASCADE or RESTRICT
 }
 
 // execute removes the constraint from the domain. A column that uses the
 // domain has the constraint, so RESTRICT is an error when there is such a
-// column. CASCADE also removes it from each of those columns (see
-// drop_domain_check and drop_domain_not_null).
+// column. CASCADE and the standard form also remove it from each of those
+// columns (see drop_domain_check and drop_domain_not_null).
 fn (d DropDomainConstraintDefinition) execute(mut conn Connection, mut catalog CatalogConnection, domain Domain) ! {
 	kind, i := domain.find_constraint(d.name.entity_name)!
 	tables := domain_column_tables(catalog, domain.name)
@@ -76,7 +78,10 @@ fn (mut p Parser) drop_domain_constraint_definition() !DropDomainConstraintDefin
 	p.expect(token_drop)!
 	p.expect(token_constraint)!
 	name := p.constraint_name()!
-	behavior := p.optional_drop_behavior() or { 'RESTRICT' }
+	behavior := p.optional_drop_behavior() or { '' }
+	if behavior != '' {
+		p.flag('V606-01')
+	}
 
 	return DropDomainConstraintDefinition{
 		name:     name

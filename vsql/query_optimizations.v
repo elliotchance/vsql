@@ -67,6 +67,7 @@ const query_optimizations = [
 	QueryOptimization{'Q305', 'Join order.'},
 	QueryOptimization{optimization_join_order, 'An INNER JOIN reads the right side first when only that side has a key for the WHERE clause.'},
 	QueryOptimization{optimization_join_order_rows, 'An INNER JOIN reads the right side first when it has fewer estimated rows.'},
+	QueryOptimization{optimization_comma_join_order, 'A comma join reads first the table that has a key for the WHERE clause, then the tables that it finds by a key.'},
 	QueryOptimization{'Q306', 'Join in the order of the sort keys.'},
 	QueryOptimization{optimization_join_drive, 'A join with ORDER BY and FETCH FIRST reads the rows in the order of the sort keys, and stops when it has the rows.'},
 	QueryOptimization{'Q401', 'Key order.'},
@@ -108,6 +109,7 @@ const optimization_where_join_condition = 'Q303-02'
 const optimization_join_stops_early = 'Q304-01'
 const optimization_join_order = 'Q305-01'
 const optimization_join_order_rows = 'Q305-02'
+const optimization_comma_join_order = 'Q305-03'
 const optimization_join_drive = 'Q306-01'
 const optimization_primary_key_order = 'Q401-01'
 const optimization_index_order = 'Q401-02'

@@ -321,12 +321,8 @@ doesn't have what they need yet:
 - 980: ``PRAGMA integrity_check``
 - 990: ``ANALYZE``
 
-The rest of the tests are the same as far as possible, with two differences:
-
-- ``REPLACE`` is an ``UPDATE`` followed by an ``INSERT`` if there was no row.
-- The four-way joins of test 310 use ``JOIN ... ON``, rather than listing the
-  tables after ``FROM`` and joining them in the ``WHERE``, which vsql would run
-  as a cross join of all four tables.
+The rest of the tests are the same as far as possible. The only difference is
+that ``REPLACE`` is an ``UPDATE`` followed by an ``INSERT`` if there was no row.
 
 Each test runs in one transaction (or none) where SQLite's does, and a table
 with a key has a ``PRIMARY KEY``. So, to compare it with SQLite on disk, run

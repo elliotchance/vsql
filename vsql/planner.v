@@ -159,8 +159,24 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 			}
 		}
 		QualifiedJoin {
-			plan = create_join_plan(body, from_clause, params, mut conn, allow_virtual, mut
-				tables, true)!
+			// Q305-03 can change the order of the tables of a comma join. The
+			// range variables stay in the order after FROM, which is the order
+			// of the columns of "SELECT *".
+			if join, names := comma_join_order(body, from_clause, params, mut conn, allow_virtual) {
+				plan = create_join_plan(body, join, params, mut conn, allow_virtual, mut
+					tables, true)!
+				mut ordered := map[string]&Table{}
+				for name in names {
+					if table := tables[name] {
+						ordered[name] = table
+					}
+				}
+				tables = ordered.move()
+				plan.add_optimization(plan.operations.len - 1, optimization_comma_join_order)
+			} else {
+				plan = create_join_plan(body, from_clause, params, mut conn, allow_virtual, mut
+					tables, true)!
+			}
 
 			// The WHERE clause applies to the joined rows, so vsql applies it
 			// after the join. vsql also uses it to read fewer rows of the
@@ -526,6 +542,166 @@ fn is_join_equality(test BooleanTest, left_columns Columns, right_columns Column
 	right_side, _ := join_side(comparison.right, left_columns, right_columns, params)
 
 	return (left_side == 1 && right_side == 2) || (left_side == 2 && right_side == 1)
+}
+
+// A CommaJoinTable is a table of a comma join, with the plan that reads it
+// alone (see comma_join_order).
+struct CommaJoinTable {
+	reference TablePrimary
+	plan      Plan
+	// names are the range variables of the table.
+	names []string
+}
+
+// comma_join_order changes the order of the tables of a comma join (or CROSS
+// JOIN) of three or more tables (see Q305-03). It returns the new join and the
+// range variables of the tables in their order after FROM. It is none when
+// the order does not change.
+//
+// Q305-01 and Q305-02 can only change the order of the two sides of each
+// join. A comma join is left associative, such as "((t1, t2), t3), t4". Thus,
+// when only t4 has a key for the WHERE clause, they cannot read t4 first. An
+// INNER join of tables can join them in any order, with the same rows. Thus,
+// vsql starts with the table that has a key for the WHERE clause. Then it
+// joins each next table that it can find by a key, with the equalities of the
+// WHERE clause (see add_where_join_condition and join_lookup).
+//
+// Each table must be a stored table (not a view or a derived table), because
+// vsql plans each table two times.
+fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[string]Value, mut conn Connection, allow_virtual bool) ?(QualifiedJoin, []string) {
+	if conn.keep_join_order || !conn.optimization_enabled(optimization_comma_join_order) {
+		return none
+	}
+
+	mut references := []TablePrimary{}
+	mut node := TableReference(join)
+	for {
+		match node {
+			QualifiedJoin {
+				if !node.cross {
+					return none
+				}
+				right := *node.right_table
+				if right !is TablePrimary {
+					return none
+				}
+				references.prepend(right as TablePrimary)
+				node = *node.left_table
+			}
+			TablePrimary {
+				references.prepend(node)
+				break
+			}
+		}
+	}
+	if references.len < 3 {
+		return none
+	}
+
+	// The plans of the tables here are only to choose the order. Thus, they do
+	// not count the reads of a WITH RECURSIVE query (see
+	// Connection.recursive_reads) or add warnings.
+	recursive_reads := conn.recursive_reads
+	warning_count := conn.warning_count
+	warnings := conn.warnings.clone()
+	more_conditions := conn.more_conditions
+	defer {
+		conn.recursive_reads = recursive_reads
+		conn.warning_count = warning_count
+		conn.warnings = warnings
+		conn.more_conditions = more_conditions
+	}
+
+	mut tables := map[string]&Table{}
+	mut items := []CommaJoinTable{}
+	for reference in references {
+		name := match reference.body {
+			Identifier { reference.body }
+			QueryExpression, TableFunction, RecursiveQueryReference, JsonTable { return none }
+		}
+		if _, _ := conn.find_view(name) {
+			return none
+		}
+		resolved := conn.resolve_table_identifier(name, allow_virtual) or { return none }
+		catalog := conn.catalogs[resolved.catalog_name] or { return none }
+		if resolved.storage_id() !in catalog.storage.tables {
+			return none
+		}
+		before := tables.keys()
+		plan := create_table_reference_plan(body, reference, params, mut conn, allow_virtual, mut
+			tables, true) or { return none }
+		items << CommaJoinTable{reference, plan, tables.keys().filter(it !in before)}
+	}
+
+	// The first table has a key for the WHERE clause. With statistics, it is
+	// the table that has the fewest estimated rows of them.
+	mut first := -1
+	for i, item in items {
+		if reads_by_key(item.plan) && (first < 0 || has_fewer_rows(item.plan, items[first].plan)) {
+			first = i
+		}
+	}
+	if first < 0 {
+		return none
+	}
+
+	mut order := [first]
+	mut columns := []Column{}
+	columns << items[first].plan.columns()
+	for order.len < items.len {
+		mut next := -1
+		for i, item in items {
+			if i in order {
+				continue
+			}
+			specification, joined := add_where_join_condition(true_condition(), body,
+				params, columns, item.plan.columns())
+			if !joined {
+				continue
+			}
+			mut outer_names := []string{}
+			for j in order {
+				outer_names << items[j].names
+			}
+			if _ := join_lookup(item.reference, item.names, outer_names, specification,
+				tables, params, mut conn, allow_virtual)
+			{
+				next = i
+				break
+			}
+			if next < 0 {
+				next = i
+			}
+		}
+		// When no other table has an equality with the tables before it, the
+		// next table is the first other table after FROM (a cross join).
+		if next < 0 {
+			for i in 0 .. items.len {
+				if i !in order {
+					next = i
+					break
+				}
+			}
+		}
+		order << next
+		columns << items[next].plan.columns()
+	}
+
+	if order == []int{len: items.len, init: index} {
+		return none
+	}
+
+	mut reordered := new_cross_join(new_ref[TableReference](items[order[0]].reference),
+		new_ref[TableReference](items[order[1]].reference))
+	for i in order[2..] {
+		reordered = new_cross_join(new_ref[TableReference](reordered), new_ref[TableReference](items[i].reference))
+	}
+	mut names := []string{}
+	for item in items {
+		names << item.names
+	}
+
+	return reordered, names
 }
 
 // join_lookup finds the rows of the inner side of a join (inner_reference) for

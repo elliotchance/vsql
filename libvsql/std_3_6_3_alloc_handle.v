@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.3, AllocHandle
 //
@@ -33,7 +33,7 @@ fn sql_alloc_handle(handle_type i16, input_handle SQLInteger, output_handle &SQL
 				return sql_error
 			}
 			h := new_handle()
-			envs[h] = &Env{}
+			cli_envs[h] = &Env{}
 			unsafe {
 				*output_handle = SQLInteger(h)
 			}
@@ -42,14 +42,14 @@ fn sql_alloc_handle(handle_type i16, input_handle SQLInteger, output_handle &SQL
 			// - 3.b.i. InputHandle must be an allocated SQL-environment. If
 			// not, OutputHandle becomes zero and AllocHandle returns
 			// SQL_INVALID_HANDLE.
-			mut env := envs[ih] or { return set_zero(output_handle, sql_invalid_handle) }
+			mut env := cli_envs[ih] or { return set_zero(output_handle, sql_invalid_handle) }
 			env.diag.clear()
 			if output_handle == unsafe { nil } {
 				return env.diag.error(cli_error('HY009', 'invalid use of null pointer'))
 			}
 			// - 3.b.v.3. The new SQL-connection belongs to the SQL-environment.
 			h := new_handle()
-			dbcs[h] = &Dbc{
+			cli_dbcs[h] = &Dbc{
 				handle: h
 				env:    ih
 			}
@@ -61,7 +61,7 @@ fn sql_alloc_handle(handle_type i16, input_handle SQLInteger, output_handle &SQL
 			// - 3.c.i, 3.d.i. InputHandle must be an allocated SQL-connection.
 			// If not, OutputHandle becomes zero and AllocHandle returns
 			// SQL_INVALID_HANDLE.
-			mut dbc := dbcs[ih] or { return set_zero(output_handle, sql_invalid_handle) }
+			mut dbc := cli_dbcs[ih] or { return set_zero(output_handle, sql_invalid_handle) }
 			dbc.diag.clear()
 			if output_handle == unsafe { nil } {
 				return dbc.diag.error(cli_error('HY009', 'invalid use of null pointer'))

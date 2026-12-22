@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.26, FreeHandle
 //
@@ -21,23 +21,23 @@ fn sql_free_handle(handle_type i16, handle SQLInteger) i16 {
 
 	match handle_type {
 		sql_handle_env {
-			mut env := envs[h] or { return sql_invalid_handle }
+			mut env := cli_envs[h] or { return sql_invalid_handle }
 			env.diag.clear()
 
 			// - 3.a.iv. The SQL-environment must not have an allocated
 			// SQL-connection (HY010, CLI-specific condition — function sequence
 			// error).
-			for _, dbc in dbcs {
+			for _, dbc in cli_dbcs {
 				if dbc.env == h {
 					return env.diag.error(cli_error('HY010', 'function sequence error'))
 				}
 			}
 
 			// - 3.a.v. FreeHandle frees the SQL-environment.
-			envs.delete(h)
+			cli_envs.delete(h)
 		}
 		sql_handle_dbc {
-			mut dbc := dbcs[h] or { return sql_invalid_handle }
+			mut dbc := cli_dbcs[h] or { return sql_invalid_handle }
 			dbc.diag.clear()
 
 			// - 3.b.iv. The application must disconnect the SQL-connection
@@ -47,13 +47,13 @@ fn sql_free_handle(handle_type i16, handle SQLInteger) i16 {
 			}
 
 			// - 3.b.v. FreeHandle frees the SQL-connection.
-			dbcs.delete(h)
+			cli_dbcs.delete(h)
 		}
 		sql_handle_stmt {
 			// - 3.c.vii, 3.c.viii, 3.c.ix. FreeHandle closes an open cursor,
 			// and frees the statement and its automatically allocated
 			// descriptors.
-			mut stmt := stmts[h] or { return sql_invalid_handle }
+			mut stmt := cli_stmts[h] or { return sql_invalid_handle }
 			stmt.diag.clear()
 
 			// - 3.c.v, 3.c.vi. The SQL-connection of the statement becomes the
@@ -67,7 +67,7 @@ fn sql_free_handle(handle_type i16, handle SQLInteger) i16 {
 			free_stmt(h)
 		}
 		sql_handle_desc {
-			mut desc := descs[h] or { return sql_invalid_handle }
+			mut desc := cli_descs[h] or { return sql_invalid_handle }
 			desc.diag.clear()
 
 			// - 3.d.v. The SQL-connection of the descriptor becomes the current

@@ -1,5 +1,7 @@
 module main
 
+import libvsql
+
 // V initializes its runtime and the GC in the first exported routine that the
 // program calls. The guard of this initialization is not thread safe. Thus, if
 // two threads make their first call at the same time, they can initialize it
@@ -38,6 +40,6 @@ fn C._vinit_caller()
 @[_constructor; markused]
 fn load_time_init() {
 	C._vinit_caller()
-	set_fork_handlers()
-	unregister_thread(true)
+	libvsql.set_fork_handlers()
+	libvsql.unregister_thread(true)
 }

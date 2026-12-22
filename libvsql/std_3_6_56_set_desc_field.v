@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import encoding.utf8
 
@@ -32,7 +32,7 @@ fn sql_set_desc_field(descriptor_handle SQLInteger, record_number i16, field_ide
 	defer {
 		entry.leave()
 	}
-	mut desc := descs[i64(descriptor_handle)] or { return sql_invalid_handle }
+	mut desc := cli_descs[i64(descriptor_handle)] or { return sql_invalid_handle }
 	desc.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -281,7 +281,7 @@ fn (mut desc Desc) set_type_defaults(rn int, code i64) {
 		sql_char, sql_varchar, sql_clob {
 			// - 19.b.i. The default character set and the maximum length.
 			mut catalog := ''
-			if dbc := dbcs[desc.dbc] {
+			if dbc := cli_dbcs[desc.dbc] {
 				if mut conn := dbc.conn {
 					catalog = conn.current_catalog_name()
 				}

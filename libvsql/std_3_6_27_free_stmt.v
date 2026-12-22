@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.27, FreeStmt
 //
@@ -23,7 +23,7 @@ fn sql_free_stmt(statement_handle SQLInteger, option i16) i16 {
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -47,7 +47,7 @@ fn sql_free_stmt(statement_handle SQLInteger, option i16) i16 {
 		// to zero.
 		sql_unbind_columns, sql_unbind_parameters {
 			dh := if option == sql_unbind_columns { stmt.ard } else { stmt.apd }
-			mut desc := descs[dh] or { return sql_invalid_handle }
+			mut desc := cli_descs[dh] or { return sql_invalid_handle }
 			for i in 0 .. desc.count() {
 				desc.records[i][sql_desc_data_pointer] = i64(0)
 			}
@@ -65,7 +65,7 @@ fn sql_free_stmt(statement_handle SQLInteger, option i16) i16 {
 			stmt.ard = stmt.auto_ard
 			stmt.apd = stmt.auto_apd
 			for dh in [stmt.auto_ard, stmt.auto_apd, stmt.ird, stmt.ipd] {
-				mut desc := descs[dh] or { continue }
+				mut desc := cli_descs[dh] or { continue }
 				desc.reset()
 			}
 		}

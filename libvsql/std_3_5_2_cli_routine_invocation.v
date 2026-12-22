@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation
 //
@@ -22,7 +22,7 @@ module main
 fn (stmt &Stmt) invoke(deferred bool) ! {
 	// - 3.b.i.4. The connection must have an established SQL-connection
 	// (08003, connection exception — connection does not exist).
-	dbc := dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }
+	dbc := cli_dbcs[stmt.dbc] or { return cli_error('08003', 'connection does not exist') }
 	if dbc.conn == none {
 		return cli_error('08003', 'connection does not exist')
 	}
@@ -44,7 +44,7 @@ fn (stmt &Stmt) invoke(deferred bool) ! {
 fn (desc &Desc) invoke() ! {
 	// - 3.b.ii.4. The connection must have an established SQL-connection
 	// (08003, connection exception — connection does not exist).
-	dbc := dbcs[desc.dbc] or { return cli_error('08003', 'connection does not exist') }
+	dbc := cli_dbcs[desc.dbc] or { return cli_error('08003', 'connection does not exist') }
 	if dbc.conn == none {
 		return cli_error('08003', 'connection does not exist')
 	}

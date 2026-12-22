@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import sync
 import vsql
@@ -21,7 +21,7 @@ import vsql
 // The routine that executes the statement calls the C function on the same
 // thread. That routine still holds the mutex of the SQL-environment (see
 // threads.v). Thus, the C function can use only the VSQL routines, which lock
-// only function_calls_mutex. A different routine with a handle of the same
+// only cli_function_calls_mutex. A different routine with a handle of the same
 // SQL-environment would wait for that mutex forever.
 
 // CFunctionPtr is a VSQLFUNCTION.
@@ -60,12 +60,12 @@ mut:
 	diag   Diagnostics
 }
 
-// The calls that run now, by their handles. function_calls_mutex protects them,
-// not the registry. The routine that executes the statement does not hold the
-// registry while the C function runs (see release).
-__global function_calls = map[i64]&FunctionCall{}
-__global function_calls_mutex = sync.new_mutex()
-__global last_function_call = i64(0)
+// The calls that run now, by their handles. cli_function_calls_mutex protects them,
+// not the cli_registry. The routine that executes the statement does not hold the
+// cli_registry while the C function runs (see release).
+__global cli_function_calls = map[i64]&FunctionCall{}
+__global cli_function_calls_mutex = sync.new_mutex()
+__global cli_last_function_call = i64(0)
 
 @[export: 'VSQLCreateFunction']
 fn vsql_create_function(connection_handle SQLInteger, statement &char, statement_length i16, func CFunctionPtr, user_data voidptr) i16 {
@@ -73,7 +73,7 @@ fn vsql_create_function(connection_handle SQLInteger, statement &char, statement
 	defer {
 		entry.leave()
 	}
-	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	return create_function(mut dbc, statement, statement_length, func, user_data) or {
@@ -116,16 +116,16 @@ fn call_function(f &CFunction, args []vsql.Value) !vsql.Value {
 		conn:        conn
 	}
 
-	function_calls_mutex.lock()
+	cli_function_calls_mutex.lock()
 	h := new_routine_handle()
-	function_calls[h] = call
-	function_calls_mutex.unlock()
+	cli_function_calls[h] = call
+	cli_function_calls_mutex.unlock()
 
 	rc := f.func(SQLInteger(h), i16(args.len), f.user_data)
 
-	function_calls_mutex.lock()
-	function_calls.delete(h)
-	function_calls_mutex.unlock()
+	cli_function_calls_mutex.lock()
+	cli_function_calls.delete(h)
+	cli_function_calls_mutex.unlock()
 
 	if rc == sql_success || rc == sql_success_with_info {
 		return call.result or { vsql.new_null_value(f.return_type.typ) }
@@ -135,16 +135,20 @@ fn call_function(f &CFunction, args []vsql.Value) !vsql.Value {
 }
 
 // new_routine_handle is a handle for a function call or a table read that no
-// other call or read uses. The caller must lock function_calls_mutex.
+// other call or read uses. The caller must lock cli_function_calls_mutex.
 fn new_routine_handle() i64 {
 	for {
-		last_function_call = if last_function_call >= max_i32 { 1 } else { last_function_call + 1 }
-		if last_function_call !in function_calls && last_function_call !in table_reads {
+		cli_last_function_call = if cli_last_function_call >= max_i32 {
+			1
+		} else {
+			cli_last_function_call + 1
+		}
+		if cli_last_function_call !in cli_function_calls && cli_last_function_call !in cli_table_reads {
 			break
 		}
 	}
 
-	return last_function_call
+	return cli_last_function_call
 }
 
 // routine_error is the error that the statement fails with when a C function
@@ -172,7 +176,7 @@ fn function_connection(h i64) !(&vsql.Connection, bool) {
 	defer {
 		entry.leave()
 	}
-	dbc := dbcs[h] or { return cli_error('08003', 'connection does not exist') }
+	dbc := cli_dbcs[h] or { return cli_error('08003', 'connection does not exist') }
 	conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
 
 	return conn, null_termination(dbc.env)
@@ -180,12 +184,12 @@ fn function_connection(h i64) !(&vsql.Connection, bool) {
 
 // find_call is the call that runs now with the handle, or none.
 fn find_call(h SQLInteger) ?&FunctionCall {
-	function_calls_mutex.lock()
+	cli_function_calls_mutex.lock()
 	defer {
-		function_calls_mutex.unlock()
+		cli_function_calls_mutex.unlock()
 	}
 
-	return function_calls[i64(h)] or { return none }
+	return cli_function_calls[i64(h)] or { return none }
 }
 
 // fail makes the call raise the exception condition if the C function returns

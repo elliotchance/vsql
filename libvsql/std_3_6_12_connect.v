@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.12, Connect
 //
@@ -24,7 +24,7 @@ fn sql_connect(connection_handle SQLInteger, server_name &char, name_length1 i16
 
 	// - 1. ConnectionHandle must be an allocated SQL-connection. Connect
 	//   empties its diagnostics area.
-	mut dbc := dbcs[h] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[h] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	return connect(mut dbc, h, server_name, name_length1, user_name, name_length2, authentication,
@@ -61,7 +61,7 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 		if un != '' || au != '' {
 			return cli_error('HY090', 'invalid string length or buffer length')
 		}
-		for _, other in dbcs {
+		for _, other in cli_dbcs {
 			if other.env == dbc.env && other.is_default && other.conn != none {
 				return cli_error('08002', 'connection name in use')
 			}

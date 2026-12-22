@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.9, ColAttribute
 //
@@ -11,7 +11,7 @@ fn sql_col_attribute(statement_handle SQLInteger, column_number i16, field_ident
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -30,7 +30,7 @@ fn col_attribute(mut stmt Stmt, column_number i16, fi i16, character_attribute &
 	}
 
 	// - 3. N is the TOP_LEVEL_COUNT of the IRD.
-	ird := descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
+	ird := cli_descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
 	n := ird.header_int(sql_desc_top_level_count)
 
 	// - 5. FieldIdentifier must be a code from Table 20 (HY091, CLI-specific

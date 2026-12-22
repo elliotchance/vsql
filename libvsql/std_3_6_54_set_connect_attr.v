@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.54, SetConnectAttr
 //
@@ -18,7 +18,7 @@ fn sql_set_connect_attr(connection_handle SQLInteger, attribute SQLInteger, valu
 		entry.leave()
 	}
 	// ISO/IEC 9075-3:2003, 6.54, SetConnectAttr, General Rules, 1
-	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	// AUTOCOMMIT is an implementation-defined INTEGER attribute, see

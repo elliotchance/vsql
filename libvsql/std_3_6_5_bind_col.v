@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.5, BindCol
 //
@@ -23,7 +23,7 @@ fn sql_bind_col(statement_handle SQLInteger, column_number i16, target_type i16,
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -35,7 +35,7 @@ fn sql_bind_col(statement_handle SQLInteger, column_number i16, target_type i16,
 }
 
 fn bind_col(mut stmt Stmt, column_number i16, target_type i16, target_value voidptr, buffer_length i64, str_len_or_ind &SQLInteger) !i16 {
-	mut ard := descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
+	mut ard := cli_descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
 
 	// - 5. The column number must be at least 1 (one) (07009, dynamic SQL
 	// error — invalid descriptor index).

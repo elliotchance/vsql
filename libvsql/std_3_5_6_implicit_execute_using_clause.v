@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import encoding.utf8
 import math
@@ -49,8 +49,8 @@ const sql_data_at_exec = -2
 // deferred parameters (which have a length of DATA AT EXEC) that do not have a
 // value yet.
 fn parameter_values(mut stmt Stmt, prepared vsql.PreparedStmt) !(map[string]vsql.Value, []int) {
-	apd := descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
-	ipd := descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
+	apd := cli_descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
+	ipd := cli_descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 	d := prepared.dynamic_parameter_count()
 
 	// - 4.c. The IPD (and the APD) must have an item descriptor area for each

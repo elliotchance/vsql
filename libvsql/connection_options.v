@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import time
 import vsql

@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -29,7 +29,7 @@ fn sql_prepare(statement_handle SQLInteger, statement_text &char, text_length SQ
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	return prepare(mut stmt, statement_text, text_length) or { stmt.diag.error(err) }
@@ -62,7 +62,7 @@ fn prepare(mut stmt Stmt, statement_text &char, text_length SQLInteger) !i16 {
 	// the IPD has a type for it.
 	mut conn := stmt_connection(stmt)!
 	describe_parameters(stmt, prepared, conn.current_catalog_name())
-	ipd := descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
+	ipd := cli_descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 	mut params := map[string]vsql.Value{}
 	for i in 1 .. prepared.dynamic_parameter_count() + 1 {
 		typ := if i <= ipd.count() && ipd.is_consistent(ipd.records[i - 1]) {

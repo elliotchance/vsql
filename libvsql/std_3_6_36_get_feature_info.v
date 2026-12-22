@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.36, GetFeatureInfo
 //
@@ -16,7 +16,7 @@ fn sql_get_feature_info(connection_handle SQLInteger, feature_type &char, featur
 	defer {
 		entry.leave()
 	}
-	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	return get_feature_info(mut dbc, feature_type, feature_type_length, feature_id,

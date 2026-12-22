@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -17,7 +17,7 @@ fn sql_row_count(statement_handle SQLInteger, row_count &SQLInteger) i16 {
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,

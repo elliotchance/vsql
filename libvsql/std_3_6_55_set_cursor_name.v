@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import encoding.utf8
 
@@ -18,7 +18,7 @@ fn sql_set_cursor_name(statement_handle SQLInteger, cursor_name &char, name_leng
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 	stmt.invoke(false) or { return stmt.diag.error(err) }
 
@@ -87,7 +87,7 @@ fn set_cursor_name(mut stmt Stmt, cursor_name &char, name_length i16) !i16 {
 // cursor name that identifies the same cursor as name.
 fn (stmt &Stmt) cursor_name_in_use(name string) bool {
 	normalized := normalize_cursor_name(name)
-	for h, other in stmts {
+	for h, other in cli_stmts {
 		if h != stmt.handle && other.dbc == stmt.dbc && other.cursor_name != ''
 			&& normalize_cursor_name(other.cursor_name) == normalized {
 			return true

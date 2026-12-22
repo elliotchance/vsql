@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -43,8 +43,8 @@ struct BoundTarget {
 // areas, Syntax Rules, 13). If not, the error is 07002 (dynamic SQL error —
 // using clause does not match target specifications).
 fn bound_targets(stmt &Stmt) ![]BoundTarget {
-	ard := descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
-	ird := descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
+	ard := cli_descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
+	ird := cli_descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
 	columns := if cursor := stmt.cursor { cursor.columns } else { []vsql.Column{} }
 
 	mut targets := []BoundTarget{}
@@ -87,8 +87,8 @@ fn bound_targets(stmt &Stmt) ![]BoundTarget {
 // (see 6.21, "Fetch", General Rules 11 to 14). If a row cannot go into the
 // bound targets, it is a row error, and its conditions have its ROW_NUMBER.
 fn fetch_using(mut stmt Stmt, targets []BoundTarget) !i16 {
-	ard := descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
-	ird := descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
+	ard := cli_descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
+	ird := cli_descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
 	array_size := int(ard.header_int(sql_desc_array_size))
 	status_pointer := voidptr(ird.header_int(sql_desc_array_status_pointer))
 	rows_processed_pointer := voidptr(ird.header_int(sql_desc_rows_processed_pointer))

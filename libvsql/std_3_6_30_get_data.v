@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.30, GetData
 //
@@ -24,7 +24,7 @@ fn sql_get_data(statement_handle SQLInteger, column_number i16, target_type i16,
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -63,7 +63,7 @@ fn get_data(mut stmt Stmt, column_number i16, target_type i16, target_value void
 	// - 4, 5, 6. The row is row P (the CURRENT OF POSITION) of the rowset.
 	// GetData can read a rowset of more than one row only from a scrollable
 	// cursor (HY109, CLI-specific condition — invalid cursor position).
-	mut ard := descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
+	mut ard := cli_descs[stmt.ard] or { return cli_error('HY010', 'function sequence error') }
 	array_size := ard.header_int(sql_desc_array_size)
 	p := stmt.current_of_position
 	if p > array_size || p > stmt.rowset_len
@@ -110,7 +110,7 @@ fn get_data(mut stmt Stmt, column_number i16, target_type i16, target_value void
 
 	// - 21. If the TYPE is DEFAULT, use the type of the column (from the IRD).
 	if tt == sql_default {
-		ird := descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
+		ird := cli_descs[stmt.ird] or { return cli_error('HY010', 'function sequence error') }
 		tt = ird.record_int(cn, sql_desc_type)
 	}
 

@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // AUTOCOMMIT is an implementation-defined connection attribute (it has the
 // same code and values as in ODBC). The standard does not have it: the first
@@ -17,12 +17,12 @@ const sql_autocommit_on = 1
 // autocommit ends the SQL-transaction of a connection if a statement started
 // it while AUTOCOMMIT was on, and no cursor of the connection is open.
 fn autocommit(mut diag Diagnostics, dh i64, is_commit bool) ! {
-	mut dbc := dbcs[dh] or { return }
+	mut dbc := cli_dbcs[dh] or { return }
 	mut conn := dbc.conn or { return }
 	if !dbc.autocommit_transaction || !conn.in_transaction() {
 		return
 	}
-	for _, stmt in stmts {
+	for _, stmt in cli_stmts {
 		if stmt.dbc == dh && stmt.cursor != none {
 			return
 		}

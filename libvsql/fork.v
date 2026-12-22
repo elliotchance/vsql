@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import sync
 
@@ -23,21 +23,21 @@ import sync
 // custom function calls fork() while a routine runs. Then the handlers do not
 // change it.
 //
-// Two threads can call fork() at the same time. Thus, fork_mutex keeps
-// fork_registered correct until the end of the fork. In the child, only the
-// thread that called fork() continues, and it holds fork_mutex. Thus, the
+// Two threads can call fork() at the same time. Thus, cli_fork_mutex keeps
+// cli_fork_registered correct until the end of the fork. In the child, only the
+// thread that called fork() continues, and it holds cli_fork_mutex. Thus, the
 // child can unlock it.
 //
 // Windows does not have fork().
 
-__global fork_mutex = sync.new_mutex()
+__global cli_fork_mutex = sync.new_mutex()
 
-// fork_registered is true if fork_prepare registered the thread.
-__global fork_registered = false
+// cli_fork_registered is true if fork_prepare registered the thread.
+__global cli_fork_registered = false
 
 fn C.pthread_atfork(prepare fn (), parent fn (), child fn ()) i32
 
-fn set_fork_handlers() {
+pub fn set_fork_handlers() {
 	$if gcboehm ? {
 		$if !windows {
 			C.pthread_atfork(fork_prepare, fork_done, fork_done)
@@ -46,13 +46,13 @@ fn set_fork_handlers() {
 }
 
 fn fork_prepare() {
-	fork_mutex.lock()
-	fork_registered = register_thread()
+	cli_fork_mutex.lock()
+	cli_fork_registered = register_thread()
 }
 
 // fork_done is the same in the parent and the child (after fork).
 fn fork_done() {
-	unregister_thread(fork_registered)
-	fork_registered = false
-	fork_mutex.unlock()
+	unregister_thread(cli_fork_registered)
+	cli_fork_registered = false
+	cli_fork_mutex.unlock()
 }

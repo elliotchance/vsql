@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -268,19 +268,19 @@ fn (d Diagnostics) result() i16 {
 fn handle_diagnostics(handle_type i16, h i64) ?&Diagnostics {
 	match handle_type {
 		sql_handle_env {
-			mut env := envs[h] or { return none }
+			mut env := cli_envs[h] or { return none }
 			return &env.diag
 		}
 		sql_handle_dbc {
-			mut dbc := dbcs[h] or { return none }
+			mut dbc := cli_dbcs[h] or { return none }
 			return &dbc.diag
 		}
 		sql_handle_stmt {
-			mut stmt := stmts[h] or { return none }
+			mut stmt := cli_stmts[h] or { return none }
 			return &stmt.diag
 		}
 		sql_handle_desc {
-			mut desc := descs[h] or { return none }
+			mut desc := cli_descs[h] or { return none }
 			return &desc.diag
 		}
 		else {

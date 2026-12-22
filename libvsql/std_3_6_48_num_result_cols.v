@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.48, NumResultCols
 //
@@ -11,7 +11,7 @@ fn sql_num_result_cols(statement_handle SQLInteger, column_count &i16) i16 {
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -33,7 +33,7 @@ fn sql_num_result_cols(statement_handle SQLInteger, column_count &i16) i16 {
 	// ISO/IEC 9075-3:2003, 6.48, NumResultCols, General Rules, 2.b and 3:
 	// ColumnCount is the TOP_LEVEL_COUNT of the IRD. It is zero for a
 	// statement that is not a cursor specification.
-	ird := descs[stmt.ird] or { return sql_invalid_handle }
+	ird := cli_descs[stmt.ird] or { return sql_invalid_handle }
 	unsafe {
 		*column_count = i16(ird.header_int(sql_desc_top_level_count))
 	}

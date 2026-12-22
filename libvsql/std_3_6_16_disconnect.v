@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.16, Disconnect
 //
@@ -12,7 +12,7 @@ fn sql_disconnect(connection_handle SQLInteger) i16 {
 	}
 	h := i64(connection_handle)
 	// ISO/IEC 9075-3:2003, 6.16, Disconnect, General Rules, 1
-	mut dbc := dbcs[h] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[h] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	return disconnect(mut dbc, h) or { dbc.diag.error(err) }
@@ -36,7 +36,7 @@ fn disconnect(mut dbc Dbc, h i64) !i16 {
 	// SQL-transaction, a deferred parameter does not stop the free of the
 	// statement.
 	if conn.in_transaction() {
-		for _, stmt in stmts {
+		for _, stmt in cli_stmts {
 			if stmt.dbc == h {
 				stmt.check_deferred()!
 			}
@@ -48,7 +48,7 @@ fn disconnect(mut dbc Dbc, h i64) !i16 {
 	// ISO/IEC 9075-3:2003, 6.16, Disconnect, General Rules, 5 and 6: Disconnect
 	// frees all of the allocated SQL-statements and CLI descriptor areas.
 	mut statements := []i64{}
-	for sh, stmt in stmts {
+	for sh, stmt in cli_stmts {
 		if stmt.dbc == h {
 			statements << sh
 		}
@@ -57,7 +57,7 @@ fn disconnect(mut dbc Dbc, h i64) !i16 {
 		free_stmt(sh)
 	}
 	mut descriptors := []i64{}
-	for dh, desc in descs {
+	for dh, desc in cli_descs {
 		if desc.dbc == h {
 			descriptors << dh
 		}

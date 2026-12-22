@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 // ISO/IEC 9075-3:2003, 6.35, GetEnvAttr
 //
@@ -20,7 +20,7 @@ fn sql_get_env_attr(environment_handle SQLInteger, attribute SQLInteger, value v
 	}
 	// ISO/IEC 9075-3:2003, 6.35, GetEnvAttr, General Rules, 1. vsql never
 	// has a skeleton SQL-environment.
-	mut env := envs[i64(environment_handle)] or { return sql_invalid_handle }
+	mut env := cli_envs[i64(environment_handle)] or { return sql_invalid_handle }
 	env.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 6.35, GetEnvAttr, General Rules, 2 and 3: the

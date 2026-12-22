@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -19,7 +19,7 @@ fn sql_put_data(statement_handle SQLInteger, data voidptr, str_len_or_ind SQLInt
 	defer {
 		entry.leave()
 	}
-	mut stmt := stmts[i64(statement_handle)] or { return sql_invalid_handle }
+	mut stmt := cli_stmts[i64(statement_handle)] or { return sql_invalid_handle }
 	stmt.diag.clear()
 
 	// ISO/IEC 9075-3:2003, 5.2, <CLI routine> invocation, General Rules,
@@ -37,8 +37,8 @@ fn put_data(mut stmt Stmt, data voidptr, iv i64) !i16 {
 	if dpn == 0 || !stmt.deferred_data_pointer {
 		return cli_error('HY010', 'function sequence error')
 	}
-	apd := descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
-	ipd := descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
+	apd := cli_descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
+	ipd := cli_descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 
 	// - 5. PT is the type of the parameter in the APD. If it is DEFAULT, PT is
 	// the type in the IPD.

@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import vsql
 
@@ -125,7 +125,7 @@ fn sql_get_info(connection_handle SQLInteger, info_type i16, info_value voidptr,
 	defer {
 		entry.leave()
 	}
-	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	return get_info(mut dbc, info_type, info_value, buffer_length, string_length) or {

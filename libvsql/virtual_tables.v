@@ -1,4 +1,4 @@
-module main
+module libvsql
 
 import encoding.utf8
 import vsql
@@ -52,16 +52,16 @@ mut:
 	err   IError = none
 }
 
-// table_reads are the reads that run now, by their handles.
-// function_calls_mutex protects them. A table read and a function call never
+// cli_table_reads are the reads that run now, by their handles.
+// cli_function_calls_mutex protects them. A table read and a function call never
 // have the same handle (see new_routine_handle), so VSQLSetError can find
 // which one it is.
-__global table_reads = map[i64]&TableRead{}
+__global cli_table_reads = map[i64]&TableRead{}
 
-// table_batches is the batch number of each read of a virtual table that is not
+// cli_table_batches is the batch number of each read of a virtual table that is not
 // complete, by the VirtualTable that vsql reads into (which is the same for
-// each call of a read). function_calls_mutex also protects it.
-__global table_batches = map[voidptr]int{}
+// each call of a read). cli_function_calls_mutex also protects it.
+__global cli_table_batches = map[voidptr]int{}
 
 @[export: 'VSQLCreateVirtualTable']
 fn vsql_create_virtual_table(connection_handle SQLInteger, create_table &char, create_table_length i16, func CTableFunctionPtr, user_data voidptr) i16 {
@@ -69,7 +69,7 @@ fn vsql_create_virtual_table(connection_handle SQLInteger, create_table &char, c
 	defer {
 		entry.leave()
 	}
-	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
+	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
 	return create_virtual_table(mut dbc, create_table, create_table_length, func, user_data) or {
@@ -113,24 +113,24 @@ fn read_table(mut t CVirtualTable, mut vt vsql.VirtualTable) ! {
 	}
 	read.clear_row()
 
-	function_calls_mutex.lock()
+	cli_function_calls_mutex.lock()
 	key := voidptr(&vt)
-	batch := table_batches[key] or { 0 }
-	table_batches[key] = batch + 1
+	batch := cli_table_batches[key] or { 0 }
+	cli_table_batches[key] = batch + 1
 	h := new_routine_handle()
-	table_reads[h] = read
-	function_calls_mutex.unlock()
+	cli_table_reads[h] = read
+	cli_function_calls_mutex.unlock()
 
 	rc := t.func(SQLInteger(h), SQLInteger(batch), t.user_data)
 
-	function_calls_mutex.lock()
-	table_reads.delete(h)
+	cli_function_calls_mutex.lock()
+	cli_table_reads.delete(h)
 	failed := rc != sql_success && rc != sql_success_with_info
 	// The read is finished, so the next read starts from batch 0 again.
 	if failed || read.done {
-		table_batches.delete(key)
+		cli_table_batches.delete(key)
 	}
-	function_calls_mutex.unlock()
+	cli_function_calls_mutex.unlock()
 
 	if failed {
 		return routine_error(read.err)
@@ -144,12 +144,12 @@ fn (mut read TableRead) clear_row() {
 
 // find_table_read is the read that runs now with the handle, or none.
 fn find_table_read(h SQLInteger) ?&TableRead {
-	function_calls_mutex.lock()
+	cli_function_calls_mutex.lock()
 	defer {
-		function_calls_mutex.unlock()
+		cli_function_calls_mutex.unlock()
 	}
 
-	return table_reads[i64(h)] or { return none }
+	return cli_table_reads[i64(h)] or { return none }
 }
 
 // fail makes the read raise the exception condition if the C function returns

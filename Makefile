@@ -73,7 +73,7 @@ SOURCES = $(filter-out vsql/all_test.v,$(wildcard vsql/*.v vsql/*.c cmd/vsql-cli
 # replaced when they're different, so changing libvsql doesn't build vsql
 # again.
 AMALGAMATION_FILES = amalgamation/Makefile amalgamation/gc.h amalgamation/libvsql.exports amalgamation/libvsql.map
-AMALGAMATION_SOURCES = $(SOURCES) $(wildcard libvsql/*.v) libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c scripts/amalgamation.sh scripts/amalgamation-merge.py $(AMALGAMATION_FILES)
+AMALGAMATION_SOURCES = $(SOURCES) $(wildcard libvsql/*.v libvsql/lib/*.v) libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c scripts/amalgamation.sh scripts/amalgamation-merge.py $(AMALGAMATION_FILES)
 
 amalgamation: amalgamation/stamp
 
@@ -547,7 +547,7 @@ libvsql-coverage:
 ifeq ($(LIBVSQL_COVERAGE_SKIP),)
 	rm -rf coverage/libvsql-data bin/coverage
 	mkdir -p bin/coverage
-	$(V) $(V3_OPTIONS) -enable-globals -shared $(call COVERAGE_OPTIONS,coverage/libvsql-data) $(BUILD_OPTIONS) -o bin/coverage/libvsql libvsql
+	$(V) $(V3_OPTIONS) -enable-globals -shared $(call COVERAGE_OPTIONS,coverage/libvsql-data) $(BUILD_OPTIONS) -o bin/coverage/libvsql libvsql/lib
 ifeq ($(shell uname),Darwin)
 	install_name_tool -id @rpath/libvsql.dylib $(LIBVSQL_COVERAGE)
 endif

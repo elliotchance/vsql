@@ -46,9 +46,8 @@ fn sql_free_stmt(statement_handle SQLInteger, option i16) i16 {
 		// 6.d: the DATA_POINTER of each ARD (or APD) item descriptor area is set
 		// to zero.
 		sql_unbind_columns, sql_unbind_parameters {
-			mut desc := descs[if option == sql_unbind_columns { stmt.ard } else { stmt.apd }] or {
-				return sql_invalid_handle
-			}
+			dh := if option == sql_unbind_columns { stmt.ard } else { stmt.apd }
+			mut desc := descs[dh] or { return sql_invalid_handle }
 			for i in 0 .. desc.count() {
 				desc.records[i][sql_desc_data_pointer] = i64(0)
 			}

@@ -371,3 +371,34 @@ UTEST_F(db, 6_6_bind_parameter_concise_types) {
     EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HYC00");
   }
 }
+
+/* A ValueType of SQL_DEFAULT is the data type of the parameter. */
+UTEST_F(db, 6_6_bind_parameter_default_value_type) {
+  SQLINTEGER x = 42, y = 0;
+
+  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
+                             SQL_DEFAULT, SQL_INTEGER, 0, 0, &x, sizeof(x),
+                             NULL),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS INTEGER)"),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  ASSERT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_INTEGER, &y, 0, NULL),
+            SQL_SUCCESS);
+  EXPECT_EQ(y, 42);
+}
+
+/* A FLOAT parameter has a precision from 1 to 53. */
+UTEST_F(db, 6_6_bind_parameter_float) {
+  double x = 1.5, y = 0;
+
+  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
+                             SQL_DOUBLE, SQL_FLOAT, 20, 0, &x, sizeof(x), NULL),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS DOUBLE PRECISION)"),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  ASSERT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_DOUBLE, &y, 0, NULL),
+            SQL_SUCCESS);
+  EXPECT_EQ(y, 1.5);
+}

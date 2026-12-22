@@ -138,10 +138,12 @@ fn cancel_running(statement_handle i64) bool {
 	defer {
 		unregister_thread(registered)
 	}
-	if registry_owner == sync.thread_id() {
-		return false
-	}
 
+	// The thread that holds the registry cannot wait for it.
+	return registry_owner != sync.thread_id() && cancel_locked(statement_handle)
+}
+
+fn cancel_locked(statement_handle i64) bool {
 	registry.lock()
 	defer {
 		registry.unlock()
@@ -186,12 +188,10 @@ fn register_thread() bool {
 			}
 		}
 		sb := C.GC_stack_base{}
-		if C.GC_get_stack_base(&sb) == 0 {
-			return C.GC_register_my_thread(&sb) == 0
-		}
+		return C.GC_get_stack_base(&sb) == 0 && C.GC_register_my_thread(&sb) == 0
+	} $else {
+		return false
 	}
-
-	return false
 }
 
 fn unregister_thread(registered bool) {
@@ -206,13 +206,13 @@ fn unregister_thread(registered bool) {
 // if it did. The routine must call reacquire with it before it uses a handle
 // again.
 fn release() bool {
-	if registry_owner != sync.thread_id() {
-		return false
+	owned := registry_owner == sync.thread_id()
+	if owned {
+		registry_owner = 0
+		registry.unlock()
 	}
-	registry_owner = 0
-	registry.unlock()
 
-	return true
+	return owned
 }
 
 fn reacquire(released bool) {

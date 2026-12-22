@@ -162,10 +162,13 @@ UTEST_F(db, 6_33_get_diag_field_dynamic_function_fetch) {
 }
 
 UTEST_F(db, 6_33_get_diag_field_transactions) {
+  SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
+
   ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt,
                      SQL_DIAG_TRANSACTION_ACTIVE),
             1);
+  EXPECT_EQ(diag_int(SQL_HANDLE_DESC, ard, SQL_DIAG_TRANSACTION_ACTIVE), 1);
   EXPECT_EQ(
       diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),
       1);

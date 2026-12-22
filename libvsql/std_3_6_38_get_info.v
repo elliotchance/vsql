@@ -142,7 +142,7 @@ fn get_info(mut dbc Dbc, info_type i16, info_value voidptr, buffer_length i16, s
 
 	// - 3. If EC is not the current SQL-connection, GetInfo makes it the
 	//   current SQL-connection (5.3, "Implicit set connection").
-	implicit_set_connection(dbc.handle)!
+	implicit_set_connection(dbc.handle)
 
 	// - 6, 10. IT must be a known information type (HY096, CLI-specific
 	//   condition — invalid information type).

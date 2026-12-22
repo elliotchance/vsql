@@ -38,11 +38,10 @@ fn sql_get_session_info(connection_handle SQLInteger, info_type i16, info_value 
 	mut dbc := dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
-	return get_session_info(mut dbc, i64(connection_handle), info_type, info_value, buffer_length,
-		string_length) or { dbc.diag.error(err) }
+	return get_session_info(mut dbc, i64(connection_handle), info_type) or { dbc.diag.error(err) }
 }
 
-fn get_session_info(mut dbc Dbc, h i64, info_type i16, info_value voidptr, buffer_length i16, string_length &i16) !i16 {
+fn get_session_info(mut dbc Dbc, h i64, info_type i16) !i16 {
 	// ISO/IEC 9075-3:2003, 6.42, GetSessionInfo, General Rules, 2: the
 	// connection must be an established connection.
 	if dbc.conn == none {
@@ -52,7 +51,7 @@ fn get_session_info(mut dbc Dbc, h i64, info_type i16, info_value voidptr, buffe
 	// ISO/IEC 9075-3:2003, 6.42, GetSessionInfo, General Rules, 3: if it is not
 	// the current SQL-connection, GetSessionInfo makes it the current
 	// SQL-connection (5.3, "Implicit set connection").
-	implicit_set_connection(h)!
+	implicit_set_connection(h)
 
 	// ISO/IEC 9075-3:2003, 6.42, GetSessionInfo, General Rules, 4-6: the
 	// InfoType must be one of the codes in Table 29.
@@ -65,20 +64,11 @@ fn get_session_info(mut dbc Dbc, h i64, info_type i16, info_value voidptr, buffe
 	// selects the value V (DISTINCT is the same as UNIQUE in the query of the
 	// standard). If it raises an exception condition, GetSessionInfo returns it
 	// on the connection handle.
-	row := implicit_first_row(mut dbc.diag, h, 'SELECT DISTINCT ${gvs} FROM INFORMATION_SCHEMA.TABLES WHERE 1 = 1')!
-	if row.len == 0 {
-		return cli_error('HY000', 'no value')
-	}
-	value := row[0]
+	//
+	// vsql does not support any of the <general value specification>s of
+	// Table 29 (such as CURRENT_USER). Thus, the query always raises a syntax
+	// error, and there is no value V to retrieve (General Rules, 11 and 12).
+	implicit_first_row(mut dbc.diag, h, 'SELECT DISTINCT ${gvs} FROM INFORMATION_SCHEMA.TABLES WHERE 1 = 1')!
 
-	// ISO/IEC 9075-3:2003, 4.4.3, Null pointers
-	if info_value == unsafe { nil } {
-		return cli_error('HY009', 'invalid use of null pointer')
-	}
-
-	// ISO/IEC 9075-3:2003, 6.42, GetSessionInfo, General Rules, 11 and 12
-	retrieve_string(mut dbc.diag, null_termination(dbc.env), info_value, value.str(),
-		buffer_length, string_length, 2)!
-
-	return dbc.diag.result()
+	return cli_error('HY000', 'no value')
 }

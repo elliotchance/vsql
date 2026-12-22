@@ -29,7 +29,7 @@ fn (stmt &Stmt) invoke(deferred bool) ! {
 
 	// - 3.b.i.5. The SQL-connection becomes the current SQL-connection (see
 	// implicit_set_connection).
-	implicit_set_connection(stmt.dbc)!
+	implicit_set_connection(stmt.dbc)
 
 	// - 3.b.i.6. Only Cancel, ParamData and PutData can operate on a
 	// statement that has a deferred parameter number (HY010, CLI-specific
@@ -51,5 +51,5 @@ fn (desc &Desc) invoke() ! {
 
 	// - 3.b.ii.5. The SQL-connection becomes the current SQL-connection (see
 	// implicit_set_connection).
-	implicit_set_connection(desc.dbc)!
+	implicit_set_connection(desc.dbc)
 }

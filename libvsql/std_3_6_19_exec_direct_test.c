@@ -365,3 +365,9 @@ UTEST_F(db, 6_19_exec_direct_positioned_destroyed) {
   ASSERT_EQ(run_sql(stmt, "SELECT x FROM t"), SQL_SUCCESS);
   EXPECT_STREQ(fetch_strings(stmt, 1), "1,2");
 }
+
+/* "--" in a bracketed comment that does not end is not a simple comment. */
+UTEST_F(db, 6_19_exec_direct_unterminated_bracketed_comment) {
+  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1 /* --"), SQL_ERROR);
+  EXPECT_STRNE(sqlstate(SQL_HANDLE_STMT, utest_fixture->stmt), "42000");
+}

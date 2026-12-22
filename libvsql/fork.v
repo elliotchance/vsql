@@ -40,7 +40,7 @@ fn C.pthread_atfork(prepare fn (), parent fn (), child fn ()) i32
 fn set_fork_handlers() {
 	$if gcboehm ? {
 		$if !windows {
-			C.pthread_atfork(fork_prepare, fork_parent, fork_child)
+			C.pthread_atfork(fork_prepare, fork_done, fork_done)
 		}
 	}
 }
@@ -50,13 +50,8 @@ fn fork_prepare() {
 	fork_registered = register_thread()
 }
 
-fn fork_parent() {
-	unregister_thread(fork_registered)
-	fork_registered = false
-	fork_mutex.unlock()
-}
-
-fn fork_child() {
+// fork_done is the same in the parent and the child (after fork).
+fn fork_done() {
 	unregister_thread(fork_registered)
 	fork_registered = false
 	fork_mutex.unlock()

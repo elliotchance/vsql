@@ -34,7 +34,7 @@ fn get_feature_info(mut dbc Dbc, feature_type &char, feature_type_length i16, fe
 
 	// - 3. If EC is not the current SQL-connection, GetFeatureInfo makes it the
 	//   current SQL-connection (5.3, "Implicit set connection").
-	implicit_set_connection(dbc.handle)!
+	implicit_set_connection(dbc.handle)
 
 	// - 4 to 11. The arguments, which cannot be zero-length strings.
 	ft := feature_info_arg(feature_type, feature_type_length)!

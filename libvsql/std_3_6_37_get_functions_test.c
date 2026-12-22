@@ -33,3 +33,10 @@ UTEST_F(env, 6_37_get_functions_not_connected) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "08003");
 }
+
+/* Supported cannot be a null pointer. */
+UTEST_F(db, 6_37_get_functions_null_supported) {
+  EXPECT_EQ(SQLGetFunctions(utest_fixture->dbc, SQL_API_SQLALLOCHANDLE, NULL),
+            SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY009");
+}

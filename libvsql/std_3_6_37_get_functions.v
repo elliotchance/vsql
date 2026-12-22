@@ -153,7 +153,7 @@ fn sql_get_functions(connection_handle SQLInteger, function_id i16, supported &i
 	}
 
 	// ISO/IEC 9075-3:2003, 6.37, GetFunctions, General Rules, 3
-	implicit_set_connection(i64(connection_handle)) or { return dbc.diag.error(err) }
+	implicit_set_connection(i64(connection_handle))
 
 	// ISO/IEC 9075-3:2003, 6.37, GetFunctions, General Rules, 4 and 5: the
 	// FunctionId must be one of the codes in Table 27 (cli_routines).

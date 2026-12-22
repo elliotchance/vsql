@@ -207,10 +207,10 @@ fn new_handle() i64 {
 		last_handle = if last_handle == max_i32 { 1 } else { last_handle + 1 }
 		if last_handle !in envs && last_handle !in dbcs && last_handle !in stmts
 			&& last_handle !in descs {
-			return last_handle
+			break
 		}
 	}
-	return 0
+	return last_handle
 }
 
 // close_cursor closes the cursor of a statement (if it is open). It also
@@ -333,6 +333,20 @@ fn handle_env(handle_type i16, h i64) i64 {
 		sql_handle_desc { (dbcs[(descs[h] or { return 0 }).dbc] or { return 0 }).env }
 		else { 0 }
 	}
+}
+
+// handle_dbc is the connection of a handle, or 0 (zero) for an
+// SQL-environment.
+fn handle_dbc(handle_type i16, h i64) i64 {
+	if handle_type == sql_handle_stmt {
+		stmt := stmts[h] or { return 0 }
+		return stmt.dbc
+	}
+	if handle_type == sql_handle_desc {
+		desc := descs[h] or { return 0 }
+		return desc.dbc
+	}
+	return if handle_type == sql_handle_dbc { h } else { 0 }
 }
 
 // null_termination is the NULL TERMINATION attribute of an SQL-environment.

@@ -30,7 +30,7 @@ fn set_current_connection(env i64, dc i64) {
 	e.current_connection = dc
 }
 
-fn implicit_set_connection(dc i64) ! {
+fn implicit_set_connection(dc i64) {
 	env := (dbcs[dc] or { return }).env
 	current := current_connection(env)
 	if dc == current {
@@ -71,7 +71,8 @@ fn active_branches(dh i64) []i64 {
 // ISO/IEC 9075-2:2023, 4.43.7.2, Encompassing transaction belonging to the SQL-agent
 fn set_branch(mut conn vsql.Connection, dh i64) {
 	for h in active_branches(dh) {
-		if other := (dbcs[h] or { continue }).conn {
+		dbc := dbcs[h] or { continue }
+		if other := dbc.conn {
 			conn.set_branch_of(other)
 			return
 		}

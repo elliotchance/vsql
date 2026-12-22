@@ -260,3 +260,21 @@ UTEST_F(db, 6_56_set_desc_field_null_value) {
   EXPECT_EQ(SQLSetDescField(ard, 0, SQL_DESC_ARRAY_STATUS_POINTER, NULL, 0),
             SQL_SUCCESS);
 }
+
+/* A character set field is truncated to 128 characters, with a warning. */
+UTEST_F(db, 6_56_set_desc_field_character_set_truncated) {
+  SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
+  char name[131];
+  SQLCHAR value[131];
+  SQLINTEGER length = 0;
+
+  memset(name, 'a', 130);
+  name[130] = '\0';
+  EXPECT_EQ(SQLSetDescField(ard, 1, SQL_DESC_CHARACTER_SET_NAME, name, SQL_NTS),
+            SQL_SUCCESS_WITH_INFO);
+  EXPECT_STATE(SQL_HANDLE_DESC, ard, "01004");
+  EXPECT_EQ(SQLGetDescField(ard, 1, SQL_DESC_CHARACTER_SET_NAME, value,
+                            sizeof(value), &length),
+            SQL_SUCCESS);
+  EXPECT_EQ(length, 128);
+}

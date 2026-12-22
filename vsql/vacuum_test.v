@@ -117,3 +117,75 @@ fn test_vacuum_modes_keep_rows() ! {
 		os.rm(file_name)!
 	}
 }
+
+// leaf_page_numbers returns the page number of each leaf page of the B-tree of
+// the current catalog, in the order of their keys.
+fn leaf_page_numbers(mut db Connection) ![]int {
+	mut catalog := db.catalog()
+	catalog.open_read_connection()!
+	defer {
+		catalog.release_read_connection()
+	}
+
+	return catalog.storage.btree.leaf_pointers([]u8{}, []u8{})!.map(it.number)
+}
+
+// in_order is the number of leaf pages that come directly after the leaf page
+// before them in the file.
+fn in_order(pages []int) int {
+	mut count := 0
+	for i in 1 .. pages.len {
+		if pages[i] == pages[i - 1] + 1 {
+			count++
+		}
+	}
+
+	return count
+}
+
+// Two tables that get rows in turns have their leaf pages mixed together in a
+// random order. Then a scan of a table must seek for each page. COMPACT puts
+// the leaf pages into the order of their keys, so the pages of a table are
+// next to each other. The rows are the same after the file opens again.
+fn test_vacuum_orders_leaf_pages() ! {
+	file_name := 'test_vacuum_orders_leaf_pages.vsql'
+	if os.exists(file_name) {
+		os.rm(file_name)!
+	}
+
+	mut options := default_connection_options()
+	options.page_size = 1024
+	mut db := open_database(file_name, options)!
+	db.query('CREATE TABLE artists (name VARCHAR(100) NOT NULL, PRIMARY KEY (name))')!
+	db.query('CREATE TABLE files (path VARCHAR(300) NOT NULL, PRIMARY KEY (path))')!
+	for i in 0 .. 2000 {
+		db.query("INSERT INTO artists (name) VALUES ('artist ${i * 7919 % 2000:05}')")!
+		db.query("INSERT INTO files (path) VALUES ('/music/${i * 104729 % 2000:05} ${'x'.repeat(50)}.mp3')")!
+	}
+
+	before := leaf_page_numbers(mut db)!
+	assert before.len > 100
+	assert in_order(before) < before.len / 4, before.str()
+
+	// Only the pages above the leaf pages are between them.
+	db.query('VACUUM')!
+	after := leaf_page_numbers(mut db)!
+	mut sorted := after.clone()
+	sorted.sort()
+	assert after == sorted, after.str()
+	assert in_order(after) > after.len * 9 / 10, after.str()
+
+	// The next VACUUM does not move the pages again.
+	db.query('VACUUM')!
+	assert leaf_page_numbers(mut db)! == after
+	db.close()
+
+	mut db2 := open_database(file_name, options)!
+	mut result := db2.query('SELECT COUNT(*) FROM artists')!
+	assert result.next()?.get('COL1')!.int_value() == 2000
+	result = db2.query("SELECT COUNT(*) FROM files WHERE path >= '/music/01000'")!
+	assert result.next()?.get('COL1')!.int_value() == 1000
+	db2.close()
+
+	os.rm(file_name)!
+}

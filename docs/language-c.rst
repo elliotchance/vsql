@@ -147,6 +147,11 @@ The connection handle is an SQL-connection. Thus, the entry point can also use
 the other routines of the SQL/CLI on it, such as ``SQLExecDirect`` to run a
 statement.
 
+An extension can give a version and a description, which are only information.
+``VSQL_EXTENSION_WITH_INFO(greeting, "1.0.0", "...")`` is the alternative to
+``VSQL_EXTENSION(greeting)`` that gives them. :doc:`show-extensions` shows the
+extensions of a connection.
+
 The amalgamation (``vsql-VERSION-amalgamation.zip`` of the release) has
 ``greeting.c``. Its Makefile compiles the extensions in ``EXTENSIONS`` into the
 ``vsql`` command or into libvsql:

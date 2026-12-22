@@ -831,6 +831,11 @@ Connection
       The conversion is the same as when a column of that type stores the value. It
       returns an error if a column of that type cannot store the value.
 
+   .. vfunc:: pub fn (mut conn Connection) add_extension(extension ExtensionInfo)
+
+      :vfunc:`add_extension <Connection.add_extension>` records that the extension is active on the connection. SHOW
+      EXTENSIONS and VSQL.EXTENSIONS show it until the connection closes.
+
 ConnectionHook
 ~~~~~~~~~~~~~~
 
@@ -1070,6 +1075,35 @@ DumpOptions
       SCHEMA, so the output goes into the current schema of whatever loads it.
       Tables with the same name in different schemas will have the same name in
       the output. Do not use it with :vfield:`create_public_schema <DumpOptions.create_public_schema>`.
+
+ExtensionInfo
+~~~~~~~~~~~~~
+
+.. vtype:: pub struct ExtensionInfo
+
+   .. code-block:: v
+
+      pub struct ExtensionInfo {
+      pub:
+      	name string
+      	version string = '0.0.0'
+      	description string
+      }
+
+   :vtype:`ExtensionInfo` is the information of an extension of a connection.
+
+   .. vfield:: ExtensionInfo.name string
+
+      name is the name of the extension.
+
+   .. vfield:: ExtensionInfo.version string = '0.0.0'
+
+      version is the version of the extension, which is a semantic version
+      (such as "1.2.3"). It is "0.0.0" if the extension does not give one.
+
+   .. vfield:: ExtensionInfo.description string
+
+      description says what the extension does. It can be empty.
 
 ExternalFunction
 ~~~~~~~~~~~~~~~~

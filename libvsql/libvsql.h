@@ -3273,6 +3273,18 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * and does not need V's runtime, because a constructor can run before vsql
  * initializes it.
  *
+ * An extension has a name, which is the Name of VSQL_EXTENSION. It can also
+ * have a version, which is a semantic version (such as "1.2.3"), and a
+ * description. They are only information: SHOW EXTENSIONS and the view
+ * VSQL.EXTENSIONS show them for the extensions of a connection. The version
+ * is "0.0.0" and the description is empty, unless the extension uses
+ * VSQL_EXTENSION_WITH_INFO(Name, Version, Description) as an alternative to
+ * VSQL_EXTENSION(Name)::
+ *
+ *   VSQL_EXTENSION_WITH_INFO(greeting, "1.0.0", "Says hello") {
+ *     return 0;
+ *   }
+ *
  * An extension is just more stuff that is loaded in: vsql does not know which
  * extension provided an object. There is no ownership, no isolation, and no
  * unload or reload (the library stays loaded while the process runs). The
@@ -3280,6 +3292,9 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * decides what it has, so there are no privileges on it.
  */
 struct VSQLExtension {
+  const char *Name;
+  const char *Version;
+  const char *Description;
   int (*init)(SQLINTEGER ConnectionHandle);
   struct VSQLExtension *next;
 };
@@ -3287,9 +3302,11 @@ struct VSQLExtension {
 void VSQLRegisterExtension(struct VSQLExtension *Extension);
 
 #if defined(_MSC_VER)
-#define VSQL_EXTENSION(Name)                                                   \
+#define VSQL_EXTENSION_WITH_INFO(Name, ExtensionVersion, ExtensionDescription) \
   static int Name##_extension_init(SQLINTEGER ConnectionHandle);               \
-  static struct VSQLExtension Name##_extension = {Name##_extension_init, 0};   \
+  static struct VSQLExtension Name##_extension = {                             \
+      #Name, (ExtensionVersion), (ExtensionDescription),                       \
+      Name##_extension_init, 0};                                               \
   static void __cdecl Name##_extension_register(void) {                        \
     VSQLRegisterExtension(&Name##_extension);                                  \
   }                                                                            \
@@ -3299,14 +3316,18 @@ void VSQLRegisterExtension(struct VSQLExtension *Extension);
           void) = Name##_extension_register;                                   \
   static int Name##_extension_init(SQLINTEGER ConnectionHandle)
 #else
-#define VSQL_EXTENSION(Name)                                                   \
+#define VSQL_EXTENSION_WITH_INFO(Name, ExtensionVersion, ExtensionDescription) \
   static int Name##_extension_init(SQLINTEGER ConnectionHandle);               \
-  static struct VSQLExtension Name##_extension = {Name##_extension_init, 0};   \
+  static struct VSQLExtension Name##_extension = {                             \
+      #Name, (ExtensionVersion), (ExtensionDescription),                       \
+      Name##_extension_init, 0};                                               \
   static void __attribute__((constructor)) Name##_extension_register(void) {   \
     VSQLRegisterExtension(&Name##_extension);                                  \
   }                                                                            \
   static int Name##_extension_init(SQLINTEGER ConnectionHandle)
 #endif
+
+#define VSQL_EXTENSION(Name) VSQL_EXTENSION_WITH_INFO(Name, "0.0.0", "")
 
 /*
  * vsql_module_agent is not part of the SQL/CLI. The C that "vsql module" makes

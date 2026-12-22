@@ -24,7 +24,8 @@ static VSQL_TABLE(produce) {
  * that vsql opens. VSQL_EXTENSION also registers the entry point, so the
  * program does not call it.
  */
-VSQL_EXTENSION(greeting) {
+VSQL_EXTENSION_WITH_INFO(greeting, "1.0.0",
+                         "Adds hello() and the table produce") {
   if (VSQL_CREATE_FUNCTION(
           ConnectionHandle,
           "CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL",

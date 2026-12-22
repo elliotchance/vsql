@@ -283,6 +283,9 @@ mut:
 	// last_vacuum_analyze are the rows of VSQL.LAST_VACUUM_ANALYZE, from the
 	// last VACUUM ANALYZE of this connection (see VacuumStatement.analyze).
 	last_vacuum_analyze [][]Value
+	// extensions are the extensions that are active on the connection (see
+	// add_extension).
+	extensions []ExtensionInfo
 	// last_calibration are the rows of VSQL.LAST_CALIBRATION, from the last
 	// SET COSTS ... TO CALIBRATED of this connection (see
 	// CostCalibration.rows).

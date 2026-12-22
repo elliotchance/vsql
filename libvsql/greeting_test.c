@@ -14,3 +14,12 @@ UTEST_F(db, greeting_virtual_table) {
             SQL_SUCCESS);
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "42");
 }
+
+UTEST_F(db, greeting_show_extensions) {
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "SELECT version || ' ' || description FROM "
+                    "vsql.extensions WHERE name = 'greeting'"),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
+               "1.0.0 Adds hello() and the table produce");
+}

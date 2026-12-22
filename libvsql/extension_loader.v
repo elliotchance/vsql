@@ -16,7 +16,10 @@ import vsql
 
 // Extension has the layout of struct VSQLExtension in libvsql.h.
 struct Extension {
-	init fn (connection SQLInteger) int = unsafe { nil }
+	name        &char = unsafe { nil }
+	version     &char = unsafe { nil }
+	description &char = unsafe { nil }
+	init        fn (connection SQLInteger) int = unsafe { nil }
 mut:
 	next &Extension
 }
@@ -62,16 +65,32 @@ fn vsql_register_extension(mut extension Extension) {
 // init_extensions calls the entry point of each extension for a connection
 // that just opened. The connection of the extension is the one of the handle,
 // so the extension registers its objects with the SQL/CLI routines. It stops
-// at the first extension that fails.
-fn init_extensions(connection_handle i64) ! {
+// at the first extension that fails. The connection gets the information of
+// each extension that did not fail (see SHOW EXTENSIONS).
+fn init_extensions(connection_handle i64, mut conn vsql.Connection) ! {
 	mut extension := unsafe { cli_extensions }
 	for extension != unsafe { nil } {
 		rc := extension.init(SQLInteger(connection_handle))
 		if rc != 0 {
 			return cli_error('08004', 'an extension failed with the result code ${rc}')
 		}
+		conn.add_extension(vsql.ExtensionInfo{
+			name:        extension_string(extension.name, '')
+			version:     extension_string(extension.version, '0.0.0')
+			description: extension_string(extension.description, '')
+		})
 		extension = extension.next
 	}
+}
+
+// extension_string is a string of a struct VSQLExtension, or the default if
+// the extension does not have it.
+fn extension_string(s &char, default string) string {
+	if s == unsafe { nil } {
+		return default
+	}
+
+	return unsafe { cstring_to_vstring(s) }
 }
 
 // attach_connection runs the extensions on a connection that the program
@@ -92,7 +111,7 @@ pub fn attach_connection(mut conn vsql.Connection) ! {
 	cli_attached[voidptr(conn)] = dbc_handle
 	entry.leave()
 
-	init_extensions(dbc_handle)!
+	init_extensions(dbc_handle, mut conn)!
 }
 
 pub fn detach_connection(mut conn vsql.Connection) ! {

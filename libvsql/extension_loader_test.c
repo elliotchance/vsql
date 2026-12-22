@@ -19,8 +19,12 @@ static int failing_extension_init(SQLINTEGER ConnectionHandle) {
   return extension_fail;
 }
 
-static struct VSQLExtension counting_extension = {counting_extension_init, 0};
-static struct VSQLExtension failing_extension = {failing_extension_init, 0};
+/* An extension that VSQL_EXTENSION does not declare can have no version and
+ * no description. */
+static struct VSQLExtension counting_extension = {
+    "counting", "1.2.3", "Counts the connections", counting_extension_init, 0};
+static struct VSQLExtension failing_extension = {"failing", 0, 0,
+                                                 failing_extension_init, 0};
 
 UTEST_F(env, extension_register_and_connect) {
   SQLHDBC dbc2;
@@ -62,4 +66,24 @@ UTEST_F(env, extension_register_and_connect) {
   EXPECT_EQ(extension_calls, 4);
   EXPECT_EQ(SQLDisconnect(dbc2), SQL_SUCCESS);
   EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_DBC, dbc2), SQL_SUCCESS);
+}
+
+/* SHOW EXTENSIONS and VSQL.EXTENSIONS have the extensions of the connection,
+ * with the information that each one gave. */
+UTEST_F(db, extension_show) {
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "SHOW EXTENSIONS"), SQL_SUCCESS);
+  ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "SELECT version || ' ' || description || ' ' || is_enabled "
+                    "FROM vsql.extensions WHERE name = 'counting'"),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
+               "1.2.3 Counts the connections YES");
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "SELECT version || '[' || description || ']' "
+                    "FROM vsql.extensions WHERE name = 'failing'"),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "0.0.0[]");
 }

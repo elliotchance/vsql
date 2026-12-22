@@ -45,6 +45,12 @@ fn test_connection_hooks() ! {
 	dbcs := cli_dbcs.len
 	mut conn := vsql.open(':memory:')!
 	assert state.calls == 1
+	// An extension with no name, version or description.
+	mut extensions := []string{}
+	for row in conn.query('SHOW EXTENSIONS')! {
+		extensions << row.get_string('NAME')! + '/' + row.get_string('VERSION')!
+	}
+	assert extensions == ['/0.0.0']
 	assert cli_envs.len == envs + 1
 	assert cli_dbcs.len == dbcs + 1
 	assert cli_attached.len == 1

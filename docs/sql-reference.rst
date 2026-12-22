@@ -82,6 +82,7 @@ the page of a related statement:
    show-costs.rst
    show-create.rst
    show-explain.rst
+   show-extensions.rst
    show-functions.rst
    show-optimizations.rst
    show-schemas.rst

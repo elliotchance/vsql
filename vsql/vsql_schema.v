@@ -119,6 +119,8 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 //   the view.
 // - LAST_CALIBRATION has the steps of the last calibration of the connection
 //   (see CostCalibration.rows).
+// - EXTENSIONS has the extensions of the connection (see
+//   v021_show_extensions.v).
 // - OBJECT_PROPERTIES and OBJECT_PROPERTY_TYPES have the properties of the
 //   objects of the catalog (see register_object_properties_views).
 //
@@ -271,6 +273,18 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 		IS_ENABLED ${information_schema_yes_or_no}
 	)', vsql_optimizations, fn (mut t VirtualTable) ! {
 		for row in t.conn.optimizations_rows() {
+			t.next_values(row)
+		}
+		t.done()
+	})!
+
+	register_vsql_view(mut catalog, 'CREATE TABLE EXTENSIONS (
+		NAME ${information_schema_character_data} NOT NULL,
+		VERSION ${information_schema_character_data} NOT NULL,
+		DESCRIPTION ${information_schema_character_data} NOT NULL,
+		IS_ENABLED ${information_schema_yes_or_no}
+	)', vsql_extensions_view, fn (mut t VirtualTable) ! {
+		for row in t.conn.extensions_rows() {
 			t.next_values(row)
 		}
 		t.done()

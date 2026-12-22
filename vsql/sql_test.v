@@ -152,6 +152,7 @@ fn get_tests() ![]SQLTest {
 					stmts << replace_unicode(contents)
 				} else if contents.starts_with('create_catalog ')
 					|| contents.starts_with('virtual_table ')
+					|| contents.starts_with('extension ')
 					|| contents.starts_with('external_function ') {
 					stmts << replace_unicode(contents)
 				} else if contents == 'out' || contents == 'in' {
@@ -564,6 +565,7 @@ fn (test SQLTest) through_server() bool {
 		&& !test.stmts.any(it.starts_with('params '))
 		&& !test.stmts.any(it.starts_with('fault ') || it.starts_with('disconnect ')
 			|| it.starts_with('create_catalog ') || it.starts_with('virtual_table ')
+			|| it.starts_with('extension ')
 			|| it.starts_with('external_function ') || it == 'out' || it == 'in' || it.starts_with('clock '))
 		&& !test.stmts.any(is_empty_query(it))
 }
@@ -1020,6 +1022,18 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			register_test_external_function(mut db.db, stmt[18..]) or {
 				actual += 'error ${sqlstate_from_int(err.code())}: ${err.msg()}\n'
 			}
+			continue
+		}
+
+		// "extension NAME VERSION DESCRIPTION" makes an extension active on the
+		// current connection. VERSION and DESCRIPTION are optional.
+		if stmt.starts_with('extension ') {
+			parts := stmt[10..].split_nth(' ', 3)
+			db.db.add_extension(ExtensionInfo{
+				name:        parts[0]
+				version:     if parts.len > 1 { parts[1] } else { '0.0.0' }
+				description: if parts.len > 2 { parts[2] } else { '' }
+			})
 			continue
 		}
 

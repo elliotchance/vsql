@@ -4594,6 +4594,18 @@ Any other result is an error 08004, and the connection is not established.
 and does not need V's runtime, because a constructor can run before vsql
 initializes it.
 
+An extension has a name, which is the Name of :c:macro:`VSQL_EXTENSION`. It can also
+have a version, which is a semantic version (such as "1.2.3"), and a
+description. They are only information: SHOW EXTENSIONS and the view
+VSQL.EXTENSIONS show them for the extensions of a connection. The version
+is "0.0.0" and the description is empty, unless the extension uses
+:c:macro:`VSQL_EXTENSION_WITH_INFO`\ (Name, Version, Description) as an alternative to
+:c:macro:`VSQL_EXTENSION`\ (Name)::
+
+  VSQL_EXTENSION_WITH_INFO(greeting, "1.0.0", "Says hello") {
+    return 0;
+  }
+
 An extension is just more stuff that is loaded in: vsql does not know which
 extension provided an object. There is no ownership, no isolation, and no
 unload or reload (the library stays loaded while the process runs). The
@@ -4605,6 +4617,9 @@ decides what it has, so there are no privileges on it.
    .. code-block:: c
 
       struct VSQLExtension {
+        const char *Name;
+        const char *Version;
+        const char *Description;
         int (*init)(SQLINTEGER ConnectionHandle);
         struct VSQLExtension *next;
       };
@@ -4612,6 +4627,10 @@ decides what it has, so there are no privileges on it.
 
 
 .. c:function:: void VSQLRegisterExtension(struct VSQLExtension *Extension)
+
+
+
+.. c:macro:: VSQL_EXTENSION_WITH_INFO(Name, ExtensionVersion, ExtensionDescription)
 
 
 

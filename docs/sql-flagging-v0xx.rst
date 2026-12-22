@@ -232,6 +232,12 @@ A statement that is not in the standard, such as ``EXPLAIN``. See
    * - ``V020-10``
      - ``COMMENT ON TRANSLATION`` (see :doc:`comment`).
 
+   * - ``V021``
+     - ``SHOW EXTENSIONS``.
+
+   * - ``V021-01``
+     - ``SHOW EXTENSIONS`` (see :doc:`show-extensions`).
+
 V001: EXPLAIN
 -------------
 
@@ -833,3 +839,19 @@ column or a view (see :doc:`comment`).
     .. code-block:: sql
 
        COMMENT ON TRANSLATION upper_latin IS 'To the text of the old system';
+
+V021: SHOW EXTENSIONS
+---------------------
+
+``SHOW EXTENSIONS`` returns the extensions that are active on the connection
+(see :doc:`show-extensions`). It reads ``VSQL.EXTENSIONS``, but its only flag
+is V021.
+
+**Conformance Rules**
+
+1. Without Feature V021-01, "``SHOW EXTENSIONS``", conforming SQL language
+   shall not contain ``SHOW EXTENSIONS``.
+
+   .. code-block:: sql
+
+      SHOW EXTENSIONS;

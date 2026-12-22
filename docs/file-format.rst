@@ -296,9 +296,9 @@ decreases the two versions, also if the file does not use the feature now.
 
   * - 14
     - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
-      raises the *Write Version* to 14, because an older version would
-      ignore the cast, and would keep a table whose ``CHECK`` uses it with
-      the built-in ``CAST``.
+      raises the *Write Version* to 14. An older version would ignore the
+      cast, and would keep a table whose ``CHECK`` uses it with the built-in
+      ``CAST``.
 
 A `Free Page`_ does not need a newer version:
 

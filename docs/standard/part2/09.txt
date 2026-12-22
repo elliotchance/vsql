@@ -924,7 +924,7 @@
 9.18/GR/5.a              n/a          - - SQL-invoked routines (T321)
 9.18/GR/5.b              n/a          - - SQL-invoked routines (T321)
 9.18/GR/5.b.i            n/a          - - SQL-invoked routines (T321)
-9.18/GR/5.b.i.1          n/a          - - SQL-invoked routines (T321)
+9.18/GR/5.b.i.1          implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 9.18/GR/5.b.i.2          n/a          - - SQL-invoked routines (T321)
 9.18/GR/5.b.i.2.A        n/a          - - SQL-invoked routines (T321)
 9.18/GR/5.b.i.2.B        n/a          - - SQL-invoked routines (T321)
@@ -1094,13 +1094,13 @@
 9.18/GR/9.i.i.4.A.III    n/a          - - SQL-invoked routines (T321)
 9.18/GR/9.i.i.4.A.IV     n/a          - - SQL-invoked routines (T321)
 9.18/GR/9.i.i.4.B        n/a          - - SQL-invoked routines (T321)
-9.18/GR/9.i.i.4.B.I      n/a          - - SQL-invoked routines (T321)
-9.18/GR/9.i.i.4.B.I.1    n/a          - - SQL-invoked routines (T321)
-9.18/GR/9.i.i.4.B.I.2    n/a          - - SQL-invoked routines (T321)
-9.18/GR/9.i.i.4.B.I.3    n/a          - - SQL-invoked routines (T321)
-9.18/GR/9.i.i.4.B.I.4    n/a          - - SQL-invoked routines (T321)
-9.18/GR/9.i.i.4.B.I.5    n/a          - - SQL-invoked routines (T321)
-9.18/GR/9.i.i.4.B.I.6    n/a          - - SQL-invoked routines (T321)
+9.18/GR/9.i.i.4.B.I      implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+9.18/GR/9.i.i.4.B.I.1    implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+9.18/GR/9.i.i.4.B.I.2    implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+9.18/GR/9.i.i.4.B.I.3    implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+9.18/GR/9.i.i.4.B.I.4    n/a          - - there are no arrays, multisets or user-defined types
+9.18/GR/9.i.i.4.B.I.5    n/a          - - there are no arrays, multisets or user-defined types
+9.18/GR/9.i.i.4.B.I.6    n/a          - - there are no arrays, multisets or user-defined types
 9.18/GR/9.i.i.4.B.II     n/a          - - SQL-invoked routines (T321)
 9.18/GR/9.i.i.4.B.II.1   n/a          - - SQL-invoked routines (T321)
 9.18/GR/9.i.i.4.B.II.1.a n/a          - - SQL-invoked routines (T321)

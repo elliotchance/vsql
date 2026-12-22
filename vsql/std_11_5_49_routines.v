@@ -41,10 +41,12 @@ module vsql
 // - vsql does not support Feature T272, "Enhanced savepoint management", so
 //   NEW_SAVEPOINT_LEVEL is NULL (Description, 21).
 //
+// - AS_LOCATOR is YES for RETURNS ... AS LOCATOR (Description, 20).
+//
 // - There are no modules (Description, 3), user-defined types (Description, 4
-//   and 22), transforms (Description, 19), result casts (Description, 23) or
-//   locators (Description, 20). None of the routines are user-defined casts
-//   (Description, 16 and 17). Thus, their columns are NULL or NO.
+//   and 22), transforms (Description, 19) or result casts (Description, 23).
+//   None of the routines are user-defined casts (Description, 16 and 17).
+//   Thus, their columns are NULL or NO.
 //
 // The data type of the result has the same description as the data type of a
 // column (see routine_data_type). The DTD_IDENTIFIER is
@@ -213,11 +215,13 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 	mut parameter_style := 'GENERAL'
 	mut called_on_null_input := f.called_on_null_input
 	mut security := 'IMPLEMENTATION DEFINED'
+	mut as_locator := false
 	if external := routine_external {
 		external_name = external.external_name
 		parameter_style = 'SQL'
 		called_on_null_input = external.called_on_null_input
 		security = external.security
+		as_locator = external.returns_locator
 	}
 	null_varchar := new_null_value(.is_varchar)
 	null_integer := new_null_value(.is_integer)
@@ -263,7 +267,7 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // TO_SQL_SPECIFIC_CATALOG
 		null_varchar, // TO_SQL_SPECIFIC_SCHEMA
 		null_varchar, // TO_SQL_SPECIFIC_NAME
-		yes_or_no(false), // AS_LOCATOR
+		yes_or_no(as_locator), // AS_LOCATOR
 		new_null_value(.is_timestamp_with_time_zone), // CREATED
 		new_null_value(.is_timestamp_with_time_zone), // LAST_ALTERED
 		null_varchar, // NEW_SAVEPOINT_LEVEL
@@ -330,8 +334,8 @@ fn variadic_data_type(catalog_name string) []Value {
 // ROUTINES view. The order is the same as ROUTINES, and then the ordinal
 // position of the parameter (Description, 2 of ISO/IEC 9075-11:2006, 6.31,
 // PARAMETERS base table). Each parameter is an IN parameter (Description, 4).
-// It is not a RESULT parameter, and it is not AS LOCATOR (Description, 5 and
-// 6).
+// It is not a RESULT parameter (Description, 5). AS_LOCATOR is YES for a
+// parameter that is AS LOCATOR (Description, 6).
 //
 // A parameter has a name if it has one in the CREATE FUNCTION (Description,
 // 7.a). If not, PARAMETER_NAME is NULL (Description, 7.b). There are no
@@ -353,14 +357,15 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 		fn [c] (mut t VirtualTable) ! {
 			for function in c.storage.all_sql_functions(c.catalog_name)! {
 				for row in parameters_view_rows(c.catalog_name, function.specific_name(),
-					function.func()) {
+					function.func(), []) {
 					mut parameter := row.clone()
 					parameter[1] = new_varchar_value(function.name.schema_name) // SPECIFIC_SCHEMA
 					t.next_values(parameter)
 				}
 			}
 			for routine in t.conn.vsql_routines() {
-				for row in parameters_view_rows(c.catalog_name, routine.specific_name, routine.func) {
+				for row in parameters_view_rows(c.catalog_name, routine.specific_name, routine.func,
+					routine.external.parameter_locators) {
 					t.next_values(row)
 				}
 			}
@@ -415,8 +420,11 @@ fn parameters_columns() string {
 }
 
 // parameters_view_rows returns the rows of the PARAMETERS view (or
-// VSQL.FUNCTION_PARAMETERS) for the parameters of a function.
-fn parameters_view_rows(catalog_name string, specific_name string, f Func) [][]Value {
+// VSQL.FUNCTION_PARAMETERS) for the parameters of a function. locators are
+// true for the parameters that are AS LOCATOR (see
+// ExternalFunction.parameter_locators). They are empty for a function that
+// create_function did not register.
+fn parameters_view_rows(catalog_name string, specific_name string, f Func, locators []bool) [][]Value {
 	null_varchar := new_null_value(.is_varchar)
 	mut rows := [][]Value{}
 	parameters := f.arg_types.len + if f.is_variadic { 1 } else { 0 }
@@ -436,7 +444,7 @@ fn parameters_view_rows(catalog_name string, specific_name string, f Func) [][]V
 			new_integer_value(i + 1), // ORDINAL_POSITION
 			new_varchar_value('IN'), // PARAMETER_MODE
 			yes_or_no(false), // IS_RESULT
-			yes_or_no(false), // AS_LOCATOR
+			yes_or_no(i < locators.len && locators[i]), // AS_LOCATOR
 			if name == '' { null_varchar } else { new_varchar_value(name) }, // PARAMETER_NAME
 			null_varchar, // FROM_SQL_SPECIFIC_CATALOG
 			null_varchar, // FROM_SQL_SPECIFIC_SCHEMA

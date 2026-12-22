@@ -1513,6 +1513,16 @@ square brackets. Thus, a test can see the values that the function gets:
    VALUES show_args('a', 12);
    -- COL1: [a  ][12]
 
+Or it ``RETURNS`` a large object ``AS LOCATOR``. Then the function returns its
+first argument as the locator. The first argument must be a locator or an
+``INTEGER``:
+
+.. code-block:: sql
+
+   /* external_function CREATE FUNCTION same(x CLOB AS LOCATOR) RETURNS CLOB AS LOCATOR LANGUAGE C NO SQL EXTERNAL */
+   VALUES same('abc');
+   -- COL1: abc
+
 If the registration fails, the error is in the output.
 
 unit-test

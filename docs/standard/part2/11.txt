@@ -2398,10 +2398,10 @@
 11.60/SR/9.s             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.t             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.u             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.v             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.v.i           n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.v.ii          n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.v.iii         n/a          - - SQL-invoked routines (T321)
+11.60/SR/9.v             implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/SR/9.v.i           implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/SR/9.v.ii          implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/SR/9.v.iii         n/a          - - there are no result casts
 11.60/SR/9.w             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.w.i           n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.w.ii          n/a          - - SQL-invoked routines (T321)
@@ -2456,9 +2456,9 @@
 11.60/SR/15              implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/16              n/a          - - SQL-invoked routines (T321)
 11.60/SR/16.a            n/a          - - SQL-invoked routines (T321)
-11.60/SR/16.b            n/a          - - SQL-invoked routines (T321)
-11.60/SR/16.b.i          n/a          - - SQL-invoked routines (T321)
-11.60/SR/16.b.ii         n/a          - - SQL-invoked routines (T321)
+11.60/SR/16.b            implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/SR/16.b.i          implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/SR/16.b.ii         implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 11.60/SR/16.c            n/a          - - SQL-invoked routines (T321)
 11.60/SR/16.c.i          n/a          - - SQL-invoked routines (T321)
 11.60/SR/16.c.ii         n/a          - - SQL-invoked routines (T321)
@@ -2674,7 +2674,7 @@
 11.60/GR/3.q             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.r             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.s             n/a          - - SQL-invoked routines (T321)
-11.60/GR/3.t             n/a          - - SQL-invoked routines (T321)
+11.60/GR/3.t             implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 11.60/GR/3.u             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.v             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.w             n/a          - - SQL-invoked routines (T321)
@@ -2733,10 +2733,10 @@
 11.60/CR/16              n/a          - - SQL-invoked routines (T321)
 11.60/CR/17              n/a          - - SQL-invoked routines (T321)
 11.60/CR/18              n/a          - - SQL-invoked routines (T321)
-11.60/CR/19              n/a          - - SQL-invoked routines (T321)
-11.60/CR/20              n/a          - - SQL-invoked routines (T321)
-11.60/CR/21              n/a          - - SQL-invoked routines (T321)
-11.60/CR/22              n/a          - - SQL-invoked routines (T321)
+11.60/CR/19              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/CR/20              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/CR/21              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
+11.60/CR/22              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 11.60/CR/23              n/a          - - SQL-invoked routines (T321)
 11.60/CR/24              n/a          - - SQL-invoked routines (T321)
 11.60/CR/25              n/a          - - SQL-invoked routines (T321)

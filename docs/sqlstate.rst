@@ -190,7 +190,7 @@ in-flight transactions is full (see :doc:`limitations`).
 Class ``0F``: Locator Exception
 -------------------------------
 
-A large value couldn't be read.
+A large value couldn't be read, or a locator isn't valid.
 
 ``0F001`` invalid LOB locator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -200,6 +200,10 @@ of its row (see *Large Values* in :doc:`file-format`) is read when it's used,
 rather than with its row. If the row was changed or deleted by another
 transaction that committed before then, its value has been removed, so reading
 it returns ``0F001`` rather than a different value.
+
+A function that's written in another language can get or return a locator
+(see *Locators* in :doc:`create-function`). A locator is valid only until its
+transaction ends. A locator that isn't valid is also ``0F001``.
 
 Class ``21``: Cardinality Violation
 -----------------------------------

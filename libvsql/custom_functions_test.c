@@ -949,6 +949,72 @@ UTEST_F(db, custom_function_describe_argument_errors) {
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "1");
 }
 
+/* A parameter that is AS LOCATOR is described as SQL_BLOB_LOCATOR or
+ * SQL_CLOB_LOCATOR, and the C function gets it as an SQLINTEGER. */
+UTEST_F(db, custom_function_describe_locator) {
+  ASSERT_EQ(VSQL_CREATE_FUNCTION(
+                utest_fixture->dbc,
+                "CREATE FUNCTION describe_args(a CLOB AS LOCATOR, b BLOB AS "
+                "LOCATOR, c CLOB) RETURNS VARCHAR(200) LANGUAGE C NO SQL "
+                "EXTERNAL",
+                describe_args),
+            SQL_SUCCESS);
+
+  ASSERT_EQ(
+      run_sql(utest_fixture->stmt, "VALUES describe_args('a', X'01', 'c')"),
+      SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
+               "41,10,0;31,10,0;40,2147483647,0");
+}
+
+/* The function gets the locator of its argument with SQL_CLOB_LOCATOR (or
+ * SQL_INTEGER), and returns it as the result. The result is the value that
+ * the locator identifies. A NULL has no locator. */
+static VSQL_FUNCTION(same_clob) {
+  SQLINTEGER locator, other, ind;
+
+  if (VSQLGetArgument(Call, 1, SQL_CLOB_LOCATOR, &locator, 0, &ind) !=
+          SQL_SUCCESS ||
+      ind == SQL_NULL_DATA) {
+    return SQL_SUCCESS; /* the result is NULL */
+  }
+  if (VSQLGetArgument(Call, 1, SQL_INTEGER, &other, 0, NULL) != SQL_SUCCESS ||
+      other != locator) {
+    VSQL_RETURN_ERROR("XX000", "expected the same locator");
+  }
+
+  return VSQLSetResult(Call, SQL_CLOB_LOCATOR, &locator, 0);
+}
+
+/* A locator that is not valid is an error 0F001. */
+static VSQL_FUNCTION(bad_locator) {
+  SQLINTEGER locator = 12345;
+
+  return VSQLSetResult(Call, SQL_BLOB_LOCATOR, &locator, 0);
+}
+
+UTEST_F(db, custom_function_locator) {
+  ASSERT_EQ(VSQL_CREATE_FUNCTION(utest_fixture->dbc,
+                                 "CREATE FUNCTION same_clob(x CLOB AS LOCATOR) "
+                                 "RETURNS CLOB AS LOCATOR LANGUAGE C NO SQL "
+                                 "EXTERNAL",
+                                 same_clob),
+            SQL_SUCCESS);
+  ASSERT_EQ(VSQL_CREATE_FUNCTION(utest_fixture->dbc,
+                                 "CREATE FUNCTION bad_locator() RETURNS BLOB "
+                                 "AS LOCATOR LANGUAGE C NO SQL EXTERNAL",
+                                 bad_locator),
+            SQL_SUCCESS);
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "VALUES same_clob('hello'), same_clob(CAST(NULL AS CLOB))"),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "hello,NULL");
+
+  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES bad_locator()"), SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "0F001");
+}
+
 /* The CREATE FUNCTION must be valid (42601), and supported (0A000). */
 UTEST_F(db, custom_function_statement_errors) {
   EXPECT_EQ(VSQL_CREATE_FUNCTION(utest_fixture->dbc,

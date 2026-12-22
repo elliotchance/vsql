@@ -600,6 +600,10 @@ fn (mut conn Connection) end_transaction(commit bool) {
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.c
 	conn.savepoints = []Savepoint{}
 
+	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 8
+	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.d
+	conn.locators = map[i64]Value{}
+
 	for _, mut cursor in conn.cursors {
 		if !commit || !cursor.hold {
 			cursor.close()

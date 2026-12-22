@@ -715,6 +715,13 @@ Connection
       language for V) and NO SQL. It returns the function's definition, which
       libvsql uses for VSQLCreateFunction.
 
+      A BINARY LARGE OBJECT or CHARACTER LARGE OBJECT parameter can be AS LOCATOR.
+      Then func gets an INTEGER locator that identifies the value, not the value.
+      If the result is AS LOCATOR (RETURNS CLOB AS LOCATOR), func returns an
+      INTEGER locator, and the result is the value that it identifies. A locator is
+      valid until the transaction ends. A locator that is not valid is an error
+      0F001.
+
       A statement that is not valid is an error 42601. A function with the same
       name and parameter types as one that already exists is 42723. A valid
       statement that is not supported is 0A000.
@@ -1076,7 +1083,9 @@ ExternalFunction
       	name string
       	parameter_names []string
       	parameter_types []Type
+      	parameter_locators []bool
       	return_type Type
+      	returns_locator bool
       	called_on_null_input bool
       	external_name string
       	security string
@@ -1098,9 +1107,20 @@ ExternalFunction
 
       :vfield:`parameter_types <ExternalFunction.parameter_types>` are the types of the parameters.
 
+   .. vfield:: ExternalFunction.parameter_locators []bool
+
+      :vfield:`parameter_locators <ExternalFunction.parameter_locators>` are true for each parameter that is AS LOCATOR, in
+      the same order as :vfield:`parameter_types <ExternalFunction.parameter_types>`. The function gets an INTEGER locator
+      for such a parameter, not the value (see :vfunc:`Connection.create_function`).
+
    .. vfield:: ExternalFunction.return_type Type
 
       :vfield:`return_type <ExternalFunction.return_type>` is the type of the result.
+
+   .. vfield:: ExternalFunction.returns_locator bool
+
+      :vfield:`returns_locator <ExternalFunction.returns_locator>` is true for RETURNS ... AS LOCATOR. The function then
+      returns an INTEGER locator, not the value.
 
    .. vfield:: ExternalFunction.called_on_null_input bool
 
@@ -2548,9 +2568,10 @@ such as ``err is vsql.SQLState42P01``. All of the types embed
       	// ... private fields
       }
 
-   :vtype:`SQLState0F001` is SQLSTATE 0F001, invalid LOB locator: vsql cannot read a
-   large value. A transaction that changed the row committed, and then vsql
-   removed the version of the row that had the value.
+   :vtype:`SQLState0F001` is SQLSTATE 0F001, invalid LOB locator. Either vsql cannot
+   read a large value, or a locator is not valid. A large value is not
+   available after a different transaction changed its row and committed. Then
+   vsql removed the version of the row that had the value.
 
    See :ref:`0F001 <sqlstate:\`\`0F001\`\` invalid LOB locator>` for its causes.
 

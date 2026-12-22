@@ -4,7 +4,7 @@
  * A CHARACTER LARGE OBJECT is SQL_CLOB (40) and a BINARY LARGE OBJECT is
  * SQL_BLOB (30). The C data type of a CLOB is a character string (the same as
  * SQL_CHAR), and of a BLOB is an array of octets (the same as SQL_BINARY).
- * There are no locators (T041).
+ * A column cannot be retrieved as a locator.
  */
 
 UTEST_F(db, lob_describe_col) {

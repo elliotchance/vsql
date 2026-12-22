@@ -250,9 +250,10 @@ fn sqlstate_34000(msg string) IError {
 	}
 }
 
-// SQLState0F001 is SQLSTATE 0F001, invalid LOB locator: vsql cannot read a
-// large value. A transaction that changed the row committed, and then vsql
-// removed the version of the row that had the value.
+// SQLState0F001 is SQLSTATE 0F001, invalid LOB locator. Either vsql cannot
+// read a large value, or a locator is not valid. A large value is not
+// available after a different transaction changed its row and committed. Then
+// vsql removed the version of the row that had the value.
 pub struct SQLState0F001 {
 	SQLState
 }
@@ -261,6 +262,16 @@ fn sqlstate_0f001() IError {
 	return SQLState0F001{
 		code: sqlstate_to_int('0F001')
 		msg:  'invalid LOB locator: the value is no longer available'
+	}
+}
+
+// sqlstate_0f001_locator is SQLSTATE 0F001 for a locator that is not valid.
+// The SQL-transaction that generated it ended, or a rollback to a savepoint
+// made it invalid.
+fn sqlstate_0f001_locator(locator i64) IError {
+	return SQLState0F001{
+		code: sqlstate_to_int('0F001')
+		msg:  'invalid LOB locator: ${locator}'
 	}
 }
 

@@ -59,6 +59,23 @@ mut:
 	// has a non-deterministic function. If not, vsql evaluates it only one time
 	// for each statement (see run_subquery).
 	varies bool
+	// nondeterministic is set if the subquery has a non-deterministic
+	// function. Then its result can be different also for the same row of the
+	// containing query (see nondeterministic_subqueries).
+	nondeterministic bool
+	// outer_keys are the outer references of the subquery, and of the
+	// subqueries in it (see add_outer_key).
+	outer_keys []OuterKey
+}
+
+// An OuterKey is an outer reference of a correlated subquery. expr is the
+// column of the query of the scope at index scope, and name identifies it.
+// The values of the outer keys identify a result of the subquery (see
+// OuterCache).
+struct OuterKey {
+	scope int
+	name  string
+	expr  BoundExpr
 }
 
 // The scope stack is Connection.subquery_scopes. It has the scope of each
@@ -128,6 +145,67 @@ fn (mut conn Connection) vary_subqueries(i int) {
 	}
 }
 
+// nondeterministic_subqueries marks all of the subqueries as non-deterministic.
+// Their results can be different each time, also for the same row of the
+// queries that contain them.
+fn (mut conn Connection) nondeterministic_subqueries() {
+	conn.vary_subqueries(0)
+	for i in 0 .. conn.subquery_scopes.len {
+		conn.subquery_scopes[i].nondeterministic = true
+	}
+}
+
+// add_outer_key adds the outer reference expr (to the column name of the query
+// of scope i) to the subqueries from scope i (see vary_subqueries).
+fn (mut conn Connection) add_outer_key(i int, name string, expr BoundExpr) {
+	conn.vary_subqueries(i)
+	for j := i; j < conn.subquery_scopes.len; j++ {
+		if !conn.subquery_scopes[j].outer_keys.any(it.scope == i && it.name == name) {
+			conn.subquery_scopes[j].outer_keys << OuterKey{i, name, expr}
+		}
+	}
+}
+
+// An OuterCache is for a correlated subquery that has a result that is the
+// same for the same values of its outer references (optimization Q103-05).
+// The results are in Connection.outer_results, by the values of keys.
+struct OuterCache {
+	keys []OuterKey
+}
+
+// OuterResults are the results of a correlated subquery (see OuterCache) in
+// the statement that executes now, by the values of its outer references.
+// When vsql finds that the subquery varies for a different reason (see
+// run_subquery), it is disabled.
+struct OuterResults {
+mut:
+	results  map[string][]Row
+	rows     int
+	disabled bool
+}
+
+// The cache of a correlated subquery keeps at most max_outer_results results,
+// and max_outer_rows rows, for each statement. vsql evaluates the subquery
+// for a different value after that, but it does not keep the result.
+const max_outer_results = 10000
+const max_outer_rows = 100000
+
+// outer_key is the text that identifies the values of the outer references of
+// cache. Each value has its type and its exact text, so that two values with
+// the same key always give the same result. NULL is a value here.
+//
+// The scope of the subquery is on the stack, so each row is in a scope.
+fn outer_key(mut conn Connection, cache &OuterCache) !string {
+	mut key := []string{cap: cache.keys.len}
+	for outer in cache.keys {
+		value := outer.expr.eval(mut conn, conn.subquery_scopes[outer.scope].row, map[string]Value{})!
+		text := '${value.typ} ${value.is_null} ${value.str()}'
+		key << '${text.len}:${text}'
+	}
+
+	return key.join('')
+}
+
 // SubqueryPlan is the plan of a subquery, and the scope of its evaluation.
 // contains_agg is true if the subquery has an aggregate function of the
 // containing query, which makes that query grouped.
@@ -139,6 +217,9 @@ struct SubqueryPlan {
 	// Connection.subquery_results. It is nil when vsql must evaluate the
 	// subquery each time (see SubqueryScope.varies).
 	query voidptr
+	// outer is set for a correlated subquery that vsql evaluates one time for
+	// each value of its outer references (see OuterCache).
+	outer &OuterCache = unsafe { nil }
 }
 
 // plan creates the plan for the subquery. run_subquery evaluates it.
@@ -198,9 +279,11 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	c.aggregates << aggregates
 
 	mut varies := planned.varies || aggregates.len > 0
+	mut outer_aggregate := false
 	for i, count in outer_aggregates {
 		if c.conn.subquery_scopes[i].aggregates.len > count {
 			varies = true
+			outer_aggregate = true
 		}
 	}
 	if collect_columns {
@@ -221,7 +304,17 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		voidptr(e.query)
 	}
 
-	return SubqueryPlan{plan, scope, aggregates.len > 0, query}
+	// A correlated subquery has the same result for the same values of its
+	// outer references. But a non-deterministic function, or an aggregate
+	// function of a containing query, can change the result.
+	mut outer := &OuterCache(unsafe { nil })
+	if varies && !planned.nondeterministic && aggregates.len == 0 && !outer_aggregate
+		&& planned.outer_keys.len > 0
+		&& c.conn.optimization_enabled(optimization_subquery_outer_cache) {
+		outer = &OuterCache{planned.outer_keys}
+	}
+
+	return SubqueryPlan{plan, scope, aggregates.len > 0, query, outer}
 }
 
 // plan_column is plan for a subquery that must have one column, such as for
@@ -274,8 +367,34 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 		conn.leave_scope()
 	}
 
+	mut key := ''
+	if !isnil(plan.outer) {
+		results := conn.outer_results[voidptr(plan.outer)] or { OuterResults{} }
+		if !results.disabled {
+			key = outer_key(mut conn, plan.outer)!
+			if rows := results.results[key] {
+				return rows
+			}
+		}
+	}
+
 	mut p := plan.plan
 	rows := p.execute_subquery(mut conn)!
+
+	// vsql can compile an expression of the subquery when it evaluates it (see
+	// the comment below). Then the subquery can have an outer reference that
+	// is not one of its outer keys, or a non-deterministic function. Thus,
+	// vsql does not keep its results after that.
+	if key != '' {
+		mut results := conn.outer_results[voidptr(plan.outer)] or { OuterResults{} }
+		results.disabled = conn.subquery_scopes.last().varies
+		if !results.disabled && results.results.len < max_outer_results
+			&& results.rows + rows.len <= max_outer_rows {
+			results.results[key] = rows
+			results.rows += rows.len
+		}
+		conn.outer_results[voidptr(plan.outer)] = results
+	}
 
 	// vsql compiles the expressions of a subquery when it plans the subquery,
 	// so it usually finds then that the subquery varies. But vsql can compile

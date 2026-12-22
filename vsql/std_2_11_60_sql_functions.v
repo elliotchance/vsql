@@ -318,7 +318,7 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 		c.conn.view_usage.add_routine(function.name.schema_name, function.specific_name())
 	}
 	c.check_deterministic('non-deterministic function ${e.function_name}')!
-	c.conn.vary_subqueries(0)
+	c.conn.nondeterministic_subqueries()
 
 	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
 

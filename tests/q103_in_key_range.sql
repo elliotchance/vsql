@@ -99,7 +99,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT T_ID FROM U WHERE U.ID = T.ID) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where ID IN (SELECT T_ID FROM U WHERE U.ID = T.ID) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Without Q103-01, the subquery is evaluated for each row, so it does not use

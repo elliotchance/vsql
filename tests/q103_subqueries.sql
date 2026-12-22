@@ -48,7 +48,7 @@ SELECT step, description, optimizations, actual_rows, actual_rows_read, actual_e
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL ACTUAL_ROWS: 3 ACTUAL_ROWS_READ: 3 ACTUAL_EVALUATIONS: 0 ACTUAL_HASH_PROBES: 0
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 9 ACTUAL_EVALUATIONS: 18 ACTUAL_HASH_PROBES: 0
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-05 ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 9 ACTUAL_EVALUATIONS: 18 ACTUAL_HASH_PROBES: 0
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL ACTUAL_ROWS: 2 ACTUAL_ROWS_READ: 0 ACTUAL_EVALUATIONS: 2 ACTUAL_HASH_PROBES: 0
 
 -- # Q103-01 evaluates an uncorrelated IN subquery one time.
@@ -91,13 +91,14 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE T_ID = 3) OPTIMIZATIONS: NULL
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
--- # A subquery with an outer reference isn't evaluated one time.
+-- # A subquery with an outer reference isn't evaluated one time (Q103-01). It is
+-- # evaluated one time for each value of T.ID (Q103-05).
 SELECT id FROM t WHERE x > (SELECT MIN(u.t_id) FROM u WHERE u.t_id = t.id);
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT MIN(U.T_ID) FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X > (SELECT MIN(U.T_ID) FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Each statement evaluates the subquery again, so it sees the new rows of U.
@@ -132,7 +133,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT 1 FROM U WHERE U.ID > 1 AND U.T_ID = T.ID) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT 1 FROM U WHERE U.ID > 1 AND U.T_ID = T.ID) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q103-02 is used for each outer reference compared with =.
@@ -151,7 +152,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID AND U.ID = T.ID) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID AND U.ID = T.ID) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q103-02 is used for NOT EXISTS.
@@ -168,7 +169,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where NOT EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where NOT EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q103-02 isn't used for an outer reference that isn't compared with =.
@@ -177,7 +178,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID > T.ID) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID > T.ID) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q103-02 isn't used when the WHERE of the subquery has an OR.
@@ -186,7 +187,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID OR U.ID = 0) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT * FROM U WHERE U.T_ID = T.ID OR U.ID = 0) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q103-02 isn't used when the subquery has an aggregate function.
@@ -196,7 +197,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 2
 -- ID: 3
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT MAX(ID) FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where EXISTS (SELECT MAX(ID) FROM U WHERE U.T_ID = T.ID) OPTIMIZATIONS: Q103-05
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q103-03 compares X only with the rows of the subquery that have its hash

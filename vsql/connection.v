@@ -145,6 +145,10 @@ mut:
 	// the statement that executes now, by its query (see run_subquery). vsql
 	// clears them when each statement starts.
 	subquery_results map[voidptr]SubqueryResult
+	// outer_results has the results of each correlated subquery (by its
+	// OuterCache) that vsql calculated in the statement that executes now. vsql
+	// clears them when each statement starts.
+	outer_results map[voidptr]OuterResults
 	// with_results has a WithResult for each <with list element> (by its key)
 	// of the <query expression>s that vsql plans now.
 	with_results map[voidptr]&WithResult

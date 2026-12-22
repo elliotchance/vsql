@@ -13,7 +13,8 @@ module libvsql
 //
 // - TYPE_NAME is the DATA_TYPE of the COLUMNS view.
 // - The COLUMN_SIZE of a number is its decimal digits.
-// - REMARKS is the null value.
+// - REMARKS is the comment of the column (see VSQL.OBJECT_PROPERTIES), or the null
+//   value. A comment that is longer than 254 characters is truncated.
 
 @[export: 'SQLColumns']
 fn sql_columns(statement_handle SQLInteger, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16, column_name &char, name_length4 i16) i16 {
@@ -166,7 +167,10 @@ fn columns_query() string {
 		CAST(${decimal_digits} AS SMALLINT) AS DECIMAL_DIGITS,
 		CAST(NUMERIC_PRECISION_RADIX AS SMALLINT) AS NUM_PREC_RADIX,
 		CAST(CASE IS_NULLABLE WHEN \'NO\' THEN ${sql_no_nulls} ELSE ${sql_nullable} END AS SMALLINT) AS NULLABLE,
-		CAST(NULL AS VARCHAR(254)) AS REMARKS,
+		CAST((SELECT SUBSTRING(P.CHARACTER_VALUE FROM 1 FOR 254) FROM VSQL.OBJECT_PROPERTIES AS P
+			WHERE P.PROPERTY_NAME = \'COMMENT\' AND P.OBJECT_TYPE = \'COLUMN\' AND P.OBJECT_NAME = \'"\' || REPLACE(T.TABLE_SCHEMA, \'"\', \'""\')
+			|| \'"."\' || REPLACE(T.TABLE_NAME, \'"\', \'""\') || \'"."\'
+			|| REPLACE(T.COLUMN_NAME, \'"\', \'""\') || \'"\') AS VARCHAR(254)) AS REMARKS,
 		CAST(COLUMN_DEFAULT AS VARCHAR(254)) AS COLUMN_DEF,
 		CAST(CASE WHEN DATA_TYPE = \'INTERVAL\' THEN ${sql_interval} WHEN ${datetime_sub} IS NULL THEN ${data_type} ELSE ${sql_datetime} END AS SMALLINT) AS SQL_DATA_TYPE,
 		CAST(${datetime_sub} AS INTEGER) AS SQL_DATETIME_SUB,
@@ -191,5 +195,5 @@ fn columns_query() string {
 		CAST(MAXIMUM_CARDINALITY AS INTEGER) AS MAX_CARDINALITY,
 		CAST(DTD_IDENTIFIER AS VARCHAR(128)) AS DTD_IDENTIFIER,
 		CAST(IS_SELF_REFERENCING AS VARCHAR(128)) AS IS_SELF_REF
-	FROM INFORMATION_SCHEMA.COLUMNS)'
+	FROM INFORMATION_SCHEMA.COLUMNS AS T)'
 }

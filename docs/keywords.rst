@@ -712,6 +712,7 @@ Extension Key Words
 
    * ``ANALYZE``
    * ``BOOL``
+   * ``COMMENT``
    * ``COMPACT``
    * ``IF``
    * ``ILIKE``

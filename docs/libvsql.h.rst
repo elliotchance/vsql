@@ -2758,7 +2758,8 @@ Routines
    TABLE_NAME, COLUMN_NAME, DATA_TYPE (such as :c:macro:`SQL_INTEGER`), TYPE_NAME,
    COLUMN_SIZE, BUFFER_LENGTH, DECIMAL_DIGITS, NUM_PREC_RADIX, NULLABLE,
    REMARKS, COLUMN_DEF, SQL_DATA_TYPE, SQL_DATETIME_SUB, CHAR_OCTET_LENGTH,
-   ORDINAL_POSITION and IS_NULLABLE (and others, see the standard).
+   ORDINAL_POSITION and IS_NULLABLE (and others, see the standard). REMARKS
+   is the comment of the column (see COMMENT), or NULL.
 
    Each name argument is a LIKE pattern (where "\" escapes "%" and "_"). A null
    pointer (or a zero-length string) matches all values. If the
@@ -3685,7 +3686,8 @@ Routines
    TABLE_TYPE ("TABLE", "VIEW" or "SYSTEM TABLE"), REMARKS, SELF_REF_COLUMN,
    REF_GENERATION, UDT_CAT, UDT_SCHEM and UDT_NAME. The name arguments are the
    same as :c:func:`SQLColumns`. TableType is a comma-separated list of types (each type
-   can have quotes), or a null pointer for all types.
+   can have quotes), or a null pointer for all types. REMARKS is the comment of
+   the table (see COMMENT), or NULL.
 
    :c:macro:`SQL_ALL_CATALOGS` (with no SchemaName or TableName) returns the catalogs,
    :c:macro:`SQL_ALL_SCHEMAS` (with no CatalogName or TableName) returns the schemas, and

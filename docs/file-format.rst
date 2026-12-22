@@ -1428,8 +1428,10 @@ has these parts after the prefix:
     - The TID of the object that has the property.
 
   * - *Name*
-    - ASCII
-    - The name of the property, such as ``CREATED``.
+    - UTF-8
+    - The name of the property, such as ``CREATED``. The owner of a property of
+      a column is the table. Its name starts with the name of the column in
+      double quotes and a period, such as ``"PRICE".COMMENT``.
 
 The value has these parts:
 
@@ -1465,8 +1467,10 @@ These are the types:
     - ``TIMESTAMP(6) WITH TIME ZONE``
     - The 10 bytes that a `Row Object`_ has for the same value.
 
-vsql creates the properties of an object with the object, and expires them
-with the object. Thus, a ``ROLLBACK`` undoes them.
+vsql creates the properties of an object with the object (or with ``COMMENT``),
+and expires them with the object. Thus, a ``ROLLBACK`` undoes them. A statement
+that replaces the version of the object, such as ``ALTER TABLE``, creates the
+properties again with the new *Owner TID*.
 
 A new property does not need a new object or a newer version (see
 `Compatibility`_), because an older version of vsql ignores a Property Object.

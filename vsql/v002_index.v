@@ -402,6 +402,7 @@ fn (mut f Storage) delete_index(index Index) ! {
 
 	f.btree.expire(index_object_key(index.table_id, index.id), index.tid, f.transaction_id)!
 	f.expire_objects(index_entry_prefix(index.id), index_entry_prefix(index.id + 1))!
+	f.expire_object_properties(index_object_key(index.table_id, index.id), index.tid)!
 
 	f.save_schema()
 	f.lazy.indexes.delete(index.name.storage_id())

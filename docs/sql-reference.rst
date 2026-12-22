@@ -37,6 +37,7 @@ the page of a related statement:
    alter-sequence.rst
    alter-table.rst
    close.rst
+   comment.rst
    commit.rst
    connect.rst
    create-character-set.rst

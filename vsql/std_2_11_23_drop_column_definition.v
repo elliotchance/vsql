@@ -182,6 +182,7 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	for referencing in referencing_tables {
 		catalog.storage.update_table(referencing)!
 	}
+	catalog.storage.expire_column_properties(table, name)!
 	replace_table_definition(mut conn, mut catalog, table, new_table)!
 	if _ := column.identity {
 		catalog.storage.delete_identity(table.id)!

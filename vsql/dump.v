@@ -362,21 +362,25 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 	if functions_first {
 		for object in objects {
-			write_schema(mut w, object, selection, options)!
+			write_schema(mut w, catalog.storage, object, selection, options)!
 		}
-		write_functions(mut w, functions, options)!
+		write_functions(mut w, catalog.storage, functions, options)!
 		write_line(mut w, '')!
 	}
 
 	for i, object in objects {
 		schema := object.schema
 		if !functions_first {
-			write_schema(mut w, object, selection, options)!
+			write_schema(mut w, catalog.storage, object, selection, options)!
 		}
 
 		for sequence in object.sequences.filter(selection.selected(schema.name, it.name.entity_name)) {
 			if !options.data_only {
+				comment := catalog.storage.object_comment(sequence_object_key(sequence.name), sequence.tid)!
+				write_sql_comment(mut w, comment)!
 				write_line(mut w, '${Sequence{ ...sequence, name: options.output_name(sequence.name) }}\n')!
+				write_object_comment(mut w, 'SEQUENCE', options.output_name(sequence.name).storage_sql(),
+					comment)!
 			}
 			if options.schema_only {
 				continue
@@ -426,17 +430,20 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 					delimited := '"' + table.name.schema_name.replace('"', '""') + '"'
 					write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
 				}
-				write_line(mut w, options.output_definition(without_catalog_qualifiers(Table{
+				comments := catalog.storage.table_comments(table)!
+				definition := options.output_definition(without_catalog_qualifiers(Table{
 					...table
 					name:         options.output_name(table.name)
 					foreign_keys: dump_table.foreign_keys.map(options.output_foreign_key(it))
-				}.str())!, table.name)! + '\n')!
+				}.str())!, table.name)!
+				write_line(mut w, with_sql_comments(definition, table, comments) + '\n')!
 				if is_schema_needed {
 					write_line(mut w, "SET SCHEMA '${default_schema_name}';\n")!
 				}
+				write_comments(mut w, table, comments, options)!
 			}
 			if options.schema_only {
-				if write_indexes(mut w, indexes, options)! {
+				if write_indexes(mut w, indexes, options, catalog.storage)! {
 					write_line(mut w, '')!
 				}
 				continue
@@ -482,7 +489,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			// The indexes come after the rows, so that the new database builds
 			// each index one time.
 			if !options.data_only {
-				write_indexes(mut w, indexes, options)!
+				write_indexes(mut w, indexes, options, catalog.storage)!
 			}
 
 			// The INSERTs do not move the sequence of the identity column, so
@@ -513,12 +520,16 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	if (last_functions.len > 0 || views.len > 0) && foreign_keys.len > 0 {
 		write_line(mut w, '')!
 	}
-	write_functions(mut w, last_functions, options)!
+	write_functions(mut w, catalog.storage, last_functions, options)!
 	for view in views {
+		comment := catalog.storage.object_comment(view_object_key(view.name), view.tid)!
+		write_sql_comment(mut w, comment)!
 		write_line(mut w, View{
 			...view
 			name: options.output_name(view.name)
 		}.bytes().bytestr() + ';')!
+		write_object_comment(mut w, 'VIEW', options.output_name(view.name).storage_sql(),
+			comment)!
 	}
 
 	if options.transaction {
@@ -529,11 +540,12 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 }
 
-// write_schema writes the CREATE SCHEMA and the collations of a schema, if they
-// are in the output.
-fn write_schema(mut w io.Writer, object DumpSchema, selection DumpFilter, options DumpOptions) ! {
+// write_schema writes the CREATE SCHEMA and the collations of a schema, and
+// their comments, if they are in the output.
+fn write_schema(mut w io.Writer, storage &Storage, object DumpSchema, selection DumpFilter, options DumpOptions) ! {
 	schema := object.schema
 	names := object.names()
+	schema_comment := storage.object_comment(schema_object_key(schema.name), schema.tid)!
 	// The output does not have "CREATE SCHEMA PUBLIC;", because every
 	// catalog has PUBLIC, and the statement would fail. For other
 	// databases, create_public_schema adds it.
@@ -541,22 +553,34 @@ fn write_schema(mut w io.Writer, object DumpSchema, selection DumpFilter, option
 		&& (schema.name != 'PUBLIC' || options.create_public_schema)
 		&& (names.any(selection.selected(schema.name, it))
 			|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
+		write_sql_comment(mut w, schema_comment)!
 		write_line(mut w, '${schema}\n')!
+	}
+	if !options.data_only && !options.no_schema {
+		write_object_comment(mut w, 'SCHEMA', delimit_identifier(schema.name), schema_comment)!
 	}
 
 	for collation in object.collations.filter(selection.selected(schema.name, it.name.entity_name)) {
 		if !options.data_only {
+			comment := storage.object_comment(collation_object_key(collation.name), collation.tid)!
+			write_sql_comment(mut w, comment)!
 			write_line(mut w, '${collation.bytes().bytestr()};\n')!
+			write_object_comment(mut w, 'COLLATION', options.output_name(collation.name).storage_sql(),
+				comment)!
 		}
 	}
 }
 
-fn write_functions(mut w io.Writer, functions []SqlFunction, options DumpOptions) ! {
+fn write_functions(mut w io.Writer, storage &Storage, functions []SqlFunction, options DumpOptions) ! {
 	for function in functions {
+		comment := storage.object_comment(sql_function_object_key(function.name), function.tid)!
+		write_sql_comment(mut w, comment)!
 		write_line(mut w, SqlFunction{
 			...function
 			name: options.output_name(function.name)
 		}.bytes().bytestr() + ';')!
+		write_object_comment(mut w, 'FUNCTION', options.output_name(function.name).storage_sql(),
+			comment)!
 	}
 }
 
@@ -651,15 +675,91 @@ fn dump_order_by_names(object_names []string, texts []string) []int {
 
 // write_indexes writes the CREATE INDEX of each index, and returns true if
 // there were any.
-fn write_indexes(mut w io.Writer, indexes []Index, options DumpOptions) !bool {
+fn write_indexes(mut w io.Writer, indexes []Index, options DumpOptions, storage &Storage) !bool {
 	for index in indexes {
+		comment := storage.object_comment(index_object_key(index.table_id, index.id), index.tid)!
+		write_sql_comment(mut w, comment)!
 		write_line(mut w, Index{
 			...index
 			table_name: options.output_name(index.table_name)
 		}.str())!
+		write_object_comment(mut w, 'INDEX', options.output_name(index.name).storage_sql(),
+			comment)!
 	}
 
 	return indexes.len > 0
+}
+
+// with_sql_comments returns definition (the CREATE TABLE of table, which has
+// each column on its own line) with the comments as SQL comments. The comment
+// of the table is before the CREATE TABLE, and the comment of a column is
+// before the column. Thus, a person who reads or copies the CREATE TABLE has the
+// comments with it. The SQL comments do nothing when the dump is loaded
+// (write_comments writes the statements that set the comments). An SQL comment
+// ends at the new line, so a comment that has more than one line is written on
+// one line (see compat_comment).
+fn with_sql_comments(definition string, table Table, comments map[string]string) string {
+	if comments.len == 0 {
+		return definition
+	}
+	mut lines := []string{}
+	for i, line in definition.split('\n') {
+		if i == 0 {
+			if comment := comments[''] {
+				lines << compat_comment(comment)
+			}
+		} else if i <= table.columns.len {
+			name := table.columns[i - 1].name.sub_entity_name
+			// The check of the name makes sure that the SQL comment is never
+			// before a different line.
+			if comment := comments[name] {
+				if line.starts_with('  ${delimit_identifier(name)} ') {
+					lines << '  ${compat_comment(comment)}'
+				}
+			}
+		}
+		lines << line
+	}
+
+	return lines.join('\n')
+}
+
+// write_comments writes a COMMENT for the comment of the table, and for the
+// comment of each of its columns, in the order of the columns. comments are
+// by the name of the column (see table_comments).
+fn write_comments(mut w io.Writer, table Table, comments map[string]string, options DumpOptions) ! {
+	if comments.len == 0 {
+		return
+	}
+	name := options.output_name(table.name).storage_sql()
+	if comment := comments[''] {
+		write_line(mut w, 'COMMENT ON TABLE ${name} IS ${sql_string_literal(comment)};')!
+	}
+	for column in table.columns {
+		column_name := column.name.sub_entity_name
+		if comment := comments[column_name] {
+			write_line(mut w, 'COMMENT ON COLUMN ${name}.${delimit_identifier(column_name)} IS ${sql_string_literal(comment)};')!
+		}
+	}
+	write_line(mut w, '')!
+}
+
+// write_sql_comment writes the comment of an object as an SQL comment on one
+// line, before the CREATE of the object (see with_sql_comments). It writes
+// nothing when the object has no comment.
+fn write_sql_comment(mut w io.Writer, comment string) ! {
+	if comment != '' {
+		write_line(mut w, compat_comment(comment))!
+	}
+}
+
+// write_object_comment writes the COMMENT of an object that is not a table or
+// a column, after the CREATE of the object. name is the name of the object as
+// SQL. It writes nothing when the object has no comment.
+fn write_object_comment(mut w io.Writer, object_type string, name string, comment string) ! {
+	if comment != '' {
+		write_line(mut w, 'COMMENT ON ${object_type} ${name} IS ${sql_string_literal(comment)};\n')!
+	}
 }
 
 fn write_line(mut w io.Writer, line string) ! {

@@ -611,7 +611,7 @@ Optional Features
    * - ❌ **B127**
      - **Routine language PL/I**
 
-   * - ❌ **B128**
+   * - ✅ **B128**
      - **Routine language SQL**
 
    * - ❌ **B200**

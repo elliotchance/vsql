@@ -196,6 +196,16 @@ EXPLAIN CREATE FUNCTION g(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x;
 -- COL1: 1
 -- error 42601: syntax error: Cannot EXPLAIN CREATE FUNCTION
 
+-- # LANGUAGE SQL is Feature B128. Without a LANGUAGE, the function is also
+-- # LANGUAGE SQL, but it isn't flagged.
+/* flags */
+CREATE FUNCTION lang_sql(x INTEGER) RETURNS INTEGER LANGUAGE SQL CONTAINS SQL RETURN x;
+CREATE FUNCTION lang_none(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x;
+-- #flags B128
+-- msg: CREATE FUNCTION 1
+-- #flags
+-- msg: CREATE FUNCTION 1
+
 -- # A function in a transaction that is rolled back doesn't exist.
 START TRANSACTION;
 CREATE FUNCTION f() RETURNS INTEGER CONTAINS SQL RETURN 1;

@@ -182,9 +182,13 @@ before the join.
    function that can have a different value each time. Thus, it has the same
    value for a row before and after the join.
 4. A condition that a range of the table covers (see Q203-01) isn't used again.
-5. The whole ``WHERE`` clause is still applied to the joined rows.
-6. The code is on the ``FILTER`` step before the join.
-7. When Q303-01 is off, the condition is applied to the joined rows, after the
+5. When the table is a view or derived table, its query also applies the
+   conditions that compare one of its columns with a value, as for a query
+   without a join. vsql then calculates its select list only for the rows that
+   it keeps.
+6. The whole ``WHERE`` clause is still applied to the joined rows.
+7. The code is on the ``FILTER`` step before the join.
+8. When Q303-01 is off, the condition is applied to the joined rows, after the
    join. See :doc:`set-optimizations`.
 
 .. code-block:: sql

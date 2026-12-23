@@ -477,3 +477,20 @@ EXPLAIN SELECT * FROM JSON_TABLE(JSON('{}'), 'lax $' COLUMNS (x INT) PLAN DEFAUL
 -- STEP: 1 DESCRIPTION: JSON TABLE (X INTEGER) = JSON_TABLE(JSON('{}'), 'lax $' COLUMNS (X INTEGER) PLAN DEFAULT (INNER, CROSS))
 -- STEP: 2 DESCRIPTION: Use the rows of step 1 as T
 -- STEP: 3 DESCRIPTION: Calculate X from step 2
+
+-- # A JSON_TABLE after a join can use a column of a table of the join that
+-- # nothing else uses.
+CREATE TABLE lj1 (id INT PRIMARY KEY);
+CREATE TABLE lj2 (id INT PRIMARY KEY, j VARCHAR(50));
+INSERT INTO lj1 VALUES (1);
+INSERT INTO lj2 VALUES (1, '[1,2]');
+SELECT lj1.id, jt.x FROM lj1 JOIN lj2 ON lj2.id = lj1.id CROSS JOIN JSON_TABLE(lj2.j, 'lax $[*]' COLUMNS (x INT PATH 'lax $')) AS jt;
+SELECT jt.x FROM (SELECT id, j FROM lj2) AS d CROSS JOIN JSON_TABLE(d.j, 'lax $[*]' COLUMNS (x INT PATH 'lax $')) AS jt;
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: INSERT 1
+-- ID: 1 X: 1
+-- ID: 1 X: 2
+-- X: 1
+-- X: 2

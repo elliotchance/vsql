@@ -97,7 +97,7 @@ EXPLAIN SELECT a.id, d.id FROM a JOIN (SELECT * FROM b) AS d ON d.x = a.x;
 -- STEP: 4 DESCRIPTION: Calculate ID, ID from step 3
 -- STEP: 1 DESCRIPTION: Read all of A
 -- STEP: 2 DESCRIPTION: Read all of B
--- STEP: 3 DESCRIPTION: Calculate ID, X, Y, Z from step 2
+-- STEP: 3 DESCRIPTION: Calculate ID, X from step 2
 -- STEP: 4 DESCRIPTION: Use the rows of step 3 as D
 -- STEP: 5 DESCRIPTION: Build a hash table of step 4 by D.X
 -- STEP: 6 DESCRIPTION: INNER join step 1 to the hash table of step 5: D.X = A.X

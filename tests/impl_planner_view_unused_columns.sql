@@ -106,8 +106,16 @@ WITH w AS (SELECT x, (SELECT 1 / (MIN(x) - 1) FROM t) AS c FROM t) SELECT x FROM
 SELECT x FROM (SELECT x FROM t UNION SELECT (SELECT 1 / (MIN(x) - 1) FROM t) FROM t) AS d;
 -- error 22012: division by zero
 
-SELECT v.x FROM v, t;
+SELECT d.y FROM (SELECT t.x, u.x, (SELECT 1 / (MIN(x) - 1) FROM t) AS y FROM t, t AS u) AS d;
 -- error 22012: division by zero
 
-SELECT d.y FROM (SELECT t.x, u.x, (SELECT 1 / (MIN(x) - 1) FROM t) AS y FROM t, t AS u) AS d;
+-- # A view in a join also does not calculate the columns that are not used,
+-- # unless the query after the join can give different rows without a column.
+SELECT v.x FROM v, t;
+-- X: 1
+-- X: 1
+-- X: 2
+-- X: 2
+
+SELECT DISTINCT v.x FROM v, t;
 -- error 22012: division by zero

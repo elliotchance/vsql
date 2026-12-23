@@ -214,13 +214,16 @@ Q102: Unused Columns
 **Q102-01**: A view or derived table does not calculate a column that the
 query does not use.
 
-1. The view or derived table is the only table in the ``FROM`` clause (not a
-   join). It can be the query of a ``WITH`` only when the statement reads its
-   name one time. All of the reads of a ``WITH`` query have the same result.
-2. After the view, the query has only a ``WHERE`` clause, the select list, an
-   ``ORDER BY`` and a ``FETCH FIRST``. A column that none of them refer to
-   isn't used. A subquery uses the columns that are its outer references,
-   such as ``v.id`` in ``(SELECT COUNT(*) FROM u WHERE u.t_id = v.id)``.
+1. The view or derived table can be the only table in the ``FROM`` clause, or a
+   table of a join. A join must not have a ``USING``, a ``NATURAL`` or a
+   ``JSON_TABLE``. The table can be the query of a ``WITH`` only when the
+   statement reads its name one time. All of the reads of a ``WITH`` query have
+   the same result.
+2. After the view or the join, the query has only a ``WHERE`` clause, the
+   select list, an ``ORDER BY`` and a ``FETCH FIRST``. A column that none of
+   them refer to isn't used, unless a join condition refers to it. A subquery
+   uses the columns that are its outer references, such as ``v.id`` in
+   ``(SELECT COUNT(*) FROM u WHERE u.t_id = v.id)``.
 3. The query of the view ends with a select list, and has no ``DISTINCT``,
    ``GROUP BY`` or aggregate function, because a different column can make
    different rows. A set operation (such as ``UNION``) doesn't end with a

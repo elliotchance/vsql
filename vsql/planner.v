@@ -150,7 +150,7 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 				}
 			} else {
 				table_plan, table := create_select_plan_without_join(body, from_clause,
-					params, mut conn, allow_virtual, true)!
+					params, mut conn, allow_virtual, true, true)!
 				plan = table_plan
 				tables[table.name.id()] = &Table{
 					...table
@@ -869,7 +869,8 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 				}
 			}
 			mut plan, table := create_select_plan_without_join(body, table_reference,
-				params, mut conn, allow_virtual, false)!
+				params, mut conn, allow_virtual, false, preserved
+					&& conn.optimization_enabled(optimization_filter_before_join))!
 
 			// vsql applies the WHERE clause after the join. But when the rows
 			// of the table cannot be NULL-extended (see create_join_plan), vsql
@@ -1020,15 +1021,23 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 	}
 	compiled := c.with_boolean_type(condition.compile(mut c) or { return })
 	last_columns := plan.operations[plan.operations.len - 1].columns()
-	plan.operations << new_where_operation(condition, params, conn, last_columns, tables,
-		[compiled], c.folds)
+	mut operation := new_where_operation(condition, params, conn, last_columns, tables, [
+		compiled,
+	], c.folds)
+	operation.pushed = plan.pushed_factors
+	plan.operations << operation
 	plan.add_optimization(plan.operations.len - 1, optimization_filter_before_join)
 }
 
 // create_select_plan_without_join reads the rows of one table. When filter is
 // true (the table is the whole FROM clause), it also applies the WHERE clause,
 // and uses it to choose a primary key lookup.
-fn create_select_plan_without_join(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool) !(Plan, Table) {
+//
+// When push is true, the query of a view or derived table also applies the
+// parts of the WHERE clause that it can (see pushed_down_query). It is true
+// with filter. It is also true for a table of a join that is never
+// NULL-extended (see create_join_plan).
+fn create_select_plan_without_join(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool, push bool) !(Plan, Table) {
 	mut plan := Plan{}
 	mut table := Table{}
 
@@ -1039,7 +1048,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 					conn.view_usage.add_table(view.name)
 				}
 				return create_view_plan(body, from_clause, view, params, mut conn, catalog_name,
-					filter)
+					filter, push)
 			}
 
 			// vsql reads a table with a correlation name, such as
@@ -1048,7 +1057,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			if from_clause.correlation.name.sub_entity_name != '' {
 				subplan, base_table := create_select_plan_without_join(body, TablePrimary{
 					body: from_clause.body
-				}, params, mut conn, allow_virtual, false)!
+				}, params, mut conn, allow_virtual, false, false)!
 				table = add_correlation_plan(mut &plan, from_clause.correlation.name,
 					subplan, from_clause.correlation, params, mut conn)!
 				if !isnil(conn.view_usage) {
@@ -1206,7 +1215,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			// keeps the warnings and recursive_reads from that time. The WHERE
 			// clause cannot change the result of a WITH query that other
 			// <query name>s also read (see WithResult.single_read).
-			if filter && !subplan.shares_result() {
+			if push && !subplan.shares_result() {
 				if pushed, all_pushed, pushed_factors := pushed_down_query(from_clause.body, subplan,
 					body, table, true, params, mut conn)
 				{
@@ -2282,8 +2291,9 @@ fn compile_sort_keys(conn &Connection, order []SortSpecification, params map[str
 //
 // vsql leaves out a column only if:
 //
-// - The view or derived table is the only table in FROM (not a join).
-//   A view or derived table in it can then also leave out columns.
+// - The view or derived table is a table of FROM. A view or derived table in
+//   it can then also leave out columns. In a join, the used columns are also
+//   the columns of the join conditions (see leave_out_unused_join_columns).
 // - The operations after it are only a WHERE, the select list, an ORDER BY
 //   and a FETCH FIRST (see used_columns).
 // - The subplan ends with a select list, and it has no DISTINCT, GROUP BY or
@@ -2296,31 +2306,101 @@ fn compile_sort_keys(conn &Connection, order []SortSpecification, params map[str
 // zero. This is permitted, because the order of evaluation of the parts of a
 // query is implementation-dependent.
 fn (mut o Plan) leave_out_unused_columns() ! {
-	if o.operations.len < 2 || o.operations[0] !is TableOperation {
+	if o.operations.len < 2 {
 		return
 	}
-	table := o.operations[0] as TableOperation
-	if !table.table_is_subplan || table.table.columns.any(it.name.custom_id != '')
-		|| !table.conn.optimization_enabled(optimization_unused_columns) {
+	if o.operations[0] is JoinOperation {
+		o.leave_out_unused_join_columns()!
 		return
 	}
-	mut subplan := o.subplans[table.table_name.id()] or { return }
-	if subplan.shares_result() || subplan.operations.len == 0
-		|| subplan.operations.any(it is DistinctOperation || it is GroupOperation
-			|| it is SequenceValuesOperation) {
+	if _ := o.column_subplan() {
+		table := o.operations[0] as TableOperation
+		o.leave_out_columns(used_columns(table.conn, table.table, o.operations[1..])!)!
+	}
+}
+
+// leave_out_unused_join_columns does leave_out_unused_columns for each view or
+// derived table of the joins in the plan. The plan starts with a join. The used
+// columns are the columns of the operations after the first join, and of the
+// condition of each join (see collect_used_columns). A filter of one side
+// before the join is a part of the WHERE clause after the join.
+//
+// vsql does not do this for a join with common columns (USING or NATURAL),
+// because a common column gets its value from columns of the two sides. It also
+// does not do this for a join with a JSON_TABLE that can refer to a column of
+// the left side.
+fn (mut o Plan) leave_out_unused_join_columns() ! {
+	joins := plan_joins(o)
+	if joins.any(it.common_columns.len > 0 || it.lateral) || !joins.any(it.reads_column_subplan()) {
 		return
 	}
-	last := subplan.operations.last()
-	if last !is ExprOperation {
+	mut ids := []string{}
+	for _, table in joins[0].tables {
+		for column in table.columns {
+			ids << column.name.id()
+		}
+	}
+	collected, ok := collect_used_columns(joins[0].conn, ids, o.operations[1..], joins)!
+	if !ok {
 		return
+	}
+	for join in joins {
+		for name in ['\$1', '\$2'] {
+			mut side := join.plan.subplans[name] or { continue }
+			if _ := side.column_subplan() {
+				table := side.operations[0] as TableOperation
+				side.leave_out_columns(table.table.columns.map(it.name.id() in collected))!
+			}
+		}
+	}
+}
+
+// reads_column_subplan is true when a side of the join is a view or derived
+// table that can leave out columns (see Plan.column_subplan).
+fn (o &JoinOperation) reads_column_subplan() bool {
+	for _, side in o.plan.subplans {
+		if _ := side.column_subplan() {
+			return true
+		}
 	}
 
-	needed := used_columns(table.conn, table.table, o.operations[1..])!
+	return false
+}
+
+// column_subplan is the plan of the view or derived table that the plan reads
+// first. It is none if that plan cannot leave out columns (see
+// leave_out_unused_columns).
+fn (o &Plan) column_subplan() ?&Plan {
+	if o.operations.len > 0 && o.operations[0] is TableOperation {
+		table := o.operations[0] as TableOperation
+		if !table.table_is_subplan || table.table.columns.any(it.name.custom_id != '')
+			|| !table.conn.optimization_enabled(optimization_unused_columns) {
+			return none
+		}
+		subplan := o.subplans[table.table_name.id()] or { return none }
+		if subplan.shares_result() || subplan.operations.len == 0
+			|| subplan.operations.any(it is DistinctOperation || it is GroupOperation
+				|| it is SequenceValuesOperation)
+			|| subplan.operations.last() !is ExprOperation {
+			return none
+		}
+
+		return subplan
+	}
+
+	return none
+}
+
+// leave_out_columns stops the select list of column_subplan from calculating
+// the columns that are not needed. needed is empty if all of the columns can be
+// necessary.
+fn (mut o Plan) leave_out_columns(needed []bool) ! {
+	mut subplan := o.column_subplan() or { return }
 	if needed.len == 0 {
 		return
 	}
 
-	mut operation := last as ExprOperation
+	mut operation := subplan.operations.last() as ExprOperation
 	operation.unused = []bool{len: operation.exprs.len, init: index >= needed.len
 		|| !needed[index]}
 	if !operation.unused.any(it) {
@@ -2422,10 +2502,12 @@ fn (mut o Plan) read_only_needed_columns() ! {
 // The used columns are the columns of the operations after the first join (see
 // collect_used_columns), and of the condition of each join. vsql does not do
 // this for a join with common columns (USING or NATURAL), because a common
-// column gets its value from columns of the two sides.
+// column gets its value from columns of the two sides. It also does not do
+// this for a join with a JSON_TABLE that can refer to a column of the left
+// side.
 fn (mut o Plan) read_only_needed_join_columns() ! {
 	joins := plan_joins(o)
-	if joins.any(it.common_columns.len > 0) {
+	if joins.any(it.common_columns.len > 0 || it.lateral) {
 		return
 	}
 	mut ids := []string{}

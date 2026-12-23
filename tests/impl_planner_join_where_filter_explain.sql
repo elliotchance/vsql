@@ -93,3 +93,21 @@ EXPLAIN SELECT * FROM t1, t2 WHERE b > 10;
 -- STEP: 4 DESCRIPTION: INNER join step 2 to step 3 on TRUE
 -- STEP: 5 DESCRIPTION: Keep the rows of step 4 where B > 10
 -- STEP: 6 DESCRIPTION: Calculate A, B, C, D from step 5
+
+-- # The query of a view in a join applies the factors before it calculates its
+-- # select list.
+CREATE VIEW jv AS SELECT a, b, a * b AS q FROM t1;
+SELECT jv.a, jv.q, t2.d FROM jv JOIN t2 ON jv.a = t2.c WHERE jv.b = 20;
+SELECT step, description FROM vsql.last_explain;
+-- msg: CREATE VIEW 1
+-- A: 2 Q: 40 D: 200
+-- STEP: 1 DESCRIPTION: Read all of T1
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where B = 20
+-- STEP: 3 DESCRIPTION: Calculate A, B, Q from step 2
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as JV
+-- STEP: 5 DESCRIPTION: Keep the rows of step 4 where JV.B = 20
+-- STEP: 6 DESCRIPTION: Read all of T2
+-- STEP: 7 DESCRIPTION: Build a hash table of step 6 by T2.C
+-- STEP: 8 DESCRIPTION: INNER join step 5 to the hash table of step 7: JV.A = T2.C
+-- STEP: 9 DESCRIPTION: Keep the rows of step 8 where JV.B = 20
+-- STEP: 10 DESCRIPTION: Calculate A, Q, D from step 9

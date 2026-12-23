@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Operators
 =========
 
@@ -5,25 +7,27 @@ Operators
 
 For the tables below:
 
-- ``number`` is any of the number types: ``INTEGER``, ``DOUBLE PRECISION``, etc.
-- ``text`` is any of the character types: ``CHARACTER VARYING``, ``CHARACTER``, etc.
+- ``number`` is any of the number types, such as ``INTEGER`` and
+  ``DOUBLE PRECISION`` (see :doc:`numbers`).
+- ``text`` is any of the character types, such as ``CHARACTER VARYING`` and
+  ``CHARACTER`` (see :doc:`text`).
 - ``any`` is any data type.
 
 If any operand is ``NULL`` the result is also ``NULL`` (or ``UNKNOWN`` for
 comparisons), except for ``IS [ NOT ] NULL``, ``IS [ NOT ] DISTINCT FROM`` and
 the logical operators (see :doc:`null`).
 
-``IS DISTINCT FROM`` is like ``<>`` and ``IS NOT DISTINCT FROM`` is like ``=``,
-except that two ``NULL`` values are not distinct and a ``NULL`` is distinct from
-any other value, so the result is always ``TRUE`` or ``FALSE``. Either side can
-be a row, such as ``(x, y) IS NOT DISTINCT FROM (1, 2)``, in which case the rows
-are distinct if any of their fields are.
+``IS DISTINCT FROM`` is like ``<>`` and ``IS NOT DISTINCT FROM`` is like ``=``.
+But two ``NULL`` values are not distinct, and a ``NULL`` is distinct from any
+other value. Thus, the result is always ``TRUE`` or ``FALSE``. The two sides
+can be rows, such as ``(x, y) IS NOT DISTINCT FROM (1, 2)``. Then, the rows are
+distinct if any of their fields are distinct.
 
-``!=`` is the same as ``<>`` everywhere that a comparison operator is allowed.
-It's a vsql extension and not standard SQL, so it's flagged with ``V301-01`` (see
-:doc:`sql-flagging`). A ``CHECK`` constraint that's written with ``!=`` is
-stored, shown in ``INFORMATION_SCHEMA`` and dumped with ``<>``, but the
-expression of a generated column is kept as it was written.
+``!=`` is the same as ``<>`` everywhere that a comparison operator is
+permitted. It is a vsql extension and not standard SQL, so the SQL flagger
+shows ``V301-01`` for it (see :doc:`sql-flagging`). A ``CHECK`` constraint
+with ``!=`` is stored, shown in ``INFORMATION_SCHEMA`` and dumped with ``<>``.
+But the expression of a generated column is kept as it was written.
 
 Binary Operations
 -----------------
@@ -119,15 +123,15 @@ Binary Operations
      - 7
      - Logical or
 
-Dates and times can also be compared with each other (see :doc:`dates-times`),
-and so can ``BOOLEAN`` values.
+You can also compare dates and times with each other (see
+:doc:`dates-times`), and ``BOOLEAN`` values with each other.
 
-The *Precedence* dictates the order of operations. For example ``2 + 3 * 5`` is
-evaluated as ``2 + (3 * 5)`` because ``*`` has a lower precedence so it happens
-first. You can control the order of operations with parentheses, like
+The *Precedence* sets the order of operations. An operator with a lower number
+occurs first. For example, ``2 + 3 * 5`` is ``2 + (3 * 5)``, because ``*`` has
+a lower number. Use parentheses to change the order, such as
 ``(2 + 3) * 5``.
 
-Dividing by zero is a ``22012`` error.
+A division by zero is a ``22012`` error.
 
 Unary Operations
 ----------------

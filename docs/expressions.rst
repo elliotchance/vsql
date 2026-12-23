@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Expressions
 ===========
 
@@ -10,14 +12,13 @@ BETWEEN
 
   X [ NOT ] BETWEEN [ ASYMMETRIC | SYMMETRIC ] Y AND Z
 
-A ``BETWEEN`` expression returns ``TRUE`` if ``X`` is inclusively between
-``Y`` and ``Z``. Or, put another way ``X >= Y AND X <= Z``.
+A ``BETWEEN`` expression returns ``TRUE`` if ``X`` is between ``Y`` and ``Z``
+(``Y`` and ``Z`` are included). It is the same as ``X >= Y AND X <= Z``.
 
-If ``SYMMETRIC`` is provided, the orders of ``Y`` and ``Z`` are irrelevant. Such
-that they will be swapped if ``Y > Z``.
+With ``SYMMETRIC``, the order of ``Y`` and ``Z`` is not important: if
+``Y > Z``, they are swapped.
 
-If neither ``ASYMMETRIC`` nor ``SYMMETRIC`` is provided then ``ASYMMETRIC`` is
-assumed.
+If there is no ``ASYMMETRIC`` or ``SYMMETRIC``, it is ``ASYMMETRIC``.
 
 ``X``, ``Y`` and ``Z`` can also be rows with the same number of values (see
 `Comparing Rows`_).
@@ -39,15 +40,16 @@ IN
   X [ NOT ] IN ( Y1 [ , Y2 ... ] )
   X [ NOT ] IN ( <query> )
 
-An ``IN`` expression returns ``TRUE`` if ``X`` is equal to any of the values in
-the list, or any of the rows of the subquery (which must have one column). ``X``
-can also be a row (see `Comparing Rows`_), then each value in the list must be a
-row with the same number of values, and the subquery must have that many
-columns. Or, put another way ``X = Y1 OR X = Y2 ...``, which is the same as
-``X = ANY (...)``. ``X NOT IN (...)`` is the same as ``NOT (X IN (...))``.
+An ``IN`` expression returns ``TRUE`` if ``X`` is equal to a value in the list,
+or to a row of the subquery (which must have one column). It is the same as ``X = Y1 OR X = Y2 ...``, and as ``X = ANY (...)``.
+``X NOT IN (...)`` is the same as ``NOT (X IN (...))``.
 
-This means that if ``X`` is ``NULL``, or none of the values are equal but at
-least one of them is ``NULL``, the result is ``UNKNOWN``. So ``NOT IN`` is never
+``X`` can also be a row (see `Comparing Rows`_). Then, each value in the list
+must be a row with the same number of values, and the subquery must have that
+number of columns.
+
+Thus, the result is ``UNKNOWN`` if ``X`` is ``NULL``. It is also ``UNKNOWN``
+if no values are equal, but one or more of them is ``NULL``. So ``NOT IN`` is never
 ``TRUE`` when a subquery returns a ``NULL``. A subquery without any rows is
 ``FALSE`` for ``IN`` (and ``TRUE`` for ``NOT IN``), even when ``X`` is ``NULL``.
 
@@ -76,8 +78,8 @@ is ``=``, ``<>``, ``!=``, ``<``, ``>``, ``<=`` or ``>=``. ``SOME`` and
 ``ANY`` are the same. ``!=`` is a vsql extension, see :doc:`operators`.
 
 ``ALL`` is ``TRUE`` if the comparison is ``TRUE`` for every row (or there are no
-rows), and ``FALSE`` if it's ``FALSE`` for any row. ``SOME`` is ``TRUE`` if the
-comparison is ``TRUE`` for any row, and ``FALSE`` if it's ``FALSE`` for every row
+rows), and ``FALSE`` if it is ``FALSE`` for any row. ``SOME`` is ``TRUE`` if the
+comparison is ``TRUE`` for any row, and ``FALSE`` if it is ``FALSE`` for every row
 (or there are no rows). Otherwise, because of a ``NULL``, the result is
 ``UNKNOWN``.
 
@@ -98,22 +100,23 @@ OVERLAPS
 
   ( START1 , END1 ) OVERLAPS ( START2 , END2 )
 
-Returns ``TRUE`` if two periods of time share any instant. Each start must be
-a ``DATE``, ``TIME`` or ``TIMESTAMP`` that can be compared with the others (see
-:doc:`dates-times`), and so must each end, or it can be an interval, which is
-added to its start, such as ``(DATE '2020-01-01', INTERVAL '3' DAY)``.
+Returns ``TRUE`` if two periods of time have an instant that is the same. Each
+start must be a ``DATE``, ``TIME`` or ``TIMESTAMP`` that you can compare with
+the other values (see :doc:`dates-times`). Each end must be the same, or an
+interval, which is added to its start, such as
+``(DATE '2020-01-01', INTERVAL '3' DAY)``.
 
 A period includes its start, but not its end. So periods that only meet, where
-one ends when the other starts, don't overlap. A period that's a single instant
+one ends when the other starts, do not overlap. A period that is a single instant
 (its start and end are the same) overlaps a period that starts at that instant.
-If the end of a period is before its start, they're swapped.
+If the end of a period is before its start, they are swapped.
 
 If both values of either period are ``NULL``, the result is ``UNKNOWN``. If one
 of them is ``NULL``, the other one is the start of the period and its end is
 unknown. That can still be ``TRUE``, such as when the start is inside the other
-period, otherwise it's ``UNKNOWN``.
+period, otherwise it is ``UNKNOWN``.
 
-``OVERLAPS`` is Feature F053, it's not part of Core SQL.
+``OVERLAPS`` is Feature F053, it is not part of Core SQL.
 
 *Examples*
 
@@ -137,20 +140,20 @@ Comparing Rows
   ( X1 , X2 [ , X3 ... ] ) <op> ( Y1 , Y2 [ , Y3 ... ] )
   ROW ( X1 [ , X2 ... ] ) <op> ROW ( Y1 [ , Y2 ... ] )
 
-Two rows with the same number of values can be compared with any of the
+You can compare two rows with the same number of values. Use one of the
 comparison operators (``=``, ``<>``, ``!=``, ``<``, ``>``, ``<=`` and ``>=``),
-as well as with ``BETWEEN``, ``IN``, ``ALL``, ``SOME`` and ``ANY``. The values
-are compared in order, like the words in a dictionary:
+or ``BETWEEN``, ``IN``, ``ALL``, ``SOME`` and ``ANY``. The values are compared
+in sequence, like the words in a dictionary:
 
 - ``X = Y`` is ``TRUE`` if every value is equal, and ``FALSE`` if any of them
   are not equal.
-- ``X < Y`` is ``TRUE`` if the first value that isn't equal is less, and
-  ``FALSE`` if it's greater (or every value is equal).
+- ``X < Y`` is ``TRUE`` if the first value that is not equal is less, and
+  ``FALSE`` if it is greater (or every value is equal).
 
-A ``NULL`` value only makes the result ``UNKNOWN`` when the other values don't
+A ``NULL`` value only makes the result ``UNKNOWN`` when the other values do not
 decide it. So ``(1, NULL) < (2, 0)`` is ``TRUE``, but ``(1, NULL) < (1, 5)`` is
-``UNKNOWN``. A comparison can be ``UNKNOWN`` even when it's known that the rows
-aren't equal: ``(1, NULL, 3) = (1, 5, 4)`` is ``FALSE``, but
+``UNKNOWN``. A comparison can be ``UNKNOWN`` also when the rows are known to
+be not equal: ``(1, NULL, 3) = (1, 5, 4)`` is ``FALSE``, but
 ``(1, NULL, 3) < (1, 5, 4)`` is ``UNKNOWN``.
 
 *Examples*
@@ -166,8 +169,8 @@ aren't equal: ``(1, NULL, 3) = (1, 5, 4)`` is ``FALSE``, but
   (x, y) = (SELECT a, b FROM t WHERE id = 1)
   (1, CAST(NULL AS INT)) = (1, 2)                     -- UNKNOWN
 
-A subquery with more than one column is a row where a row can be compared (or in
-a ``VALUES``), see `Row Subquery`_.
+A subquery with more than one column is a row in the places where you can
+compare a row (or in a ``VALUES``), see `Row Subquery`_.
 
 CASE
 ----
@@ -181,20 +184,21 @@ CASE
 The first form (a simple ``CASE``) returns the result for the first ``WHEN``
 that matches ``X``. ``X`` is only evaluated once. Each ``Y`` is either:
 
-- A value (or a row), which matches if it's equal to ``X``. ``NULL`` is never
+- A value (or a row), which matches if it is equal to ``X``. ``NULL`` is never
   equal to anything, so ``CASE NULL WHEN NULL ...`` does not match.
-- The rest of a predicate, with ``X`` as the missing left side: a comparison
-  (such as ``> 5``), ``[ NOT ] BETWEEN``, ``[ NOT ] IN``, ``[ NOT ] LIKE``,
+- The rest of a predicate, with ``X`` as the missing left side. It matches if
+  the predicate is ``TRUE``. The predicate is a comparison (such as ``> 5``),
+  ``[ NOT ] BETWEEN``, ``[ NOT ] IN``, ``[ NOT ] LIKE``,
   ``[ NOT ] SIMILAR TO``, ``[ NOT ] LIKE_REGEX``, ``IS [ NOT ] NULL``,
   ``IS [ NOT ] DISTINCT FROM``, ``OVERLAPS`` or a quantified comparison (such as
-  ``= ANY (SELECT ...)``). It matches if the predicate is ``TRUE``.
+  ``= ANY (SELECT ...)``).
 
 A ``WHEN`` with more than one ``Y`` matches if any of them do. If any ``Y`` is
 an ``OVERLAPS`` (so ``X`` is a period, such as ``(start_date, end_date)``), then
 every ``Y`` must be.
 
-A ``?`` parameter as ``X`` gets a type that can hold every value it's compared
-with, so in ``CASE ? WHEN 1 THEN 'a' WHEN > 2.5 THEN 'b' END`` it's a
+A ``?`` parameter as ``X`` gets a type that can hold every value it is compared
+with, so in ``CASE ? WHEN 1 THEN 'a' WHEN > 2.5 THEN 'b' END`` it is a
 ``NUMERIC``.
 
 The second form (a searched ``CASE``) returns the result for the first ``WHEN``
@@ -206,8 +210,8 @@ If nothing matches, the ``ELSE`` result is returned, or ``NULL`` if there is no
 else. The results must have compatible types, and the ``CASE`` has a type that
 can hold any of them, like ``COALESCE``.
 
-``NEXT VALUE FOR`` can't be used in a ``CASE`` (or ``NULLIF`` or ``COALESCE``),
-since whether it's evaluated depends on the other values.
+You cannot use ``NEXT VALUE FOR`` in a ``CASE`` (or ``NULLIF`` or
+``COALESCE``), because the other values decide if it is evaluated.
 
 *Examples*
 
@@ -231,10 +235,10 @@ CAST
 
   X::type
 
-``CAST`` converts ``X`` to another type, see :doc:`type-conversion` for which
-conversions are allowed. ``CAST(NULL AS type)`` is a ``NULL`` of that type.
+``CAST`` converts ``X`` to a different type. See :doc:`type-conversion` for
+the conversions that are permitted. ``CAST(NULL AS type)`` is a ``NULL`` of that type.
 
-``X::type`` is the PostgreSQL shorthand for ``CAST(X AS type)``. It's a vsql
+``X::type`` is the PostgreSQL shorthand for ``CAST(X AS type)``. It is a vsql
 extension and not standard SQL, flagged with the Feature ID ``V303-01`` (see
 :doc:`sql-flagging`). Like PostgreSQL, it only applies to the value just before
 it (such as a name, a literal, a function call or anything in parentheses), so
@@ -255,7 +259,7 @@ EXISTS
 
   EXISTS ( <query> )
 
-Returns ``TRUE`` if the subquery returns any rows, otherwise ``FALSE``. It's
+Returns ``TRUE`` if the subquery returns any rows, otherwise ``FALSE``. It is
 never ``UNKNOWN``, and the subquery can have any number of columns.
 
 *Examples*
@@ -279,7 +283,7 @@ Tests if ``X`` is (or is not) ``NULL``.
 
 For a row, ``IS NULL`` is ``TRUE`` only if every value is ``NULL``, and
 ``IS NOT NULL`` is ``TRUE`` only if none of the values are ``NULL``. So a row
-that contains some ``NULL`` values is neither, and ``NOT (... IS NULL)`` isn't
+that contains some ``NULL`` values is neither, and ``NOT (... IS NULL)`` is not
 the same as ``... IS NOT NULL``.
 
 *Examples*
@@ -301,8 +305,8 @@ LIKE
 Tests if ``X`` matches the pattern ``Y``, such as to test the prefix or suffix
 of a string.
 
-Matching is always against the entire string (not a partial match) and is
-case-sensitive. You can use the following characters in ``Y``:
+The pattern always matches the full string (not a part of it), and it is
+case-sensitive. You can use these characters in ``Y``:
 
 .. list-table::
    :header-rows: 1
@@ -313,15 +317,15 @@ case-sensitive. You can use the following characters in ``Y``:
    * - ``%``
      - Matches any sequence of zero or more characters.
    * - ``_``
-     - Matches any single character.
+     - Matches any one character.
 
-``ESCAPE`` sets an escape character ``Z``, which must be exactly one character
-(otherwise a ``22019`` invalid escape character error). In ``Y``, the escape
-character followed by ``%``, ``_`` or the escape character itself matches that
-character literally. Any other use of the escape character in ``Y`` is a ``22025``
-invalid escape sequence error.
+``ESCAPE`` sets an escape character ``Z``, which must be exactly one character.
+Otherwise, it is a ``22019`` error (invalid escape character). In ``Y``, the
+escape character and then ``%``, ``_`` or the escape character matches that
+character. Any other use of the escape character in ``Y`` is a ``22025`` error
+(invalid escape sequence).
 
-A pattern that's made from a column or a parameter needs its ``%``, ``_`` and
+A pattern that is made from a column or a parameter needs its ``%``, ``_`` and
 escape characters to be escaped, so that they match only themselves.
 :ref:`LIKE_ESCAPE <functions-quoting-and-escaping:LIKE_ESCAPE>` does that, such as
 ``name LIKE LIKE_ESCAPE(prefix) || '%' ESCAPE '\'``.
@@ -346,28 +350,31 @@ ILIKE
 
   X [ NOT ] ILIKE Y [ ESCAPE Z ]
 
-``ILIKE`` is a vsql extension and not standard SQL. It's flagged with the Feature
-ID ``V302-01`` (see :doc:`sql-flagging`).
+``ILIKE`` is a vsql extension and not standard SQL. The SQL flagger shows the
+Feature ID ``V302-01`` for it (see :doc:`sql-flagging`).
 
-It's the same as `LIKE`_ (including ``%``, ``_``, ``ESCAPE`` and ``NULL``), except
-that it ignores case. Characters are the same if ``UPPER`` or ``LOWER`` makes them
-the same (see :doc:`functions-string`), so the full Unicode case mappings are used, and
-a character that ``UPPER`` and ``LOWER`` don't change (such as ``ⓐ``) only matches
-itself.
+It is the same as `LIKE`_ (also ``%``, ``_``, ``ESCAPE`` and ``NULL``), but it
+ignores case. Characters are the same if ``UPPER`` or ``LOWER`` makes them the
+same (see :doc:`functions-string`). Thus, it uses the full case maps of
+Unicode. A character that ``UPPER`` and ``LOWER`` do not change (such as
+``ⓐ``) matches only itself.
 
-With a full case mapping, one character can match several, such as ``ß`` and
-``SS``. However, the wildcards still work on the characters of ``X``, so ``ß`` is
-one character for ``_`` and a wildcard can't match part of it.
+With a full case map, one character can match more than one character, such as
+``ß`` and ``SS``. But the wildcards still work on the characters of ``X``. Thus,
+``ß`` is one character for ``_``, and a wildcard cannot match a part of it.
 
-The escape character is found in ``Y`` before ignoring case, so if ``Z`` is ``x``
-then ``X`` in ``Y`` isn't an escape character.
+vsql finds the escape character in ``Y`` before it ignores case. Thus, if ``Z``
+is ``x``, then ``X`` in ``Y`` is not an escape character.
 
-``ilike`` isn't a reserved word, so it can still be used as a name, including as
-an alias without ``AS``. It's the operator if it's between two values. One
-exception is a column named ``ADD``, ``CONNECTION``, ``CONSTRAINTS``, ``SCHEMA`` or
-``SEQUENCE`` on the left of ``ILIKE``, which needs to be in quotes (``"SEQUENCE"``).
-Also, a pattern that starts with a reserved word has to be one that can return a
-character string, such as ``UPPER`` or ``CAST``, or it's in parentheses.
+``ilike`` is not a reserved word, so you can also use it as a name (also as an
+alias without ``AS``). It is the operator if it is between two values. But
+there are two exceptions:
+
+- A column named ``ADD``, ``CONNECTION``, ``CONSTRAINTS``, ``SCHEMA`` or
+  ``SEQUENCE`` on the left of ``ILIKE`` must be in quotes (``"SEQUENCE"``).
+- A pattern that starts with a reserved word must be a function that can
+  return a character string (such as ``UPPER`` or ``CAST``), or be in
+  parentheses.
 
 *Examples*
 
@@ -393,13 +400,13 @@ MATCH
   ( X1 , X2 [ , X3 ... ] ) MATCH [ UNIQUE ] [ SIMPLE | PARTIAL | FULL ] ( <query> )
 
 Returns ``TRUE`` if a row of the subquery is equal to ``X``, otherwise
-``FALSE``. It's never ``UNKNOWN``. The subquery must have the same number of
-columns as ``X``, and their values must be comparable. With ``UNIQUE``, exactly
+``FALSE``. It is never ``UNKNOWN``. The subquery must have the same number of
+columns as ``X``, and you must be able to compare their values. With ``UNIQUE``, exactly
 one row of the subquery must be equal. The ``NULL`` values of ``X`` depend on
 the match type:
 
 - ``SIMPLE`` (the default) is ``TRUE`` if ``X`` has a ``NULL`` in any column.
-- ``PARTIAL`` only compares the columns that aren't ``NULL``, and is ``TRUE``
+- ``PARTIAL`` only compares the columns that are not ``NULL``, and is ``TRUE``
   if every column is ``NULL``.
 - ``FULL`` is ``TRUE`` if every column is ``NULL``, and ``FALSE`` if only some
   of them are.
@@ -424,19 +431,18 @@ NEXT VALUE FOR
 
   NEXT VALUE FOR X
 
-Returns the next value for a SEQUENCE called ``X``. It can be used in the
-select list of a query, or the ``VALUES`` of an :doc:`insert`, but not in a
-``VALUES`` that's a query. To get the next value on its own, select it from a
+Returns the next value for a SEQUENCE called ``X``. You can use it in the
+select list of a query, or the ``VALUES`` of an :doc:`insert`. You cannot use it
+in a ``VALUES`` that is a query. To get only the next value, select it from a
 table with one row, such as ``(VALUES 1) AS t``.
 
-All ``NEXT VALUE FOR`` expressions for the same sequence return the same value
-within a row. Each new row will get the next value. The last value of the
-session is returned by ``CURRVAL`` and ``LASTVAL`` (see
-:ref:`functions-sequences:CURRVAL`).
+In one row, all ``NEXT VALUE FOR`` expressions for the same sequence return the
+same value. Each new row gets the next value. ``CURRVAL`` and ``LASTVAL``
+return the last value of the session (see :ref:`functions-sequences:CURRVAL`).
 
-``NEXT VALUE FOR`` can't be used in a subquery (such as in ``EXISTS`` or a
-derived table), or on either side of a ``UNION``, ``EXCEPT`` or ``INTERSECT``,
-since the number of times it's evaluated depends on the query that contains it.
+You cannot use ``NEXT VALUE FOR`` in a subquery (such as in ``EXISTS`` or a
+derived table), or on a side of a ``UNION``, ``EXCEPT`` or ``INTERSECT``. This
+is because the query around it sets how many times it is evaluated.
 
 *Examples*
 
@@ -456,13 +462,13 @@ Scalar Subquery
 
   ( <query> )
 
-A subquery can be used as a value anywhere an expression can, such as in a
-comparison (``x = (SELECT MAX(x) FROM t)``), the select list or the ``SET`` of an
-``UPDATE``. It must have one column, and it's the value of that column in its
-only row. It's ``NULL`` if there are no rows, and a ``21000`` cardinality violation
-error if there is more than one row.
+You can use a subquery as a value anywhere that you can use an expression. For
+example, in a comparison (``x = (SELECT MAX(x) FROM t)``), the select list or
+the ``SET`` of an ``UPDATE``. It must have one column. Its value is the value
+of that column in its only row. It is ``NULL`` if there are no rows. More than
+one row is a ``21000`` error (cardinality violation).
 
-A subquery can't be used in a ``CHECK`` constraint, or in the argument of an
+You cannot use a subquery in a ``CHECK`` constraint, or in the argument of an
 aggregate function (such as ``MAX``).
 
 Row Subquery
@@ -472,11 +478,15 @@ Row Subquery
 
   ( <query> )
 
-A subquery with more than one column can be used as a row: in a comparison of
-rows (``(a, b) = (SELECT x, y FROM t WHERE id = 1)``), as a row compared with
-``BETWEEN``, ``IN``, ``IS DISTINCT FROM``, ``IS NULL``, ``ALL``, ``SOME`` or
-``ANY``, as the operand of a ``CASE`` (or a value it's compared with), or as a
-row of a ``VALUES``. It's the values of its only row. If there are no rows,
+You can use a subquery with more than one column as a row:
+
+- in a comparison of rows (``(a, b) = (SELECT x, y FROM t WHERE id = 1)``)
+- as a row that you compare with ``BETWEEN``, ``IN``, ``IS DISTINCT FROM``,
+  ``IS NULL``, ``ALL``, ``SOME`` or ``ANY``
+- as the operand of a ``CASE`` (or a value that it is compared with)
+- as a row of a ``VALUES``
+
+It is the values of its only row. If there are no rows,
 every value is ``NULL``, and more than one row is a ``21000`` cardinality violation
 error.
 
@@ -491,8 +501,8 @@ error.
 Correlated Subqueries
 ---------------------
 
-Any subquery (including in ``EXISTS``, ``UNIQUE``, ``IN``, ``ALL`` and
-``SOME``) can refer to the columns of the queries that contain it, such as ``t1.x`` in:
+Any subquery (also in ``EXISTS``, ``UNIQUE``, ``IN``, ``ALL`` and ``SOME``)
+can refer to the columns of the queries around it, such as ``t1.x`` in:
 
 .. code-block:: sql
 
@@ -504,16 +514,19 @@ a correlation name to tell apart the same table, such as
 ``SELECT * FROM t AS a WHERE EXISTS (SELECT * FROM t AS b WHERE b.x > a.x)``.
 
 In a grouped query (or ``HAVING``), a column of the outer query must be one of
-its ``GROUP BY`` columns. An aggregate function of only outer columns (such as
-``SELECT (SELECT MAX(t1.x) FROM t2) FROM t1``) is an aggregate of the outer
-query, so the outer query is grouped (like any other aggregate function in its
-select list) and the subquery uses the result. It can't be in the ``WHERE`` or a
-join condition of the outer query. An aggregate function that also uses a column of the subquery
-(such as ``MAX(t2.z + t1.x)``) is an aggregate of the subquery.
+its ``GROUP BY`` columns.
 
-An aggregate function without any columns in a ``VALUES`` subquery (such as
-``SELECT (VALUES COUNT(*)) FROM t``) is also an aggregate of the query that
-contains the subquery, because a ``VALUES`` doesn't have any rows to aggregate.
+An aggregate function of only outer columns (such as
+``SELECT (SELECT MAX(t1.x) FROM t2) FROM t1``) is an aggregate of the outer
+query. Thus, the outer query is grouped (like any other aggregate function in
+its select list), and the subquery uses the result. It cannot be in the
+``WHERE`` or a join condition of the outer query. An aggregate function that
+also uses a column of the subquery (such as ``MAX(t2.z + t1.x)``) is an
+aggregate of the subquery.
+
+An aggregate function without columns in a ``VALUES`` subquery (such as
+``SELECT (VALUES COUNT(*)) FROM t``) is also an aggregate of the query around
+the subquery. This is because a ``VALUES`` does not have rows to aggregate.
 
 *Examples*
 
@@ -530,71 +543,47 @@ SIMILAR TO
 
   X [ NOT ] SIMILAR TO Y [ ESCAPE Z ]
 
-Tests if ``X`` matches the similar-expression of ``Y``. The pattern for ``Y`` is
-a superset of the pattern for ``LIKE`` expressions that makes patterns closer to
-regular expressions. See :doc:`regular-expressions` for how it compares with
-``LIKE_REGEX``.
+Tests if ``X`` matches the SQL regular expression ``Y``. The pattern of ``Y`` is
+a superset of the pattern of ``LIKE``, and is more like a regular expression.
+:ref:`regular-expressions:SQL Regular Expressions` gives the syntax of the
+pattern, and :doc:`regular-expressions` compares it with ``LIKE_REGEX``.
 
-Matching is always against the entire string (not a partial match) and is
-case-sensitive. Unlike ``LIKE``, trailing spaces don't matter (the same as
-``=``), so ``'a ' SIMILAR TO 'a'`` is true. That also applies to the spaces a
-pattern can match, so ``'a' SIMILAR TO 'a_'`` is true because ``_`` can match a
-space. You can use the following characters in ``Y``:
+The pattern always matches the full string (not a part of it), and it is
+case-sensitive. Unlike ``LIKE``, the spaces at the end do not have an effect
+(the same as ``=``), so ``'a ' SIMILAR TO 'a'`` is true. This also applies to
+the spaces that a pattern can match. Thus, ``'a' SIMILAR TO 'a_'`` is true,
+because ``_`` can match a space.
+
+The characters ``[ ] ( ) | ^ - + * _ % ? {`` always have a special meaning. A
+pattern that uses them in a different way, or that is not complete (such as
+``'(a'``), is an invalid regular expression (``2201B``). The repeat counts for
+``{m}`` must be at least 1.
+
+``ESCAPE`` sets an escape character ``Z``, which must be exactly one character.
+Otherwise, it is a ``22019`` error (invalid escape character). In ``Y``, the
+escape character matches the next character, if it is one of the special
+characters or the escape character (also inside brackets). Any other use of the
+escape character is an error:
 
 .. list-table::
    :header-rows: 1
 
-   * - Operator
-     - Description
+   * - SQLSTATE
+     - Cause
 
-   * - ``%``
-     - Matches any sequence of zero or more characters.
-   * - ``_``
-     - Matches any single character.
-   * - ``|``
-     - Denotes alternation (either of two alternatives).
-   * - ``*``
-     - Repeat the previous item zero or more times.
-   * - ``+``
-     - Repeat the previous item one or more times.
-   * - ``?``
-     - Repeat the previous item zero or one time.
-   * - ``{m}``
-     - Repeat the previous item exactly m times.
-   * - ``{m,}``
-     - Repeat the previous item m or more times.
-   * - ``{m,n}``
-     - Repeat the previous item at least m and not more than n times.
-   * - ``()``
-     - Parentheses group items into a single logical item.
-   * - ``[...]``
-     - Matches any one of the characters inside the brackets, such as
-       ``[abc]``. A range of characters can be written as ``[a-z]``.
-   * - ``[^...]``
-     - Matches any one character that is not inside the brackets.
-   * - ``[...^...]``
-     - Matches any one character from before the ``^`` that is not after it,
-       such as ``[a-z^x]``.
-   * - ``[:ALPHA:]``
-     - Inside brackets, matches a character from a class: ``ALPHA``, ``UPPER``,
-       ``LOWER`` (Latin letters), ``DIGIT``, ``ALNUM``, ``SPACE`` (only the space
-       character) or ``WHITESPACE``. For example, ``[[:DIGIT:]]``.
+   * - ``2201B``
+     - The escape character is not a special character (invalid regular
+       expression).
 
-The characters ``[ ] ( ) | ^ - + * _ % ? {`` always have a special meaning. A
-pattern that uses them in any other way, or that is not complete (such as
-``'(a'``), is an invalid regular expression (``2201B``). The repeat counts
-for ``{m}`` must be at least 1.
+   * - ``2200C``
+     - The escape character is a special character (invalid use of escape
+       character).
 
-``ESCAPE`` sets an escape character ``Z``, which must be exactly one character
-(otherwise a ``22019`` invalid escape character error). In ``Y``, the escape
-character followed by one of the special characters above, or by the escape
-character itself, matches that character literally (also inside brackets). Any
-other use of the escape character is an invalid regular expression (``2201B``),
-unless the escape character is itself a special character, in which case it's a
-``2200C`` invalid use of escape character error. With ``ESCAPE ':'``, a pattern
-that has a class such as ``[:ALPHA:]`` is a ``2200B`` escape character conflict.
+   * - ``2200B``
+     - The escape character is ``:``, and the pattern has a class such as
+       ``[:ALPHA:]`` (escape character conflict).
 
-A pattern that's made from a column or a parameter needs its special characters
+A pattern that is made from a column or a parameter needs its special characters
 and escape characters to be escaped. Otherwise, a value such as ``C++`` is an
 invalid regular expression (``2201B``), and a ``%`` matches too much.
 :ref:`SIMILAR_ESCAPE <functions-quoting-and-escaping:SIMILAR_ESCAPE>` does that, such as
@@ -623,34 +612,19 @@ LIKE_REGEX
 
   X [ NOT ] LIKE_REGEX Y [ FLAG Z ]
 
-Tests if the XQuery regular expression ``Y`` matches any part of ``X``, the
-same as ``fn:matches`` in XQuery. Unlike ``SIMILAR TO``, it is true when only a
-part of ``X`` matches, so ``'banana' LIKE_REGEX 'an'`` is true, and ``'^an'``
+Tests if the XQuery regular expression ``Y`` matches a part of ``X``, the same
+as ``fn:matches`` in XQuery. Unlike ``SIMILAR TO``, it is true when only a part
+of ``X`` matches. Thus, ``'banana' LIKE_REGEX 'an'`` is true, and ``'^an'``
 anchors the match to the start of ``X``. The syntax of the regular expression is
-the one of the regex functions (see :doc:`regular-expressions`).
+the same as for the regex functions (see
+:ref:`regular-expressions:XQuery Regular Expressions`).
 
-``FLAG`` is a string of XQuery option flags:
+``FLAG`` is a string of XQuery option flags (see
+:ref:`regular-expressions:Flags`).
 
-.. list-table::
-   :header-rows: 1
-
-   * - Flag
-     - Description
-
-   * - ``i``
-     - Case-insensitive matching.
-   * - ``s``
-     - ``.`` also matches a new line character.
-   * - ``m``
-     - ``^`` and ``$`` also match at the start and end of a line.
-   * - ``x``
-     - Ignore white space in the pattern (except in a character class).
-   * - ``q``
-     - The pattern is a literal string, not a regular expression.
-
-A pattern that is not a valid XQuery regular expression is a ``2201S`` error,
-and a flag that is not an XQuery option flag is a ``2201T`` error. A ``NULL``
-value, pattern or flag makes the result ``UNKNOWN``.
+A pattern that is not a valid XQuery pattern is a ``2201S`` error. A flag that
+is not an XQuery option flag is a ``2201T`` error. A ``NULL`` value, pattern or
+flag makes the result ``UNKNOWN``.
 
 *Examples*
 
@@ -669,15 +643,15 @@ UNIQUE
   UNIQUE [ NULLS [ NOT ] DISTINCT ] ( <query> )
 
 Returns ``TRUE`` if no two rows of the subquery are equal, otherwise ``FALSE``.
-It's never ``UNKNOWN``, and the subquery can have any number of columns. Values
+It is never ``UNKNOWN``, and the subquery can have any number of columns. Values
 are equal when ``=`` is ``TRUE`` for them, so ``1.5`` and ``1.50`` are the same.
-A row that contains a ``NULL`` is never equal to another row (``NULLS
-DISTINCT``, which the SQL standard leaves for each database to choose when it
-isn't given), and it's ``TRUE`` when there are no rows.
+A row that contains a ``NULL`` is never equal to a different row
+(``NULLS DISTINCT``). The SQL standard lets each database choose this when it
+is not specified. It is ``TRUE`` when there are no rows.
 
-With ``NULLS NOT DISTINCT``, a ``NULL`` is equal to another ``NULL``, so rows
-with ``NULL`` in the same columns (and the same other values) are equal.
-``NULLS DISTINCT`` is the same as not having either.
+With ``NULLS NOT DISTINCT``, a ``NULL`` is equal to a different ``NULL``. Thus,
+rows with ``NULL`` in the same columns (and the same other values) are equal.
+``NULLS DISTINCT`` is the same as no ``NULLS`` clause.
 
 *Examples*
 

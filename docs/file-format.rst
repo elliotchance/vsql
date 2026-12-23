@@ -1418,7 +1418,7 @@ procedure, as a ``CREATE PROCEDURE`` statement:
 
 It always has the names and types of the parameters (which are ``IN``
 parameters). The body is kept as it was written, the same as the query of a
-`View Object`_, so its names are resolved again each time the procedure is
+`View Object`_. Thus, its names are resolved again each time the procedure is
 read, in the schema of the procedure.
 
 Index Object

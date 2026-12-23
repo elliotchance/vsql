@@ -285,11 +285,18 @@ fn (mut f Storage) expire_large_values(r Row, kept map[u64]bool) ! {
 // OBJECT only when it needs it. But resolve_row reads each other string now,
 // like a value in the row.
 fn (mut f Storage) resolve_row(mut r Row) !Row {
-	for v in r.data.values {
+	return f.resolve_row_unloaded(mut r, [])
+}
+
+// resolve_row_unloaded is resolve_row, but it does not read a large value of
+// a column where unloaded is true (see unloaded_columns). If vsql uses the
+// value after all, string_value reads it then.
+fn (mut f Storage) resolve_row_unloaded(mut r Row, unloaded []bool) !Row {
+	for i, v in r.data.values {
 		if v.is_large && !v.is_null {
 			mut lv := v.large_value()
 			lv.storage = unsafe { &f }
-			if v.typ.typ !in [.is_clob, .is_blob] {
+			if v.typ.typ !in [.is_clob, .is_blob] && (i >= unloaded.len || !unloaded[i]) {
 				lv.load()!
 			}
 		}

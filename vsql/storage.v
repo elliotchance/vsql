@@ -1619,8 +1619,11 @@ struct RowScanner {
 	// them (see new_row_from_bytes_needed).
 	needed []bool
 mut:
-	storage &Storage
-	iter    PageIterator
+	// unloaded tells if vsql keeps a large value of each column as a reference,
+	// because the query uses only its NULL flag (see unloaded_columns).
+	unloaded []bool
+	storage  &Storage
+	iter     PageIterator
 }
 
 // scan_rows starts a RowScanner for the rows of a table. If reverse is true, the
@@ -1649,7 +1652,7 @@ fn (mut s RowScanner) next_rows(limit int) ![]Row {
 		if s.storage.is_visible(object.tid, object.xid) {
 			mut row := new_row_from_bytes_needed(s.table, s.ids, s.needed, object.value,
 				object.tid)
-			rows << s.storage.resolve_row(mut row)!
+			rows << s.storage.resolve_row_unloaded(mut row, s.unloaded)!
 		}
 	}
 	if err := s.iter.err {

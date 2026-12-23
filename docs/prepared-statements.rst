@@ -1,19 +1,20 @@
+.. vernacular: checked
+
 Prepared Statements
 ===================
 
 .. contents::
 
-A prepared statement is parsed and validated once, but not executed. It can then
-be executed many times with different values for its dynamic parameters (each
-``?`` in the statement).
+A prepared statement is parsed and validated one time, but not executed. Then
+you can execute it many times with different values for its dynamic parameters
+(each ``?`` in the statement).
 
-A dynamic parameter is named by its position in the statement: the first ``?``
-is ``?1``, the second is ``?2``, etc. Each execution must provide a value for
-every dynamic parameter.
+The name of a dynamic parameter is its position in the statement: the first
+``?`` is ``?1``, the second is ``?2``, and so on. Each execution must give a
+value for every dynamic parameter.
 
-In V, the ``Connection`` provides a ``prepare()`` function, and the statement
-it returns is executed with ``query()`` (see
-:ref:`language-v:Prepared Statements`):
+In V, the ``Connection`` has a ``prepare()`` function. ``query()`` executes the
+statement that it returns (see :ref:`language-v:Prepared Statements`):
 
 .. code-block:: v
 
@@ -29,31 +30,32 @@ it returns is executed with ``query()`` (see
    	}
    }
 
-A connection also keeps up to 256 of the statements that it has parsed (each up
-to 4096 bytes, and preferring the ones that run again), so ``prepare()`` and
-``query()`` don't parse the same text again. Only the parsing is kept: a
-statement is still planned each time it's executed, so it always uses the current tables and indexes. That's why a
-statement that runs many times is faster with dynamic parameters than with
-literal values, which make each text different.
+A connection also keeps a maximum of 256 of the statements that it parsed
+(each with a maximum of 4096 bytes). It prefers the statements that run again.
+Thus, ``prepare()`` and ``query()`` do not parse the same text again. Only the
+result of the parse is kept. A statement is still planned each time that it is
+executed, so it always uses the current tables and indexes. Thus, a statement
+that runs many times is faster with dynamic parameters than with literal
+values, which make each text different.
 
 A prepared statement can also say which features outside of Core SQL it uses,
 see :doc:`sql-flagging`.
 
 The tables and columns that a query, ``INSERT``, ``UPDATE``, ``DELETE`` or
-``DECLARE CURSOR`` uses must exist when it's prepared. Otherwise ``prepare()``
-returns the error (such as ``42P01`` for a table that doesn't exist), even if
-the statement wouldn't touch any rows. A schema statement (such as ``CREATE
-TABLE``) is only checked when it's executed, so a statement that uses the table
-it creates can only be prepared after it's been executed. The names are found
-again each time the statement is executed, so if a table is dropped, the
-prepared statement returns an error until the table is created again. Other
-errors (such as data types that don't match) are only returned when the
-statement is executed, since they can depend on the values of its dynamic
-parameters.
+``DECLARE CURSOR`` uses must exist when it is prepared. Otherwise,
+``prepare()`` returns the error (such as ``42P01`` for a table that does not
+exist), also if the statement would not touch rows. A schema statement (such as
+``CREATE TABLE``) is checked only when it is executed. Thus, you can prepare a
+statement that uses the table that it creates only after it was executed.
 
-``parse()`` returns a statement that's only been parsed, so its names are only
-resolved when it's executed (which is what ``query()`` on the ``Connection``
-does).
+The names are found again each time that the statement is executed. Thus, if a
+table is dropped, the prepared statement returns an error until the table is
+created again. Other errors (such as data types that do not match) are returned
+only when the statement is executed, because they can depend on the values of
+its dynamic parameters.
+
+``parse()`` returns a statement that is only parsed, so its names are resolved
+only when it is executed (``query()`` on the ``Connection`` does this).
 
 A statement can have many dynamic parameters. This is also what
 the :doc:`C library <language-c>` uses for ``SQLPrepare`` and ``SQLBindParameter``:
@@ -72,9 +74,9 @@ A missing value is an error ``42P02``.
 Numbered Parameters
 -------------------
 
-A dynamic parameter can also be written as ``$n``, as in PostgreSQL, where
-``$1`` is ``?1``, ``$2`` is ``?2``, etc. Unlike ``?``, the same ``$n`` can be
-used more than once, and each one is the same value:
+You can also write a dynamic parameter as ``$n``, as in PostgreSQL, where
+``$1`` is ``?1``, ``$2`` is ``?2``, and so on. Unlike ``?``, you can use the
+same ``$n`` more than one time, and each one is the same value:
 
 .. code-block:: v
    :force:
@@ -86,21 +88,21 @@ used more than once, and each one is the same value:
    	'?2': vsql.new_boolean_value(true)
    })!
 
-Its data type is determined the same way as a ``?`` (see `Data Types`_), from
-where it's first used. ``$n`` isn't standard SQL, so it's flagged as ``V304-01``
-(see :doc:`sql-flagging`). A statement can't use both ``?`` and ``$n`` (a
+Its data type comes from where it is first used, the same as a ``?`` (see
+`Data Types`_). ``$n`` is not standard SQL, so the SQL flagger shows
+``V304-01`` for it (see :doc:`sql-flagging`). A statement cannot use both ``?`` and ``$n`` (a
 ``42601`` error), and ``n`` must be from 1 to 65535. There can be gaps, such as
 a statement with only ``$2``, but it still needs a value for ``?1``.
 
-A dynamic parameter can't be used where SQL only allows a literal, such as the
-row count of ``OFFSET`` and ``FETCH FIRST``.
+You cannot use a dynamic parameter where SQL permits only a literal, such as
+the row count of ``OFFSET`` and ``FETCH FIRST``.
 
 Data Types
 ----------
 
-The data type of each dynamic parameter is determined from where it's used
-when the statement is prepared, and the value it's given is cast to that type
-(like a ``CAST``). For example:
+When the statement is prepared, the data type of each dynamic parameter comes
+from where it is used. Its value is cast to that type (like a ``CAST``). For
+example:
 
 - ``x = ?``, ``x IN (?, ?)`` and ``x BETWEEN ? AND ?`` have the type of ``x``.
 - ``INSERT INTO t (x) VALUES (?)`` and ``UPDATE t SET x = ?`` have the type of
@@ -114,35 +116,38 @@ when the statement is prepared, and the value it's given is cast to that type
   a ``BOOLEAN``.
 - A value in a ``VALUES``, ``CASE``, ``COALESCE`` or ``NULLIF`` has the type of
   the other values.
-- The argument of a function has the type of its parameter, if it's the only
+- The argument of a function has the type of its parameter, if it is the only
   function with that name and number of arguments.
 
 So ``'42'`` can be the value for ``x = ?`` when ``x`` is an ``INTEGER``, and a
-value that can't be cast (such as ``'abc'``) is an error. A value of a type
+value that cannot be cast (such as ``'abc'``) is an error. A value of a type
 that can never be cast to that type (such as a ``DOUBLE PRECISION`` for a
 ``DATE``) is a restricted data type attribute violation (``07006``).
 
-Like any ``CAST``, a character or binary string that's too long for the type is
-cut to its length with a warning (``01004``, string data, right truncation). So
-a value for ``INSERT INTO t (x) VALUES (?)`` that's too long for ``x`` is cut
-before it's stored, rather than being the error (``22001``) of a store
-assignment, which is what the same value as a literal would be, and ``x = ?``
-only compares the start of a value that's too long (ISO/IEC 9075-2:2023, 20.11,
-General Rules, 6.c.ii.2.B and 6.13, General Rules, 11 to 13).
+Like any ``CAST``, a character or binary string that is too long for the type is
+cut to its length with a warning (``01004``, string data, right truncation)
+(ISO/IEC 9075-2:2023, 20.11, General Rules, 6.c.ii.2.B and 6.13, General
+Rules, 11 to 13). Thus:
 
-The type of a dynamic parameter is returned by ``dynamic_parameter_type()``:
+- A value for ``INSERT INTO t (x) VALUES (?)`` that is too long for ``x`` is
+  cut before it is stored. The same value as a literal is the ``22001`` error
+  of a store assignment.
+- ``x = ?`` compares only the start of a value that is too long.
+
+``dynamic_parameter_type()`` returns the type of a dynamic parameter:
 
 .. code-block:: v
 
    mut stmt := db.prepare('SELECT * FROM people WHERE age > ?')!
    println(stmt.dynamic_parameter_type(1)?) // INTEGER
 
-A dynamic parameter whose type can't be determined is a syntax error (``42601``)
-when the statement is prepared, such as ``VALUES ?``, ``SELECT ?``, ``ABS(?)``
-or both of the dynamic parameters in ``? + ?``. Use a ``CAST`` to give it a
-type, such as ``SELECT CAST(? AS INTEGER)``.
+If vsql cannot find the type of a dynamic parameter, it is a syntax error
+(``42601``) when the statement is prepared. Examples are ``VALUES ?``,
+``SELECT ?``, ``ABS(?)`` and the two dynamic parameters in ``? + ?``. To give
+it a type, use a ``CAST``, such as ``SELECT CAST(? AS INTEGER)``.
 
 Only a query, ``INSERT``, ``UPDATE``, ``DELETE``, ``SET SCHEMA``,
-``SET CATALOG`` and ``SET NAMES`` are checked like this when they're prepared.
-A dynamic parameter in any other statement, or in a statement that can't be checked yet (such as one from ``parse()`` that uses a
-table that doesn't exist yet), has the data type of its value.
+``SET CATALOG`` and ``SET NAMES`` are checked like this when they are prepared.
+A dynamic parameter in any other statement has the data type of its value. This
+is also true for a statement that vsql cannot check yet (such as one from
+``parse()`` that uses a table that does not exist yet).

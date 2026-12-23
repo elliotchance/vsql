@@ -1,15 +1,17 @@
+.. vernacular: checked
+
 Cursors
 =======
 
 A cursor reads the rows of a query one at a time, and can change (or delete)
-the row that it's on.
+the row that it is on.
 
 .. contents::
 
 Statements
 ----------
 
-A cursor is used with these statements, each of which has its own page:
+You use a cursor with these statements. Each statement has its own page:
 
 - :doc:`declare-cursor` names a query, and decides whether the cursor is
   ``SCROLL``, ``WITH HOLD`` and updatable.
@@ -22,22 +24,21 @@ A cursor is used with these statements, each of which has its own page:
   that the cursor is on, and a positioned :doc:`update`
   (``UPDATE ... WHERE CURRENT OF``) changes it.
 
-The SQL standard only allows these statements in an SQL-client module (such as
-a C program, see :doc:`sql-client-modules`). Running them directly is a vsql
-extension (see :doc:`sql-flagging`), so ``FETCH`` returns the row instead of putting its
-values into variables.
+The SQL standard permits these statements only in an SQL-client module (such
+as a C program, see :doc:`sql-client-modules`). To run them directly is a vsql
+extension (see :doc:`sql-flagging`). Thus, ``FETCH`` returns the row, and does
+not put its values into variables.
 
-A cursor belongs to the connection. It's closed when the transaction ends, and
-a statement outside of a transaction is its own transaction, so a cursor is
-usually used inside of ``START TRANSACTION``. A ``WITH HOLD`` cursor stays open
+A cursor belongs to the connection. It is closed when the transaction ends. A
+statement outside of a transaction is its own transaction. Thus, you usually
+use a cursor inside of ``START TRANSACTION``. A ``WITH HOLD`` cursor stays open
 after a ``COMMIT``, but not after a ``ROLLBACK``.
 
 SQL/CLI
 -------
 
-In the SQL/CLI (see :doc:`language-c`), the cursor of a query is named by
-``SQLSetCursorName`` (or ``SQLGetCursorName`` returns the name that it was
-given). Another statement of the connection can change the cursor's current row
+In the SQL/CLI (see :doc:`language-c`), ``SQLSetCursorName`` gives a name to
+the cursor of a query (and ``SQLGetCursorName`` returns its name). Another statement of the connection can change the cursor's current row
 (the ``SQL_ATTR_CURRENT_OF_POSITION`` row of the rowset) with a positioned
 ``DELETE`` or ``UPDATE``:
 
@@ -51,17 +52,17 @@ given). Another statement of the connection can change the cursor's current row
 
 The query can end with ``FOR READ ONLY`` or ``FOR UPDATE [ OF <column_name> ,
 ... ]``, which is used like it is in a ``DECLARE CURSOR``. Without one, the
-cursor is updatable if its query is (``SQL_ATTR_CURSOR_SCROLLABLE`` doesn't
-change that). A query that isn't executed by the SQL/CLI (or an SQL-client
-module) can't have one (``42601``).
+cursor is updatable if its query is (``SQL_ATTR_CURSOR_SCROLLABLE`` does not
+change that). Only a query that the SQL/CLI (or an SQL-client module) runs can
+have one. Otherwise, it is a ``42601`` error.
 
-The cursor must have been opened before the positioned statement is prepared
-or executed. A closed cursor still exists, so a positioned statement is
-``24000`` (invalid cursor state) until the cursor is destroyed. A prepared
-positioned statement stays prepared if the cursor is closed and opened again,
-but it's destroyed with the cursor (by preparing or executing another statement
-on ``stmt``, or freeing it), after which ``SQLExecute`` is a function sequence
-error.
+You must open the cursor before you prepare or execute the positioned
+statement. A closed cursor still exists, so a positioned statement is
+``24000`` (invalid cursor state) until the cursor is destroyed. A positioned
+statement that is prepared stays prepared if the cursor is closed and opened
+again. But it is destroyed with the cursor (when you prepare or execute a
+different statement on ``stmt``, or free it). After that, ``SQLExecute`` is a
+function sequence error.
 
 The cursor is holdable unless ``SQL_ATTR_CURSOR_HOLDABLE`` is
 ``SQL_NONHOLDABLE``.

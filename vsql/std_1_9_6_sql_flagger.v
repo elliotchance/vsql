@@ -289,6 +289,7 @@ import arrays
 // - V404-26: LEVENSHTEIN.
 // - V404-27: SOUNDEX.
 // - V404-28: FORMAT.
+// - V404-29: UNQUOTE_IDENT.
 //
 // V405: Aggregate functions.
 // - V405-01: MODE() WITHIN GROUP.
@@ -666,6 +667,7 @@ const vsql_similar_escape = 'V404-25'
 const vsql_levenshtein = 'V404-26'
 const vsql_soundex = 'V404-27'
 const vsql_format = 'V404-28'
+const vsql_unquote_ident = 'V404-29'
 const vsql_mode = 'V405-01'
 const vsql_product = 'V405-02'
 const vsql_median = 'V405-03'

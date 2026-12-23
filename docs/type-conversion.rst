@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Type Conversion
 ===============
 
@@ -6,14 +8,14 @@ Type Conversion
 A value is converted from one type to another in four ways:
 
 1. An explicit ``CAST`` (`Explicit Casts`_).
-2. Storing a value in a column, with ``INSERT`` or ``UPDATE``, which is called
-   a *store assignment* (`Store Assignment`_).
-3. Combining the values of a ``UNION``, ``CASE``, ``VALUES``, ``COALESCE`` and
-   so on into one type (`Combined Types`_).
+2. A value that is stored in a column, with ``INSERT`` or ``UPDATE``. The name
+   of this is *store assignment* (`Store Assignment`_).
+3. The values of a ``UNION``, ``CASE``, ``VALUES``, ``COALESCE`` (and others)
+   that become one type (`Combined Types`_).
 4. Arithmetic between different numeric types (`Expressions`_).
 
-There's no other implicit conversion. In particular, a character string is
-never converted to a number or a datetime (or the other way around) unless it's
+There is no other implicit conversion. In particular, a character string is
+never converted to a number or a datetime (or the other way around) unless it is
 cast.
 
 Explicit Casts
@@ -118,17 +120,17 @@ Explicit Casts
 A ``JSON`` can only be cast to a ``JSON``. A character string is made into a
 ``JSON`` by ``JSON(text)``, which parses it (see :doc:`json`).
 
-A cast that isn't in the table is a ``42846`` error when the statement is
+A cast that is not in the table is a ``42846`` error when the statement is
 prepared, even if there are no rows. A cast that is in the table can still fail
-for a value that doesn't fit:
+for a value that does not fit:
 
-- A number that's out of range for the target is a ``22003`` error. Digits
+- A number that is out of range for the target is a ``22003`` error. Digits
   after the scale of the target are truncated, not rounded, so
   ``CAST(2.9 AS INTEGER)`` is ``2``.
-- A character string cast to a number, ``BOOLEAN``, datetime or interval has
-  its leading and trailing spaces removed, and the rest must be a literal of
-  that type, or it's a ``22018`` (or ``22007`` for a datetime, ``22006`` for an
-  interval) error.
+- When you cast a character string to a number, ``BOOLEAN``, datetime or
+  interval, the spaces at the start and end are removed. The rest must be a
+  literal of that type. Otherwise, it is a ``22018`` error (``22007`` for a
+  datetime, ``22006`` for an interval).
 - A number, ``BOOLEAN``, datetime or interval cast to a character string is its
   literal, which must fit (``22001``, or ``22018`` for a ``BOOLEAN``).
 - A character string cast to a shorter character string is truncated, with a
@@ -156,24 +158,45 @@ The details of each kind of cast are on the pages for the types:
 Store Assignment
 ----------------
 
-A value that's stored in a column (by ``INSERT``, ``UPDATE`` or a ``DEFAULT``)
-is converted to the type of the column. It's the same as a ``CAST``, except:
+A value that is stored in a column (by ``INSERT``, ``UPDATE`` or a ``DEFAULT``)
+is converted to the type of the column. It is the same as a ``CAST``, but:
 
-- A numeric column only accepts a number, and a character string column
-  doesn't accept a number. A binary string, a ``BOOLEAN``, a datetime and an
-  interval column only accept the same kind of value: a ``DATE``, ``TIME`` or
-  ``TIMESTAMP`` (with or without a time zone) in the same one of those, and a
-  year-month or day-time interval in the same kind of interval. A datetime,
-  interval or binary string also can't be stored in any other kind of column.
-  A ``JSON`` column only accepts a ``JSON``, and a ``JSON`` can't be stored in
-  any other kind of column. Anything else is a ``42846`` error, so a string
-  must be cast to a number or a date (or parsed with ``JSON``) before it's
-  stored.
-- A character string that's too long is a ``22001`` error, rather than a
-  warning, unless the extra characters are all spaces, which are removed.
+- A column accepts only some kinds of value:
 
-A number with more digits after the point than the column allows is truncated
-(towards zero), and it's only an error if what's left is out of range:
+  .. list-table::
+    :header-rows: 1
+
+    * - Column
+      - Accepts
+
+    * - Number
+      - A number.
+
+    * - Character string
+      - A character string or a ``BOOLEAN``.
+
+    * - Binary string
+      - A binary string.
+
+    * - ``BOOLEAN``
+      - A ``BOOLEAN``.
+
+    * - ``DATE``, ``TIME`` or ``TIMESTAMP``
+      - The same one of those three (with or without a time zone).
+
+    * - Interval
+      - An interval of the same kind (year-month or day-time).
+
+    * - ``JSON``
+      - A ``JSON``.
+
+  Anything else is a ``42846`` error. Thus, cast a string to a number or a
+  date (or parse it with ``JSON``) before you store it.
+- A character string that is too long is a ``22001`` error, not a warning. But
+  if the extra characters are all spaces, they are removed.
+
+A number with more digits after the point than the column is truncated
+(towards zero). It is an error only if the value that stays is out of range:
 
 .. code-block:: sql
 
@@ -207,17 +230,17 @@ the same way (see :ref:`prepared-statements:Data Types`).
 Combined Types
 --------------
 
-When several values make one result, they're all converted to one type, which
-is worked out from all of their types when the statement is prepared:
+When many values make one result, they all change to one type. vsql finds
+this type from all of their types when it prepares the statement:
 
 - Each column of a ``VALUES`` with more than one row.
 - Each column of a ``UNION``, ``EXCEPT`` or ``INTERSECT``.
 - The results of a ``CASE``, and the values of ``COALESCE``, ``NULLIF``,
   ``GREATEST`` and ``LEAST``.
 
-The types must be the same kind, by the same groups as a store assignment,
-except that all numbers (including a ``DECFLOAT``) can be combined. Otherwise
-it's a ``42804`` error:
+The types must be the same kind, in the same groups as a store assignment.
+But all numbers (also a ``DECFLOAT``) go together. Otherwise, it is a ``42804``
+error:
 
 .. code-block:: sql
 
@@ -231,19 +254,19 @@ The combined type of each kind is:
   ``INTEGER`` needs 10 digits). Integers of different sizes are the largest
   of them.
 - **Approximate numbers:** a ``DOUBLE PRECISION`` if any of them is an
-  approximate number, or a ``REAL`` if they're all ``REAL``.
+  approximate number, or a ``REAL`` if they are all ``REAL``.
 - **DECFLOAT:** a ``DECFLOAT`` if any of them is, with the largest precision of
   the ``DECFLOAT`` values.
-- **Character strings:** the longest length. It's a ``CHARACTER LARGE OBJECT``
+- **Character strings:** the longest length. It is a ``CHARACTER LARGE OBJECT``
   if any of them is, otherwise a ``CHARACTER VARYING`` if any of them is,
   otherwise a ``CHARACTER``, which is padded with spaces.
 - **Binary strings:** the same as character strings, with ``BINARY LARGE
   OBJECT``, ``BINARY VARYING`` and ``BINARY``.
 - **Datetimes:** the largest fractional seconds precision, with a time zone if
-  any of them has one. A ``DATE``, ``TIME`` and ``TIMESTAMP`` can't be
-  combined with each other.
+  any of them has one. A ``DATE``, ``TIME`` and ``TIMESTAMP`` cannot go
+  together.
 - **Intervals:** from the first start field to the last end field.
-- **JSON:** a ``JSON``, which can't be combined with any other type.
+- **JSON:** a ``JSON``, which cannot go together with any other type.
 
 .. code-block:: sql
 
@@ -276,14 +299,14 @@ The combined type of each kind is:
 Expressions
 -----------
 
-Arithmetic between two different numeric types converts them to one type, such
-as an ``INTEGER`` and a ``BIGINT`` to a ``BIGINT``, or an exact and an
-approximate number to a ``DOUBLE PRECISION``. The result type of each
+Arithmetic between two different numeric types converts them to one type. For
+example, an ``INTEGER`` and a ``BIGINT`` become a ``BIGINT``. An exact and an
+approximate number become a ``DOUBLE PRECISION``. The result type of each
 operation is explained in :doc:`numbers`, and of datetime arithmetic in
 :ref:`dates-times:Datetime Arithmetic`.
 
-Any two numbers can be compared, whatever their types. Values of any other
-kind can only be compared with the same kind, so ``1 = '1'`` and
+You can compare any two numbers, of any types. You can compare a value of a
+different kind only with a value of the same kind. Thus, ``1 = '1'`` and
 ``DATE '2020-01-01' = '2020-01-01'`` are ``42883`` errors:
 
 .. code-block:: sql
@@ -304,6 +327,6 @@ Notes
    number is the value of that field.
 
 .. [2] See the table in :ref:`dates-times:Casting`. A ``DATE`` and a ``TIME``
-   can't be cast to each other.
+   cannot be cast to each other.
 
 .. [3] Only to an interval of the same kind (year-month or day-time).

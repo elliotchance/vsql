@@ -357,7 +357,9 @@ jobs:
           - arch: arm64
             name: ARM64
             v_arch: arm64
-            runner: macos-latest
+            # macos-latest (macOS 26) often had no free runner, and GitHub
+            # then cancelled the job. macOS 15 is a different pool of runners.
+            runner: macos-15
             max_run_time: 100
             # With -O2, it took as long to build the tests as it saved in
             # running them. -O1 builds quicker.

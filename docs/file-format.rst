@@ -1408,8 +1408,8 @@ reads the function, in the schema of the function.
 Procedure Object
 ----------------
 
-A Procedure Object (has the ``J`` prefix, followed by the name of the
-procedure, as it is written in a key, such as ``PUBLIC.RAISE``) contains an SQL
+A Procedure Object has the ``J`` prefix, followed by the name of the procedure,
+as it is written in a key, such as ``PUBLIC.RAISE``. It contains an SQL
 procedure, as a ``CREATE PROCEDURE`` statement:
 
 .. code-block:: sql

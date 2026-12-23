@@ -2426,11 +2426,12 @@ SQLRETURN SQLTables(
  *
  * A function with the same name and parameter types as a function that already
  * exists is an error 42723. A statement that is not valid SQL is an error
- * 42601. Examples are a statement without LANGUAGE C or NO SQL, or with a
- * characteristic two times. A valid statement that vsql does not support is an
- * error 0A000. Examples are a different LANGUAGE, CONTAINS SQL, READS SQL DATA,
- * MODIFIES SQL DATA, PARAMETER STYLE GENERAL, DETERMINISTIC, SPECIFIC, or a
- * schema other than VSQL. You cannot run CREATE FUNCTION as a statement
+ * 42601. Examples are a statement without ``LANGUAGE C`` or ``NO SQL``, or
+ * with a characteristic two times. A valid statement that vsql does not
+ * support is an error 0A000. Examples are a different ``LANGUAGE``,
+ * ``CONTAINS SQL``, ``READS SQL DATA``, ``MODIFIES SQL DATA``,
+ * ``PARAMETER STYLE GENERAL``, ``DETERMINISTIC``, ``SPECIFIC``, or a schema
+ * other than ``VSQL``. You cannot run ``CREATE FUNCTION`` as a statement
  * (0A000), because it has no C function.
  *
  * Each time a statement calls the SQL function, vsql calls the C function on

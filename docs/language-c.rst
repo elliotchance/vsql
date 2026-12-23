@@ -1,22 +1,22 @@
+.. vernacular: checked
+
 C/C++
 =====
 
-C and C++ programs use libvsql, a shared library that provides the routines of
-the SQL/CLI (ISO/IEC 9075-3, the "Call-Level Interface"). Since it's a C
-library, it can also be used from any other language that can call C
-functions.
+C and C++ programs use libvsql, a shared library that gives the routines of the
+SQL/CLI (ISO/IEC 9075-3, the "Call-Level Interface"). It is a C library. Thus,
+all languages that can call C functions can also use it.
 
-Every routine, type and constant is documented in :doc:`libvsql.h`, which is
-generated from the comments of
+:doc:`libvsql.h` documents each routine, type and constant. That page comes
+from the comments of
 `libvsql.h <https://github.com/elliotchance/vsql/blob/main/libvsql/libvsql.h>`_.
-That includes threads (see :ref:`libvsql.h:Threads`), transactions (see
+It includes threads (see :ref:`libvsql.h:Threads`), transactions (see
 :c:func:`SQLEndTran`), :ref:`custom functions <libvsql.h:Custom functions>`
-and :ref:`virtual tables <libvsql.h:Virtual tables>`. The routines that are
-supported so far are listed in :doc:`sql-compliance-9075-3`.
+and :ref:`virtual tables <libvsql.h:Virtual tables>`.
+:doc:`sql-compliance-9075-3` shows the routines that vsql has at this time.
 
-A C program can also have its SQL embedded in its source (see
-:doc:`embedded-sql-c`), or written in SQL-client modules (see
-:doc:`sql-client-modules`).
+A C program can also embed its SQL in its source (see :doc:`embedded-sql-c`),
+or have its SQL in SQL-client modules (see :doc:`sql-client-modules`).
 
 .. toctree::
    :maxdepth: 1
@@ -30,28 +30,50 @@ A C program can also have its SQL embedded in its source (see
 Download
 --------
 
-Download a release (see :doc:`install`). It has the library in ``lib/``
-(``libvsql.dylib`` on macOS, ``libvsql.so`` on Linux) or, on Windows, in
-``bin/`` next to ``vsql.exe`` (``libvsql.dll``). Its header is
-``include/libvsql.h``, and there's an example (``example.c``) in the top
-folder. ``bin/``, ``include/`` and ``lib/`` are the usual layout of an install
-prefix, so the folder can be copied into one, such as ``/usr/local``.
+Download a release (see :doc:`install`). It has these files:
+
+.. list-table::
+  :header-rows: 1
+
+  * - File
+    - What it is
+
+  * - ``lib/libvsql.dylib``
+    - The library on macOS
+
+  * - ``lib/libvsql.so``
+    - The library on Linux
+
+  * - ``bin/libvsql.dll``
+    - The library on Windows, next to ``vsql.exe``
+
+  * - ``bin/libvsql.dll.a``
+    - The import library on Windows, for MinGW
+
+  * - ``include/libvsql.h``
+    - The header of the library
+
+  * - ``example.c``
+    - An example program (see `Example`_)
+
+``bin/``, ``include/`` and ``lib/`` are the usual layout of an install prefix.
+Thus, you can copy the folder into a prefix, such as ``/usr/local``.
 
 Build
 -----
 
-To build it from C for another platform, or without V, use the amalgamation
-(see :ref:`install:Amalgamation`) and run ``make libvsql``.
+To build libvsql from C for a different platform, or without V, use the
+amalgamation (see :ref:`install:Amalgamation`) and run ``make libvsql``.
 
-To build it from the repository instead, run ``make libvsql``. That creates
-``bin/libvsql.dylib`` (or ``bin/libvsql.so`` or ``bin/libvsql.dll``), and the
+To build libvsql from the repository, run ``make libvsql``. This makes
+``bin/libvsql.dylib`` (or ``bin/libvsql.so`` or ``bin/libvsql.dll``). The
 header is ``libvsql/libvsql.h``.
 
 Example
 -------
 
-``example.c`` is ``examples/simple.v`` (a :doc:`V <language-v>` program),
-written against libvsql:
+``example.c`` does the same as ``examples/simple.v`` (a
+:doc:`V <language-v>` program), with the routines of libvsql:
 
 .. literalinclude:: ../libvsql/example.c
    :language: c
@@ -70,23 +92,23 @@ Or as C++ with:
    c++ -x c++ example.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o example
    ./example
 
-The ``-rpath`` is where the program looks for the library when it runs. Leave
-it out if the library is installed somewhere the system already looks, such as
-``/usr/local/lib``.
+The ``-rpath`` is where the program finds the library when it runs. If the
+library is in a folder that the system searches, such as ``/usr/local/lib``,
+do not use ``-rpath``.
 
-On Windows, compile it with MinGW (``gcc``, or ``g++ -x c++``), which links
-against the import library ``libvsql.dll.a`` (next to ``libvsql.dll``), and
-leave out the ``-rpath``. Windows has no rpath, so the program finds
-``libvsql.dll`` in its own folder or on the ``PATH``:
+On Windows, compile it with MinGW (``gcc``, or ``g++ -x c++``), without
+``-rpath``. MinGW links it with the import library ``libvsql.dll.a`` (next to
+``libvsql.dll``). Windows does not have an rpath. Thus, the program finds
+``libvsql.dll`` in its folder or on the ``PATH``:
 
 .. code-block:: sh
 
    gcc example.c -Iinclude -Lbin -lvsql -o bin/example.exe
    bin/example.exe
 
-The release doesn't have an import library (``libvsql.lib``) for MSVC.
+The release does not have an import library (``libvsql.lib``) for MSVC.
 
-Either way, it outputs:
+On all platforms, it shows:
 
 .. code-block:: text
 

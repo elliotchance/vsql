@@ -118,9 +118,10 @@ error in these places:
 
 - a ``CAST`` to SQL_CHARACTER
 - a literal of SQL_CHARACTER
-- a value that is stored in a column of SQL_CHARACTER A literal without an introducer
-has the character set of :doc:`set-names` (or of the module, see
-:doc:`sql-client-modules`).
+- a value that is stored in a column of SQL_CHARACTER
+
+A literal without an introducer has the character set of :doc:`set-names` (or
+of the module, see :doc:`sql-client-modules`).
 
 A column has the character set of its type (the ``DEFAULT CHARACTER SET`` of
 its schema if it does not have a ``CHARACTER SET``, see :doc:`create-schema`,

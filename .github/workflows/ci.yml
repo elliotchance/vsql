@@ -348,6 +348,8 @@ jobs:
           - arch: x86-64
             name: x86-64
             v_arch: amd64
+            other_arch: arm64
+            other_v_arch: arm64
             runner: macos-15-intel
             # The Intel runner is about three times slower than the others.
             max_run_time: 250
@@ -357,6 +359,8 @@ jobs:
           - arch: arm64
             name: ARM64
             v_arch: arm64
+            other_arch: x86-64
+            other_v_arch: amd64
             # macos-latest (macOS 26) often had no free runner, and GitHub
             # then cancelled the job. macOS 15 is a different pool of runners.
             runner: macos-15
@@ -421,6 +425,33 @@ jobs:
         with:
           name: release-macos-${{ matrix.arch }}
           path: vsql-*-macos-${{ matrix.arch }}.zip
+
+      # The job of the other architecture sometimes gets no runner, and then
+      # the release would have no zip for it. So each job also builds the zip
+      # of the other architecture (see TARGET_ARCH in the Makefile), which the
+      # release job uses only when that job has no zip of its own. It's built
+      # after the tests have passed here, from the same source. Its tests can't
+      # run here: only Apple silicon can run the other architecture (with
+      # Rosetta), and it then runs just the hello test.
+      - name: Build the other architecture
+        run: |
+          rm -rf amalgamation/stamp amalgamation/bin bin/vsql bin/libvsql.dylib vsql-*.zip
+          .github/workflows/set_version.sh
+          make -j2 bin/vsql libvsql TARGET_ARCH=${{ matrix.other_v_arch }}
+          arch=${{ matrix.other_v_arch == 'amd64' && 'x86_64' || 'arm64' }}
+          test "$(lipo -archs bin/vsql)" = $arch
+          test "$(lipo -archs bin/libvsql.dylib)" = $arch
+          if arch -$arch /usr/bin/true 2> /dev/null; then
+            .github/workflows/hello-test.sh bin/vsql
+          fi
+          make release VERSION=${GITHUB_REF##*/} TARGET_ARCH=${{ matrix.other_v_arch }}
+          git checkout vsql/version.v
+
+      - name: Upload zip of the other architecture
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallback-macos-${{ matrix.other_arch }}
+          path: vsql-*-macos-${{ matrix.other_arch }}.zip
 
   # Windows runs the same tests as the other OSs, with the binaries built with
   # MinGW (the Makefile uses bin/vsql.exe for the tests there).
@@ -575,6 +606,12 @@ jobs:
   # too, and adds the zips that are missing (uploading replaces a zip that's
   # already there).
   #
+  # Each macOS job also builds the zip of the other architecture
+  # (fallback-macos-*), which is published only when the job of that
+  # architecture has no zip. That zip is not tested, but macOS then has a
+  # release for both architectures. When the failed job passes later, its zip
+  # replaces it.
+  #
   # The amalgamation is the C for vsql and libvsql, so that they can be built
   # without V (see scripts/amalgamation.sh). vsql.c and libvsql.c have the C
   # from each OS and architecture (amalgamation/generated/ in each job), which
@@ -624,6 +661,12 @@ jobs:
         run: |
           shopt -s nullglob
           zips=(vsql-*-amalgamation.zip release-*/vsql-*.zip)
+          for zip in fallback-*/vsql-*.zip; do
+            if [ ! -e "release-${zip#fallback-}" ]; then
+              echo "::warning::$(basename "$zip") was built on the other architecture and isn't tested"
+              zips+=("$zip")
+            fi
+          done
           if [ ${#zips[@]} -eq 0 ]; then
             echo "::error::No job passed, so there's nothing to release"
             exit 1

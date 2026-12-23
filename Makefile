@@ -75,6 +75,19 @@ SOURCES = $(filter-out vsql/all_test.v,$(wildcard vsql/*.v vsql/*.c cmd/vsql-cli
 AMALGAMATION_FILES = amalgamation/Makefile amalgamation/gc.h amalgamation/libvsql.exports amalgamation/libvsql.map
 AMALGAMATION_SOURCES = $(SOURCES) $(wildcard libvsql/*.v libvsql/lib/*.v) libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c scripts/amalgamation.sh scripts/amalgamation-merge.py $(AMALGAMATION_FILES)
 
+# TARGET_ARCH (arm64 or amd64) builds the binaries for the other architecture
+# on macOS, where the C compiler can build for both: V generates the C for that
+# architecture, and "-arch" makes the C compiler build it. The other
+# architecture can't run the tests (only Apple silicon runs both), so CI uses
+# it just for a release zip to use when the job of that architecture got no
+# runner (see ci.yml). Remove amalgamation/stamp and bin/ before the
+# architecture changes.
+TARGET_ARCH =
+ifneq ($(TARGET_ARCH),)
+export VSQL_TARGET_ARCH = $(TARGET_ARCH)
+export CC = cc -arch $(if $(filter amd64,$(TARGET_ARCH)),x86_64,arm64)
+endif
+
 amalgamation: amalgamation/stamp
 
 # A build from a git checkout has the version from "git describe" (such as
@@ -171,7 +184,7 @@ amalgamation-test: amalgamation $(VSQL_BIN) $(LIBVSQL)
 # bin/, include/ and lib/ are the usual layout of an install prefix (such as
 # /usr/local), so the folder can be used as one.
 VERSION ?= dev
-RELEASE = vsql-$(VERSION)-$(if $(filter Darwin,$(shell uname)),macos,linux)-$(if $(filter arm64 aarch64,$(shell uname -m)),arm64,x86-64)
+RELEASE = vsql-$(VERSION)-$(if $(filter Darwin,$(shell uname)),macos,linux)-$(if $(filter arm64 aarch64,$(or $(TARGET_ARCH),$(shell uname -m))),arm64,x86-64)
 
 release: bin/vsql $(LIBVSQL)
 	rm -rf $(RELEASE) $(RELEASE).zip

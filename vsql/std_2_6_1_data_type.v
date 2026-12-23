@@ -406,12 +406,13 @@ fn (mut p Parser) predefined_type(domain bool) !Type {
 			return new_interval_type(qualifier)
 		}
 		else {
-			// A name that is not a key word can be a distinct type (S011), or
-			// a domain (F251) where the caller asks for a <data type or domain
-			// name>. A distinct type is itself. A domain has its base type,
-			// and Column gets the domain itself (see Column.domain_name). If
-			// the parser does not know any of them, then the name is not a
-			// data type, and the error is at the name (not after it).
+			// A name that is not a key word can be a distinct type (S011).
+			// It can also be a domain (F251) where the caller asks for a
+			// <data type or domain name>. A distinct type is itself. A domain
+			// has its base type, and Column gets the domain itself (see
+			// Column.domain_name). If the parser does not know any of them,
+			// then the name is not a data type, and the error is at the name
+			// (not after it).
 			if (domain && p.domains.len > 0) || p.distinct_types.len > 0
 				&& (token == token_literal_identifier || is_non_reserved_word(token)) {
 				start := p.pos

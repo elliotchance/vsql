@@ -301,8 +301,8 @@ decreases the two versions, also if the file does not use the feature now.
 
   * - 15
     - Distinct types. The first ``CREATE TYPE`` raises the *Read Version* and
-      the *Write Version* to 15, because an older version can't read a table
-      that uses a distinct type as the type of a column.
+      the *Write Version* to 15. An older version cannot read a table that uses
+      a distinct type as the type of a column.
 
 A `Free Page`_ does not need a newer version:
 

@@ -54,8 +54,10 @@ generate() {
   esac
 
   # This is the architecture that V generates C for, which may not be the
-  # machine's, such as when V is emulated.
-  arch="$(v -e '$if arm64 { println("arm64") } $else $if amd64 { println("amd64") } $else { println("unsupported") }')"
+  # machine's, such as when V is emulated. $VSQL_TARGET_ARCH (arm64 or amd64)
+  # makes V generate the C for another architecture, which only macOS can
+  # build (see TARGET_ARCH in the Makefile).
+  arch="${VSQL_TARGET_ARCH:-$(v -e '$if arm64 { println("arm64") } $else $if amd64 { println("amd64") } $else { println("unsupported") }')}"
   if [ "$arch" = unsupported ]; then
     echo "unsupported architecture: $(uname -m)" >&2
     exit 1
@@ -70,6 +72,9 @@ generate() {
   v_options="${V_OPTIONS:--n -nocache -prod}"
   if [ $os = windows ]; then
     v_options="$v_options -cc gcc"
+  fi
+  if [ -n "${VSQL_TARGET_ARCH:-}" ]; then
+    v_options="$v_options -arch $VSQL_TARGET_ARCH"
   fi
 
   runtime="$out/vsql_runtime_$os.c"

@@ -113,6 +113,46 @@ jobs:
             exit 1
           fi
 
+  # This tells if the build of the last tag passed, which is a build of main.
+  # When it failed, main may need a fix, so it may not be a good time to merge
+  # another pull request. Nothing needs this job and it isn't a required check,
+  # so it doesn't stop a merge (the "Check the last tag" step of the v job is
+  # different: it fails only when the tag has no release at all).
+  #
+  # It looks at the newest tag run that has completed, so a tag that's still
+  # running (or running again) doesn't count. The job fails when a job of that
+  # run failed. A job that was only cancelled (such as when GitHub had no
+  # runner for it) is not a problem with main, so that's just a warning.
+  last-tag:
+    name: Last tag
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the build of the last tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          run=$(gh run list --repo "$REPO" --workflow ci.yml --event push --status completed --limit 1 --json databaseId,headBranch,url --jq '.[0] | "\(.databaseId) \(.headBranch) \(.url)"')
+          read -r id tag url <<< "$run"
+          if [ -z "$id" ] || [ "$id" = null ]; then
+            echo "No tag has a completed run."
+            exit 0
+          fi
+          jobs=$(gh run view "$id" --repo "$REPO" --json jobs --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.conclusion): \(.name)" + ([.steps[] | select(.conclusion == "failure") | " (\(.name))"] | join(""))')
+          echo "$tag: $url"
+          echo "$jobs"
+          if echo "$jobs" | grep -q '^failure'; then
+            echo "::error::The build of the last tag ($tag) failed, so main may need a fix: $url"
+            exit 1
+          fi
+          if [ -n "$jobs" ]; then
+            echo "::warning::Some jobs of the last tag ($tag) didn't run to the end: $url"
+            exit 0
+          fi
+          echo "The build of the last tag ($tag) passed."
+
   # The name of the Linux x86-64 job is the check that the main ruleset
   # requires, so it mustn't change.
   linux:
@@ -348,6 +388,8 @@ jobs:
           - arch: x86-64
             name: x86-64
             v_arch: amd64
+            other_arch: arm64
+            other_v_arch: arm64
             runner: macos-15-intel
             # The Intel runner is about three times slower than the others.
             max_run_time: 250
@@ -357,7 +399,11 @@ jobs:
           - arch: arm64
             name: ARM64
             v_arch: arm64
-            runner: macos-latest
+            other_arch: x86-64
+            other_v_arch: amd64
+            # macos-latest (macOS 26) often had no free runner, and GitHub
+            # then cancelled the job. macOS 15 is a different pool of runners.
+            runner: macos-15
             max_run_time: 100
             # With -O2, it took as long to build the tests as it saved in
             # running them. -O1 builds quicker.
@@ -419,6 +465,33 @@ jobs:
         with:
           name: release-macos-${{ matrix.arch }}
           path: vsql-*-macos-${{ matrix.arch }}.zip
+
+      # The job of the other architecture sometimes gets no runner, and then
+      # the release would have no zip for it. So each job also builds the zip
+      # of the other architecture (see TARGET_ARCH in the Makefile), which the
+      # release job uses only when that job has no zip of its own. It's built
+      # after the tests have passed here, from the same source. Its tests can't
+      # run here: only Apple silicon can run the other architecture (with
+      # Rosetta), and it then runs just the hello test.
+      - name: Build the other architecture
+        run: |
+          rm -rf amalgamation/stamp amalgamation/bin bin/vsql bin/libvsql.dylib vsql-*.zip
+          .github/workflows/set_version.sh
+          make -j2 bin/vsql libvsql TARGET_ARCH=${{ matrix.other_v_arch }}
+          arch=${{ matrix.other_v_arch == 'amd64' && 'x86_64' || 'arm64' }}
+          test "$(lipo -archs bin/vsql)" = $arch
+          test "$(lipo -archs bin/libvsql.dylib)" = $arch
+          if arch -$arch /usr/bin/true 2> /dev/null; then
+            .github/workflows/hello-test.sh bin/vsql
+          fi
+          make release VERSION=${GITHUB_REF##*/} TARGET_ARCH=${{ matrix.other_v_arch }}
+          git checkout vsql/version.v
+
+      - name: Upload zip of the other architecture
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallback-macos-${{ matrix.other_arch }}
+          path: vsql-*-macos-${{ matrix.other_arch }}.zip
 
   # Windows runs the same tests as the other OSs, with the binaries built with
   # MinGW (the Makefile uses bin/vsql.exe for the tests there).
@@ -573,6 +646,12 @@ jobs:
   # too, and adds the zips that are missing (uploading replaces a zip that's
   # already there).
   #
+  # Each macOS job also builds the zip of the other architecture
+  # (fallback-macos-*), which is published only when the job of that
+  # architecture has no zip. That zip is not tested, but macOS then has a
+  # release for both architectures. When the failed job passes later, its zip
+  # replaces it.
+  #
   # The amalgamation is the C for vsql and libvsql, so that they can be built
   # without V (see scripts/amalgamation.sh). vsql.c and libvsql.c have the C
   # from each OS and architecture (amalgamation/generated/ in each job), which
@@ -622,6 +701,12 @@ jobs:
         run: |
           shopt -s nullglob
           zips=(vsql-*-amalgamation.zip release-*/vsql-*.zip)
+          for zip in fallback-*/vsql-*.zip; do
+            if [ ! -e "release-${zip#fallback-}" ]; then
+              echo "::warning::$(basename "$zip") was built on the other architecture and isn't tested"
+              zips+=("$zip")
+            fi
+          done
           if [ ${#zips[@]} -eq 0 ]; then
             echo "::error::No job passed, so there's nothing to release"
             exit 1

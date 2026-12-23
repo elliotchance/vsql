@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Information Schema
 ==================
 
@@ -5,7 +7,7 @@ Information Schema
 
 Every catalog has an ``INFORMATION_SCHEMA`` schema with tables that describe the
 schemas, tables, columns, constraints, sequences and routines in the catalog.
-They can be queried like any other table:
+You can query them like any other table:
 
 .. code-block:: sql
 
@@ -21,15 +23,16 @@ They can be queried like any other table:
   -- COLUMN_NAME: ID DATA_TYPE: INTEGER CHARACTER_MAXIMUM_LENGTH: NULL IS_NULLABLE: NO
   -- COLUMN_NAME: TITLE DATA_TYPE: CHARACTER VARYING CHARACTER_MAXIMUM_LENGTH: 100 IS_NULLABLE: NO
 
-The tables are defined by the SQL standard as views (ISO/IEC 9075-11), and
-vsql builds them from the table definitions each time they're read. A table that's created in a transaction is only described in that
-transaction until it's committed.
+The SQL standard defines the tables as views (ISO/IEC 9075-11). vsql builds
+them from the table definitions each time that you read them. A table that is
+created in a transaction is described only in that transaction, until it is
+committed.
 
-The ``INFORMATION_SCHEMA`` can't be changed. Creating, changing or dropping
-anything in it (or the schema itself) is a ``42501`` error. It isn't stored in
-the database file, and isn't part of a dump. Virtual tables (see
-:ref:`language-v:Virtual Tables`) aren't described because they're part of a connection,
-not the catalog. Views created with :doc:`create-view` are described like
+You cannot change the ``INFORMATION_SCHEMA``. It is a ``42501`` error to
+create, change or drop anything in it (or the schema itself). It is not stored
+in the database file, and is not part of a dump. Virtual tables (see
+:ref:`language-v:Virtual Tables`) are not described, because they are part of
+a connection, not the catalog. Views created with :doc:`create-view` are described like
 tables (see ``TABLES``, ``COLUMNS`` and ``VIEWS``).
 
 ``SCHEMATA``
@@ -58,11 +61,11 @@ One row for each schema, including the ``INFORMATION_SCHEMA`` and ``VSQL``
     - The catalog and name of the schema.
 
   * - ``SCHEMA_OWNER``
-    - Always ``_SYSTEM``. vsql doesn't have users yet, so ``_SYSTEM`` is the
+    - Always ``_SYSTEM``. vsql does not have users yet, so ``_SYSTEM`` is the
       default (and only) user, and it owns everything. It can only be written
-      as a delimited identifier (``"_SYSTEM"``), so it can't be the same as a
-      user that's created later. The SQL standard makes the
-      ``INFORMATION_SCHEMA`` its own owner, but in vsql it's ``_SYSTEM`` too.
+      as a delimited identifier (``"_SYSTEM"``), so it cannot be the same as a
+      user that is created later. The SQL standard makes the
+      ``INFORMATION_SCHEMA`` its own owner, but in vsql it is ``_SYSTEM`` too.
 
   * - ``DEFAULT_CHARACTER_SET_CATALOG``, ``DEFAULT_CHARACTER_SET_SCHEMA``,
       ``DEFAULT_CHARACTER_SET_NAME``
@@ -92,7 +95,7 @@ of the ``INFORMATION_SCHEMA`` (which are a ``VIEW``). Rows are ordered by schema
       ``INFORMATION_SCHEMA``.
 
   * - ``IS_INSERTABLE_INTO``
-    - ``YES``, or ``NO`` for a view that isn't updatable (see :doc:`create-view`)
+    - ``YES``, or ``NO`` for a view that is not updatable (see :doc:`create-view`)
       and the tables of the ``INFORMATION_SCHEMA``.
 
   * - ``IS_TYPED``
@@ -125,7 +128,7 @@ One row for each view in ``TABLES``, in the same order: the views made by
     - The fully qualified name of the view.
 
   * - ``VIEW_DEFINITION``
-    - The SQL of the view's query, as it was written. It's ``NULL`` for the tables of the
+    - The SQL of the view's query, as it was written. It is ``NULL`` for the tables of the
       ``INFORMATION_SCHEMA``, which are built by vsql rather than by a query.
 
   * - ``CHECK_OPTION``
@@ -133,7 +136,7 @@ One row for each view in ``TABLES``, in the same order: the views made by
       ``NONE``.
 
   * - ``IS_UPDATABLE``, ``INSERTABLE_INTO``
-    - ``YES`` for a view that's updatable (see :doc:`create-view`), otherwise
+    - ``YES`` for a view that is updatable (see :doc:`create-view`), otherwise
       ``NO``.
 
 ``VIEW_COLUMN_USAGE``, ``VIEW_ROUTINE_USAGE`` and ``VIEW_TABLE_USAGE``
@@ -143,17 +146,17 @@ The columns, routines and tables that the query of each view made by
 :doc:`create-view` uses:
 
 - A table is a table or view that the query reads, but not the tables that
-  another view reads for it. A derived table (a subquery in the ``FROM``) isn't
+  another view reads for it. A derived table (a subquery in the ``FROM``) is not
   a table, but the tables that it reads are.
 - A column is a column of one of those tables that the query references,
   including with ``*``. A column of a table with a correlation name (such as
   ``t AS x (a, b)``) is the column of the table.
-- A routine is a function that's registered with ``create_function`` (see
-  ``ROUTINES``), by its specific name. A function that's built into vsql
-  isn't a routine.
+- A routine is a function that is registered with ``create_function`` (see
+  ``ROUTINES``), by its specific name. A function that is built into vsql
+  is not a routine.
 
-A view that can't be read (such as when a table that it reads was dropped) uses
-nothing. The tables of the ``INFORMATION_SCHEMA`` don't use anything that's
+A view that cannot be read (such as when a table that it reads was dropped) uses
+nothing. The tables of the ``INFORMATION_SCHEMA`` do not use anything that is
 described here.
 
 .. code-block:: sql
@@ -193,8 +196,8 @@ One row for each column of each table in ``TABLES``.
 
   * - ``COLUMN_DEFAULT``
     - The SQL of the ``DEFAULT``, such as ``'it''s'`` or ``CURRENT_DATE``, or
-      ``NULL`` if the column doesn't have one. A ``DEFAULT NULL`` is the text
-      ``NULL``. It's the text as it was written, so ``DEFAULT +.5`` is
+      ``NULL`` if the column does not have one. A ``DEFAULT NULL`` is the text
+      ``NULL``. It is the text as it was written, so ``DEFAULT +.5`` is
       ``+.5``, rather than ``0.5``. A table created by an older version has
       the text that vsql printed it as.
 
@@ -215,7 +218,7 @@ One row for each column of each table in ``TABLES``.
     - For numbers, the precision in binary digits (``SMALLINT`` is 16,
       ``INTEGER`` is 32, ``BIGINT`` is 64, ``REAL`` is 24 and
       ``DOUBLE PRECISION`` is 53) or decimal digits (``NUMERIC`` and
-      ``DECIMAL``, which have a precision of 1000 if it isn't specified, and
+      ``DECIMAL``, which have a precision of 1000 if it is not specified, and
       ``DECFLOAT``). The scale is ``NULL`` for ``REAL``, ``DOUBLE PRECISION``
       and ``DECFLOAT``.
 
@@ -267,7 +270,7 @@ One row for each column of each table in ``TABLES``.
       an older version has the text that vsql printed it as.
 
   * - ``IS_UPDATABLE``
-    - ``YES``, or ``NO`` for a column of a view that isn't updatable (see
+    - ``YES``, or ``NO`` for a column of a view that is not updatable (see
       :doc:`create-view`) and the tables of the ``INFORMATION_SCHEMA``.
 
   * - ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``, ``UDT_CATALOG``,
@@ -281,10 +284,13 @@ One row for each column of each table in ``TABLES``.
 
 One row for each check constraint of each table (but not the tables of the
 ``INFORMATION_SCHEMA``). A ``NOT NULL`` column is the same as a
-``CHECK (column IS NOT NULL)``, so it's a check constraint too. That includes
-the columns of a ``PRIMARY KEY``, which are always ``NOT NULL``. Rows are
-ordered by schema and table name, then the ``NOT NULL`` columns in the order of
-the columns, and then the ``CHECK`` constraints in the order they're defined.
+``CHECK (column IS NOT NULL)``, so it is a check constraint too. This is also
+true for the columns of a ``PRIMARY KEY``, which are always ``NOT NULL``. The
+rows are in this sequence:
+
+#. schema and table name
+#. the ``NOT NULL`` columns, in the order of the columns
+#. the ``CHECK`` constraints, in the order that they are defined
 
 .. code-block:: sql
 
@@ -304,22 +310,26 @@ the columns, and then the ``CHECK`` constraints in the order they're defined.
     - The catalog and schema of the table.
 
   * - ``CONSTRAINT_NAME``
-    - The name of the constraint. A constraint that wasn't given a name is
-      named after its table (see :ref:`create-table:Constraint Names`),
-      such as ``<table>_NOT_NULL_<n>`` for the ``NOT NULL`` of the nth column,
-      or ``<table>_CHECK_<n>`` for a ``CHECK`` constraint.
+    - The name of the constraint. A constraint without a name gets a name from
+      its table (see :ref:`create-table:Constraint Names`). For example,
+      ``<table>_NOT_NULL_<n>`` for the ``NOT NULL`` of the nth column, or
+      ``<table>_CHECK_<n>`` for a ``CHECK`` constraint.
 
   * - ``CHECK_CLAUSE``
-    - The SQL of the condition, such as ``PRICE > 0``, or ``NULL`` if it's
+    - The SQL of the condition, such as ``PRICE > 0``, or ``NULL`` if it is
       longer than 10485760 characters.
 
 ``TABLE_CONSTRAINTS``
 ---------------------
 
 One row for each constraint of each table (but not the tables of the
-``INFORMATION_SCHEMA``): the ``PRIMARY KEY``, then each ``UNIQUE``, then each
-``FOREIGN KEY``, then the same check constraints as ``CHECK_CONSTRAINTS``, in
-the same order and with the same names.
+``INFORMATION_SCHEMA``), in this sequence:
+
+#. the ``PRIMARY KEY``
+#. each ``UNIQUE``
+#. each ``FOREIGN KEY``
+#. the same check constraints as ``CHECK_CONSTRAINTS``, in the same order and
+   with the same names
 
 .. code-block:: sql
 
@@ -343,7 +353,7 @@ the same order and with the same names.
   * - ``CONSTRAINT_NAME``
     - The name of the constraint, such as ``<table>_PRIMARY_KEY``,
       ``<table>_UNIQUE_<n>`` or ``<table>_FOREIGN_KEY_<n>`` for a constraint
-      that wasn't given a name (see :ref:`create-table:Constraint Names`).
+      that was not given a name (see :ref:`create-table:Constraint Names`).
 
   * - ``TABLE_CATALOG``, ``TABLE_SCHEMA``, ``TABLE_NAME``
     - The table the constraint is on.
@@ -477,9 +487,10 @@ same names as ``TABLE_CONSTRAINTS``:
 --------------------------
 
 One row for each table that a constraint uses, in the same order and with the
-same names as ``TABLE_CONSTRAINTS``: the table of a ``PRIMARY KEY`` or
-``UNIQUE``, and the referenced table of a ``FOREIGN KEY``. A ``CHECK`` can only
-use a table in a subquery, which isn't supported, so they're never in it.
+same names as ``TABLE_CONSTRAINTS``. This is the table of a ``PRIMARY KEY`` or
+``UNIQUE``, and the referenced table of a ``FOREIGN KEY``. A ``CHECK`` can use a
+table only in a subquery, which vsql does not support. Thus, a ``CHECK`` is
+never in this view.
 
 .. code-block:: sql
 
@@ -505,9 +516,9 @@ use a table in a subquery, which isn't supported, so they're never in it.
 ``COLUMN_COLUMN_USAGE``
 -----------------------
 
-One row for each column that a generated column uses in its expression,
-ordered by table, then by the generated column, then by the column that it
-uses (in the order of the columns of the table).
+One row for each column that a generated column uses in its expression. The
+rows are in the order of the table, the generated column, and then the column
+that it uses (in the order of the columns of the table).
 
 .. code-block:: sql
 
@@ -527,7 +538,7 @@ uses (in the order of the columns of the table).
     - The table.
 
   * - ``COLUMN_NAME``
-    - The column that's used.
+    - The column that is used.
 
   * - ``DEPENDENT_COLUMN``
     - The generated column.
@@ -561,7 +572,7 @@ The sequence of an identity column is in ``COLUMNS`` instead.
 
   * - ``MAXIMUM_VALUE``, ``MINIMUM_VALUE``, ``INCREMENT``
     - The ``MAXVALUE``, ``MINVALUE`` and ``INCREMENT BY``, as text. A sequence
-      without a ``MAXVALUE`` or ``MINVALUE`` has the one that's used instead.
+      without a ``MAXVALUE`` or ``MINVALUE`` has the one that is used instead.
 
   * - ``CYCLE_OPTION``
     - ``YES`` for a ``CYCLE``, otherwise ``NO``.
@@ -572,8 +583,8 @@ The sequence of an identity column is in ``COLUMNS`` instead.
 One row for each routine, ordered by name. The routines are the functions that
 are registered with ``create_function`` (see :ref:`language-v:Custom
 Functions`), which are external functions of the ``VSQL`` schema, each
-described by its ``CREATE FUNCTION``. A function that's built into vsql (such
-as ``ABS`` or ``NOW``) isn't a routine, so it isn't in ``ROUTINES``.
+described by its ``CREATE FUNCTION``. A function that is built into vsql (such
+as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
 ``VSQL.FUNCTIONS`` has every function that can be called, with the same columns
 (see :doc:`vsql-schema`).
 
@@ -585,7 +596,7 @@ as ``ABS`` or ``NOW``) isn't a routine, so it isn't in ``ROUTINES``.
 
   * - ``SPECIFIC_CATALOG``, ``SPECIFIC_SCHEMA``, ``SPECIFIC_NAME``
     - The specific name of the routine, which is different for each overload
-      of a function. It's the name of the function and the number of the
+      of a function. It is the name of the function and the number of the
       overload, such as ``TWICE_2``.
 
   * - ``ROUTINE_CATALOG``, ``ROUTINE_SCHEMA``, ``ROUTINE_NAME``
@@ -609,10 +620,10 @@ as ``ABS`` or ``NOW``) isn't a routine, so it isn't in ``ROUTINES``.
       name), ``C`` and ``SQL``.
 
   * - ``IS_DETERMINISTIC``
-    - Always ``NO``, since a function can't be declared ``DETERMINISTIC``.
+    - Always ``NO``, since a function cannot be declared ``DETERMINISTIC``.
 
   * - ``SQL_DATA_ACCESS``
-    - Always ``NO SQL``, since that's the only data access that a function can
+    - Always ``NO SQL``, since that is the only data access that a function can
       have.
 
   * - ``IS_NULL_CALL``
@@ -625,11 +636,11 @@ as ``ABS`` or ``NOW``) isn't a routine, so it isn't in ``ROUTINES``.
 
   * - ``SECURITY_TYPE``
     - The ``EXTERNAL SECURITY`` of the function: ``DEFINER``, ``INVOKER`` or
-      ``IMPLEMENTATION DEFINED`` (the default). vsql doesn't have users yet, so
+      ``IMPLEMENTATION DEFINED`` (the default). vsql does not have users yet, so
       a routine runs the same way for everyone.
 
   * - ``CREATED``, ``LAST_ALTERED``
-    - Always ``NULL``, since functions aren't kept in the file.
+    - Always ``NULL``, since functions are not kept in the file.
 
   * - The other columns
     - Always ``NULL``. There are no modules, user-defined types, routine
@@ -659,7 +670,7 @@ function that can be called, with the same columns (see :doc:`vsql-schema`).
 
   * - ``PARAMETER_NAME``
     - The name of the parameter in the ``CREATE FUNCTION``, or ``NULL`` if it
-      doesn't have one.
+      does not have one.
 
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
     - The data type of the parameter, the same as in ``ROUTINES``.
@@ -683,6 +694,9 @@ repertoire ``UCS``.
   SELECT character_set_name, character_repertoire, form_of_use, default_collate_name
   FROM information_schema.character_sets;
   -- CHARACTER_SET_NAME: UTF8 CHARACTER_REPERTOIRE: UCS FORM_OF_USE: UTF8 DEFAULT_COLLATE_NAME: UCS_BASIC
+  -- CHARACTER_SET_NAME: SQL_CHARACTER CHARACTER_REPERTOIRE: SQL_CHARACTER FORM_OF_USE: UTF8 DEFAULT_COLLATE_NAME: UCS_BASIC
+  -- CHARACTER_SET_NAME: SQL_TEXT CHARACTER_REPERTOIRE: UCS FORM_OF_USE: UTF8 DEFAULT_COLLATE_NAME: UCS_BASIC
+  -- CHARACTER_SET_NAME: SQL_IDENTIFIER CHARACTER_REPERTOIRE: UCS FORM_OF_USE: UTF8 DEFAULT_COLLATE_NAME: UCS_BASIC
 
 .. list-table::
   :header-rows: 1
@@ -696,7 +710,7 @@ repertoire ``UCS``.
       character set of a column in ``COLUMNS``).
 
   * - ``CHARACTER_REPERTOIRE``
-    - ``UCS`` (Unicode).
+    - ``UCS`` (Unicode), or ``SQL_CHARACTER`` for ``SQL_CHARACTER``.
 
   * - ``FORM_OF_USE``
     - ``UTF8``, the encoding.
@@ -704,7 +718,7 @@ repertoire ``UCS``.
   * - ``DEFAULT_COLLATE_CATALOG``, ``DEFAULT_COLLATE_SCHEMA``,
       ``DEFAULT_COLLATE_NAME``
     - The catalog, ``INFORMATION_SCHEMA`` and ``UCS_BASIC``. Strings are
-      compared by their code points. Trailing spaces don't matter (the
+      compared by their code points. Trailing spaces do not matter (the
       ``PAD SPACE`` characteristic), so ``'a' = 'a  '`` is ``TRUE``, even for
       ``VARCHAR``.
 
@@ -762,8 +776,9 @@ of the ``INFORMATION_SCHEMA`` (``LOWERCASE``, ``NFC`` and ``UPPERCASE``) come
 first, then the ones that were created, ordered by schema and name.
 
 The SQL flagger (see :doc:`sql-flagging`) flags the view with ``F695``
-(Translation support), and its ``TRANSLATION_SOURCE_`` columns (``TRANS_SRC_``
-in ``TRANSLATIONS_S``) with ``F696`` (Additional translation documentation).
+(Translation support). It flags the ``TRANSLATION_SOURCE_`` columns
+(``TRANS_SRC_`` in ``TRANSLATIONS_S``) with ``F696``. (The name of ``F696`` in
+the SQL standard is "Additional translation documentation".)
 
 .. code-block:: sql
 
@@ -792,9 +807,10 @@ in ``TRANSLATIONS_S``) with ``F696`` (Additional translation documentation).
 
   * - ``TRANSLATION_SOURCE_CATALOG``, ``TRANSLATION_SOURCE_SCHEMA``,
       ``TRANSLATION_SOURCE_NAME``
-    - The function of the translation. A function that's registered with
+    - The function of the translation. A function that is registered with
       ``create_function`` is in the ``VSQL`` schema, with its specific name
-      (see ``ROUTINES``), or its name if this connection didn't register it.
+      (see ``ROUTINES``). If this connection did not register it, it has its
+      name.
       A translation of the ``INFORMATION_SCHEMA`` is its own function, with
       the same name.
 
@@ -809,17 +825,18 @@ given, see :doc:`catalogs-and-schemas`).
   SELECT catalog_name FROM information_schema.information_schema_catalog_name;
   -- CATALOG_NAME: :memory:
 
-The SQL standard makes it a base table, but in vsql it's a ``VIEW`` like the
+The SQL standard makes it a base table, but in vsql it is a ``VIEW`` like the
 others (in ``TABLES``).
 
 ``SQL_FEATURES``
 ----------------
 
 One row for each feature and subfeature of the SQL standard, and whether vsql
-supports it. The rows are the same as the :doc:`sql-compliance` pages (they're
-built from them), with each feature in one row even when it's on the page of
-more than one part. A feature is only supported (✅ on every page that it's
-on) when it's fully supported. Rows are ordered by feature and subfeature.
+supports it. The rows are the same as the :doc:`sql-compliance` pages (vsql
+builds them from these pages). Each feature has one row, also when it is on the
+page of more than one part. A feature is supported only when it is fully
+supported (✅ on every page that it is on). The rows are in the order of
+feature and subfeature.
 
 .. code-block:: sql
 
@@ -839,7 +856,7 @@ on) when it's fully supported. Rows are ordered by feature and subfeature.
     - The feature, such as ``E011`` and ``Numeric data types``.
 
   * - ``SUB_FEATURE_ID``, ``SUB_FEATURE_NAME``
-    - The subfeature, such as ``01`` (for ``E011-01``). For a feature, they're
+    - The subfeature, such as ``01`` (for ``E011-01``). For a feature, they are
       a single space.
 
   * - ``IS_SUPPORTED``
@@ -851,7 +868,7 @@ on) when it's fully supported. Rows are ordered by feature and subfeature.
 ``SQL_IMPLEMENTATION_INFO``
 ---------------------------
 
-One row for each piece of information about vsql itself. It's the same
+One row for each piece of information about vsql itself. It is the same
 information that ``SQLGetInfo`` of the C API returns (see
 :doc:`sql-compliance-9075-3`).
 
@@ -870,14 +887,15 @@ information that ``SQLGetInfo`` of the C API returns (see
     - Description
 
   * - ``IMPLEMENTATION_INFO_ID``, ``IMPLEMENTATION_INFO_NAME``
-    - The code (as text) and name of the item, which are the ones from the SQL
-      standard, such as ``17`` for ``DBMS NAME``, or vsql's own items below.
+    - The code (as text) and name of the item. These are from the SQL
+      standard (such as ``17`` for ``DBMS NAME``), or the items of vsql
+      below.
 
   * - ``INTEGER_VALUE``, ``CHARACTER_VALUE``
     - The value, which is in one of them (the other one is ``NULL``, or both
-      are when there's no value). The ``DBMS VERSION`` is the number of the
+      are when there is no value). The ``DBMS VERSION`` is the number of the
       release, such as ``01.02.0003`` for ``v1.2.3``, or ``00.00.0000`` when
-      vsql wasn't built for a release. The ``DATA SOURCE NAME`` and ``SERVER
+      vsql was not built for a release. The ``DATA SOURCE NAME`` and ``SERVER
       NAME`` are the path of the database file (or ``:memory:``).
 
   * - ``COMMENTS``
@@ -885,7 +903,7 @@ information that ``SQLGetInfo`` of the C API returns (see
 
 vsql also has its own items, with IDs from ``11000`` (the standard leaves 11000
 to 14999 for them). The ``BUILD`` items are set when vsql is compiled, and the
-others are read when they're used. Each one is a single value, so it never has
+others are read when they are used. Each one is a single value, so it never has
 to be split apart:
 
 .. list-table::
@@ -897,12 +915,12 @@ to be split apart:
 
   * - ``11000``
     - ``BUILD VERSION``
-    - The release, such as ``v1.2.3``, or ``NULL`` when vsql wasn't built for a
+    - The release, such as ``v1.2.3``, or ``NULL`` when vsql was not built for a
       release.
 
   * - ``11001``
     - ``BUILD COMMIT``
-    - The git commit of the release, or ``NULL`` when vsql wasn't built for a
+    - The git commit of the release, or ``NULL`` when vsql was not built for a
       release.
 
   * - ``11002``
@@ -923,11 +941,11 @@ to be split apart:
 
   * - ``11006``
     - ``OPERATING SYSTEM``
-    - The operating system that vsql is running on, such as ``macos``.
+    - The operating system that vsql runs on, such as ``macos``.
 
   * - ``11007``
     - ``MACHINE``
-    - The hardware that vsql is running on, such as ``arm64``.
+    - The hardware that vsql runs on, such as ``arm64``.
 
   * - ``11008``
     - ``FILE READ VERSION``
@@ -942,7 +960,7 @@ to be split apart:
 ``SQLGetInfo`` of the C API returns them too, with the ``SQL_VSQL_`` constants
 (such as ``SQL_VSQL_BUILD_DATE``).
 
-Each ``BUILD`` item is also returned by a function with the same name, such as
+A function with the same name also returns each ``BUILD`` item, such as
 ``BUILD_VERSION()`` (see :doc:`functions-build`).
 
 ``SQL_SIZING``
@@ -969,7 +987,7 @@ table. ``SQLGetInfo`` returns the same limits.
     - The code and name of the limit, which are the ones from the SQL standard.
 
   * - ``SUPPORTED_VALUE``
-    - The limit, ``0`` if there isn't one, or ``NULL`` if vsql doesn't support
+    - The limit, ``0`` if there is not one, or ``NULL`` if vsql does not support
       anything that it applies to (such as ``MAXIMUM CURRENT ROLE LENGTH``).
 
   * - ``COMMENTS``
@@ -979,7 +997,7 @@ table. ``SQLGetInfo`` returns the same limits.
 ----------------
 
 One row for each package of SQL:2003, which is a group of optional features.
-SQL:2023 doesn't have packages any more, but the view is still in Part 11. A
+SQL:2023 does not have packages any more, but the view is still in Part 11. A
 package is only supported when Core SQL (the mandatory features) and all of its
 features are, so none of them are yet.
 
@@ -1045,7 +1063,7 @@ is only supported when all of its mandatory features are. The parts that have a
 ``SQL_SIZING_PROFILES``
 -----------------------
 
-One row for each limit that a profile of the SQL standard requires. It's always
+One row for each limit that a profile of the SQL standard requires. It is always
 empty, because no profiles are defined.
 
 .. list-table::
@@ -1069,9 +1087,9 @@ empty, because no profiles are defined.
 Short Name Views
 ----------------
 
-Some of the tables also have a short name view, which has the same rows and
-columns, but with names that are no longer than 18 characters (so they can be
-used without Feature F391, "Long identifiers"):
+Some of the tables also have a short name view. It has the same rows and
+columns, but with names that have a maximum of 18 characters. Thus, you can use
+them without Feature F391 ("Long identifiers"):
 
 .. list-table::
   :header-rows: 1
@@ -1137,8 +1155,8 @@ used without Feature F391, "Long identifiers"):
       ``CHAR_SET_SCHEMA``, ``NUMERIC_PREC_RADIX``, ``MAX_CARDINALITY``,
       ``SCH_LEVEL_ROUTINE``, ``MAX_DYN_RESLT_SETS``, ``IS_USER_DEFND_CAST``,
       ``IS_IMP_INVOCABLE``, ``TO_SQL_SPEC_CAT``, ``TO_SQL_SPEC_SCHEMA``,
-      ``TO_SQL_SPEC_NAME``, ``NEW_SAVEPOINT_LVL`` and each column that starts
-      with ``RESULT_CAST_``, which starts with ``RC_`` instead (such as
+      ``TO_SQL_SPEC_NAME`` and ``NEW_SAVEPOINT_LVL``. Each column that starts
+      with ``RESULT_CAST_`` starts with ``RC_`` instead (such as
       ``RC_FROM_DATA_TYPE``).
 
   * - ``SCHEMATA``
@@ -1177,11 +1195,29 @@ used without Feature F391, "Long identifiers"):
 
 The columns are in the same order as the table, so a renamed column replaces
 the column with the longer name. Like the other tables of the
-``INFORMATION_SCHEMA``, they're described by ``TABLES`` (as a ``VIEW``) and
-``COLUMNS``.
+``INFORMATION_SCHEMA``, ``TABLES`` (as a ``VIEW``) and ``COLUMNS`` describe
+them.
 
 The types of the columns of these tables are the domains of the
-``INFORMATION_SCHEMA`` in the standard: a name is a ``CHARACTER VARYING(128)``,
-other text is a ``CHARACTER VARYING(10485760)``, a number is an ``INTEGER``,
-``YES`` or ``NO`` is a ``CHARACTER VARYING(3)`` and a time is a
-``TIMESTAMP(2) WITH TIME ZONE``.
+``INFORMATION_SCHEMA`` in the standard:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Value
+    - Type
+
+  * - A name
+    - ``CHARACTER VARYING(128)``
+
+  * - Other text
+    - ``CHARACTER VARYING(10485760)``
+
+  * - A number
+    - ``INTEGER``
+
+  * - ``YES`` or ``NO``
+    - ``CHARACTER VARYING(3)``
+
+  * - A time
+    - ``TIMESTAMP(2) WITH TIME ZONE``

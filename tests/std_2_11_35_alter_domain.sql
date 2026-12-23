@@ -23,12 +23,14 @@ SELECT * FROM t;
 
 CREATE DOMAIN d AS INTEGER DEFAULT 5;
 CREATE TABLE t (a d, b INTEGER);
+ALTER TABLE t ALTER COLUMN a DROP DEFAULT;
 ALTER DOMAIN d DROP DEFAULT;
 INSERT INTO t (b) VALUES (2);
 SELECT a FROM t;
 SELECT column_default FROM information_schema.columns WHERE table_name = 'T' AND column_name = 'A';
 -- msg: CREATE DOMAIN 1
 -- msg: CREATE TABLE 1
+-- msg: ALTER TABLE 1
 -- msg: ALTER DOMAIN 1
 -- msg: INSERT 1
 -- A: 5

@@ -19,7 +19,9 @@ query name dependency graph | tn
 retained version object, retained version objects | tn | files: /vsql/mvcc.v /docs/mvcc.rst /docs/file-format.rst
 
 # SQLSTATE condition names, as the SQL standard names them.
-null value eliminated in set function | tn | files: /vsql/std_2_24_1_sqlstate.v
+null value eliminated in set function | tn | files: /vsql/std_2_24_1_sqlstate.v /docs/v-api.rst
+null value not allowed | tn | files: /docs/v-api.rst
+attempt to replace a zero-length string | tn | files: /docs/v-api.rst
 substring error | tn | files: /vsql/std_2_24_1_sqlstate.v
 grouping error | tn | files: /vsql/std_2_24_1_sqlstate.v
 restricted data type attribute violation | tn | files: /vsql/std_2_24_1_sqlstate.v

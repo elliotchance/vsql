@@ -38,7 +38,8 @@ pub:
 // An empty result of a query also has the warning 02000 (no data). A query
 // cannot have an <updatability clause> (see ``check_direct_query``).
 //
-// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2, 6.b.i and 8.a; ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 13.a and 22
+// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2, 6.b.i and 8.a
+// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 13.a and 22
 pub fn (mut conn Connection) direct(sql_stmt string, options DirectOptions) !Result {
 	// The statement replaces the diagnostics area when it finishes, also when
 	// vsql cannot parse it (see begin_diagnostics).

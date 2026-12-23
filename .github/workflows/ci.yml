@@ -113,6 +113,46 @@ jobs:
             exit 1
           fi
 
+  # This tells if the build of the last tag passed, which is a build of main.
+  # When it failed, main may need a fix, so it may not be a good time to merge
+  # another pull request. Nothing needs this job and it isn't a required check,
+  # so it doesn't stop a merge (the "Check the last tag" step of the v job is
+  # different: it fails only when the tag has no release at all).
+  #
+  # It looks at the newest tag run that has completed, so a tag that's still
+  # running (or running again) doesn't count. The job fails when a job of that
+  # run failed. A job that was only cancelled (such as when GitHub had no
+  # runner for it) is not a problem with main, so that's just a warning.
+  last-tag:
+    name: Last tag
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the build of the last tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          run=$(gh run list --repo "$REPO" --workflow ci.yml --event push --status completed --limit 1 --json databaseId,headBranch,url --jq '.[0] | "\(.databaseId) \(.headBranch) \(.url)"')
+          read -r id tag url <<< "$run"
+          if [ -z "$id" ] || [ "$id" = null ]; then
+            echo "No tag has a completed run."
+            exit 0
+          fi
+          jobs=$(gh run view "$id" --repo "$REPO" --json jobs --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.conclusion): \(.name)" + ([.steps[] | select(.conclusion == "failure") | " (\(.name))"] | join(""))')
+          echo "$tag: $url"
+          echo "$jobs"
+          if echo "$jobs" | grep -q '^failure'; then
+            echo "::error::The build of the last tag ($tag) failed, so main may need a fix: $url"
+            exit 1
+          fi
+          if [ -n "$jobs" ]; then
+            echo "::warning::Some jobs of the last tag ($tag) didn't run to the end: $url"
+            exit 0
+          fi
+          echo "The build of the last tag ($tag) passed."
+
   # The name of the Linux x86-64 job is the check that the main ruleset
   # requires, so it mustn't change.
   linux:

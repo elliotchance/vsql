@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Booleans
 ========
 
@@ -6,10 +8,9 @@ Booleans
 BOOLEAN Type
 ------------
 
-The ``BOOLEAN`` type allows for a ``TRUE`` or ``FALSE`` value. If the value
-allows for ``NULL`` it will also allow for ``NULL`` or ``UNKNOWN`` (these are
-aliases that mean the same thing). See :ref:`null:Three-Valued Logic` for how
-``UNKNOWN`` works in a condition.
+A ``BOOLEAN`` value is ``TRUE`` or ``FALSE``. If the value can be ``NULL``, it
+can also be ``NULL`` or ``UNKNOWN`` (these two names mean the same thing). See
+:ref:`null:Three-Valued Logic` for how ``UNKNOWN`` works in a condition.
 
 ``BOOL`` is another name for ``BOOLEAN``, which is a vsql extension
 (``V701-01``, see :doc:`sql-flagging`).
@@ -19,10 +20,11 @@ A ``BOOLEAN`` is stored as a single byte, even if it permits ``UNKNOWN``.
 Casting
 -------
 
-A character string can be cast to a ``BOOLEAN`` if it's ``TRUE``, ``FALSE`` or
-``UNKNOWN`` (in any case), once leading and trailing spaces are removed.
+You can cast a character string to a ``BOOLEAN`` if it is ``TRUE``, ``FALSE``
+or ``UNKNOWN`` (in any case). Spaces at the start and end are removed first.
 Anything else is an error (``22018``). A ``BOOLEAN`` cast to a character string
-is ``'TRUE'`` or ``'FALSE'``, which must fit without being truncated:
+is ``'TRUE'`` or ``'FALSE'``. If the string type is too short for it, it is an
+error (``22018``):
 
 .. code-block:: sql
 

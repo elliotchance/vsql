@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Binary
 ======
 
@@ -44,36 +46,36 @@ The length *n* must be from 1 to 10485760 (or 2147483647 for a ``BINARY LARGE
 OBJECT``). A ``BINARY VARYING`` must have a length. The length of a ``BINARY
 LARGE OBJECT`` can have a multiplier: ``K`` (1024), ``M`` (1048576) or ``G``
 (1073741824), such as ``BLOB(2M)``. ``T`` and ``P`` are also multipliers, but
-they're always longer than the maximum.
+they are always longer than the maximum.
 
-A value that's too long for a column is an error ``22001``, unless the extra
-octets at the end are all ``X'00'``, which are removed. A binary string can only
-be stored in a binary string type, and a character string can't be stored in
-one.
+A value that is too long for a column is an error ``22001``. But if the extra
+octets at the end are all ``X'00'``, vsql removes them. You can store a binary
+string only in a binary string type. You cannot store a character string in a
+binary string type.
 
-Like a character string, a binary string that's longer than a quarter of a page
+Like a character string, a binary string that is longer than a quarter of a page
 is stored outside of its row (see :doc:`text`). A ``BINARY LARGE OBJECT`` is
-only read when it's used, and ``SUBSTRING`` and ``OCTET_LENGTH`` only read the
+only read when it is used, and ``SUBSTRING`` and ``OCTET_LENGTH`` only read the
 part of it that they need.
 
-A ``BINARY LARGE OBJECT`` can't be in a ``PRIMARY KEY``, a ``UNIQUE`` or
-``FOREIGN KEY`` constraint or an index, and it can only be compared for
-equality (such as with ``=``, ``<>`` or ``IN``), not with ``<``, ``BETWEEN``,
+A ``BINARY LARGE OBJECT`` cannot be in a ``PRIMARY KEY``, a ``UNIQUE`` or
+``FOREIGN KEY`` constraint or an index. You can compare it only for equality
+(such as with ``=``, ``<>`` or ``IN``), not with ``<``, ``BETWEEN``,
 ``GREATEST`` or ``LEAST``.
 
 Literals
 --------
 
-A binary string literal is ``X`` followed by two hexadecimal digits for each
-octet in single quotes, such as ``X'CAFE'``. It's a ``BINARY`` with the number
-of octets in it, and it's shown the same way (in upper case).
+A binary string literal is ``X`` and then, in single quotes, two hexadecimal
+digits for each octet, such as ``X'CAFE'``. It is a ``BINARY`` with the number
+of octets in it, and it is shown the same way (in upper case).
 
 .. code-block:: sql
 
   VALUES X'0a1B';
   -- COL1: 0A1B
 
-There's no ``CAST`` between a binary string and a character string.
+There is no ``CAST`` between a binary string and a character string.
 ``BINARY_TO_HEX`` converts a binary string to its hexadecimal digits, and
 ``HEX_TO_BINARY`` converts them back. ``BINARY_TO_BASE64`` and
 ``BASE64_TO_BINARY`` do the same with base64, and ``UUID_TO_BINARY`` and
@@ -103,24 +105,23 @@ Operations
 
 Binary strings are compared octet by octet. When one is the start of the other,
 the shorter one is less, even if the rest of the longer one is all ``X'00'``.
-So ``X'01' < X'0100'``, and a ``BINARY(3)`` with ``X'010000'`` isn't equal to
+So ``X'01' < X'0100'``, and a ``BINARY(3)`` with ``X'010000'`` is not equal to
 ``X'01'``.
 
 ``||`` concatenates two binary strings. The result is a ``BINARY`` if both are,
 otherwise a ``BINARY VARYING`` (or a ``BINARY LARGE OBJECT`` if either one is)
-with the combined length. A ``BINARY VARYING`` result that's longer than
+with the combined length. A ``BINARY VARYING`` result that is longer than
 10485760 octets is an error ``22001``, unless the extra octets are all
 ``X'00'``.
 
 ``SUBSTRING``, ``TRIM``, ``OVERLAY``, ``POSITION`` and ``OCTET_LENGTH`` work
-on binary strings, and count octets (see :doc:`functions`), and so do the vsql
-extensions ``LENGTH``, ``LEFT``, ``RIGHT``, ``REVERSE``, ``STARTS_WITH`` and
-``ENDS_WITH``. Without
-a trim octet, ``TRIM`` removes ``X'00'``.
+on binary strings, and count octets (see :doc:`functions`). The vsql extensions
+``LENGTH``, ``LEFT``, ``RIGHT``, ``REVERSE``, ``STARTS_WITH`` and
+``ENDS_WITH`` do this too. Without a trim octet, ``TRIM`` removes ``X'00'``.
 
 ``LIKE`` matches binary strings octet by octet, where ``X'25'`` (``%``) is any
 number of octets and ``X'5F'`` (``_``) is any one octet. The ``ESCAPE`` must be
-one octet, otherwise it's an error ``2200D``.
+one octet, otherwise it is an error ``2200D``.
 
 .. code-block:: sql
 
@@ -148,7 +149,7 @@ one octet, otherwise it's an error ``2200D``.
 Notes
 -----
 
-.. [1] A type that allows for ``NULL`` uses 1 extra byte, and a ``NULL`` value
+.. [1] A type that can be ``NULL`` uses 1 extra byte, and a ``NULL`` value
    only uses that byte.
 
 .. [2] When an alias is used, the type will always show as the original type.

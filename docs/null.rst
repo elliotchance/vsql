@@ -1,10 +1,12 @@
+.. vernacular: checked
+
 NULL
 ====
 
 .. contents::
 
 ``NULL`` is a value that means unknown or missing. A column of any type can be
-``NULL`` unless it's ``NOT NULL`` (or part of a ``PRIMARY KEY``), and inserting
+``NULL`` unless it is ``NOT NULL`` (or part of a ``PRIMARY KEY``). An insert of
 a ``NULL`` into a ``NOT NULL`` column is a ``23502`` error:
 
 .. code-block:: sql
@@ -19,11 +21,16 @@ a ``NULL`` into a ``NOT NULL`` column is a ``23502`` error:
 Writing NULL
 ------------
 
-A ``NULL`` on its own has no type, so ``NULL`` can only be written where the
-type comes from somewhere else: a value of ``INSERT ... VALUES``, the new value
-of an ``UPDATE ... SET``, a ``DEFAULT`` and the result of a ``CASE``. Anywhere
-else, such as an operand of an operator or an argument of a function, use
-``CAST`` to give it a type:
+A ``NULL`` on its own has no type. Thus, you can write ``NULL`` only where the
+type comes from a different place:
+
+- a value of ``INSERT ... VALUES``
+- the new value of an ``UPDATE ... SET``
+- a ``DEFAULT``
+- the result of a ``CASE``
+
+In other places, such as an operand of an operator or an argument of a
+function, use ``CAST`` to give it a type:
 
 .. code-block:: sql
 
@@ -39,11 +46,11 @@ else, such as an operand of an operator or an argument of a function, use
 Comparisons
 -----------
 
-Since ``NULL`` is unknown, comparing it with any value, even another ``NULL``,
-gives ``UNKNOWN`` rather than ``TRUE`` or ``FALSE``. Use ``IS NULL`` or
-``IS NOT NULL`` (see :ref:`expressions:IS NULL`) to test for ``NULL``, and
-``IS [ NOT ] DISTINCT FROM`` to compare two values where ``NULL`` is the same as
-``NULL``:
+Because ``NULL`` is unknown, a comparison of it with any value (also with a
+different ``NULL``) gives ``UNKNOWN``, not ``TRUE`` or ``FALSE``. To find a
+``NULL``, use ``IS NULL`` or ``IS NOT NULL`` (see :ref:`expressions:IS NULL`).
+To compare two values where ``NULL`` is the same as ``NULL``, use
+``IS [ NOT ] DISTINCT FROM``:
 
 .. code-block:: sql
 
@@ -56,8 +63,9 @@ gives ``UNKNOWN`` rather than ``TRUE`` or ``FALSE``. Use ``IS NULL`` or
   VALUES ROW(CAST(NULL AS INT) IS NOT DISTINCT FROM CAST(NULL AS INT), 1 IS DISTINCT FROM CAST(NULL AS INT));
   -- COL1: TRUE COL2: TRUE
 
-``x = NULL`` is a syntax error, since ``NULL`` doesn't have a type there, which
-catches the common mistake of writing it instead of ``x IS NULL``.
+``x = NULL`` is a syntax error, because ``NULL`` does not have a type there.
+Thus, vsql finds this frequent mistake (``x = NULL`` instead of
+``x IS NULL``).
 
 Three-Valued Logic
 ------------------
@@ -73,8 +81,8 @@ UNKNOWN`` is ``TRUE`` and ``FALSE AND UNKNOWN`` is ``FALSE`` (see
   VALUES ROW(TRUE OR UNKNOWN, FALSE AND UNKNOWN, NOT UNKNOWN, UNKNOWN IS UNKNOWN);
   -- COL1: TRUE COL2: FALSE COL3: UNKNOWN COL4: TRUE
 
-``IN`` is ``TRUE`` when the value is equal to one of the list, ``FALSE`` when
-it's not equal to any of them, and otherwise ``UNKNOWN``. So when the list has a
+``IN`` is ``TRUE`` when the value is equal to one of the list. It is ``FALSE``
+when it is not equal to any of them, and otherwise ``UNKNOWN``. So when the list has a
 ``NULL``, ``NOT IN`` can never be ``TRUE``:
 
 .. code-block:: sql
@@ -82,9 +90,9 @@ it's not equal to any of them, and otherwise ``UNKNOWN``. So when the list has a
   VALUES ROW(1 IN (1, CAST(NULL AS INT)), 2 IN (1, CAST(NULL AS INT)), 2 NOT IN (1, CAST(NULL AS INT)));
   -- COL1: TRUE COL2: UNKNOWN COL3: UNKNOWN
 
-A ``WHERE`` (or ``HAVING``, or ``ON`` of a join) only keeps the rows where the
-condition is ``TRUE``, so a row where it's ``UNKNOWN`` is left out, the same as
-``FALSE``. A ``CHECK`` constraint is the other way around: it's only violated
+A ``WHERE`` (or ``HAVING``, or ``ON`` of a join) keeps only the rows where the
+condition is ``TRUE``. Thus, a row where it is ``UNKNOWN`` is not kept, the same
+as ``FALSE``. A ``CHECK`` constraint is the other way around: it is only violated
 when the condition is ``FALSE``, so a ``NULL`` passes it:
 
 .. code-block:: sql
@@ -104,7 +112,7 @@ Operators and Functions
 Most operators and functions are ``NULL`` when any argument is ``NULL``. That
 includes arithmetic, ``||``, ``LIKE`` and ``SIMILAR TO`` (which are
 ``UNKNOWN``) and functions such as ``UPPER`` and ``ABS``. The ``NULL`` is
-returned before the operation is checked, so dividing a ``NULL`` by zero is
+returned before the operation is checked. Thus, a ``NULL`` divided by zero is
 ``NULL`` and not an error:
 
 .. code-block:: sql
@@ -129,8 +137,8 @@ Aggregate Functions
 
 ``COUNT(*)`` counts every row. The other aggregate functions (such as
 ``COUNT(x)``, ``SUM``, ``AVG``, ``MIN`` and ``MAX``) skip the ``NULL`` values,
-and give a ``01003`` warning (null value eliminated in set function) when they
-do. When there are no values left, ``COUNT`` is ``0`` and the others are
+and give a ``01003`` warning when they do. The text of the warning is "null
+value eliminated in set function". When there are no values left, ``COUNT`` is ``0`` and the others are
 ``NULL``:
 
 .. code-block:: sql
@@ -149,7 +157,7 @@ do. When there are no values left, ``COUNT`` is ``0`` and the others are
 GROUP BY, DISTINCT and Set Operations
 -------------------------------------
 
-Although ``NULL = NULL`` is ``UNKNOWN``, ``NULL`` values aren't distinct from
+Although ``NULL = NULL`` is ``UNKNOWN``, ``NULL`` values are not distinct from
 each other when rows are grouped or duplicates are removed. So all of the
 ``NULL`` values are one group in a ``GROUP BY``, and ``SELECT DISTINCT``,
 ``UNION``, ``EXCEPT`` and ``INTERSECT`` treat two ``NULL`` values as the same:
@@ -170,10 +178,11 @@ each other when rows are grouped or duplicates are removed. So all of the
 UNIQUE
 ------
 
-In a ``UNIQUE`` constraint (see :ref:`create-table:Unique Constraints`) and the
-``UNIQUE`` predicate (see :ref:`expressions:UNIQUE`), by default (``NULLS
-DISTINCT``) a row that has a ``NULL`` is never a duplicate of another
-row, so any number of rows can have a ``NULL`` in a ``UNIQUE`` column. With
+This is about a ``UNIQUE`` constraint (see
+:ref:`create-table:Unique Constraints`) and the ``UNIQUE`` predicate (see
+:ref:`expressions:UNIQUE`). By default (``NULLS DISTINCT``), a row that has a
+``NULL`` is never a duplicate of a different row. Thus, any number of rows can
+have a ``NULL`` in a ``UNIQUE`` column. With
 ``NULLS NOT DISTINCT``, a ``NULL`` is the same as another ``NULL``:
 
 .. code-block:: sql
@@ -190,7 +199,7 @@ row, so any number of rows can have a ``NULL`` in a ``UNIQUE`` column. With
 Ordering
 --------
 
-``NULL`` is less than any other value when sorting, so it's first for ``ASC``
+In a sort, ``NULL`` is less than any other value, so it is first for ``ASC``
 and last for ``DESC`` (the SQL standard leaves this up to each database).
 ``NULLS FIRST`` or ``NULLS LAST`` after a sort key puts them first or last,
 whatever the direction (see :ref:`select:ORDER BY`):
@@ -215,20 +224,25 @@ Nullable Result Columns
 
 Each column of a result is either known to never be ``NULL`` (``NOT NULL``) or
 can be ``NULL``. This is what a client sees as the nullability of a column,
-such as the ``NULLABLE`` of ``DESCRIBE`` (see :doc:`language-c`), and
-:doc:`explain` shows it too.
+such as the ``NULLABLE`` of ``DESCRIBE`` (see :doc:`language-c`). The
+``IS_NULLABLE`` of a view in the ``COLUMNS`` view (see
+:doc:`information-schema`) shows it too.
 
-A result column is ``NOT NULL`` only when it's a reference to a ``NOT NULL``
-column (including a ``PRIMARY KEY`` column, a grouping column and a column of a
-derived table), however it's named. Any other expression can be ``NULL``, even
+A result column is ``NOT NULL`` only when it is a reference to a ``NOT NULL``
+column (also a ``PRIMARY KEY`` column, a grouping column and a column of a
+derived table), with any name. Any other expression can be ``NULL``, even
 one that never is, such as ``id + 1`` or ``COALESCE(x, 0)``. After an outer
-join, a column of the side that doesn't keep all of its rows can be ``NULL``
+join, a column of the side that does not keep all of its rows can be ``NULL``
 (see :ref:`select:JOIN`).
 
 .. code-block:: sql
 
   CREATE TABLE products (id INT NOT NULL, price INT);
-  EXPLAIN SELECT id, price, id + 1 FROM products;
+  CREATE VIEW v AS SELECT id, price, id + 1 AS next_id FROM products;
+  SELECT column_name, is_nullable FROM information_schema.columns
+  WHERE table_name = 'V' ORDER BY ordinal_position;
   -- msg: CREATE TABLE 1
-  -- STEP: 1 DESCRIPTION: Read all of P2
-  -- STEP: 2 DESCRIPTION: Calculate ID, PRICE, COL3 from step 1
+  -- msg: CREATE VIEW 1
+  -- COLUMN_NAME: ID IS_NULLABLE: NO
+  -- COLUMN_NAME: PRICE IS_NULLABLE: YES
+  -- COLUMN_NAME: NEXT_ID IS_NULLABLE: YES

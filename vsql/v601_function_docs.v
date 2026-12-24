@@ -59,28 +59,28 @@ session. A NULL argument is NULL."
 		name:              'ANY'
 		category:          'Aggregate'
 		short_description: '``TRUE`` if any value is ``TRUE``'
-		long_description:  "``ANY(CONDITION)`` returns ``TRUE`` if any of the values is ``TRUE``, otherwise
+		long_description:  '``ANY(CONDITION)`` returns ``TRUE`` if any of the values is ``TRUE``, otherwise
 ``FALSE``.
-``UNKNOWN`` values are ``NULL``, so they're ignored like any other ``NULL``. If
-there are no values (or they're all ``UNKNOWN``) the result is ``UNKNOWN``.
+``UNKNOWN`` values are ``NULL``, so they are ignored like any other ``NULL``. If
+there are no values (or they are all ``UNKNOWN``) the result is ``UNKNOWN``.
 
 ``CONDITION`` must be a ``BOOLEAN``, such as a column or a condition like
-``price > 10``, otherwise it's a ``42883`` error.
+``price > 10``, otherwise it is a ``42883`` error.
 
-``ANY`` and ``SOME`` are the same function. They're also the quantifiers of a
+``ANY`` and ``SOME`` are the same function. They are also the quantifiers of a
 comparison with a subquery, such as ``x = ANY (SELECT ...)`` (see
-:doc:`expressions`). When the parentheses contain a subquery it's the
-comparison, otherwise it's this aggregate function, so ``x = ANY (y)`` compares
-``x`` with ``ANY(y)``."
+:doc:`expressions`). When the parentheses contain a subquery it is the
+comparison, otherwise it is this aggregate function, so ``x = ANY (y)`` compares
+``x`` with ``ANY(y)``.'
 	},
 	FunctionDoc{
 		name:              'ANY_VALUE'
 		category:          'Aggregate'
 		short_description: 'Any one value of the group'
-		long_description:  "Returns any one of the values that isn't ``NULL``, or ``NULL`` if they all are
-(or there are no rows). Which one isn't defined, so it's useful for a column
-that has the same value in every row of a group, without adding it to the
-``GROUP BY``. The result has the same type as the values."
+		long_description:  'Returns any one of the values that is not ``NULL``, or ``NULL`` if they all are
+(or there are no rows). Which value it returns is not defined. Use it for a
+column that has the same value in every row of a group, when that column is
+not in the ``GROUP BY``. The result has the same type as the values.'
 	},
 	FunctionDoc{
 		name:              'APPEND_FILE'
@@ -97,53 +97,53 @@ be writable, and the directory of a new file must exist.
 		name:              'ARG_MAX'
 		category:          'Aggregate'
 		short_description: 'Value of the row with the highest key'
-		long_description:  "``ARG_MAX(VALUE, KEY)`` returns the ``VALUE`` of the row with the highest
-``KEY`` in the group. It's useful to get another column of the row that has the
-maximum, which ``MAX(KEY)`` alone can't do.
+		long_description:  '``ARG_MAX(VALUE, KEY)`` returns the ``VALUE`` of the row with the highest
+``KEY`` in the group. It is useful to get another column of the row that has the
+maximum, which ``MAX(KEY)`` alone cannot do.
 
 ``VALUE`` can be any type, and the result has the same type. ``KEY`` can be any
 type except a large object (``CLOB`` or ``BLOB``, a ``42601`` error), and keys
 are compared like ``MAX``.
 
 A row with a ``NULL`` key is ignored, with a ``01003`` warning. A ``NULL``
-value isn't ignored: if it's the value of the row with the highest key, the
+value is not ignored: if it is the value of the row with the highest key, the
 result is ``NULL``. If there are no rows with a key, the result is ``NULL``.
 
 If several rows have the highest key, the value of any one of them is returned,
-like ``ANY_VALUE``. Which one isn't defined, so the result may not be the same
+like ``ANY_VALUE``. Which one is not defined, so the result may not be the same
 each time.
 
-``DISTINCT`` and ``ALL`` can't be used (a ``42601`` error), because there are
+``DISTINCT`` and ``ALL`` cannot be used (a ``42601`` error), because there are
 two arguments. See also ``ARG_MIN``.
 
 ``ARG_MAX`` is a vsql extension flagged by ``V405-08`` (see
-:doc:`sql-flagging`). It isn't a reserved word."
+:doc:`sql-flagging`). It is not a reserved word.'
 	},
 	FunctionDoc{
 		name:              'ARG_MIN'
 		category:          'Aggregate'
 		short_description: 'Value of the row with the lowest key'
-		long_description:  "``ARG_MIN(VALUE, KEY)`` returns the ``VALUE`` of the row with the lowest
-``KEY`` in the group. It's useful to get another column of the row that has the
-minimum, which ``MIN(KEY)`` alone can't do.
+		long_description:  '``ARG_MIN(VALUE, KEY)`` returns the ``VALUE`` of the row with the lowest
+``KEY`` in the group. It is useful to get another column of the row that has the
+minimum, which ``MIN(KEY)`` alone cannot do.
 
 ``VALUE`` can be any type, and the result has the same type. ``KEY`` can be any
 type except a large object (``CLOB`` or ``BLOB``, a ``42601`` error), and keys
 are compared like ``MIN``.
 
 A row with a ``NULL`` key is ignored, with a ``01003`` warning. A ``NULL``
-value isn't ignored: if it's the value of the row with the lowest key, the
+value is not ignored: if it is the value of the row with the lowest key, the
 result is ``NULL``. If there are no rows with a key, the result is ``NULL``.
 
 If several rows have the lowest key, the value of any one of them is returned,
-like ``ANY_VALUE``. Which one isn't defined, so the result may not be the same
+like ``ANY_VALUE``. Which one is not defined, so the result may not be the same
 each time.
 
-``DISTINCT`` and ``ALL`` can't be used (a ``42601`` error), because there are
+``DISTINCT`` and ``ALL`` cannot be used (a ``42601`` error), because there are
 two arguments. See also ``ARG_MAX``.
 
 ``ARG_MIN`` is a vsql extension flagged by ``V405-07`` (see
-:doc:`sql-flagging`). It isn't a reserved word."
+:doc:`sql-flagging`). It is not a reserved word.'
 	},
 	FunctionDoc{
 		name:              'ASIN'
@@ -189,7 +189,7 @@ or 1 (where the result would be infinite), otherwise it's a ``22003`` error.
 		name:              'AVG'
 		category:          'Aggregate'
 		short_description: 'Average value'
-		long_description:  "Returns the average value. The average of exact numbers (including integers)
+		long_description:  'Returns the average value. The average of exact numbers (including integers)
 has the scale of a division (see :doc:`numbers`): at least 16 digits after the
 decimal point, truncated. For example, the average of the ``INTEGER`` values 1,
 2 and 4 is 2.3333333333333333, and ``TYPEOF(AVG(x))`` for an ``INTEGER`` column
@@ -197,8 +197,8 @@ is ``NUMERIC(26, 16)``. The average of approximate numbers and ``DECFLOAT`` has
 the same type as the values. The average of intervals is truncated to the last
 field of their type.
 
-A value that isn't a number or an interval (such as a ``VARCHAR``) is a
-``42883`` error."
+A value that is not a number or an interval (such as a ``VARCHAR``) is a
+``42883`` error.'
 	},
 	FunctionDoc{
 		name:              'BASE64_TO_BINARY'
@@ -295,8 +295,8 @@ that isn't 16 octets is a ``22018`` error. It's the opposite of
 		short_description: 'Bitwise AND of the values'
 		long_description:  "Returns the bitwise AND of all values: the bits that are set in every value.
 
-The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it's a
-``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` can't be used), and
+The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it is a
+``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` cannot be used), and
 the result has the same type. A negative value is in two's complement, so -1
 has every bit set.
 
@@ -304,10 +304,10 @@ has every bit set.
 values the result is ``NULL``, like ``SUM``. MySQL returns a value with every
 bit set instead, use ``COALESCE(BIT_AND(x), -1)`` to get the same.
 
-``DISTINCT`` doesn't change the result.
+``DISTINCT`` does not change the result.
 
 ``BIT_AND`` is a vsql extension flagged by ``V405-04`` (see
-:doc:`sql-flagging`). It isn't a reserved word."
+:doc:`sql-flagging`). It is not a reserved word."
 	},
 	FunctionDoc{
 		name:              'BIT_OR'
@@ -315,8 +315,8 @@ bit set instead, use ``COALESCE(BIT_AND(x), -1)`` to get the same.
 		short_description: 'Bitwise OR of the values'
 		long_description:  "Returns the bitwise OR of all values: the bits that are set in any value.
 
-The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it's a
-``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` can't be used), and
+The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it is a
+``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` cannot be used), and
 the result has the same type. A negative value is in two's complement, so -1
 has every bit set.
 
@@ -324,21 +324,21 @@ has every bit set.
 values the result is ``NULL``, like ``SUM``. MySQL returns 0 instead,
 use ``COALESCE(BIT_OR(x), 0)`` to get the same.
 
-``DISTINCT`` doesn't change the result.
+``DISTINCT`` does not change the result.
 
 ``BIT_OR`` is a vsql extension flagged by ``V405-05`` (see
-:doc:`sql-flagging`). It isn't a reserved word."
+:doc:`sql-flagging`). It is not a reserved word."
 	},
 	FunctionDoc{
 		name:              'BIT_XOR'
 		category:          'Aggregate'
 		short_description: 'Bitwise exclusive OR of the values'
 		long_description:  "Returns the bitwise exclusive OR of all values: the bits that are set in an
-odd number of values. The order of the values doesn't matter, so it can be
+odd number of values. The order of the values does not matter, so it can be
 used as a checksum.
 
-The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it's a
-``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` can't be used), and
+The value must be a ``SMALLINT``, ``INTEGER`` or ``BIGINT`` (otherwise it is a
+``42883`` error, so a ``DECIMAL`` or a ``DOUBLE PRECISION`` cannot be used), and
 the result has the same type. A negative value is in two's complement, so -1
 has every bit set.
 
@@ -350,7 +350,7 @@ With ``DISTINCT`` each value is only used once, which changes the result when
 a value is repeated.
 
 ``BIT_XOR`` is a vsql extension flagged by ``V405-06`` (see
-:doc:`sql-flagging`). It isn't a reserved word."
+:doc:`sql-flagging`). It is not a reserved word."
 	},
 	FunctionDoc{
 		name:              'BTRIM'
@@ -492,7 +492,7 @@ noncharacter (such as ``0xFFFF``) is a ``22029`` error, the same as in a
 	FunctionDoc{
 		name:              'COALESCE'
 		category:          'Conditional'
-		short_description: "First value that isn't ``NULL``"
+		short_description: 'First value that is not ``NULL``'
 		long_description:  "``COALESCE`` returns the first value that is not ``NULL``. If all values are
 ``NULL`` then ``NULL`` is also returned.
 
@@ -609,8 +609,8 @@ A result that is too large for a ``DOUBLE PRECISION`` is a ``22003`` error.
 		category:          'Statistical'
 		short_description: 'Correlation coefficient'
 		long_description:  "``CORR(Y, X)`` is the correlation coefficient (Pearson's), between -1 and 1. It
-is 1 when the points are on a line that goes up, -1 when they're on a line that
-goes down, and close to 0 when ``Y`` doesn't depend on ``X``. It's
+is 1 when the points are on a line that goes up, and -1 when they are on a line
+that goes down. It is near 0 when ``Y`` does not depend on ``X``. It is
 ``REGR_SXY / SQRT(REGR_SXX * REGR_SYY)``.
 
 The result is ``NULL`` if there are no rows, or if every ``X`` (or every ``Y``)
@@ -632,22 +632,22 @@ is the same."
 		name:              'COUNT'
 		category:          'Aggregate'
 		short_description: 'Number of rows or values'
-		long_description:  "``COUNT(*)`` counts the rows, including rows that only contain ``NULL`` values.
-``DISTINCT`` can't be used with ``*``.
+		long_description:  '``COUNT(*)`` counts the rows, including rows that only contain ``NULL`` values.
+``DISTINCT`` cannot be used with ``*``.
 
 ``COUNT(VALUE)`` counts the values that are not ``NULL``. The value can be any
 type.
 
 The result is 0 when there are no rows, or (for ``COUNT(VALUE)``) all of the
-values are ``NULL``."
+values are ``NULL``.'
 	},
 	FunctionDoc{
 		name:              'COVAR_POP'
 		category:          'Statistical'
 		short_description: 'Population covariance'
-		long_description:  "``COVAR_POP(Y, X)`` is the population covariance, ``REGR_SXY / N`` where ``N``
-is the number of rows. It's positive when ``Y`` tends to be larger when ``X`` is
-larger, and negative when ``Y`` tends to be smaller."
+		long_description:  '``COVAR_POP(Y, X)`` is the population covariance, ``REGR_SXY / N`` where ``N``
+is the number of rows. It is positive when ``Y`` tends to be larger when ``X`` is
+larger, and negative when ``Y`` tends to be smaller.'
 	},
 	FunctionDoc{
 		name:              'COVAR_SAMP'
@@ -661,14 +661,15 @@ rows.'
 		name:              'CUME_DIST'
 		category:          'Aggregate'
 		short_description: 'Cumulative distribution of a hypothetical row'
-		long_description:  "The cumulative distribution of a hypothetical row with the values if it was
-added to the group: the number of rows before it or equal to it (including
-itself) divided by the number of rows (including itself). It's between 0 and 1.
+		long_description:  'The cumulative distribution of a hypothetical row with the values, if it was
+added to the group. It is the number of rows before it or equal to it, divided
+by the number of rows. Both numbers include the hypothetical row. It is between
+0 and 1.
 
-The hypothetical row has a value for each sort key, so there must be the same
-number of arguments as sort keys (otherwise it's a ``42601`` error), and each
-must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
-with a ``NULL`` sort key aren't ignored."
+The hypothetical row has a value for each sort key. Thus, the number of
+arguments must be the same as the number of sort keys (otherwise it is a
+``42601`` error). Each argument must be comparable with its sort key (otherwise
+it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 	},
 	FunctionDoc{
 		name:              'CURRENT_CATALOG'
@@ -824,14 +825,14 @@ error for a directory (see ``REMOVE_DIR``).
 		name:              'DENSE_RANK'
 		category:          'Aggregate'
 		short_description: 'Rank of a hypothetical row, without gaps'
-		long_description:  "The rank that a hypothetical row with the values would have if it was added to
-the group, without gaps: one more than the number of distinct values (of all of
-the sort keys) before it. Rows that are equal to it don't change its rank.
+		long_description:  'The rank that a hypothetical row with the values would have if it was added to
+the group, without gaps. It is one more than the number of distinct values (of
+all of the sort keys) before it. Rows that are equal to it do not change its rank.
 
-The hypothetical row has a value for each sort key, so there must be the same
-number of arguments as sort keys (otherwise it's a ``42601`` error), and each
-must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
-with a ``NULL`` sort key aren't ignored."
+The hypothetical row has a value for each sort key. Thus, the number of
+arguments must be the same as the number of sort keys (otherwise it is a
+``42601`` error). Each argument must be comparable with its sort key (otherwise
+it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 	},
 	FunctionDoc{
 		name:              'DIAGNOSTICS'
@@ -940,13 +941,13 @@ results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column in an
 		name:              'EVERY'
 		category:          'Aggregate'
 		short_description: '``TRUE`` if every value is ``TRUE``'
-		long_description:  "``EVERY(CONDITION)`` returns ``TRUE`` if every value is ``TRUE``, and ``FALSE``
-if any value is ``FALSE``. ``UNKNOWN`` values are ``NULL``, so they're ignored like any other
-``NULL``. If there are no values (or they're all ``UNKNOWN``) the result is
+		long_description:  '``EVERY(CONDITION)`` returns ``TRUE`` if every value is ``TRUE``, and ``FALSE``
+if any value is ``FALSE``. ``UNKNOWN`` values are ``NULL``, so they are ignored like any other
+``NULL``. If there are no values (or they are all ``UNKNOWN``) the result is
 ``UNKNOWN``.
 
 ``CONDITION`` must be a ``BOOLEAN``, such as a column or a condition like
-``price > 10``, otherwise it's a ``42883`` error."
+``price > 10``, otherwise it is a ``42883`` error.'
 	},
 	FunctionDoc{
 		name:              'EXP'
@@ -1747,21 +1748,34 @@ character first. The result is a ``CHARACTER VARYING``. See also
 		long_description:  "Joins the string values into one string, with the separator between them. The
 values are in the order of the ``WITHIN GROUP``, which can sort by any
 expression (not only the value). Values that are equal for every sort key are
-in the order that they're read in. The separator (and filler) must be a string
+in the order that they are read in. The separator (and filler) must be a string
 literal.
 
-With ``DISTINCT``, each value is only used once, in the position where it's
+With ``DISTINCT``, each value is only used once, in the position where it is
 first seen. Values are the same if they are equal with ``=``, so ``'a'`` and
 ``'a  '`` are the same value.
 
-The result can't be longer than 10485760 characters (the longest
-``VARCHAR``). By default a longer result is a ``22001`` error, which can also be
-written as ``ON OVERFLOW ERROR``. With ``ON OVERFLOW TRUNCATE``, the result is
-as many of the values as fit, followed by the separator and the filler
-(``'...'`` if it's not specified). ``WITH COUNT`` also adds the number of values
-that were left out in brackets, such as ``a, b, c, ...(5)``.
+The result cannot be longer than 10485760 characters (the longest
+``VARCHAR``). The overflow clause tells what to do with a longer result:
 
-A value that isn't a string is a ``42883`` error. Use a ``CAST`` to join other
+.. list-table::
+  :header-rows: 1
+
+  * - Overflow
+    - Result
+
+  * - ``ON OVERFLOW ERROR`` (the default)
+    - A ``22001`` error.
+
+  * - ``ON OVERFLOW TRUNCATE ['filler'] WITHOUT COUNT``
+    - The values that fit, then the separator and the filler (the default
+      filler is ``'...'``).
+
+  * - ``ON OVERFLOW TRUNCATE ['filler'] WITH COUNT``
+    - The same, then the number of values that are not in the result, in
+      parentheses, such as ``a, b, c, ...(5)``.
+
+A value that is not a string is a ``42883`` error. Use a ``CAST`` to join other
 types, such as ``LISTAGG(CAST(id AS VARCHAR(20)), ', ')``."
 	},
 	FunctionDoc{
@@ -1971,33 +1985,33 @@ error).
 		name:              'MAX'
 		category:          'Aggregate'
 		short_description: 'Maximum value'
-		long_description:  "Returns the maximum value, using the same rules as ``>``. The value can be any
+		long_description:  'Returns the maximum value, using the same rules as ``>``. The value can be any
 type, including a ``BOOLEAN`` (``TRUE`` is greater than ``FALSE``), a date or
 time, or a string. The result has the same type as the values.
 
-``DISTINCT`` doesn't change the result."
+``DISTINCT`` does not change the result.'
 	},
 	FunctionDoc{
 		name:              'MEDIAN'
 		category:          'Aggregate'
 		short_description: 'Middle value'
-		long_description:  "Returns the middle value. When there's an even number of values it's the
+		long_description:  'Returns the middle value. When there is an even number of values it is the
 average of the middle two, so the median of 1 and 2 is 1.5.
 
 ``MEDIAN(x)`` is the same as ``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY
-CAST(x AS DOUBLE PRECISION))``. The values are cast to ``DOUBLE PRECISION``
-first because ``PERCENTILE_CONT`` casts the value between the middle two to the
-type of the sort key, so ``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x)`` of
-the integers 1 and 2 is 1. The result is always a ``DOUBLE PRECISION``, so a
+CAST(x AS DOUBLE PRECISION))``. The cast is necessary because
+``PERCENTILE_CONT`` casts the value between the middle two to the type of the
+sort key. Thus, ``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x)`` of the
+integers 1 and 2 is 1. The result is always a ``DOUBLE PRECISION``, so a
 very large ``BIGINT`` or ``DECIMAL`` can lose precision.
 
-The value must be a number, otherwise it's a ``42883`` error. ``NULL`` values
+The value must be a number, otherwise it is a ``42883`` error. ``NULL`` values
 are ignored, with a ``01003`` warning, and if there are no values the result is
 ``NULL``. ``MEDIAN(DISTINCT x)`` is a ``42601`` error.
 
 ``MEDIAN`` is a vsql extension flagged by ``V405-03`` (see
-:doc:`sql-flagging`). Use ``PERCENTILE_CONT`` for standard SQL. It isn't a
-reserved word, so a column or a table can still be called ``median``."
+:doc:`sql-flagging`). Use ``PERCENTILE_CONT`` for standard SQL. It is not a
+reserved word, so a column or a table can still be called ``median``.'
 	},
 	FunctionDoc{
 		name:              'MESSAGE_TEXT'
@@ -2012,11 +2026,11 @@ invalid condition number). It's the same as ``DIAGNOSTICS(MESSAGE_TEXT, n)``."
 		name:              'MIN'
 		category:          'Aggregate'
 		short_description: 'Minimum value'
-		long_description:  "Returns the minimum value, using the same rules as ``<``. The value can be any
+		long_description:  'Returns the minimum value, using the same rules as ``<``. The value can be any
 type, including a ``BOOLEAN`` (``FALSE`` is less than ``TRUE``), a date or time,
 or a string. The result has the same type as the values.
 
-``DISTINCT`` doesn't change the result."
+``DISTINCT`` does not change the result.'
 	},
 	FunctionDoc{
 		name:              'MIN_SCALE'
@@ -2052,19 +2066,19 @@ vsql extension flagged by ``V403-01`` (see :doc:`sql-flagging`).'
 		name:              'MODE'
 		category:          'Aggregate'
 		short_description: 'Most frequent value'
-		long_description:  "Returns the most frequent value of the sort key. When several values are the
-most frequent, the result is the first of them in the order of the sort key,
-so it's the smallest with ``ASC`` and the largest with ``DESC``. Values are the
+		long_description:  'Returns the most frequent value of the sort key. When several values are the
+most frequent, the result is the first of them in the order of the sort key.
+Thus, it is the smallest with ``ASC`` and the largest with ``DESC``. Values are the
 same if they are equal with ``=``.
 
-``MODE`` has no arguments (``MODE(x)`` is a ``42883`` error) and there must be
-one sort key. The sort key can be any type that can be compared with ``=``,
-such as a number, a string or a date, and the result has the same type.
-``NULL`` values are ignored, with a ``01003`` warning, and if there are no
-values the result is ``NULL``.
+``MODE`` has no arguments (``MODE(x)`` is a ``42883`` error), and it must have
+one sort key. The sort key can be any type that you can compare with ``=``,
+such as a number, a string or a date. The result has the same type. ``NULL``
+values are ignored, with a ``01003`` warning. If there are no values, the
+result is ``NULL``.
 
 ``MODE`` is a vsql extension flagged by ``V405-01`` (see :doc:`sql-flagging`).
-It isn't a reserved word, so a column or a table can still be called ``mode``."
+It is not a reserved word, so a column or a table can still be called ``mode``.'
 	},
 	FunctionDoc{
 		name:              'NORMALIZE'
@@ -2090,7 +2104,7 @@ A ``NULL`` argument is ``NULL``.'
 	FunctionDoc{
 		name:              'NOW'
 		category:          'Date and Time'
-		short_description: "Wall clock time when it's called"
+		short_description: 'Wall clock time when it is called'
 		long_description:  "Returns the time now, read from the wall clock each time it's called. It
 doesn't take a precision (``NOW(3)`` is a ``42883`` error), use
 ``CAST(NOW() AS TIMESTAMP(3) WITH TIME ZONE)`` instead.
@@ -2273,47 +2287,48 @@ more than a ``BIGINT``. The result is ``NULL`` if ``size`` is ``NULL``.
 		name:              'PERCENTILE_CONT'
 		category:          'Aggregate'
 		short_description: 'Interpolated value at a fraction of the sorted values'
-		long_description:  "The value at ``FRACTION`` (from 0 to 1) of the way through the sorted values,
-so ``PERCENTILE_CONT(0.5)`` is the median. When that's between two values, the
-result is between them in proportion: the position is ``FRACTION * (N - 1)``
-(where ``N`` is the number of values), and ``PERCENTILE_CONT(0.5)`` of 10 and 20
-is 15.
+		long_description:  'The value at ``FRACTION`` (from 0 to 1) of the way through the sorted values,
+so ``PERCENTILE_CONT(0.5)`` is the median. The position is ``FRACTION * (N -
+1)``, where ``N`` is the number of values. When the position is between two
+values, the result is between them in proportion. Thus,
+``PERCENTILE_CONT(0.5)`` of 10 and 20 is 15.
 
 There must be one sort key, and it must be a number. ``NULL`` values are
 ignored, with a ``01003`` warning, and if there are no values the result is
-``NULL``. A ``FRACTION`` that's less than 0 or more than 1 is a ``22003``
+``NULL``. A ``FRACTION`` that is less than 0 or more than 1 is a ``22003``
 error.
 
-The value in between is cast to the type of the sort key before it's returned
-as a ``DOUBLE PRECISION``, so the result for integers is truncated to an integer
-(``PERCENTILE_CONT(0.5)`` of 1 and 2 is 1). Sort by ``CAST(x AS DOUBLE
-PRECISION)`` to keep the fraction."
+The value in between is cast to the type of the sort key before it is returned
+as a ``DOUBLE PRECISION``. Thus, the result for integers is truncated to an
+integer (``PERCENTILE_CONT(0.5)`` of 1 and 2 is 1). Sort by ``CAST(x AS DOUBLE
+PRECISION)`` to keep the fraction.'
 	},
 	FunctionDoc{
 		name:              'PERCENTILE_DISC'
 		category:          'Aggregate'
 		short_description: 'Value at a fraction of the sorted values'
-		long_description:  "The first of the sorted values where at least ``FRACTION`` (from 0 to 1) of the
+		long_description:  'The first of the sorted values where at least ``FRACTION`` (from 0 to 1) of the
 values are equal to it or before it. Unlike ``PERCENTILE_CONT``, the result is
 always one of the values.
 
 There must be one sort key, and it must be a number. ``NULL`` values are
 ignored, with a ``01003`` warning, and if there are no values the result is
-``NULL``. A ``FRACTION`` that's less than 0 or more than 1 is a ``22003``
-error."
+``NULL``. A ``FRACTION`` that is less than 0 or more than 1 is a ``22003``
+error.'
 	},
 	FunctionDoc{
 		name:              'PERCENT_RANK'
 		category:          'Aggregate'
 		short_description: 'Relative rank of a hypothetical row'
-		long_description:  "The relative rank of a hypothetical row with the values if it was added to the
-group: the number of rows before it divided by the number of rows of the group
-(not including itself), or 0 if the group has no rows. It's between 0 and 1.
+		long_description:  'The relative rank of a hypothetical row with the values, if it was added to
+the group. It is the number of rows before it, divided by the number of rows of
+the group (without the hypothetical row). If the group has no rows, it is 0. It
+is between 0 and 1.
 
-The hypothetical row has a value for each sort key, so there must be the same
-number of arguments as sort keys (otherwise it's a ``42601`` error), and each
-must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
-with a ``NULL`` sort key aren't ignored."
+The hypothetical row has a value for each sort key. Thus, the number of
+arguments must be the same as the number of sort keys (otherwise it is a
+``42601`` error). Each argument must be comparable with its sort key (otherwise
+it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 	},
 	FunctionDoc{
 		name:              'PI'
@@ -2385,24 +2400,24 @@ unless either is a ``DECFLOAT``.
 		name:              'PRODUCT'
 		category:          'Aggregate'
 		short_description: 'Every value multiplied together'
-		long_description:  "Returns the product of all values (every value multiplied together). Values
+		long_description:  'Returns the product of all values (every value multiplied together). Values
 can be zero or negative.
 
 The product of integers is an exact ``BIGINT``, and a ``22003`` error is
-returned if it's out of range (larger than 9223372036854775807 or less than
+returned if it is out of range (larger than 9223372036854775807 or less than
 -9223372036854775808). Any other number gives an approximate ``DOUBLE
-PRECISION``. An exact product of ``NUMERIC`` or ``DECIMAL`` values would have
-the scales of all of them added together, so its scale would grow with the
-number of rows, and no ``NUMERIC`` type can hold that.
+PRECISION``. The scale of an exact product of ``NUMERIC`` or ``DECIMAL``
+values is the sum of the scales of all of the values. That scale increases with
+the number of rows, and no ``NUMERIC`` type can hold it.
 
 The product of no rows (or only ``NULL`` values) is ``NULL``, not 1. Use
 ``COALESCE(PRODUCT(x), 1)`` to get 1.
 
-A value that isn't a number (such as a ``VARCHAR``) is a ``42883`` error.
+A value that is not a number (such as a ``VARCHAR``) is a ``42883`` error.
 
 ``PRODUCT`` is a vsql extension flagged by ``V405-02`` (see
-:doc:`sql-flagging`). It isn't a reserved word, so a column or a table can
-still be called ``product``."
+:doc:`sql-flagging`). It is not a reserved word, so a column or a table can
+still be called ``product``.'
 	},
 	FunctionDoc{
 		name:              'QUOTE'
@@ -2551,14 +2566,14 @@ constraint.
 		name:              'RANK'
 		category:          'Aggregate'
 		short_description: 'Rank of a hypothetical row'
-		long_description:  "The rank that a hypothetical row with the values would have if it was added to
-the group: one more than the number of rows before it. Rows that are equal to
-it don't change its rank.
+		long_description:  'The rank that a hypothetical row with the values would have if it was added to
+the group. It is one more than the number of rows before it. Rows that are equal to
+it do not change its rank.
 
-The hypothetical row has a value for each sort key, so there must be the same
-number of arguments as sort keys (otherwise it's a ``42601`` error), and each
-must be comparable with its sort key (otherwise it's a ``42883`` error). Rows
-with a ``NULL`` sort key aren't ignored."
+The hypothetical row has a value for each sort key. Thus, the number of
+arguments must be the same as the number of sort keys (otherwise it is a
+``42601`` error). Each argument must be comparable with its sort key (otherwise
+it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 	},
 	FunctionDoc{
 		name:              'READ_DIR'
@@ -2620,9 +2635,9 @@ rows where ``X`` is ``NULL``.'
 	FunctionDoc{
 		name:              'REGR_COUNT'
 		category:          'Statistical'
-		short_description: "Number of rows where X and Y aren't ``NULL``"
-		long_description:  "``REGR_COUNT(Y, X)`` is the number of rows where neither ``Y`` nor ``X`` is
-``NULL``. It's 0 when there are no rows."
+		short_description: 'Number of rows where X and Y are not ``NULL``'
+		long_description:  '``REGR_COUNT(Y, X)`` is the number of rows where neither ``Y`` nor ``X`` is
+``NULL``. It is 0 when there are no rows.'
 	},
 	FunctionDoc{
 		name:              'REGR_INTERCEPT'
@@ -2638,12 +2653,12 @@ The result is ``NULL`` if there are no rows, or if every ``X`` is the same
 		name:              'REGR_R2'
 		category:          'Statistical'
 		short_description: 'Coefficient of determination'
-		long_description:  "``REGR_R2(Y, X)`` is the coefficient of determination, between 0 and 1. It's
+		long_description:  '``REGR_R2(Y, X)`` is the coefficient of determination, between 0 and 1. It is
 how well the line fits the points, from 0 (not at all) to 1 (every point is on
-the line). It's the square of ``CORR``.
+the line). It is the square of ``CORR``.
 
 The result is ``NULL`` if there are no rows, or if every ``X`` is the same.
-Otherwise, it's 1 if every ``Y`` is the same (because the line is horizontal)."
+Otherwise, it is 1 if every ``Y`` is the same (because the line is horizontal).'
 	},
 	FunctionDoc{
 		name:              'REGR_SLOPE'
@@ -2660,25 +2675,26 @@ The result is ``NULL`` if there are no rows, or if every ``X`` is the same
 		name:              'REGR_SXX'
 		category:          'Statistical'
 		short_description: 'Sum of squares of X'
-		long_description:  "``REGR_SXX(Y, X)`` is the sum of the squares of the differences between each
-``X`` and the average of ``X``, ``SUM(X * X) - SUM(X) * SUM(X) / N`` where ``N``
-is the number of rows. It's 0 if every ``X`` is the same."
+		long_description:  '``REGR_SXX(Y, X)`` is the sum of the squares of the differences between each
+``X`` and the average of ``X``. It is ``SUM(X * X) - SUM(X) * SUM(X) / N``,
+where ``N`` is the number of rows. It is 0 if every ``X`` is the same.'
 	},
 	FunctionDoc{
 		name:              'REGR_SXY'
 		category:          'Statistical'
 		short_description: 'Sum of products of X and Y'
-		long_description:  '``REGR_SXY(Y, X)`` is the sum of the products of the differences between each
-``X`` and the average of ``X``, and each ``Y`` and the average of ``Y``,
-``SUM(X * Y) - SUM(X) * SUM(Y) / N`` where ``N`` is the number of rows.'
+		long_description:  '``REGR_SXY(Y, X)`` is a sum of products. Each product is the difference
+between ``X`` and the average of ``X``, multiplied by the difference between
+``Y`` and the average of ``Y``. It is ``SUM(X * Y) - SUM(X) * SUM(Y) / N``,
+where ``N`` is the number of rows.'
 	},
 	FunctionDoc{
 		name:              'REGR_SYY'
 		category:          'Statistical'
 		short_description: 'Sum of squares of Y'
-		long_description:  "``REGR_SYY(Y, X)`` is the sum of the squares of the differences between each
-``Y`` and the average of ``Y``, ``SUM(Y * Y) - SUM(Y) * SUM(Y) / N`` where ``N``
-is the number of rows. It's 0 if every ``Y`` is the same."
+		long_description:  '``REGR_SYY(Y, X)`` is the sum of the squares of the differences between each
+``Y`` and the average of ``Y``. It is ``SUM(Y * Y) - SUM(Y) * SUM(Y) / N``,
+where ``N`` is the number of rows. It is 0 if every ``Y`` is the same.'
 	},
 	FunctionDoc{
 		name:              'REMOVE_DIR'
@@ -3038,19 +3054,19 @@ expression is an error (``2201S``), and so is an invalid flag (``2201T``)."
 		name:              'SUM'
 		category:          'Aggregate'
 		short_description: 'Sum of the values'
-		long_description:  "Returns the sum (total) of all values. The sum of integers is a ``BIGINT``, so
+		long_description:  'Returns the sum (total) of all values. The sum of integers is a ``BIGINT``, so
 it can be larger than any one value. The sum of exact numbers keeps their scale
 but has no limit on the precision. A ``22003`` error is returned if the sum is
 out of range for the result type (such as a sum of ``BIGINT`` values that is
 larger than 9223372036854775807). The sum of intervals has the same fields,
-with a leading field precision of 8, and it's a ``2200P`` error if it doesn't
-fit.
+with a leading field precision of 8. If it does not fit, it is a ``2200P``
+error.
 
 The sum of no rows (or only ``NULL`` values) is ``NULL``, not 0. Use
 ``COALESCE(SUM(x), 0)`` to get 0.
 
-A value that isn't a number or an interval (such as a ``VARCHAR``) is a
-``42883`` error."
+A value that is not a number or an interval (such as a ``VARCHAR``) is a
+``42883`` error.'
 	},
 	FunctionDoc{
 		name:              'TAN'
@@ -3297,9 +3313,9 @@ dashes, including without the dashes or in braces, is a ``22018`` error.
 		name:              'VAR_POP'
 		category:          'Statistical'
 		short_description: 'Population variance'
-		long_description:  '``VAR_POP(X)`` is the population variance, the average of the squares of
-the differences between each value and the average,
-``(SUM(X * X) - SUM(X) * SUM(X) / N) / N`` where ``N`` is the number of values.'
+		long_description:  '``VAR_POP(X)`` is the population variance. It is the average of the squares of
+the differences between each value and the average. It is ``(SUM(X * X) -
+SUM(X) * SUM(X) / N) / N``, where ``N`` is the number of values.'
 	},
 	FunctionDoc{
 		name:              'VAR_SAMP'

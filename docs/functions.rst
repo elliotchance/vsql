@@ -1,32 +1,36 @@
+.. vernacular: checked
+
 Functions by Category
 =====================
 
-Each function is in one category. The code block below each function's name
-lists each combination of argument types it accepts and the type of the
-result.
+Each function is in one category. The code block below the name of each
+function shows each combination of argument types that it accepts, and the
+type of the result.
 
-Unless the function says otherwise:
+These rules apply to each function, unless its description gives a different
+rule:
 
-- The result is ``NULL`` if any argument is ``NULL``. A bare ``NULL`` can't be an
-  argument because it has no type (``ABS(NULL)`` is a syntax error), so use a
+- If an argument is ``NULL``, the result is ``NULL``. A bare ``NULL`` cannot be
+  an argument because it has no type (``ABS(NULL)`` is a syntax error). Use a
   ``CAST``, such as ``ABS(CAST(NULL AS INTEGER))``.
 
-- A function called with an argument of the wrong kind, such as
-  ``UPPER(123)``, returns a ``42883`` error (function does not exist). Numbers
-  and strings are not converted to each other.
+- An argument of the wrong type, such as ``UPPER(123)``, causes a ``42883``
+  error (function does not exist). vsql does not change numbers to strings, or
+  strings to numbers.
 
-Functions that aren't listed here can be added with :ref:`language-v:Custom Functions`.
+To add a function that is not in these pages, see
+:ref:`language-v:Custom Functions`.
 
 Each function also has a **Compatibility** section:
 
-- **SQL standard** is the feature of ISO/IEC 9075-2:2023 (SQL:2023) that the
-  function belongs to. Core SQL is the part of the standard that every
-  conforming database has to support, the others are optional features. See
-  :doc:`sql-compliance-9075-2` for all of the features, and :doc:`sql-flagging` to
-  find SQL that isn't standard.
+- **SQL standard** is the feature of ISO/IEC 9075-2:2023 (SQL:2023) that has
+  the function. Core SQL is the part of the standard that each conforming
+  database must support. The other features are optional. See
+  :doc:`sql-compliance-9075-2` for all of the features, and
+  :doc:`sql-flagging` to find SQL that is not standard.
 
-- **Other databases** is how to get the same result in PostgreSQL, MySQL,
-  SQLite, SQL Server and Oracle, with the same or a different name. The
+- **Other databases** shows how to get the same result in PostgreSQL, MySQL,
+  SQLite, SQL Server and Oracle, with the same name or a different name. The
   mathematical functions of SQLite (other than ``ABS``) need
   ``SQLITE_ENABLE_MATH_FUNCTIONS``, which is on by default since SQLite 3.35.
 

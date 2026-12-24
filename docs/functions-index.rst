@@ -1,13 +1,16 @@
+.. vernacular: checked
+
 Functions
 =========
 
-Every function of vsql is in :doc:`functions`, with the types it accepts, what
-it returns and how it compares to the SQL standard and other databases.
+:doc:`functions` has each function of vsql. It shows the types that each
+function accepts, what it returns, and how it compares to the SQL standard and
+to other databases.
 
 If you know the functions of another database or of a spreadsheet,
 :doc:`compatibility` shows how to write each of them in vsql.
 
-Functions that aren't built in can be added with :ref:`language-v:Custom Functions`.
+To add a function that is not built in, see :ref:`language-v:Custom Functions`.
 
 .. toctree::
    :maxdepth: 2
@@ -18,9 +21,9 @@ Functions that aren't built in can be added with :ref:`language-v:Custom Functio
 Function Index
 --------------
 
-Every function, in alphabetical order. A function in italics is another name
-for a function, and does exactly the same thing. The same descriptions are in
-``VSQL.FUNCTIONS`` (see :doc:`vsql-schema`):
+This table has each function, in alphabetical order. A function in italics is
+another name for a function, and does the same thing. ``VSQL.FUNCTIONS`` (see
+:doc:`vsql-schema`) has the same descriptions:
 
 .. list-table::
    :header-rows: 1
@@ -144,7 +147,7 @@ for a function, and does exactly the same thing. The same descriptions are in
      - Character with a Unicode code point
      - Encoding
    * - :ref:`COALESCE <functions-conditional:COALESCE>`
-     - First value that isn't ``NULL``
+     - First value that is not ``NULL``
      - Conditional
    * - :ref:`COMPRESS <functions-compression:COMPRESS>`
      - Compress a binary string with gzip
@@ -441,7 +444,7 @@ for a function, and does exactly the same thing. The same descriptions are in
      - Unicode normalization
      - String
    * - :ref:`NOW <functions-date-and-time:NOW>`
-     - Wall clock time when it's called
+     - Wall clock time when it is called
      - Date and Time
    * - :ref:`NULLIF <functions-conditional:NULLIF>`
      - ``NULL`` if two values are equal
@@ -516,7 +519,7 @@ for a function, and does exactly the same thing. The same descriptions are in
      - Average of Y
      - Statistical
    * - :ref:`REGR_COUNT <functions-statistical:REGR_COUNT>`
-     - Number of rows where X and Y aren't ``NULL``
+     - Number of rows where X and Y are not ``NULL``
      - Statistical
    * - :ref:`REGR_INTERCEPT <functions-statistical:REGR_INTERCEPT>`
      - Y intercept of the least-squares line

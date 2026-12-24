@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Statistical Functions
 =====================
 
@@ -6,31 +8,33 @@ Statistical Functions
    :depth: 1
 
 Statistical functions are aggregate functions (see
-:doc:`functions-aggregate`) that describe
-the spread of a set of numbers, or the relationship between two sets of
-numbers. They accept any number, which is converted to a ``DOUBLE PRECISION``,
-and they return a ``DOUBLE PRECISION`` (except ``REGR_COUNT``). If either
-argument is a ``DECFLOAT``, both are converted to a ``DECFLOAT`` instead, and
-the result is a ``DECFLOAT`` with the larger precision of the two. They can't be
-used with ``DISTINCT`` or ``ALL`` (a ``42601`` error).
+:doc:`functions-aggregate`). They describe the spread of a set of numbers, or
+the relationship between two sets of numbers. They accept all numbers, which
+they change to ``DOUBLE PRECISION``. They return a ``DOUBLE PRECISION`` (except
+``REGR_COUNT``). If an argument is a ``DECFLOAT``, they change the two
+arguments to ``DECFLOAT``. Then the result is a ``DECFLOAT`` with the larger
+precision of the two.
 
-The functions with two arguments, ``FUNCTION(Y, X)``, treat each row as a
-point, where ``Y`` is the dependent variable (the vertical axis) and ``X`` is
-the independent variable (the horizontal axis). Note that ``Y`` is first. A
-row is ignored if either value is ``NULL``, with a ``01003`` warning. The
-regression functions describe the line that fits the points best (the
-least-squares line), ``Y = REGR_SLOPE(Y, X) * X + REGR_INTERCEPT(Y, X)``.
+You cannot use ``DISTINCT`` or ``ALL`` with a statistical function (a
+``42601`` error).
 
-``NULL`` is returned when there are no rows, and for the functions that can't
-be calculated from the rows (such as the sample variance of one row). A result
-that is too large or too small to be a ``DOUBLE PRECISION`` is a ``22003``
-error, except for ``CORR``, ``REGR_R2``, ``REGR_SLOPE`` and
-``REGR_INTERCEPT``, which return ``NULL`` instead.
+The functions with two arguments, ``FUNCTION(Y, X)``, use each row as a point.
+``Y`` is the dependent variable (the vertical axis) and ``X`` is the
+independent variable (the horizontal axis). Note that ``Y`` is first. If one of
+the two values is ``NULL``, the function ignores the row, with a ``01003``
+warning. The regression functions describe the line that fits the points best
+(the least-squares line), ``Y = REGR_SLOPE(Y, X) * X + REGR_INTERCEPT(Y, X)``.
 
-The results are calculated so that they're still accurate when the values are
-very large or very close together, which can make them slightly different
-(in the last digits) from the formulas below. For a ``DECFLOAT``, the sums
-are exact, so only the result is rounded.
+The result is ``NULL`` when there are no rows. It is also ``NULL`` when the
+function cannot calculate a result from the rows (such as the sample variance
+of one row). A result that is too large or too small for a ``DOUBLE
+PRECISION`` is a ``22003`` error. But ``CORR``, ``REGR_R2``, ``REGR_SLOPE`` and
+``REGR_INTERCEPT`` return ``NULL`` instead.
+
+The calculation stays accurate when the values are very large or very near
+each other. Thus, the last digits of a result can be different from the
+formulas below. For a ``DECFLOAT``, the sums are exact, and only the result is
+rounded.
 
 The examples use this table:
 
@@ -49,8 +53,8 @@ CORR
    CORR(DECFLOAT(p), DECFLOAT(p)) DECFLOAT(p)
 
 ``CORR(Y, X)`` is the correlation coefficient (Pearson's), between -1 and 1. It
-is 1 when the points are on a line that goes up, -1 when they're on a line that
-goes down, and close to 0 when ``Y`` doesn't depend on ``X``. It's
+is 1 when the points are on a line that goes up, and -1 when they are on a line
+that goes down. It is near 0 when ``Y`` does not depend on ``X``. It is
 ``REGR_SXY / SQRT(REGR_SXX * REGR_SYY)``.
 
 The result is ``NULL`` if there are no rows, or if every ``X`` (or every ``Y``)
@@ -66,7 +70,7 @@ is the same.
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions). The standard defines ``CORR`` as the square root of ``REGR_R2``, which is never negative. vsql returns the sign as well, like the other databases.
-- **Other databases:** PostgreSQL and Oracle: ``CORR``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``CORR``. MySQL, SQLite and SQL Server do not have it.
 
 COVAR_POP
 ^^^^^^^^^
@@ -77,7 +81,7 @@ COVAR_POP
    COVAR_POP(DECFLOAT(p), DECFLOAT(p)) DECFLOAT(p)
 
 ``COVAR_POP(Y, X)`` is the population covariance, ``REGR_SXY / N`` where ``N``
-is the number of rows. It's positive when ``Y`` tends to be larger when ``X`` is
+is the number of rows. It is positive when ``Y`` tends to be larger when ``X`` is
 larger, and negative when ``Y`` tends to be smaller.
 
 **Examples**
@@ -90,7 +94,7 @@ larger, and negative when ``Y`` tends to be smaller.
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``COVAR_POP``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``COVAR_POP``. MySQL, SQLite and SQL Server do not have it.
 
 COVAR_SAMP
 ^^^^^^^^^^
@@ -114,7 +118,7 @@ rows.
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``COVAR_SAMP``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``COVAR_SAMP``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_AVGX
 ^^^^^^^^^
@@ -137,7 +141,7 @@ rows where ``Y`` is ``NULL``.
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_AVGX``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_AVGX``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_AVGY
 ^^^^^^^^^
@@ -160,7 +164,7 @@ rows where ``X`` is ``NULL``.
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_AVGY``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_AVGY``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_COUNT
 ^^^^^^^^^^
@@ -170,7 +174,7 @@ REGR_COUNT
    REGR_COUNT(DOUBLE PRECISION, DOUBLE PRECISION) INTEGER
 
 ``REGR_COUNT(Y, X)`` is the number of rows where neither ``Y`` nor ``X`` is
-``NULL``. It's 0 when there are no rows.
+``NULL``. It is 0 when there are no rows.
 
 **Examples**
 
@@ -182,7 +186,7 @@ REGR_COUNT
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_COUNT``. MySQL, SQLite and SQL Server don't have it. PostgreSQL returns a ``BIGINT``.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_COUNT``. MySQL, SQLite and SQL Server do not have it. PostgreSQL returns a ``BIGINT``.
 
 REGR_INTERCEPT
 ^^^^^^^^^^^^^^
@@ -208,7 +212,7 @@ The result is ``NULL`` if there are no rows, or if every ``X`` is the same
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_INTERCEPT``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_INTERCEPT``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_R2
 ^^^^^^^
@@ -218,12 +222,12 @@ REGR_R2
    REGR_R2(DOUBLE PRECISION, DOUBLE PRECISION) DOUBLE PRECISION
    REGR_R2(DECFLOAT(p), DECFLOAT(p)) DECFLOAT(p)
 
-``REGR_R2(Y, X)`` is the coefficient of determination, between 0 and 1. It's
+``REGR_R2(Y, X)`` is the coefficient of determination, between 0 and 1. It is
 how well the line fits the points, from 0 (not at all) to 1 (every point is on
-the line). It's the square of ``CORR``.
+the line). It is the square of ``CORR``.
 
 The result is ``NULL`` if there are no rows, or if every ``X`` is the same.
-Otherwise, it's 1 if every ``Y`` is the same (because the line is horizontal).
+Otherwise, it is 1 if every ``Y`` is the same (because the line is horizontal).
 
 **Examples**
 
@@ -238,7 +242,7 @@ Otherwise, it's 1 if every ``Y`` is the same (because the line is horizontal).
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_R2``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_R2``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_SLOPE
 ^^^^^^^^^^
@@ -268,7 +272,7 @@ The result is ``NULL`` if there are no rows, or if every ``X`` is the same
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_SLOPE``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_SLOPE``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_SXX
 ^^^^^^^^
@@ -279,8 +283,8 @@ REGR_SXX
    REGR_SXX(DECFLOAT(p), DECFLOAT(p)) DECFLOAT(p)
 
 ``REGR_SXX(Y, X)`` is the sum of the squares of the differences between each
-``X`` and the average of ``X``, ``SUM(X * X) - SUM(X) * SUM(X) / N`` where ``N``
-is the number of rows. It's 0 if every ``X`` is the same.
+``X`` and the average of ``X``. It is ``SUM(X * X) - SUM(X) * SUM(X) / N``,
+where ``N`` is the number of rows. It is 0 if every ``X`` is the same.
 
 **Examples**
 
@@ -292,7 +296,7 @@ is the number of rows. It's 0 if every ``X`` is the same.
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_SXX``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_SXX``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_SXY
 ^^^^^^^^
@@ -302,9 +306,10 @@ REGR_SXY
    REGR_SXY(DOUBLE PRECISION, DOUBLE PRECISION) DOUBLE PRECISION
    REGR_SXY(DECFLOAT(p), DECFLOAT(p)) DECFLOAT(p)
 
-``REGR_SXY(Y, X)`` is the sum of the products of the differences between each
-``X`` and the average of ``X``, and each ``Y`` and the average of ``Y``,
-``SUM(X * Y) - SUM(X) * SUM(Y) / N`` where ``N`` is the number of rows.
+``REGR_SXY(Y, X)`` is a sum of products. Each product is the difference
+between ``X`` and the average of ``X``, multiplied by the difference between
+``Y`` and the average of ``Y``. It is ``SUM(X * Y) - SUM(X) * SUM(Y) / N``,
+where ``N`` is the number of rows.
 
 **Examples**
 
@@ -316,7 +321,7 @@ REGR_SXY
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_SXY``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_SXY``. MySQL, SQLite and SQL Server do not have it.
 
 REGR_SYY
 ^^^^^^^^
@@ -327,8 +332,8 @@ REGR_SYY
    REGR_SYY(DECFLOAT(p), DECFLOAT(p)) DECFLOAT(p)
 
 ``REGR_SYY(Y, X)`` is the sum of the squares of the differences between each
-``Y`` and the average of ``Y``, ``SUM(Y * Y) - SUM(Y) * SUM(Y) / N`` where ``N``
-is the number of rows. It's 0 if every ``Y`` is the same.
+``Y`` and the average of ``Y``. It is ``SUM(Y * Y) - SUM(Y) * SUM(Y) / N``,
+where ``N`` is the number of rows. It is 0 if every ``Y`` is the same.
 
 **Examples**
 
@@ -340,7 +345,7 @@ is the number of rows. It's 0 if every ``Y`` is the same.
 **Compatibility**
 
 - **SQL standard:** T621 (enhanced numeric functions).
-- **Other databases:** PostgreSQL and Oracle: ``REGR_SYY``. MySQL, SQLite and SQL Server don't have it.
+- **Other databases:** PostgreSQL and Oracle: ``REGR_SYY``. MySQL, SQLite and SQL Server do not have it.
 
 STDDEV_POP
 ^^^^^^^^^^
@@ -368,7 +373,7 @@ STDDEV_POP
   - PostgreSQL, MySQL (also ``STD`` and ``STDDEV``) and Oracle:
     ``STDDEV_POP``.
   - SQL Server: ``STDEVP``.
-  - SQLite doesn't have it.
+  - SQLite does not have it.
 
 STDDEV_SAMP
 ^^^^^^^^^^^
@@ -396,7 +401,7 @@ STDDEV_SAMP
   - PostgreSQL (also ``STDDEV``), MySQL and Oracle: ``STDDEV_SAMP``. In MySQL,
     ``STDDEV`` is ``STDDEV_POP``. In Oracle, ``STDDEV`` is 0 for one value.
   - SQL Server: ``STDEV``.
-  - SQLite doesn't have it.
+  - SQLite does not have it.
 
 VAR_POP
 ^^^^^^^
@@ -406,9 +411,9 @@ VAR_POP
    VAR_POP(DOUBLE PRECISION) DOUBLE PRECISION
    VAR_POP(DECFLOAT(p)) DECFLOAT(p)
 
-``VAR_POP(X)`` is the population variance, the average of the squares of
-the differences between each value and the average,
-``(SUM(X * X) - SUM(X) * SUM(X) / N) / N`` where ``N`` is the number of values.
+``VAR_POP(X)`` is the population variance. It is the average of the squares of
+the differences between each value and the average. It is ``(SUM(X * X) -
+SUM(X) * SUM(X) / N) / N``, where ``N`` is the number of values.
 
 **Examples**
 
@@ -424,7 +429,7 @@ the differences between each value and the average,
 
   - PostgreSQL, MySQL (also ``VARIANCE``) and Oracle: ``VAR_POP``.
   - SQL Server: ``VARP``.
-  - SQLite doesn't have it.
+  - SQLite does not have it.
 
 VAR_SAMP
 ^^^^^^^^
@@ -456,4 +461,4 @@ there are less than two values.
   - PostgreSQL (also ``VARIANCE``), MySQL and Oracle: ``VAR_SAMP``. In MySQL,
     ``VARIANCE`` is ``VAR_POP``. In Oracle, ``VARIANCE`` is 0 for one value.
   - SQL Server: ``VAR``.
-  - SQLite doesn't have it.
+  - SQLite does not have it.

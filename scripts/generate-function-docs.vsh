@@ -29,7 +29,10 @@ fn main() {
 	mut pages := map[string]string{}
 	for path in os.glob('docs/functions-*.rst')! {
 		if path != index_path {
-			pages[os.read_lines(path)![0].trim_string_right(' Functions')] = path
+			// The title is the first line, or the line after the marker
+			// ".. vernacular: checked" and a blank line.
+			title := os.read_lines(path)!.filter(it != '' && !it.starts_with('..'))[0]
+			pages[title.trim_string_right(' Functions')] = path
 		}
 	}
 

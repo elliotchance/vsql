@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Fuzzy Matching Functions
 ========================
 
@@ -7,7 +9,7 @@ Fuzzy Matching Functions
 
 Fuzzy matching functions compare how alike two strings are, such as to find a
 name that is spelled differently. They accept a ``CHARACTER VARYING`` or a
-``CHARACTER LARGE OBJECT`` (see :doc:`text`). They're vsql extensions (see
+``CHARACTER LARGE OBJECT`` (see :doc:`text`). They are vsql extensions (see
 :doc:`sql-flagging`).
 
 LEVENSHTEIN
@@ -25,18 +27,18 @@ and substitutions of one character that change ``A`` into ``B``. Each of them
 costs 1. It counts characters, not bytes (the same as ``CHAR_LENGTH``), so
 ``LEVENSHTEIN('£', '$')`` is 1. The padding of a ``CHARACTER`` is counted too.
 
-The comparison is by code point, so it's case-sensitive, like the other
+The comparison is by code point, so it is case-sensitive, like the other
 comparisons of text in vsql. Use ``UPPER`` on both sides to ignore the case.
 
-``MAX_DISTANCE`` is optional, and must be at least 0 (otherwise it's a
-``22023`` error). With it, the result is the distance if it's at most
+``MAX_DISTANCE`` is optional, and must be at least 0 (otherwise it is a
+``22023`` error). With it, the result is the distance if it is at most
 ``MAX_DISTANCE``, otherwise ``MAX_DISTANCE + 1``. Only a band of the table
 (``2 * MAX_DISTANCE + 1`` characters wide) is calculated, and it stops early,
 so ``WHERE LEVENSHTEIN(a, b, 2) <= 2`` is fast even for long strings.
 
 The result is an ``INTEGER``. If an argument is ``NULL``, the result is
-``NULL``. Binary strings aren't accepted. It's an O(n·m) algorithm without
-``MAX_DISTANCE``, so it's slow for long strings.
+``NULL``. Binary strings are not accepted. It is an O(n·m) algorithm without
+``MAX_DISTANCE``, so it is slow for long strings.
 
 ``LEVENSHTEIN`` is a vsql extension flagged by ``V404-26`` (see
 :doc:`sql-flagging`).
@@ -84,21 +86,44 @@ SOUNDEX
    SOUNDEX(string CHARACTER VARYING) CHARACTER VARYING(4)
    SOUNDEX(string CHARACTER LARGE OBJECT) CHARACTER VARYING(4)
 
-The American Soundex code of a name, so that names that sound alike in English
-have the same code, such as ``R163`` for both ``Robert`` and ``Rupert``:
+The American Soundex code of a name. Names that sound almost the same in
+English have the same code, such as ``R163`` for ``Robert`` and ``Rupert``.
+These are the steps:
 
-1. Every character that isn't an ASCII letter is ignored, including letters
-   such as ``é``. Letters are case-insensitive.
+1. Every character that is not an ASCII letter is ignored, also letters such
+   as ``é``. Letters are case-insensitive.
 2. The first letter is kept, in upper case.
-3. The other letters are coded: ``B``, ``F``, ``P`` and ``V`` are 1; ``C``,
-   ``G``, ``J``, ``K``, ``Q``, ``S``, ``X`` and ``Z`` are 2; ``D`` and ``T``
-   are 3; ``L`` is 4; ``M`` and ``N`` are 5; ``R`` is 6.
+3. The other letters get a code from the table below.
 4. Letters next to each other with the same code are coded once, including the
    first letter (``Pfister`` is ``P236``). A vowel (``A``, ``E``, ``I``, ``O``,
    ``U`` or ``Y``) between them keeps both (``Tymczak`` is ``T522``), but ``H``
-   and ``W`` don't (``Ashcraft`` is ``A261``).
+   and ``W`` do not (``Ashcraft`` is ``A261``).
 5. The vowels, ``H`` and ``W`` are dropped, and the code is padded with zeros
    or cut to 4 characters (``Lee`` is ``L000``).
+
+.. list-table::
+  :header-rows: 1
+
+  * - Letters
+    - Code
+
+  * - ``B``, ``F``, ``P``, ``V``
+    - 1
+
+  * - ``C``, ``G``, ``J``, ``K``, ``Q``, ``S``, ``X``, ``Z``
+    - 2
+
+  * - ``D``, ``T``
+    - 3
+
+  * - ``L``
+    - 4
+
+  * - ``M``, ``N``
+    - 5
+
+  * - ``R``
+    - 6
 
 The result is a ``CHARACTER VARYING(4)``, which is an empty string when there
 are no ASCII letters. If the argument is ``NULL``, the result is ``NULL``.
@@ -130,8 +155,8 @@ are no ASCII letters. If the argument is ``NULL``, the result is ``NULL``.
   - Oracle, SQL Server, Db2, Snowflake, BigQuery and ClickHouse: ``SOUNDEX``.
   - PostgreSQL (the fuzzystrmatch extension): ``soundex``, which also returns
     an empty string for no letters.
-  - SQLite: ``soundex``, only when it's built with ``SQLITE_SOUNDEX``. It's
+  - SQLite: ``soundex``, only when it is built with ``SQLITE_SOUNDEX``. It is
     ``?000`` for a string with no letters.
-  - MySQL and MariaDB: ``SOUNDEX``, whose code isn't cut to 4 characters.
+  - MySQL and MariaDB: ``SOUNDEX``, whose code is not cut to 4 characters.
   - SQL Server, Db2 and PostgreSQL also have ``DIFFERENCE``, the number of
-    matching characters of two codes, which vsql doesn't have.
+    matching characters of two codes, which vsql does not have.

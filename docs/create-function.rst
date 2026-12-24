@@ -119,6 +119,10 @@ sort key of ``SELECT DISTINCT`` can be a call that is in the select list. If a
 query has ``COUNT(is_even(total))`` two times, vsql calculates it only one
 time.
 
+vsql keeps the results of a ``DETERMINISTIC`` function while a statement runs.
+If a row has the same values of the arguments as an earlier row, vsql uses the
+result of that row (see Q104 in :doc:`query-optimizations-q1xx`).
+
 Replacing a Function
 --------------------
 

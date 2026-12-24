@@ -353,19 +353,22 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 	// custom_function_folds).
 	return BoundExpr{
 		...bound_expr(op, function.return_type, args, RoutineData{
-			func:         &Func{
+			func:          &Func{
 				...found_func
 			}
-			func_name:    e.function_name
-			arg_types:    arg_types
-			is_external:  true
-			return_type:  function.return_type
-			body:         &BoundExpr{
+			func_name:     e.function_name
+			arg_types:     arg_types
+			is_external:   true
+			return_type:   function.return_type
+			body:          &BoundExpr{
 				...body
 			}
-			sql_function: &SqlFunction{
+			sql_function:  &SqlFunction{
 				...function
 			}
+			// See FunctionResults.
+			keeps_results: function.is_deterministic
+				&& c.conn.optimization_enabled(optimization_function_results)
 		}, eval_routine)
 		constant: function.is_deterministic && args.all(it.constant) && c.conn.custom_function_folds()
 	}.fold(mut c)

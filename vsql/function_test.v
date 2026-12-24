@@ -400,3 +400,83 @@ fn test_deterministic_custom_function_is_same_expression() ! {
 	assert row.get_int('B')! == 12
 	assert counter.calls == 6
 }
+
+// vsql keeps the results of a DETERMINISTIC custom function for the statement
+// (Q104-01). Thus, it calls the function one time for each set of values of
+// the arguments. All of the calls in the statement use the results. NULL is a
+// value.
+fn test_deterministic_custom_function_keeps_results() ! {
+	mut db := open(':memory:')!
+	mut counter := &SQLTestCallCounter{}
+	db.create_function('CREATE FUNCTION one_more(integer) RETURNS integer LANGUAGE C NO SQL DETERMINISTIC EXTERNAL', fn [mut counter] (_ FunctionContext, a []Value) !Value {
+		counter.calls++
+		if a[0].is_null {
+			return new_integer_value(0)
+		}
+		return new_integer_value(int(a[0].int_value() + 1))
+	})!
+
+	db.query('CREATE TABLE t (x INTEGER)')!
+	db.query('INSERT INTO t (x) VALUES (1), (2), (1), (NULL), (2), (NULL)')!
+
+	mut total := 0
+	for row in db.query('SELECT one_more(x) AS a, one_more(x) + 10 AS b FROM t')! {
+		total += row.get_int('A')! + row.get_int('B')!
+	}
+	assert total == 80
+	assert counter.calls == 3
+
+	// The next statement calculates the function again.
+	counter.calls = 0
+	assert db.query('SELECT one_more(x) AS a FROM t')!.rows.len == 6
+	assert counter.calls == 3
+
+	// Without the optimization, each row is a call.
+	db.query("SET OPTIMIZATIONS DISABLE 'Q104-01'")!
+	counter.calls = 0
+	assert db.query('SELECT one_more(x) AS a FROM t')!.rows.len == 6
+	assert counter.calls == 6
+}
+
+// A statement keeps at most max_function_results results of a function. T has
+// 1,000 rows with the value 0, and then 11,000 rows with different values. The
+// query reads T two times:
+//
+// - The first read calls the function for each of the 11,001 values, and vsql
+//   keeps the first 10,000 results.
+// - The second read calls the function only for the 1,001 values that have no
+//   result.
+fn test_deterministic_custom_function_results_limit() ! {
+	mut db := open(':memory:')!
+	mut counter := &SQLTestCallCounter{}
+	db.create_function('CREATE FUNCTION same(integer) RETURNS integer LANGUAGE C NO SQL DETERMINISTIC EXTERNAL', fn [mut counter] (_ FunctionContext, a []Value) !Value {
+		counter.calls++
+		return a[0]
+	})!
+
+	db.query('CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER)')!
+	db.query('INSERT INTO t (id, x) SELECT n, CASE WHEN n <= 1000 THEN 0 ELSE n END FROM GENERATE_SERIES(1, 12000) AS g (n)')!
+
+	rows := db.query('SELECT COUNT(same(x)) AS c FROM (SELECT x FROM t UNION ALL SELECT x FROM t) AS u')!.rows
+	assert rows[0].get_int('C')! == 24000
+	assert counter.calls == 11001 + 1001
+}
+
+// If almost every row has different values of the arguments, vsql stops
+// keeping the results of the function after function_results_trial calls.
+// Thus, the second read of T calls the function again for each row.
+fn test_deterministic_custom_function_results_trial() ! {
+	mut db := open(':memory:')!
+	mut counter := &SQLTestCallCounter{}
+	db.create_function('CREATE FUNCTION same(integer) RETURNS integer LANGUAGE C NO SQL DETERMINISTIC EXTERNAL', fn [mut counter] (_ FunctionContext, a []Value) !Value {
+		counter.calls++
+		return a[0]
+	})!
+
+	db.query('CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER)')!
+	db.query('INSERT INTO t (id, x) SELECT n, n FROM GENERATE_SERIES(1, 2000) AS g (n)')!
+
+	rows := db.query('SELECT COUNT(same(x)) AS c FROM (SELECT x FROM t UNION ALL SELECT x FROM t) AS u')!.rows
+	assert rows[0].get_int('C')! == 4000
+	assert counter.calls == 4000
+}

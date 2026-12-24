@@ -46,6 +46,8 @@ const query_optimizations = [
 	QueryOptimization{optimization_in_key_range, 'An IN subquery without an outer reference reads a range of a key for each of its values.'},
 	QueryOptimization{optimization_subquery_outer_cache, 'A correlated subquery is evaluated one time for each value of its outer references.'},
 	QueryOptimization{optimization_with_lookup, 'A subquery that compares a column of a WITH query with an outer reference finds the rows in a hash table of the result.'},
+	QueryOptimization{'Q104', 'Functions.'},
+	QueryOptimization{optimization_function_results, 'A DETERMINISTIC function that you created is calculated one time for each set of values of its arguments.'},
 	QueryOptimization{'Q201', 'Primary key.'},
 	QueryOptimization{optimization_primary_key_range, 'Read only the rows in a range of the PRIMARY KEY.'},
 	QueryOptimization{'Q202', 'Index.'},
@@ -102,6 +104,7 @@ const optimization_in_hash = 'Q103-03'
 const optimization_in_key_range = 'Q103-04'
 const optimization_subquery_outer_cache = 'Q103-05'
 const optimization_with_lookup = 'Q103-06'
+const optimization_function_results = 'Q104-01'
 const optimization_primary_key_range = 'Q201-01'
 const optimization_index_range = 'Q202-01'
 const optimization_scan_instead_of_index = 'Q202-02'
@@ -248,6 +251,7 @@ fn operation_optimizations(operation PlanOperation) []string {
 //   its outer references (see OuterCache).
 // - It has a subquery that finds the rows of a WITH result in a hash table (see
 //   WithLookup).
+// - It is a call of a function that keeps its results (see FunctionResults).
 fn (e &BoundExpr) add_optimizations(mut codes []string) {
 	mut code := ''
 	mut with_lookup := false
@@ -271,6 +275,10 @@ fn (e &BoundExpr) add_optimizations(mut codes []string) {
 	}
 	if e.data is InData && e.data.hash != unsafe { nil } && optimization_in_hash !in codes {
 		codes << optimization_in_hash
+	}
+	if e.data is RoutineData && e.data.keeps_results && e.op != fold_op
+		&& optimization_function_results !in codes {
+		codes << optimization_function_results
 	}
 
 	// The expression that a fold has as its argument is calculated one time.

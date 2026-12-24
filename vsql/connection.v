@@ -149,6 +149,10 @@ mut:
 	// OuterCache) that vsql calculated in the statement that executes now. vsql
 	// clears them when each statement starts.
 	outer_results map[voidptr]OuterResults
+	// function_results has the results of each DETERMINISTIC function that is
+	// not built-in (by the op of its call) that vsql calculated in the
+	// statement that executes now. vsql clears them when each statement starts.
+	function_results map[string]&FunctionResults
 	// with_results has a WithResult for each <with list element> (by its key)
 	// of the <query expression>s that vsql plans now.
 	with_results map[voidptr]&WithResult

@@ -12,7 +12,8 @@ Syntax
 .. code-block:: text
 
   VACUUM [ ON <object> ... ] [ <option> ... ]
-  VACUUM ANALYZE [ ON <object> ... ] [ TIMEOUT <seconds> ]
+  VACUUM ANALYZE [ ON <object> ... ] [ SAMPLE <percent> PERCENT ]
+    [ TIMEOUT <seconds> ]
 
   <object> ::=
       ALL
@@ -228,11 +229,55 @@ uses them. The next ``VACUUM ANALYZE`` of the table replaces them:
 - An ``INSERT``, ``UPDATE`` or ``DELETE`` does not change them. Thus, run
   ``VACUUM ANALYZE`` again after the rows change much.
 - ``DROP TABLE`` removes them.
+- For a large table, ``SAMPLE`` collects them from only some of the pages of
+  the table (see `SAMPLE`_).
 
 To save them is a change to the database. Thus, at the end, ``VACUUM ANALYZE``
 waits for a ``SERIALIZABLE`` transaction of another connection that changed
 the database. All other statements that change the database also do this (see
 `Transactions`_). In a transaction, a ``ROLLBACK`` removes them.
+
+SAMPLE
+^^^^^^
+
+``VACUUM ANALYZE`` reads each row of a table. This can use much time for a
+large table. With ``SAMPLE``, it collects the statistics from only some of the
+leaf pages of each table:
+
+.. code-block:: sql
+
+  VACUUM ANALYZE SAMPLE 10 PERCENT;
+  VACUUM ANALYZE ON TABLE big_table SAMPLE 1 PERCENT TIMEOUT 60;
+
+``<percent>`` is the quantity of the leaf pages of each table that it reads,
+from ``0`` to ``100`` (a larger number is a ``22023`` error). It reads full
+pages, as ``TABLESAMPLE SYSTEM`` does in a query.
+
+It finds the leaf pages of a table from the pages above them (there are many
+fewer of these). It divides the leaf pages into parts of the same size, and
+reads one random page of each part. It always reads the first and the last
+page. Thus, ``0`` reads only those two pages. It reads the same pages each
+time. Thus, the statistics do not change if the rows do not change.
+
+It estimates the number of rows, ``NULL`` values and distinct values for the
+full table from the pages that it read:
+
+- A value that is in the sample more than one time is probably in many rows.
+- A value that is in the sample only one time is probably one of many values
+  that are not in the sample. Thus, it counts these values for more.
+- The smallest and largest values are those in the sample.
+- The number of leaf pages is exact.
+
+``100`` gives the same statistics as ``VACUUM ANALYZE`` without ``SAMPLE``. But
+the number of leaf pages can be a small quantity larger, because it counts each
+page that can have rows of the table.
+
+It does not find the space of the objects. Thus, ``VSQL.LAST_VACUUM_ANALYZE``
+has no rows after it. The result is ``VACUUM ANALYZE`` and then the number of
+leaf pages that it read. It reads each table in one operation, and a
+``TIMEOUT`` stops it before the next page. If it did not read all of the sample
+of a table, that table keeps its old statistics. But the tables before it get
+their new statistics.
 
 LAST_VACUUM
 -----------

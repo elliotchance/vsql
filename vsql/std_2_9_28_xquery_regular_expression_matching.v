@@ -908,7 +908,6 @@ fn (r XqueryRegex) match_vectors(chars []rune, from int) []XqueryMatch {
 // as "(a*)*".
 fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 	mut out := []XqueryState{}
-	mut seen := map[string]bool{}
 	match n.kind {
 		.sequence {
 			mut current := states.clone()
@@ -918,6 +917,7 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			return current
 		}
 		.alternation {
+			mut seen := map[string]bool{}
 			if !m.track {
 				for arg in n.args {
 					for end in m.ends(arg, states) {
@@ -934,22 +934,15 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 				}
 			}
 		}
-		.chars {
+		.chars, .any {
 			for state in states {
-				if state.pos < m.chars.len && m.set_contains(n.set, m.chars[state.pos]) {
-					out << XqueryState{state.pos + 1, state.groups}
-				}
-			}
-		}
-		.any {
-			for state in states {
-				if state.pos < m.chars.len
-					&& (m.flags.dot_all || m.chars[state.pos] !in xquery_line_terminators) {
+				if m.char_matches(n, state.pos) {
 					out << XqueryState{state.pos + 1, state.groups}
 				}
 			}
 		}
 		.white_space {
+			mut seen := map[string]bool{}
 			for state in states {
 				if state.pos >= m.chars.len {
 					continue
@@ -978,6 +971,12 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			}
 		}
 		.repeat {
+			// Many states with a maximum can give the same position with
+			// different counts, which only the general functions keep apart.
+			if n.args[0].kind in [.chars, .any]
+				&& (states.len == 1 || (n.max < 0 && !m.key_groups)) {
+				return m.repeat_char(n, states)
+			}
 			if !m.track {
 				return m.repeat_positions(n, states)
 			}
@@ -987,12 +986,19 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 			if n.group == 0 || !m.track {
 				return m.ends(n.args[0], states)
 			}
+			mut seen := map[string]bool{}
 			for state in states {
 				for end in m.ends(n.args[0], [state]) {
 					mut groups := end.groups.clone()
 					groups[2 * n.group - 2] = state.pos
 					groups[2 * n.group - 1] = end.pos
-					m.add(mut out, mut seen, XqueryState{end.pos, groups})
+					next := XqueryState{end.pos, groups}
+					if states.len == 1 {
+						// The ends of one state are all different.
+						out << next
+					} else {
+						m.add(mut out, mut seen, next)
+					}
 				}
 			}
 		}
@@ -1007,6 +1013,72 @@ fn (m XqueryMatcher) ends(n XqueryNode, states []XqueryState) []XqueryState {
 					out << XqueryState{state.pos + length, state.groups}
 				}
 			}
+		}
+	}
+
+	return out
+}
+
+// char_matches reports whether the character at pos is a match of the node,
+// which must be a .chars or an .any node.
+fn (m &XqueryMatcher) char_matches(n &XqueryNode, pos int) bool {
+	if pos >= m.chars.len {
+		return false
+	}
+	if n.kind == .any {
+		return m.flags.dot_all || m.chars[pos] !in xquery_line_terminators
+	}
+
+	return m.set_contains(n.set, m.chars[pos])
+}
+
+// repeat_char does the same as repeat and repeat_positions when args[0]
+// matches one character, such as "[^/]*". The matches from a position are then
+// the characters up to the first one that does not match. That is the end of
+// the run. Thus, it only finds the end of each run, and it does not keep each
+// position that it tried. There must be only one state, or no maximum.
+//
+// The time is linear for many states too. It keeps the lowest position that it
+// added in each run. It has then added all of the positions from there to the
+// end of the run.
+fn (m &XqueryMatcher) repeat_char(n &XqueryNode, states []XqueryState) []XqueryState {
+	node := &n.args[0]
+	mut out := []XqueryState{}
+	mut lowest := map[int]int{}
+	mut run_start := -1
+	mut run_end := -1
+	for state in states {
+		if run_start < 0 || state.pos < run_start || state.pos > run_end {
+			mut pos := state.pos
+			for (n.max < 0 || pos - state.pos < n.max) && m.char_matches(node, pos) {
+				pos++
+				if pos == run_start {
+					pos = run_end
+					break
+				}
+			}
+			run_start = state.pos
+			run_end = pos
+		}
+
+		low := state.pos + n.min
+		mut high := run_end
+		if states.len > 1 {
+			if run_end in lowest {
+				high = lowest[run_end] - 1
+			}
+			if low <= high {
+				lowest[run_end] = low
+			}
+		}
+		if low > high {
+			continue
+		}
+		if states.len == 1 {
+			out = []XqueryState{cap: high - low + 1}
+		}
+		for i in 0 .. high - low + 1 {
+			out << XqueryState{if n.lazy { low + i } else { high - i }, state.groups}
 		}
 	}
 
@@ -1233,7 +1305,7 @@ fn xquery_item_has(item XqueryCharItem, c rune) bool {
 		}
 	}
 
-	return item.categories & (u32(1) << unicode_category(c)) != 0
+	return item.categories != 0 && item.categories & (u32(1) << unicode_category(c)) != 0
 }
 
 // xquery_case_variants is the upper case and the lower case forms of c, with

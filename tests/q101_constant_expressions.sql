@@ -476,3 +476,78 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y = CAST('b' || 'cd' AS CHARACTER VARYING(1)) OPTIMIZATIONS: Q101-02
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q101-08 calculates a call of a DETERMINISTIC function with constant
+-- # arguments one time. A function that isn't DETERMINISTIC is calculated for
+-- # each row.
+/* extensions V017-01 */
+CREATE FUNCTION twice(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN n * 2;
+CREATE FUNCTION thrice(n INT) RETURNS INT CONTAINS SQL RETURN n * 3;
+SELECT id FROM t WHERE x = twice(5 + 5);
+SELECT step, description, optimizations FROM vsql.last_explain;
+SELECT id FROM t WHERE x = thrice(10);
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-08';
+SELECT id FROM t WHERE x = twice(5 + 5);
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-08
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = THRICE(10) OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = TWICE(10) OPTIMIZATIONS: Q101-01
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q101-08 also calculates a DETERMINISTIC function of create_function one
+-- # time. vsql doesn't check that the function is deterministic. A larger
+-- # constant expression has its own code. Without Q101-08, the larger
+-- # expression isn't a constant, so the function is called for each row.
+/* extensions V017-01 */
+/* external_function CREATE FUNCTION nulls(a INT, b INT) RETURNS INT NO SQL DETERMINISTIC LANGUAGE C EXTERNAL */
+/* external_function CREATE FUNCTION nulls_now(a INT, b INT) RETURNS INT NO SQL LANGUAGE C EXTERNAL */
+SELECT id FROM t WHERE x = 10 + nulls(1, 2);
+SELECT step, description, optimizations FROM vsql.last_explain;
+SELECT id FROM t WHERE x = 10 + nulls_now(1, 2);
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q101-08';
+SELECT id FROM t WHERE x = 10 + nulls(1, 2);
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 1
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 OPTIMIZATIONS: Q101-01
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- ID: 1
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + NULLS_NOW(1, 2) OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- ID: 1
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + NULLS(1, 2) OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q101-08 is the code for each data type of the result. An error of the
+-- # function is only raised if there's a row.
+CREATE FUNCTION tag(s VARCHAR(10)) RETURNS VARCHAR(12) CONTAINS SQL DETERMINISTIC RETURN '<' || s || '>';
+CREATE FUNCTION bad(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN 1 / n;
+CREATE TABLE no_rows (x INT);
+SELECT id FROM t WHERE tag(y) = tag('b');
+SELECT step, description, optimizations FROM vsql.last_explain;
+SELECT x FROM no_rows WHERE x = bad(0);
+SELECT id FROM t WHERE x = bad(0);
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE TABLE 1
+-- ID: 2
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where TAG(Y) = '<b>' OPTIMIZATIONS: Q101-08
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+-- error 22012: division by zero

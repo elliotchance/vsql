@@ -3731,7 +3731,8 @@ only once:
 
 A function with DETERMINISTIC must always give the same result for the same
 arguments (vsql cannot check this). Then a CHECK constraint or a generated
-column can call it.
+column can call it. If all of the arguments are
+constants, vsql does not call it for each row. It uses the result of one call.
 
 You can qualify the name with the VSQL schema, which has all of the
 functions. The external routine name is only for the

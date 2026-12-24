@@ -341,3 +341,31 @@ fn test_custom_function_date_to_timestamp() ! {
 	}
 	assert false
 }
+
+// vsql trusts the DETERMINISTIC of a custom function. Thus, it calculates a
+// call with constant arguments when it compiles the statement (Q101), and not
+// for each row. Thus, 6 rows do not need more calls than 3 rows.
+fn test_deterministic_custom_function_with_constant_arguments() ! {
+	mut db := open(':memory:')!
+	mut counter := &SQLTestCallCounter{}
+	db.create_function('CREATE FUNCTION ten(integer) RETURNS integer LANGUAGE C NO SQL DETERMINISTIC EXTERNAL', fn [mut counter] (_ FunctionContext, a []Value) !Value {
+		counter.calls++
+		return new_integer_value(10)
+	})!
+
+	db.query('CREATE TABLE t (x INTEGER)')!
+	db.query('INSERT INTO t (x) VALUES (1), (2), (3)')!
+	assert db.query('SELECT x + ten(1) AS y FROM t')!.rows.len == 3
+	calls_for_3_rows := counter.calls
+
+	db.query('INSERT INTO t (x) VALUES (4), (5), (6)')!
+	counter.calls = 0
+	assert db.query('SELECT x + ten(1) AS y FROM t')!.rows.len == 6
+	assert counter.calls > 0
+	assert counter.calls <= calls_for_3_rows
+
+	// An argument that is not a constant needs a call for each row.
+	counter.calls = 0
+	assert db.query('SELECT ten(x) AS y FROM t')!.rows.len == 6
+	assert counter.calls == 6
+}

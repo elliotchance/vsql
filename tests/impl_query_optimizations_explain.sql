@@ -65,6 +65,14 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE JSO
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON(Y) = JSON('[1,2]') OPTIMIZATIONS: Q101-07
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
+-- # Q101-08: The call of the DETERMINISTIC function is calculated one time.
+CREATE FUNCTION twice(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN n * 2;
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = twice(5 + 5)');
+-- msg: CREATE FUNCTION 1
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-08
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
 -- # Q102-01: The view doesn't calculate Z, so there's no division by zero.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM v');
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL

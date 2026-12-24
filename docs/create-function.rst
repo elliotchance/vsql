@@ -108,6 +108,11 @@ because the rows of the table agree with the function. This is also true for
 a function that calls it, and for ``DROP FUNCTION ... CASCADE``. Drop the
 constraint or the column first.
 
+If all of the arguments of a ``DETERMINISTIC`` function are constants, such as
+``is_even(4)``, vsql does not calculate the function for each row. It
+calculates the result when it compiles the statement (see Q101 in
+:doc:`query-optimizations-q1xx`).
+
 Replacing a Function
 --------------------
 

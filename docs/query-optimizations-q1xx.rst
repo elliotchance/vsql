@@ -38,6 +38,10 @@ The optimizations of expressions and subqueries. See
    * - ``Q101-07``
      - A constant ``JSON`` value is calculated one time.
 
+   * - ``Q101-08``
+     - A call of a ``DETERMINISTIC`` function that you created is calculated
+       one time when its arguments are constants.
+
    * - ``Q102``
      - Unused columns.
 
@@ -83,6 +87,8 @@ of constant expression, so the rules of this section are for each of them:
    ``ABS(-3)``. A literal or a parameter alone isn't an operation, so it isn't
    calculated. A string function, such as ``LOWER('B')`` or ``SUBSTRING('abc'
    FROM 2)``, and a concatenation are also operations on their operands.
+   So is a call of a function that you created with ``DETERMINISTIC``, such
+   as ``vat(100)`` (see Q101-08).
 2. vsql calculates it when it compiles the expression, and each row then uses
    that value. The value keeps its data type, so ``1.5 + 1.5`` is still a
    ``NUMERIC``.
@@ -100,7 +106,8 @@ of constant expression, so the rules of this section are for each of them:
 6. The code is on the ``FILTER`` step of a ``WHERE`` clause that has a constant
    expression. vsql also calculates a constant expression one time in the
    other parts of a query, but those steps don't show the code.
-7. A ``CAST`` has the code Q101-06. Each other constant expression has the code
+7. A ``CAST`` has the code Q101-06, and a call of a function that you created
+   has the code Q101-08. Each other constant expression has the code
    of the data type of its value, also when it's a function, such as
    ``ABS(-3)`` (Q101-01). When a constant expression is in a larger constant
    expression, such as ``1 + 2`` in ``CAST(1 + 2 AS BIGINT)``, vsql calculates
@@ -206,6 +213,34 @@ of constant expression, so the rules of this section are for each of them:
    SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE JSON(y) = JSON(''[1, 2]'')');
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where JSON(Y) = JSON('[1,2]') OPTIMIZATIONS: Q101-07
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q101-08**: A call of a ``DETERMINISTIC`` function that you created is
+calculated one time when its arguments are constants.
+
+1. The function is one that you created with ``DETERMINISTIC`` (see
+   :doc:`create-function`). A function that is ``NOT DETERMINISTIC``, which is
+   the default, is calculated for each row.
+2. This includes a function of the V API or ``VSQLCreateFunction``. vsql can't
+   check that such a function is really deterministic. If it isn't, each row
+   gets the value of the call that vsql made when it compiled the statement.
+3. vsql compiles the expressions of a statement more than one time, so the
+   function can be called a small number of times for one statement. The
+   number doesn't increase with the number of rows.
+4. The code is for the call itself, such as ``twice(10)``. A larger constant
+   expression that contains the call, such as ``twice(10) + 1``, has its own
+   code (Q101-01).
+5. When Q101-08 is off, the call isn't a constant expression. Thus, a larger
+   expression that contains it isn't calculated one time, and the function is
+   called for each row. This is different from rule 9 of the other codes.
+
+.. code-block:: sql
+
+   CREATE FUNCTION twice(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN n * 2;
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE x = twice(5 + 5)');
+   -- msg: CREATE FUNCTION 1
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 20 OPTIMIZATIONS: Q101-08
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 Q102: Unused Columns

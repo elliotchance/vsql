@@ -622,7 +622,42 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 
 	stmt := p.stmt
 	match stmt {
-		ConnectStatement, SetConnectionStatement, DisconnectStatement {
+		DeclareCursor {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
+		}
+		QueryExpression {
+			// A query without a cursor is the same as a
+			// <direct select statement: multiple rows>.
+			check_direct_query(stmt)!
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
+		}
+		else {
+			return p.execute_statement(all_params)
+		}
+	}
+}
+
+// execute_statement executes (or explains) a statement that is not a query.
+//
+// This is a separate function to keep the stack frame of query_internal small
+// for a query, which needs the most stack (see add_order_plan). In a build
+// without optimization, the match reserves space for the result of each type of
+// statement.
+fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
+	stmt := p.stmt
+	match stmt {
+		// query_internal executes DeclareCursor and QueryExpression, so they do
+		// not get here.
+		ConnectStatement, SetConnectionStatement, DisconnectStatement, DeclareCursor,
+		QueryExpression {
 			return sqlstate_42601('a connection statement can only be used in direct SQL')
 		}
 		AlterSequenceGeneratorStatement {
@@ -765,13 +800,6 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
-		DeclareCursor {
-			if p.explain {
-				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
-			}
-
-			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
-		}
 		DeleteStatementPositioned {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
@@ -890,16 +918,6 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 			}
 
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
-		}
-		QueryExpression {
-			// A query without a cursor is the same as a
-			// <direct select statement: multiple rows>.
-			check_direct_query(stmt)!
-			if p.explain {
-				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
-			}
-
-			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
 		}
 		SavepointStatement {
 			if p.explain {

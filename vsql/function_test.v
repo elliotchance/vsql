@@ -369,3 +369,34 @@ fn test_deterministic_custom_function_with_constant_arguments() ! {
 	assert db.query('SELECT ten(x) AS y FROM t')!.rows.len == 6
 	assert counter.calls == 6
 }
+
+// Two calls of a DETERMINISTIC custom function with the same arguments are the
+// same expression, also when the text is different. Thus, vsql calculates the
+// two SUMs as one aggregate function, with one call for each row.
+fn test_deterministic_custom_function_is_same_expression() ! {
+	mut db := open(':memory:')!
+	mut counter := &SQLTestCallCounter{}
+	db.create_function('CREATE FUNCTION one_more(integer) RETURNS integer LANGUAGE C NO SQL DETERMINISTIC EXTERNAL', fn [mut counter] (_ FunctionContext, a []Value) !Value {
+		counter.calls++
+		return new_integer_value(int(a[0].int_value() + 1))
+	})!
+	db.create_function('CREATE FUNCTION two_more(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL', fn [mut counter] (_ FunctionContext, a []Value) !Value {
+		counter.calls++
+		return new_integer_value(int(a[0].int_value() + 2))
+	})!
+
+	db.query('CREATE TABLE t (x INTEGER)')!
+	db.query('INSERT INTO t (x) VALUES (1), (2), (3)')!
+
+	mut row := db.query('SELECT SUM(one_more(x)) AS a, SUM(one_more(t.x)) AS b FROM t')!.rows[0]
+	assert row.get_int('A')! == 9
+	assert row.get_int('B')! == 9
+	assert counter.calls == 3
+
+	// vsql does not know this for a function that is NOT DETERMINISTIC.
+	counter.calls = 0
+	row = db.query('SELECT SUM(two_more(x)) AS a, SUM(two_more(t.x)) AS b FROM t')!.rows[0]
+	assert row.get_int('A')! == 12
+	assert row.get_int('B')! == 12
+	assert counter.calls == 6
+}

@@ -113,6 +113,12 @@ If all of the arguments of a ``DETERMINISTIC`` function are constants, such as
 calculates the result when it compiles the statement (see Q101 in
 :doc:`query-optimizations-q1xx`).
 
+Two calls of a ``DETERMINISTIC`` function with the same arguments are the same
+expression, such as ``is_even(total)`` and ``is_even(pairs.total)``. Thus, a
+sort key of ``SELECT DISTINCT`` can be a call that is in the select list. If a
+query has ``COUNT(is_even(total))`` two times, vsql calculates it only one
+time.
+
 Replacing a Function
 --------------------
 

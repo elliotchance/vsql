@@ -339,11 +339,20 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 
 	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
 
+	// Two calls of a DETERMINISTIC function with the same arguments are the
+	// same expression (see same_expr). The op has the specific name, because
+	// two schemas can have a function with the same name.
+	op := if function.is_deterministic {
+		'FUNCTION ${function.name.catalog_name}.${function.name.schema_name}.${function.specific_name()}(${arg_types.map(it.str()).join(', ')})'
+	} else {
+		''
+	}
+
 	// A call of a DETERMINISTIC function with constant arguments is a constant
 	// expression, which vsql calculates one time (see fold and
 	// custom_function_folds).
 	return BoundExpr{
-		...bound_expr('', function.return_type, args, RoutineData{
+		...bound_expr(op, function.return_type, args, RoutineData{
 			func:         &Func{
 				...found_func
 			}

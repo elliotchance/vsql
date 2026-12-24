@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 JSON
 ====
 
@@ -7,7 +9,7 @@ JSON Type
 ---------
 
 A ``JSON`` column (or value) holds a JSON value: an object, an array, a string,
-a number, ``true``, ``false`` or ``null``. It's the ``JSON`` type of SQL:2023
+a number, ``true``, ``false`` or ``null``. It is the ``JSON`` type of SQL:2023
 (Feature T801):
 
 .. code-block:: sql
@@ -26,14 +28,14 @@ A ``JSON`` value is shown as JSON text without any white space. The JSON
 ``NULL``, or it can be the JSON ``null``.
 
 A ``JSON`` is stored in a binary encoding (see :ref:`file-format:JSON Values`),
-so it isn't parsed again when it's read.
+so it is not parsed again when it is read.
 
 Parsing JSON Text
 -----------------
 
 ``JSON(text)`` parses a character string into a ``JSON``. The text must be one
-JSON value (RFC 8259), with only white space around it. Otherwise it's a
-``22032`` error, with the position of the first character that isn't valid:
+JSON value (RFC 8259), with only white space around it. Otherwise it is a
+``22032`` error, with the position of the first character that is not valid:
 
 .. code-block:: sql
 
@@ -48,12 +50,12 @@ JSON value (RFC 8259), with only white space around it. Otherwise it's a
 
 ``JSON(NULL)`` is ``NULL``, but ``JSON('null')`` is the JSON ``null``.
 
-A character string isn't a ``JSON``, so it must be parsed with ``JSON``. It
-can't be stored in a ``JSON`` column, and it can't be cast to a ``JSON``. A
-``JSON`` can only be cast to a ``JSON``, and can't be stored in any other kind
+A character string is not a ``JSON``, so it must be parsed with ``JSON``. It
+cannot be stored in a ``JSON`` column, and it cannot be cast to a ``JSON``. A
+``JSON`` can only be cast to a ``JSON``, and cannot be stored in any other kind
 of column (see :doc:`type-conversion`).
 
-``JSON_SERIALIZE`` does the opposite: it's the JSON text of a ``JSON``, as a
+``JSON_SERIALIZE`` does the opposite: it is the JSON text of a ``JSON``, as a
 character string or a binary string (see `Binary Strings`_). ``RETURNING``
 gives the type of the text:
 
@@ -77,7 +79,7 @@ IS JSON
 ^^^^^^^
 
 ``IS JSON`` is ``TRUE`` if a character string is valid JSON text, and ``FALSE``
-if it isn't (Feature T821). It's ``UNKNOWN`` for a ``NULL``. ``ARRAY``,
+if it is not (Feature T821). It is ``UNKNOWN`` for a ``NULL``. ``ARRAY``,
 ``OBJECT`` or ``SCALAR`` after it also checks the kind of the value (``VALUE``
 is any kind, which is the default), and ``IS NOT JSON`` is the opposite:
 
@@ -89,8 +91,8 @@ is any kind, which is the default), and ``IS NOT JSON`` is the opposite:
   VALUES '[1' IS NOT JSON;
   -- COL1: TRUE
 
-It's ``FALSE`` for text that can't be parsed for any reason, such as arrays
-nested more than 1000 deep. A ``JSON`` is always ``TRUE``, unless it's
+It is ``FALSE`` for text that cannot be parsed for any reason, such as arrays
+nested more than 1000 deep. A ``JSON`` is always ``TRUE``, unless it is
 ``NULL``. ``FORMAT JSON`` can be before ``IS``, which changes nothing.
 
 ``WITH UNIQUE KEYS`` at the end also checks that no object in the text (also a
@@ -103,8 +105,9 @@ default, and ``KEYS`` is optional:
   VALUES ('{"a": 1, "a": 2}' IS JSON, '{"a": 1, "a": 2}' IS JSON WITH UNIQUE KEYS, '[{"a": 1}, {"a": 2}]' IS JSON ARRAY WITH UNIQUE KEYS);
   -- COL1: TRUE COL2: FALSE COL3: TRUE
 
-A ``JSON`` isn't text, so its keys aren't checked: it's always ``TRUE`` with
-``WITH UNIQUE KEYS``, even if an object in it has the same key twice.
+A ``JSON`` is not text, so vsql does not check its keys. It is always ``TRUE``
+with ``WITH UNIQUE KEYS``, also if an object in it has the same key two
+times.
 
 Numbers
 ^^^^^^^
@@ -115,7 +118,7 @@ A number has the type of an SQL literal with the same characters (see
 - A number without an exponent is exact, and keeps all of its digits, so
   ``1.50`` stays ``1.50``.
 - A number with an exponent (such as ``1e2``) is approximate (a
-  ``DOUBLE PRECISION``), so it's always shown with an exponent. One that's too
+  ``DOUBLE PRECISION``), so it is always shown with an exponent. One that is too
   large for a ``DOUBLE PRECISION`` is a ``22003`` error.
 
 .. code-block:: sql
@@ -139,7 +142,7 @@ Objects
 ^^^^^^^
 
 The members of an object stay in the order of the text. An object can have
-more than one member with the same key, and they're all kept:
+more than one member with the same key, and they are all kept:
 
 .. code-block:: sql
 
@@ -165,21 +168,21 @@ the point), like a ``NUMERIC``. More is a ``22003`` error.
 JSON Text and SQL/JSON Values
 -----------------------------
 
-JSON text (RFC 8259) and a ``JSON`` value aren't the same thing, which can be
+JSON text (RFC 8259) and a ``JSON`` value are not the same thing, which can be
 confusing. RFC 8259 only describes text: which characters make a valid
 document. The SQL standard has its own data model, the *SQL/JSON data model*,
 and ``JSON(text)`` converts the text into it. A ``JSON`` value is an
 *SQL/JSON item*, which is one of:
 
-- An *SQL/JSON scalar*, which is an SQL value that isn't ``NULL``: a character
+- An *SQL/JSON scalar*, which is an SQL value that is not ``NULL``: a character
   string, a number, a ``BOOLEAN`` or a datetime.
-- The *SQL/JSON null*, which is a value. It isn't the SQL ``NULL``.
+- The *SQL/JSON null*, which is a value. It is not the SQL ``NULL``.
 - An *SQL/JSON array*, which is an ordered list of items.
 - An *SQL/JSON object*, which is a collection of members. Each member is a key
   (a character string) and a value (an item).
 
-So every number, string and literal in the text becomes an SQL value, with an
-SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
+Thus, every number, string and literal in the text becomes an SQL value, with
+an SQL type. The rules of SQL apply to it, not only the rules of RFC 8259:
 
 .. list-table::
   :header-rows: 1
@@ -189,7 +192,7 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
     - SQL:2023 (and vsql)
 
   * - Numbers
-    - A number is only text that matches the grammar. There's no type, no
+    - A number is only text that matches the grammar. There is no type, no
       integer and no limit, though many programs read every number as a
       64-bit floating point number.
     - A number is the value of the SQL literal with the same characters (see
@@ -201,15 +204,15 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
   * - Integers
     - There are no integers.
     - There are no integers either: ``1`` is an exact number with a scale of
-      0. vsql stores small exact numbers in less space, but that doesn't make
+      0. vsql stores small exact numbers in less space, but that does not make
       them a different type.
 
   * - Strings
     - A string can have any escape, also ``\ud800`` without a pair, which
-      isn't a character.
-    - A string is an SQL character string, so it must be characters: an
-      unpaired surrogate is a ``22032`` error, and a Unicode noncharacter
-      (such as ``\uFFFF``) is a ``22029`` error.
+      is not a character.
+    - A string is an SQL character string, so it must be characters. An
+      unpaired surrogate is a ``22032`` error. A Unicode noncharacter (such
+      as ``\uFFFF``) is a ``22029`` error.
 
   * - ``null``
     - One of three literals.
@@ -219,8 +222,8 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
   * - Duplicate keys
     - The keys of an object should be unique, but what a program does with a
       duplicate is unpredictable.
-    - Duplicate keys are allowed, and each implementation decides whether to
-      keep them. vsql keeps all of them. ``WITH UNIQUE KEYS`` rejects them.
+    - Duplicate keys are permitted, and each implementation decides if it
+      keeps them. vsql keeps all of them. ``WITH UNIQUE KEYS`` rejects them.
 
   * - Order of members
     - An object has no order.
@@ -230,9 +233,9 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
   * - Datetimes
     - There are no datetimes, only strings.
     - A scalar can be a datetime, but only from SQL (such as ``JSON_SCALAR``
-      of a datetime, or the item method ``datetime()``). Parsing text never
-      makes one: ``"2024-01-01"`` is a string. JSON text can't have one, so
-      ``JSON_SERIALIZE`` of a datetime is a ``22032`` error.
+      of a datetime, or the item method ``datetime()``). A parse of text
+      never makes one: ``"2024-01-01"`` is a string. JSON text cannot have
+      one, so ``JSON_SERIALIZE`` of a datetime is a ``22032`` error.
 
   * - Limits
     - Each program can limit the size, depth and range of what it reads.
@@ -241,15 +244,20 @@ SQL type, and the rules of SQL apply to it, not only the rules of RFC 8259:
 
   * - Text that comes out
     - \-
-    - A ``JSON`` is shown as new JSON text, which isn't always the text it was
-      parsed from: white space is removed, escapes that aren't needed are
-      removed, and an approximate number is shown in its own form (``1E2``
-      becomes ``100.0e0``). Parsing that text again gives the same value.
+    - A ``JSON`` is shown as new JSON text, which is not always the text it was
+      parsed from:
 
-Comparing two ``JSON`` values also uses SQL rules, for each kind of value. Two
-scalars that are equal SQL values are equivalent, so ``1``, ``1.0`` and ``1e0``
-are equal (see `Comparisons`_), even though they have different types and are
-stored and shown differently.
+      - White space is removed.
+      - Escapes that are not necessary are removed.
+      - An approximate number is shown in its own form (``1E2`` becomes
+        ``100.0e0``).
+
+      A parse of that text again gives the same value.
+
+A comparison of two ``JSON`` values also uses SQL rules, for each kind of
+value. Two scalars that are equal SQL values are equivalent. Thus, ``1``,
+``1.0`` and ``1e0`` are equal (see `Comparisons`_). This is true also if they
+have different types and vsql stores and shows them differently.
 
 Constructing JSON
 -----------------
@@ -274,10 +282,10 @@ Each value becomes an SQL/JSON item:
 
 - A character string, a number or a ``BOOLEAN`` is a string, a number or
   ``true`` or ``false``.
-- A ``JSON`` is its own value, so it isn't a string.
+- A ``JSON`` is its own value, so it is not a string.
 - A ``NULL`` is the JSON ``null``.
 - With ``FORMAT JSON`` after it, a character string or a binary string is JSON
-  text, which is parsed (Feature T803, see `Binary Strings`_). Text that isn't
+  text, which is parsed (Feature T803, see `Binary Strings`_). Text that is not
   valid is a ``22032`` error.
 - A datetime is a string with its value in ISO 8601 form, so other systems can
   read it. For example, ``DATE '2024-01-01'`` is ``"2024-01-01"`` and
@@ -289,7 +297,7 @@ Each value becomes an SQL/JSON item:
   binary string needs ``FORMAT JSON``.
 
 ``JSON_OBJECT``, ``JSON_ARRAY``, ``JSON_OBJECTAGG`` and ``JSON_ARRAYAGG`` are
-JSON-returning functions, so their JSON text is parsed when they're a value of another one,
+JSON-returning functions, so their JSON text is parsed when they are a value of another one,
 without ``FORMAT JSON``. Any other expression of them (such as
 ``JSON_ARRAY(1) || ''``) is a character string.
 
@@ -297,10 +305,10 @@ Results
 ^^^^^^^
 
 The SQL standard says that the result is a ``JSON`` only if one of the values
-is a ``JSON``. Otherwise, it's JSON text in a character string, which is a
+is a ``JSON``. Otherwise, it is JSON text in a character string, which is a
 ``VARCHAR(10485760)`` in vsql (Feature T803). ``RETURNING`` can have ``JSON``,
 another character string type or a binary string type (see `Binary Strings`_).
-JSON text that's longer than the type is a ``22001`` error:
+JSON text that is longer than the type is a ``22001`` error:
 
 .. code-block:: sql
 
@@ -348,7 +356,7 @@ than one member, as in `Objects`_.
 members with the same key a ``22030`` error, also when ``ABSENT ON NULL``
 removes one of them (Feature T830). The text of a value with ``FORMAT JSON`` is
 parsed with ``WITH UNIQUE KEYS`` too, so a duplicate key in it is a ``22037``
-error. A ``JSON`` value isn't parsed, so it isn't checked. ``KEYS`` is
+error. A ``JSON`` value is not parsed, so it is not checked. ``KEYS`` is
 optional, and ``WITHOUT UNIQUE KEYS`` is the default:
 
 .. code-block:: sql
@@ -376,8 +384,8 @@ query with one column, instead of values. Its rows are the elements:
   -- msg: INSERT 2
   -- COL1: [1,2]
 
-A value of a query isn't a value of the constructor, so the result is a
-character string without ``RETURNING JSON``, even for a ``JSON`` column. To
+A value of a query is not a value of the constructor. Thus, the result is a
+character string without ``RETURNING JSON``, also for a ``JSON`` column. To
 put ``FORMAT JSON`` after the query, put the query in parentheses:
 ``JSON_ARRAY((SELECT s FROM t) FORMAT JSON)``. Without them, ``FORMAT`` is the
 name of the table.
@@ -398,7 +406,7 @@ the order of the rows, which is up to the implementation:
   -- msg: INSERT 2
   -- COL1: ["cup","pen"]
 
-With no rows, the result is ``NULL``, but with only ``NULL`` values, it's
+With no rows, the result is ``NULL``, but with only ``NULL`` values, it is
 ``[]``. It can have a ``FILTER``.
 
 JSON_OBJECTAGG
@@ -416,9 +424,9 @@ JSON_OBJECTAGG
   -- msg: INSERT 2
   -- COL1: {"pen":2,"cup":5}
 
-The members are in the order of the rows, which is up to the implementation,
-and a key can be in more than one member, unless there's ``WITH UNIQUE KEYS``
-(as for ``JSON_OBJECT``). A ``NULL`` key is a ``22004`` error. With no rows,
+The members are in the order of the rows, which the implementation decides. A
+key can be in more than one member, unless there is ``WITH UNIQUE KEYS`` (as
+for ``JSON_OBJECT``). A ``NULL`` key is a ``22004`` error. With no rows,
 the result is ``NULL``. It can have a ``FILTER``.
 
 Querying JSON
@@ -448,11 +456,11 @@ JSON_VALUE
 ^^^^^^^^^^
 
 ``JSON_VALUE`` is the SQL value of the one scalar (a string, number or boolean)
-that the path finds. It's a ``VARCHAR(10485760)``, unless ``RETURNING`` has
+that the path finds. It is a ``VARCHAR(10485760)``, unless ``RETURNING`` has
 another character string, number, ``BOOLEAN`` or datetime type, which the
 scalar is cast to. The JSON ``null`` is ``NULL``.
 
-When the path finds nothing, the result is ``NULL``. When there's an error,
+When the path finds nothing, the result is ``NULL``. When there is an error,
 such as when the path finds more than one item or an array, the result is also
 ``NULL``. ``ON EMPTY`` and ``ON ERROR`` change this (Feature T825). Each is
 ``NULL``, ``ERROR`` or ``DEFAULT`` with a value, and ``ON EMPTY`` must be first:
@@ -483,11 +491,11 @@ array or an object (Feature T828):
 The path must find one item. A wrapper puts the items in an array, so the path
 can find any number of them (Feature T829):
 
-- ``WITHOUT ARRAY WRAPPER`` (the default) doesn't use an array.
+- ``WITHOUT ARRAY WRAPPER`` (the default) does not use an array.
 - ``WITH ARRAY WRAPPER`` (or ``WITH UNCONDITIONAL ARRAY WRAPPER``) always puts
   the items in an array.
 - ``WITH CONDITIONAL ARRAY WRAPPER`` only puts the items in an array when
-  there's more than one.
+  there is more than one.
 
 ``ARRAY`` is optional in each of them:
 
@@ -500,7 +508,7 @@ can find any number of them (Feature T829):
   -- COL1: [1,2]
 
 When the path finds nothing, the result is ``NULL``, even with a wrapper. When
-there's an error, such as more than one item without a wrapper, the result is
+there is an error, such as more than one item without a wrapper, the result is
 also ``NULL``. ``ON EMPTY`` and ``ON ERROR`` change this (Feature T825). Each
 is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or ``EMPTY OBJECT``:
 
@@ -512,9 +520,9 @@ is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or ``EMPTY OBJECT``:
   VALUES JSON_QUERY(JSON('[1, 2]'), 'lax $[*]' ERROR ON ERROR);
   -- error 22034: more than one SQL/JSON item
 
-The JSON ``null`` is a ``JSON`` value, so it's not ``NULL``.
+The JSON ``null`` is a ``JSON`` value, so it is not ``NULL``.
 
-The result is a ``JSON``, unless the first argument is JSON text, when it's a
+The result is a ``JSON``, unless the first argument is JSON text, when it is a
 ``VARCHAR(10485760)``. ``RETURNING`` can be ``JSON``, a character string type,
 such as ``RETURNING VARCHAR(100)``, or a binary string type (see
 `Binary Strings`_). A character string is the JSON text of the value, without
@@ -529,13 +537,13 @@ white space, which is also how to turn a ``JSON`` into text (Feature T803):
   -- COL1: abc
 
 ``OMIT QUOTES`` returns the characters of a string, rather than its JSON text
-(``"abc"``). It can't be used with ``RETURNING JSON``. JSON text that's
+(``"abc"``). It cannot be used with ``RETURNING JSON``. JSON text that is
 longer than the type is a ``22001`` error, which is handled by ``ON ERROR``.
-``OMIT QUOTES`` casts the string instead, so a string that's too long is
+``OMIT QUOTES`` casts the string instead, so a string that is too long is
 truncated, with a ``01004`` warning.
 
 ``WITH CONDITIONAL ARRAY WRAPPER`` is a little different for a character
-string: it puts one scalar in an array, so the text is always an array or an
+string. It puts one scalar in an array, so the text is always an array or an
 object.
 
 Simplified Accessor
@@ -560,16 +568,16 @@ wildcard member accessor (``.*``), an array accessor (``[0]``, ``[last]`` or
 ``JSON``, but it can be any value, such as a column, a function or an
 expression in parentheses (Features T860 and T864).
 
-A key keeps its case, even when it's not in double quotes, so ``j.name`` is
+A key keeps its case, even when it is not in double quotes, so ``j.name`` is
 the member ``"name"``, not ``"NAME"``. It can also be a key word, such as
-``j.value``. A key that's a word (or a key in double quotes with a ``\`` or a
+``j.value``. A key that is a word (or a key in double quotes with a ``\`` or a
 double quote) needs Feature T861. A key in single quotes needs Feature T863,
 and also T861 if it has a ``\`` or a single quote.
 
 A member accessor can come directly after a column that has its table (or
-correlation name), such as ``t.j.key``. When the name could also be a column
-in a schema (``s.t.c``), it's that column if ``t`` isn't a ``JSON`` column,
-and it's ambiguous (a ``42702`` error) if it is:
+correlation name), such as ``t.j.key``. The name can also be a column in a
+schema (``s.t.c``). Then it is that column if ``t`` is not a ``JSON`` column.
+If ``t`` is a ``JSON`` column, it is ambiguous (a ``42702`` error):
 
 .. code-block:: sql
 
@@ -590,7 +598,7 @@ In a select list, a name followed by ``.*`` (such as ``t.j.*``) is all of the
 columns of a table. Put the value in parentheses to use the wildcard member
 accessor there, such as ``(t.j).*``.
 
-vsql doesn't support these yet:
+vsql does not support these yet:
 
 - An item method, such as ``.size()``.
 
@@ -598,7 +606,7 @@ JSON_EXISTS
 ^^^^^^^^^^^
 
 ``JSON_EXISTS`` is ``TRUE`` if the path finds at least one item, and ``FALSE``
-if it finds none. It's ``UNKNOWN`` for a ``NULL``. An error is ``FALSE``,
+if it finds none. It is ``UNKNOWN`` for a ``NULL``. An error is ``FALSE``,
 unless it has ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR`` followed by
 ``ON ERROR``:
 
@@ -635,13 +643,13 @@ of each column starts at the item of the row:
   -- ID: 1 N: 2 SKU: b QTY: 1
 
 ``JSON_TABLE`` needs a correlation name (``AS i``). It can refer to the tables
-before it in ``FROM`` (it's *lateral*), so it has the rows of each order, one
+before it in ``FROM`` (it is *lateral*), so it has the rows of each order, one
 order after the other. A ``NULL`` is no rows. The tables on the left of a
-``RIGHT`` or ``FULL`` join can't be used.
+``RIGHT`` or ``FULL`` join cannot be used.
 
 There are four kinds of column:
 
-- ``name FOR ORDINALITY`` is the position of the item, which starts at 1. It's
+- ``name FOR ORDINALITY`` is the position of the item, which starts at 1. It is
   an ``INTEGER``.
 - ``name type [PATH 'path']`` is found like ``JSON_VALUE``. The type must be a
   character string, a number, a ``BOOLEAN`` or a datetime. It can have
@@ -654,9 +662,9 @@ There are four kinds of column:
   each item that its path finds in the item of the row. A row that has no
   items for the ``NESTED PATH`` has ``NULL`` for its columns.
 
-Without ``PATH``, the path of a column is its name, as it's written, in lax
+Without ``PATH``, the path of a column is its name, as it is written, in lax
 mode. So the path of ``sku`` is ``'lax $."sku"'``, even though vsql stores the
-name as ``SKU``. A path in ``COLUMNS`` can't use the variables of ``PASSING``.
+name as ``SKU``. A path in ``COLUMNS`` cannot use the variables of ``PASSING``.
 
 .. code-block:: sql
 
@@ -669,8 +677,8 @@ name as ``SKU``. A path in ``COLUMNS`` can't use the variables of ``PASSING``.
   -- ID: 2 TAG: NULL
 
 When the path of the ``JSON_TABLE`` or of a ``NESTED PATH`` has an error (or
-the JSON text isn't valid), it has no rows. ``ERROR ON ERROR`` after
-``COLUMNS`` raises the error instead, and it's also the default ``ON ERROR``
+the JSON text is not valid), it has no rows. ``ERROR ON ERROR`` after
+``COLUMNS`` raises the error instead, and it is also the default ``ON ERROR``
 of each column. ``EMPTY ON ERROR`` is the default.
 
 The path of the ``JSON_TABLE`` and of each ``NESTED PATH`` can have a name
@@ -678,7 +686,7 @@ after ``AS``. The names and the names of the columns must all be different.
 
 A ``COLUMNS`` can have more than one ``NESTED PATH`` (Feature T827). Their rows
 are one after the other: the rows of the first, then the rows of the second,
-and so on, each with ``NULL`` for the columns of the others.
+and so on. Each row has ``NULL`` for the columns of the other paths.
 
 ``PLAN`` after ``COLUMNS`` (Feature T824) joins the ``NESTED PATH`` rows in
 another way. It needs a name for the path of the ``JSON_TABLE`` and for each
@@ -694,7 +702,7 @@ another way. It needs a name for the path of the ``JSON_TABLE`` and for each
 
 The ``child`` of ``OUTER`` and ``INNER`` is a name, or the ``NESTED PATH``
 names of the children of ``parent`` joined with ``UNION`` or ``CROSS``, in
-parentheses. ``UNION`` and ``CROSS`` can't be mixed without parentheses.
+parentheses. ``UNION`` and ``CROSS`` cannot be mixed without parentheses.
 
 .. code-block:: sql
 
@@ -732,14 +740,14 @@ Mode`_). The result of a path is a sequence of zero or more items. A path has:
 
   * - ``.key`` or ``."key"``
     - The member of an object with the key. If the object has more than one
-      member with the key, it's the last one. An item that isn't an object,
-      or doesn't have the key, is skipped. An array is replaced by its
+      member with the key, it is the last one. An item that is not an object,
+      or does not have the key, is skipped. An array is replaced by its
       elements first, so ``$.items.price`` is the price of every item.
 
   * - ``[n]``
     - The element of an array at ``n``, which starts at 0. ``last`` is the last
-      element, so ``[last - 1]`` is the one before it. An item that isn't an
-      array is treated as an array of only that item. An element that isn't
+      element, so ``[last - 1]`` is the one before it. An item that is not an
+      array is treated as an array of only that item. An element that is not
       in the array is skipped.
 
   * - ``[n to m]``
@@ -754,7 +762,7 @@ Mode`_). The result of a path is a sequence of zero or more items. A path has:
 
   * - ``.*``
     - The value of every member of an object, in the order of the text
-      (Feature T834). An item that isn't an object is skipped, and an array is
+      (Feature T834). An item that is not an object is skipped, and an array is
       replaced by its elements first.
 
   * - ``? (predicate)``
@@ -768,22 +776,22 @@ Mode`_). The result of a path is a sequence of zero or more items. A path has:
 
   * - ``+``, ``-``, ``*``, ``/`` and ``%``
     - Arithmetic, which works like SQL (``%`` is ``MOD``). Each operand must be
-      one number, or it's a ``22038`` error. An array is replaced by its
+      one number, or it is a ``22038`` error. An array is replaced by its
       elements for ``*``, ``/`` and ``%``, but not for ``+`` and ``-``.
 
   * - ``( ... )``
     - Parentheses.
 
-A key name has letters, digits, ``_`` and ``$`` (it can't start with ``$``).
-Other keys must be in quotes. A path that isn't valid is a ``42601`` error.
+A key name has letters, digits, ``_`` and ``$`` (it cannot start with ``$``).
+Other keys must be in quotes. A path that is not valid is a ``42601`` error.
 An item method (see `Item Methods`_) is a name followed by ``(``, so ``.size``
 is still the key ``size``.
 
 Strict Mode
 ^^^^^^^^^^^
 
-In ``lax`` mode, a path skips the parts of the JSON that don't match it. In
-``strict`` mode (Feature T831), they're errors:
+In ``lax`` mode, a path skips the parts of the JSON that do not match it. In
+``strict`` mode (Feature T831), they are errors:
 
 .. list-table::
   :header-rows: 1
@@ -792,19 +800,19 @@ In ``lax`` mode, a path skips the parts of the JSON that don't match it. In
     - ``lax``
     - ``strict``
 
-  * - ``.key`` of an item that isn't an object, or doesn't have the key
+  * - ``.key`` of an item that is not an object, or does not have the key
     - Skipped
     - ``2203A`` error
 
-  * - ``.*`` of an item that isn't an object
+  * - ``.*`` of an item that is not an object
     - Skipped
     - ``2203C`` error
 
-  * - ``[n]`` or ``[*]`` of an item that isn't an array
+  * - ``[n]`` or ``[*]`` of an item that is not an array
     - The item is treated as an array of only that item
     - ``22039`` error
 
-  * - ``[n]`` that isn't in the array, or ``[n to m]`` where ``n`` is after
+  * - ``[n]`` that is not in the array, or ``[n to m]`` where ``n`` is after
       ``m``
     - Skipped
     - ``22033`` error
@@ -845,7 +853,7 @@ A predicate is one of:
     - True if any item of ``a`` and any item of ``b`` compare that way.
       Numbers, strings and Booleans can each be compared with their own kind,
       and strings are compared by their characters (code points). ``null`` is
-      only equal to ``null``. Comparisons can't be chained, so ``1 < @ < 3``
+      only equal to ``null``. Comparisons cannot be chained, so ``1 < @ < 3``
       is a ``42601`` error.
 
   * - ``a like_regex "pattern"`` or ``a like_regex "pattern" flag "flags"``
@@ -855,7 +863,7 @@ A predicate is one of:
 
   * - ``a starts with "text"`` or ``a starts with $name``
     - True if any string of ``a`` starts with the string (Feature T836). The
-      variable must be a character string without ``FORMAT JSON``, or it's a
+      variable must be a character string without ``FORMAT JSON``, or it is a
       ``42804`` or ``42601`` error.
 
   * - ``exists (path)``
@@ -868,7 +876,7 @@ A predicate is one of:
     - Not, and, or. ``&&`` is before ``||``, and parentheses change the order.
 
 A predicate is true, false or unknown. An error in a predicate makes it
-unknown, rather than an error of the path. Items that can't be compared, such
+unknown, rather than an error of the path. Items that cannot be compared, such
 as a number and a string, make a comparison unknown, unless other items make
 it true (in ``lax`` mode). A filter only keeps an item when its predicate is
 true:
@@ -924,9 +932,9 @@ The flags are zero or more of:
     - Each character of the pattern only matches itself. ``m``, ``s`` and
       ``x`` have no effect.
 
-A pattern that isn't a regular expression, or a flag that isn't one of these,
-is a ``42601`` error when the path is parsed. Like ``starts with``, an item
-that isn't a string makes the predicate unknown. See :doc:`regular-expressions`
+When the path is parsed, a pattern that is not a regular expression is a
+``42601`` error. A flag that is not one of these is also a ``42601`` error. Like ``starts with``, an item
+that is not a string makes the predicate unknown. See :doc:`regular-expressions`
 for all of the syntax, and for how it differs from PCRE and POSIX.
 
 Item Methods
@@ -946,14 +954,17 @@ An item method (Feature T832) is after ``.``, and changes each item:
     - Result
 
   * - ``type()``
-    - The type of the item, as a string: ``"null"``, ``"boolean"``,
-      ``"number"``, ``"string"``, ``"array"``, ``"object"``, ``"date"``,
-      ``"time without time zone"``, ``"time with time zone"``,
-      ``"timestamp without time zone"`` or ``"timestamp with time zone"``.
+    - The type of the item, as one of these strings:
+
+      - ``"null"``, ``"boolean"``, ``"number"`` or ``"string"``
+      - ``"array"`` or ``"object"``
+      - ``"date"``
+      - ``"time without time zone"`` or ``"time with time zone"``
+      - ``"timestamp without time zone"`` or ``"timestamp with time zone"``
 
   * - ``size()``
     - The number of elements of an array. In ``lax`` mode, another item is
-      ``1``. In ``strict`` mode, it's a ``22039`` error.
+      ``1``. In ``strict`` mode, it is a ``22039`` error.
 
   * - ``double()``
     - A number or a string, cast to ``DOUBLE PRECISION``.
@@ -986,12 +997,12 @@ An item method (Feature T832) is after ``.``, and changes each item:
       ``TIMESTAMP`` or ``TIMESTAMP WITH TIME ZONE``.
 
 In ``lax`` mode, an array is replaced by its elements, except for ``type()``
-and ``size()``. A method of numbers on an item that isn't a number (or a
-string, for ``double()``) is a ``22036`` error, and ``keyvalue()`` of an item
-that isn't an object is a ``2203C`` error.
+and ``size()``. A method of numbers on an item that is not a number (or a
+string, for ``double()``) is a ``22036`` error. ``keyvalue()`` of an item that
+is not an object is a ``2203C`` error.
 
-The methods that cast an item work like ``CAST``, so a string that can't be
-cast is an error, and the precision of a ``DECIMAL``, ``TIME`` or ``TIMESTAMP``
+The methods that cast an item work like ``CAST``. Thus, a string that cannot
+be cast is an error. The precision of a ``DECIMAL``, ``TIME`` or ``TIMESTAMP``
 is the same as in ``CAST``. Another kind of item is an error: ``2202V`` for
 ``boolean()``, ``2202W`` for ``date()``, ``2202X`` for ``string()``, ``2202Y``
 for ``time()`` and ``2202Z`` for ``timestamp()``:
@@ -1004,7 +1015,7 @@ for ``time()`` and ``2202Z`` for ``timestamp()``:
 ``datetime()`` without a template converts a string with the format of a
 ``DATE``, ``TIME`` or ``TIMESTAMP`` literal, with or without a time zone. A
 template has the format of ``CAST ... FORMAT`` (see :doc:`dates-times`),
-and its fields give the type. A string that can't be converted is a ``22031``
+and its fields give the type. A string that cannot be converted is a ``22031``
 error. Datetimes can be compared with each other, and with ``PASSING`` values:
 
 .. code-block:: sql
@@ -1012,9 +1023,10 @@ error. Datetimes can be compared with each other, and with ``PASSING`` values:
   VALUES JSON_QUERY(JSON('["02/01/2024", "06/05/2023"]'), 'lax $[*] ? (@.datetime("DD/MM/YYYY") > $D)' PASSING DATE '2024-01-01' AS d WITH WRAPPER);
   -- COL1: ["02/01/2024"]
 
-A datetime can be a result of ``JSON_VALUE``, and it can be in a ``JSON`` value
-from ``JSON_QUERY`` or ``JSON_SCALAR``, which can be stored in a table. A ``JSON`` value shows a
-datetime as a string, but it's still a datetime in a path. JSON text doesn't
+A datetime can be a result of ``JSON_VALUE``. It can also be in a ``JSON``
+value from ``JSON_QUERY`` or ``JSON_SCALAR``, which a table can store. A
+``JSON`` value shows a datetime as a string, but it is still a datetime in a
+path. JSON text does not
 have datetimes, so ``JSON_QUERY ... RETURNING VARCHAR`` of a datetime is a
 ``22032`` error:
 
@@ -1024,8 +1036,8 @@ have datetimes, so ``JSON_QUERY ... RETURNING VARCHAR`` of a datetime is a
   -- COL1: date
 
 The members of ``keyvalue()`` are in the order of the text, and a key can be
-more than once. ``id`` is the same for the members of one object. It's the
-position of the object in the context item. For an object in a variable, it's
+more than once. ``id`` is the same for the members of one object. It is the
+position of the object in the context item. For an object in a variable, it is
 10000000000 times the position of the variable in ``PASSING``, plus its
 position in the variable.
 
@@ -1042,7 +1054,7 @@ value is followed by ``AS`` and its name:
 
 The name of a variable is case sensitive, and is the name of the identifier as
 vsql stores it. So ``AS i`` is the variable ``$I``, and ``AS "i"`` is the
-variable ``$i``. A variable that isn't in ``PASSING`` is a ``42601`` error.
+variable ``$i``. A variable that is not in ``PASSING`` is a ``42601`` error.
 
 A ``JSON`` value is that JSON, and a ``NULL`` ``JSON`` is an empty sequence. A
 character string, number or ``BOOLEAN`` is a scalar with the same value, and
@@ -1067,8 +1079,8 @@ JSON Text Arguments
 ^^^^^^^^^^^^^^^^^^^
 
 The first argument of ``JSON_VALUE``, ``JSON_QUERY`` and ``JSON_EXISTS`` can
-be JSON text in a character string or a binary string (see `Binary Strings`_),
-as well as a ``JSON`` (Feature T803). The text is parsed each time, so a
+be a ``JSON`` (Feature T803). It can also be JSON text in a character string or
+a binary string (see `Binary Strings`_). The text is parsed each time, so a
 ``JSON`` column is faster:
 
 .. code-block:: sql
@@ -1076,17 +1088,17 @@ as well as a ``JSON`` (Feature T803). The text is parsed each time, so a
   VALUES JSON_VALUE('{"a": [1, 2]}', 'lax $.a[1]');
   -- COL1: 2
 
-Text that isn't valid JSON is an error of the path, so it's handled by
-``ON ERROR``. It's parsed even when the path doesn't use it:
+Text that is not valid JSON is an error of the path, so it is handled by
+``ON ERROR``. It is parsed even when the path does not use it:
 
 .. code-block:: sql
 
   VALUES JSON_VALUE('[1', 'lax $[0]' ERROR ON ERROR);
   -- error 22032: invalid JSON text: expected , or ] at position 3
 
-``FORMAT JSON`` after a value says that it's JSON text (Feature T851). It's
+``FORMAT JSON`` after a value says that it is JSON text (Feature T851). It is
 optional after the first argument, after a ``JSON`` and in ``JSON(text)``,
-but a variable in ``PASSING`` is only parsed with it (or when it's a function
+but a variable in ``PASSING`` is only parsed with it (or when it is a function
 that returns JSON text, see `Variables`_). ``RETURNING`` can also have
 ``FORMAT JSON``, which changes nothing.
 
@@ -1105,28 +1117,28 @@ string can have:
   VALUES JSON_QUERY(JSON('[1]'), 'lax $' RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF16);
   -- COL1: 005B0031005D
 
-  VALUES JSON_SERIALIZE(JSON('[1]') RETURNING VARBINARY(10) FORMAT JSON ENCODING UTF32);
+  VALUES JSON_SERIALIZE(JSON('[1]') RETURNING VARBINARY(12) FORMAT JSON ENCODING UTF32);
   -- COL1: 0000005B000000310000005D
 
 Without an ``ENCODING``, vsql finds the encoding of the text from its zero
 octets (as RFC 4627 says, because the first two characters of JSON text are
-ASCII), or from a byte order mark. A result is UTF8. The SQL standard doesn't
+ASCII), or from a byte order mark. A result is UTF8. The SQL standard does not
 say which byte order UTF16 and UTF32 have:
 
 - A result is big-endian, without a byte order mark.
-- Text with a byte order mark has its byte order, and the mark isn't a part of
+- Text with a byte order mark has its byte order, and the mark is not a part of
   the text. Otherwise, the zero octets of the first character give the byte
   order.
 
-Octets that aren't valid in the encoding (such as a surrogate that isn't in a
-pair) are a ``22032`` error, like other JSON text that isn't valid. The length
+Octets that are not valid in the encoding (such as a surrogate that is not in a
+pair) are a ``22032`` error, like other JSON text that is not valid. The length
 of a binary string result is in octets, so ``RETURNING VARBINARY(5)`` can only
 have two characters in UTF16. A ``BINARY`` result is padded with zero octets,
 as a cast does.
 
-JSON_VALUE and JSON_EXISTS can't be in a ``CHECK`` constraint or a generated
-column, because which member they find is up to the implementation when a key
-isn't unique.
+JSON_VALUE and JSON_EXISTS cannot be in a ``CHECK`` constraint or a generated
+column. This is because, when a key is not unique, the implementation decides
+which member they find.
 
 Comparisons
 -----------
@@ -1141,15 +1153,15 @@ They are equal when they are equivalent:
   so ``1e-1`` is equal to ``0.1``, but not to ``0.10000000000000001``.
 
 - Strings are equal when they have the same characters. A space at the end
-  isn't ignored, as it is for a ``VARCHAR``.
+  is not ignored, as it is for a ``VARCHAR``.
 
 - Arrays are equal when they have equal elements in the same order.
 
 - Objects are equal when each member is equal to a different member of the
   other object, in any order. ``{"a": 1, "b": 2}`` is equal to
-  ``{"b": 2, "a": 1}``, but ``{"a": 1, "a": 1}`` isn't equal to ``{"a": 1}``.
+  ``{"b": 2, "a": 1}``, but ``{"a": 1, "a": 1}`` is not equal to ``{"a": 1}``.
 
-- The JSON ``null`` is only equal to the JSON ``null``. It's not the SQL
+- The JSON ``null`` is only equal to the JSON ``null``. It is not the SQL
   ``NULL``, so ``JSON('null') = JSON('null')`` is ``TRUE``, and a comparison
   with ``NULL`` is ``UNKNOWN``, as usual.
 
@@ -1179,19 +1191,19 @@ KEY``, ``UNIQUE`` constraint or ``FOREIGN KEY``:
 The value of a group is one of its values, so ``SELECT DISTINCT`` can show
 ``1.50`` or ``1.5``.
 
-``JSON`` values also have an order, so a ``JSON`` can be used with ``<``,
-``BETWEEN``, ``GREATEST`` and ``LEAST``, in ``ORDER BY``, ``MIN`` and ``MAX``,
-and in an index (Feature T881):
+``JSON`` values also have an order (Feature T881). Thus, you can use a
+``JSON`` with ``<``, ``BETWEEN``, ``GREATEST`` and ``LEAST``, in
+``ORDER BY``, ``MIN`` and ``MAX``, and in an index:
 
 - The JSON ``null`` is less than everything else.
 - Then come strings, then numbers, then SQL/JSON datetimes (such as the
   result of ``datetime()``), then ``false`` and ``true``. A ``TIME`` is less
-  than a ``DATE`` or ``TIMESTAMP``, and a ``DATE`` is compared as a
-  ``TIMESTAMP`` at the start of the day. A datetime with a time zone is
-  compared in UTC, and a datetime without a time zone is compared as if it's
-  in UTC (not in the time zone of the session).
-- Then arrays. Arrays compare their elements in order, and an array that has
-  the first elements of a longer array is less than it, so ``[1, 2]`` is less
+  than a ``DATE`` or ``TIMESTAMP``. A ``DATE`` is compared as a ``TIMESTAMP``
+  at the start of the day. A datetime with a time zone is compared in UTC. A
+  datetime without a time zone is compared as if it is in UTC (not in the time
+  zone of the session).
+- Then arrays. Arrays compare their elements in order. An array that has the
+  first elements of a longer array is less than it. Thus, ``[1, 2]`` is less
   than ``[1, 2, 0]``, which is less than ``[1, 3]``.
 - Then objects. vsql sorts the members of each object by key and then by
   value, and compares them in that order, like arrays.
@@ -1205,10 +1217,10 @@ and in an index (Feature T881):
    -- J: [1]
    -- J: {}
 
-The standard leaves the order of different kinds of scalars and the order of
-objects up to the implementation. vsql's order of strings, numbers and Booleans
-is the same as PostgreSQL's ``jsonb``, but arrays and objects are compared as
-above, not by their size first.
+The implementation decides the order of different kinds of scalars and the
+order of objects. The vsql order of strings, numbers and Booleans is the same
+as the PostgreSQL ``jsonb`` order. But vsql compares arrays and objects as
+given above, not by their size first.
 
-There's no ``JSON`` literal, so the ``DEFAULT`` of a ``JSON`` column can only
+There is no ``JSON`` literal, so the ``DEFAULT`` of a ``JSON`` column can only
 be ``NULL``.

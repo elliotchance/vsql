@@ -123,6 +123,13 @@ vsql keeps the results of a ``DETERMINISTIC`` function while a statement runs.
 If a row has the same values of the arguments as an earlier row, vsql uses the
 result of that row (see Q104 in :doc:`query-optimizations-q1xx`).
 
+If a function has no ``DETERMINISTIC`` and no ``NOT DETERMINISTIC``, vsql
+examines its expression. If the expression always gives the same result, these
+optimizations also apply to the function (see Q104-02 in
+:doc:`query-optimizations-q1xx`). The function stays ``NOT DETERMINISTIC`` for
+a ``CHECK`` constraint and a generated column. Write ``NOT DETERMINISTIC`` to
+stop this.
+
 Replacing a Function
 --------------------
 

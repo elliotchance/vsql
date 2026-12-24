@@ -54,6 +54,10 @@ mut:
 	// function (see SqlFunction.compile), but it cannot check an external
 	// routine. NOT DETERMINISTIC is implicit.
 	is_deterministic bool
+	// is_not_deterministic is true only for an explicit NOT DETERMINISTIC. If a
+	// function has no <deterministic characteristic>, vsql can find that its
+	// body is deterministic (see SqlFunction.compile_implicit).
+	is_not_deterministic bool
 }
 
 // A ReturnStatement is the <return statement> that is the <SQL routine body>
@@ -279,6 +283,7 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
 	f.is_deterministic = characteristics[.deterministic] or { '' } == 'DETERMINISTIC'
+	f.is_not_deterministic = characteristics[.deterministic] or { '' } == 'NOT DETERMINISTIC'
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.f.ii
 	f.called_on_null_input = characteristics[.null_call] or { '' } != 'RETURNS NULL ON NULL INPUT'
@@ -326,6 +331,7 @@ fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) Sql
 		return_type:          stmt.return_type
 		called_on_null_input: stmt.called_on_null_input
 		is_deterministic:     stmt.is_deterministic
+		is_not_deterministic: stmt.is_not_deterministic
 		body:                 body.text
 	}
 }

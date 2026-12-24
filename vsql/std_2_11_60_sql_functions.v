@@ -32,6 +32,12 @@ struct SqlFunction {
 	return_type          Type
 	called_on_null_input bool
 	is_deterministic     bool
+	// is_not_deterministic is true only for an explicit NOT DETERMINISTIC (see
+	// compile_implicit).
+	is_not_deterministic bool
+	// implicit_probe is true only while vsql compiles the body to find if it is
+	// deterministic (see compile_implicit). The file does not have it.
+	implicit_probe bool
 	// body is the <return value> of the RETURN, as it was written.
 	body string
 	tid  u64
@@ -46,7 +52,15 @@ struct SqlFunction {
 // can have (see new_sql_function).
 fn (f SqlFunction) bytes() []u8 {
 	parameters := f.parameters.map('${delimit_identifier(it.name)} ${it.typ}').join(', ')
-	deterministic := if f.is_deterministic { ' DETERMINISTIC' } else { '' }
+	// An explicit NOT DETERMINISTIC is kept, because it is different from no
+	// <deterministic characteristic> (see compile_implicit).
+	deterministic := if f.is_deterministic {
+		' DETERMINISTIC'
+	} else if f.is_not_deterministic {
+		' NOT DETERMINISTIC'
+	} else {
+		''
+	}
 	null_call := if f.called_on_null_input { '' } else { ' RETURNS NULL ON NULL INPUT' }
 
 	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} CONTAINS SQL${deterministic}${null_call} RETURN ${escape_definition_strings(f.body)}'.bytes()
@@ -70,6 +84,7 @@ fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunc
 		return_type:          stmt.return_type
 		called_on_null_input: stmt.called_on_null_input
 		is_deterministic:     stmt.is_deterministic
+		is_not_deterministic: stmt.is_not_deterministic
 		body:                 body.text
 		tid:                  tid
 	}
@@ -187,7 +202,9 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 	scope := conn.enter_view(function.name)
 	conn.next_value_not_allowed = 'a function'
 	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
-	conn.nondeterministic_not_allowed = if function.is_deterministic {
+	conn.nondeterministic_not_allowed = if function.implicit_probe {
+		implicit_deterministic_probe
+	} else if function.is_deterministic {
 		'a DETERMINISTIC function'
 	} else {
 		''
@@ -345,17 +362,30 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 	if !isnil(c.conn.view_usage) {
 		c.conn.view_usage.add_routine(function.name.schema_name, function.specific_name())
 	}
+	// A function without a <deterministic characteristic> is NOT DETERMINISTIC
+	// (thus, a CHECK constraint cannot call it). But if its body is
+	// deterministic, vsql optimizes it like a DETERMINISTIC function (see
+	// compile_implicit). The body of such a function can call it too.
+	implicit_body := function.compile_implicit(mut c.conn)
+	is_implicit := implicit_body != none
 	if !function.is_deterministic {
-		c.check_deterministic('non-deterministic function ${e.function_name}')!
-		c.conn.nondeterministic_subqueries()
+		if !is_implicit || c.conn.nondeterministic_not_allowed != implicit_deterministic_probe {
+			c.check_deterministic('non-deterministic function ${e.function_name}')!
+		}
+		if !is_implicit {
+			c.conn.nondeterministic_subqueries()
+		}
 	}
+	is_deterministic := function.is_deterministic || is_implicit
 
-	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
+	body := implicit_body or {
+		function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
+	}
 
 	// Two calls of a DETERMINISTIC function with the same arguments are the
 	// same expression (see same_expr). The op has the specific name, because
 	// two schemas can have a function with the same name.
-	op := if function.is_deterministic {
+	op := if is_deterministic {
 		'FUNCTION ${function.name.catalog_name}.${function.name.schema_name}.${function.specific_name()}(${arg_types.map(it.str()).join(', ')})'
 	} else {
 		''
@@ -380,10 +410,11 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 				...function
 			}
 			// See FunctionResults.
-			keeps_results: function.is_deterministic
+			keeps_results: is_deterministic
 				&& c.conn.optimization_enabled(optimization_function_results)
+			is_implicit:   is_implicit
 		}, eval_routine)
-		constant: function.is_deterministic && args.all(it.constant) && c.conn.custom_function_folds()
+		constant: is_deterministic && args.all(it.constant) && c.conn.custom_function_folds()
 	}.fold(mut c)
 }
 
@@ -395,4 +426,32 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 // a function that create_function registered.
 fn (conn &Connection) custom_function_folds() bool {
 	return conn.optimization_enabled(optimization_constant_function)
+}
+
+// implicit_deterministic_probe is Connection.nondeterministic_not_allowed
+// while vsql compiles a body in compile_implicit.
+const implicit_deterministic_probe = 'a function that has a deterministic body'
+
+// compile_implicit returns the compiled body of a function that has no
+// <deterministic characteristic>, if the body has no potential source of
+// non-determinism (optimization Q104-02). It is none for each other function.
+//
+// Such a function is NOT DETERMINISTIC, which is the default. But vsql finds
+// that it always has the same result for the same arguments, with the same
+// check as for DETERMINISTIC (see compile). Thus, vsql can optimize a call of
+// it like a call of a DETERMINISTIC function. An explicit NOT DETERMINISTIC
+// stops this.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
+fn (f SqlFunction) compile_implicit(mut conn Connection) ?BoundExpr {
+	if f.is_deterministic || f.is_not_deterministic
+		|| !conn.optimization_enabled(optimization_implicit_deterministic) {
+		return none
+	}
+
+	probe := SqlFunction{
+		...f
+		implicit_probe: true
+	}
+	return probe.compile(mut conn, f.name.catalog_name, unsafe { nil }, false) or { return none }
 }

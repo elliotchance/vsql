@@ -482,7 +482,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- # each row.
 /* extensions V017-01 */
 CREATE FUNCTION twice(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN n * 2;
-CREATE FUNCTION thrice(n INT) RETURNS INT CONTAINS SQL RETURN n * 3;
+CREATE FUNCTION thrice(n INT) RETURNS INT CONTAINS SQL NOT DETERMINISTIC RETURN n * 3;
 SELECT id FROM t WHERE x = twice(5 + 5);
 SELECT step, description, optimizations FROM vsql.last_explain;
 SELECT id FROM t WHERE x = thrice(10);

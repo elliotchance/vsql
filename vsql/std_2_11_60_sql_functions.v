@@ -35,6 +35,10 @@ struct SqlFunction {
 	// body is the <return value> of the RETURN, as it was written.
 	body string
 	tid  u64
+	// properties are the properties of the function that are not in its
+	// definition, such as when it was created (see object_properties). A
+	// function that an older version of vsql created has none.
+	properties map[string]Value
 }
 
 // bytes is the SQL of the function, which the file has. It is always CONTAINS
@@ -244,7 +248,10 @@ fn sql_function_object_key(name Identifier) []u8 {
 fn (f &Storage) find_sql_function(name Identifier) !(SqlFunction, bool) {
 	key := sql_function_object_key(name)
 	for object in f.read_visible_objects(key, key)! {
-		function := new_sql_function_from_bytes(object.value, object.tid, name.catalog_name)!
+		function := SqlFunction{
+			...new_sql_function_from_bytes(object.value, object.tid, name.catalog_name)!
+			properties: f.object_properties(key, object.tid)!
+		}
 		return function, true
 	}
 
@@ -256,7 +263,10 @@ fn (f &Storage) find_sql_function(name Identifier) !(SqlFunction, bool) {
 fn (f &Storage) all_sql_functions(catalog_name string) ![]SqlFunction {
 	mut functions := []SqlFunction{}
 	for object in f.read_visible_objects('K'.bytes(), 'L'.bytes())! {
-		functions << new_sql_function_from_bytes(object.value, object.tid, catalog_name)!
+		functions << SqlFunction{
+			...new_sql_function_from_bytes(object.value, object.tid, catalog_name)!
+			properties: f.object_properties(object.key, object.tid)!
+		}
 	}
 	functions.sort_with_compare(fn (a &SqlFunction, b &SqlFunction) int {
 		if a.name.schema_name != b.name.schema_name {
@@ -287,6 +297,7 @@ fn (mut f Storage) create_sql_function(function SqlFunction) ! {
 	}
 
 	f.btree.add(new_page_object(key, f.transaction_id, 0, function.bytes()))!
+	f.add_object_properties(key, function.properties)!
 	f.schema_changed()!
 }
 
@@ -296,7 +307,9 @@ fn (mut f Storage) delete_sql_function(function SqlFunction) ! {
 		f.end_isolation()
 	}
 
-	f.btree.expire(sql_function_object_key(function.name), function.tid, f.transaction_id)!
+	key := sql_function_object_key(function.name)
+	f.btree.expire(key, function.tid, f.transaction_id)!
+	f.expire_object_properties(key, function.tid)!
 	f.schema_changed()!
 }
 

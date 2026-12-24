@@ -49,7 +49,7 @@ const information_schema_name = 'INFORMATION_SCHEMA'
 //   ISO/IEC 9075-11:2006, 5.7, YES_OR_NO domain, Description, 1
 //
 // A TIME_STAMP (5.6) is a TIMESTAMP(2) WITH TIME ZONE, which only ROUTINES
-// uses, and is always NULL there.
+// uses (see routine_time_value).
 const information_schema_sql_identifier = 'CHARACTER VARYING(128)'
 const information_schema_character_data = 'CHARACTER VARYING(10485760)'
 const information_schema_cardinal_number = 'INTEGER'

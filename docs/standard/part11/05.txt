@@ -24,7 +24,7 @@
 5.5/DE/2                 impl-defined vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql max_identifier_length (128)
 5.5/CR/1                 n/a          - - a domain can't be referenced, there are no domains (F251)
 # 5.6, TIME_STAMP domain
-5.6                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_49_routines.sql as its data type, only ROUTINES uses it, where it is always NULL
+5.6                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_49_routines.sql as its data type, only ROUTINES uses it
 5.6/DE/1                 implemented  vsql/std_11_5_information_schema.v tests/std_11_5_49_routines.sql TIMESTAMP(2) WITH TIME ZONE
 5.6/CR/1                 n/a          - - a domain can't be referenced, there are no domains (F251)
 # 5.7, YES_OR_NO domain

@@ -35,8 +35,9 @@ module vsql
 //   vsql does not have authorization identifiers yet (#732). Thus, a routine
 //   runs the same for all users, whatever its security characteristic is.
 //
-// - The file does not keep functions, so CREATED and LAST_ALTERED are NULL
-//   (Description, 24 and 25).
+// - The file does not keep these functions, so CREATED and LAST_ALTERED are
+//   NULL (Description, 24 and 25). An SQL function has them (see
+//   routine_time_value).
 //
 // - vsql does not support Feature T272, "Enhanced savepoint management", so
 //   NEW_SAVEPOINT_LEVEL is NULL (Description, 21).
@@ -101,6 +102,8 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 		'SQL_DATA_ACCESS':    new_varchar_value('CONTAINS SQL')
 		'SQL_PATH':           new_varchar_value('${delimit_identifier(function.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
 		'SECURITY_TYPE':      null_varchar
+		'CREATED':            routine_time_value(function.properties, property_created)
+		'LAST_ALTERED':       routine_time_value(function.properties, property_last_altered)
 	}
 	for i, line in routines_columns().split_into_lines() {
 		if value := values[line.trim_space().all_before(' ')] {
@@ -268,8 +271,8 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // TO_SQL_SPECIFIC_SCHEMA
 		null_varchar, // TO_SQL_SPECIFIC_NAME
 		yes_or_no(as_locator), // AS_LOCATOR
-		new_null_value(.is_timestamp_with_time_zone), // CREATED
-		new_null_value(.is_timestamp_with_time_zone), // LAST_ALTERED
+		routine_time_value({}, property_created), // CREATED
+		routine_time_value({}, property_last_altered), // LAST_ALTERED
 		null_varchar, // NEW_SAVEPOINT_LEVEL
 		yes_or_no(false), // IS_UDT_DEPENDENT
 	]

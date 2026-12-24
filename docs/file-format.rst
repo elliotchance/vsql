@@ -583,6 +583,9 @@ objects (see `Compatibility`_):
   * - ``C``
     - `Cost Object`_
 
+  * - ``E``
+    - `Property Object`_
+
   * - ``F``
     - `Fragment Object`_
 
@@ -1394,6 +1397,83 @@ result. It has ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the
 function has it. vsql keeps the ``RETURN`` as it was written, the same as the
 query of a `View Object`_. Thus, vsql finds its names again each time that it
 reads the function, in the schema of the function.
+
+Property Object
+---------------
+
+A Property Object (with the prefix ``E``) contains one property of an object. A
+property is a value that is not in the definition of the object, such as when
+the object was created. ``VSQL.OBJECT_PROPERTY_TYPES`` describes each property,
+and ``VSQL.OBJECT_PROPERTIES`` has their values (see :doc:`vsql-schema`). The key
+has these parts after the prefix:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Part
+    - Format
+    - Description
+
+  * - *Owner Key Length*
+    - u16 (2 bytes)
+    - The number of octets in *Owner Key*.
+
+  * - *Owner Key*
+    - Octets
+    - The key of the object that has the property, such as the key of a
+      `Function Object`_.
+
+  * - *Owner TID*
+    - u64 (8 bytes)
+    - The TID of the object that has the property.
+
+  * - *Name*
+    - ASCII
+    - The name of the property, such as ``CREATED``.
+
+The value has these parts:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Part
+    - Format
+    - Description
+
+  * - *Type*
+    - u8 (1 byte)
+    - The data type of the property.
+
+  * - *Property Value*
+    - Octets
+    - Different for each *Type*.
+
+These are the types:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Type
+    - Data Type
+    - *Property Value*
+
+  * - 1
+    - ``CHARACTER VARYING``
+    - UTF-8, without a length.
+
+  * - 2
+    - ``TIMESTAMP(6) WITH TIME ZONE``
+    - The 10 bytes that a `Row Object`_ has for the same value.
+
+vsql creates the properties of an object with the object, and expires them
+with the object. Thus, a ``ROLLBACK`` undoes them.
+
+A new property does not need a new object or a newer version (see
+`Compatibility`_), because an older version of vsql ignores a Property Object.
+vsql also ignores a property with a *Type* that it does not know. An object from
+an older version has no properties. An older version also leaves the properties
+when it drops the object. The key has the TID of the object, so vsql never uses
+those properties for a new object with the same name.
 
 Index Object
 ------------

@@ -8,8 +8,8 @@ VSQL Schema
 Every catalog has a ``VSQL`` schema, for everything that is built into vsql
 that is not in the SQL standard. Like the ``INFORMATION_SCHEMA`` (see
 :doc:`information-schema`), it is always there, and it is not stored in the
-database file or part of a dump. Only the weights that ``COSTS`` shows are in
-the file.
+database file or part of a dump. Only the weights that ``COSTS`` shows, and
+the properties that ``OBJECT_PROPERTIES`` shows, are in the file.
 
 The ``VSQL`` schema is read-only. It is a ``42501`` error to create, change or
 drop anything in it (or the schema itself). You cannot create a schema with its
@@ -43,10 +43,92 @@ the ``OPTIMIZATIONS`` column of :doc:`explain` can show, see
 :doc:`query-optimizations`. ``IS_ENABLED`` is ``YES`` or ``NO`` for a code,
 and ``NULL`` for a group (see :doc:`set-optimizations`).
 
+``OBJECT_PROPERTIES`` is the properties of the objects of the catalog, and
+``OBJECT_PROPERTY_TYPES`` describes each property. See `Object Properties`_.
+
 ``COSTS`` is the weights of the costs of the catalog, which ``SET COSTS``
 changes. ``LAST_CALIBRATION`` is the steps of the last
-``SET COSTS ... TO CALIBRATED`` of the connection. See :doc:`set-costs`. ``COSTS`` is the only view
-that is different in each catalog.
+``SET COSTS ... TO CALIBRATED`` of the connection. See :doc:`set-costs`. ``COSTS`` and
+``OBJECT_PROPERTIES`` are the only views that are different in each catalog.
+
+Object Properties
+-----------------
+
+A property is a value of an object that is not in the definition of the
+object, such as when a function was created. The file keeps the properties (see
+:doc:`file-format`). ``IS_DUMPED`` shows if a dump also has the property.
+
+``OBJECT_PROPERTY_TYPES`` describes each property that this version of vsql
+has:
+
+.. code-block:: sql
+
+  SELECT * FROM vsql.object_property_types;
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``OBJECT_TYPE``
+    - The type of the object that has the property, such as ``FUNCTION``.
+
+  * - ``PROPERTY_NAME``
+    - The name of the property.
+
+  * - ``DATA_TYPE``
+    - The data type of the property.
+
+  * - ``VALUE_COLUMN``
+    - The column of ``OBJECT_PROPERTIES`` that has the value.
+
+  * - ``IS_DUMPED``
+    - ``YES`` if a dump has the property. Thus, the object has the same value
+      after you load the dump. ``NO`` if a dump does not have it. The object
+      then gets a new value, such as when the load creates it.
+
+  * - ``DESCRIPTION``
+    - What the value is.
+
+``OBJECT_PROPERTIES`` has the properties of each object. There is one column for
+each data type, the same as in ``INFORMATION_SCHEMA.SQL_IMPLEMENTATION_INFO``.
+Only the column with the data type of the property has a value. The other
+columns are ``NULL``:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``OBJECT_TYPE``
+    - The type of the object, such as ``FUNCTION``.
+
+  * - ``OBJECT_NAME``
+    - The name of the object without the catalog. Each part is in double
+      quotes, such as ``"PUBLIC"."ADD_TWO"``.
+
+  * - ``PROPERTY_NAME``
+    - The name of the property.
+
+  * - ``CHARACTER_VALUE``
+    - The value of a property that is a character string.
+
+  * - ``TIMESTAMP_VALUE``
+    - The value of a property that is a ``TIMESTAMP(6) WITH TIME ZONE``.
+
+.. code-block:: sql
+
+  CREATE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+  SELECT object_name, property_name, timestamp_value FROM vsql.object_properties;
+  -- msg: CREATE FUNCTION 1
+  -- OBJECT_NAME: "PUBLIC"."ADD_TWO" PROPERTY_NAME: CREATED TIMESTAMP_VALUE: 2022-07-04T14:05:03.120056+0500
+  -- OBJECT_NAME: "PUBLIC"."ADD_TWO" PROPERTY_NAME: LAST_ALTERED TIMESTAMP_VALUE: 2022-07-04T14:05:03.120056+0500
+
+A function that ``create_function`` registers has no properties. An object from
+a version of vsql that did not keep the properties also has none. The flags of
+the views are ``V606-01`` and ``V606-02`` (see :doc:`sql-flagging-v6xx`).
 
 Functions
 ---------

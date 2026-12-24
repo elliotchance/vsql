@@ -1,0 +1,88 @@
+-- # VSQL.OBJECT_PROPERTIES (V606-01) has the properties of the objects of the
+-- # catalog. A property is a value that isn't in the definition of the
+-- # object, such as when a function was created (see docs/vsql-schema.rst).
+-- #
+-- # Each data type has its own column, and the other columns are NULL. An SQL
+-- # function has CREATED and LAST_ALTERED, which are the CURRENT_TIMESTAMP of
+-- # the statement.
+/* clock tick */
+/* flags */
+CREATE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+SELECT * FROM vsql.object_properties;
+-- #flags
+-- msg: CREATE FUNCTION 1
+-- #flags V606-01
+-- OBJECT_TYPE: FUNCTION OBJECT_NAME: "PUBLIC"."ADD_TWO" PROPERTY_NAME: CREATED CHARACTER_VALUE: NULL TIMESTAMP_VALUE: 2022-07-04T14:05:03.120056+0500
+-- OBJECT_TYPE: FUNCTION OBJECT_NAME: "PUBLIC"."ADD_TWO" PROPERTY_NAME: LAST_ALTERED CHARACTER_VALUE: NULL TIMESTAMP_VALUE: 2022-07-04T14:05:03.120056+0500
+
+-- # CREATE OR REPLACE FUNCTION changes only LAST_ALTERED. The name of the
+-- # object has each part in double quotes.
+/* clock tick */
+/* extensions V122-01 */
+CREATE SCHEMA "my.schema";
+CREATE FUNCTION "my.schema".uno() RETURNS INTEGER CONTAINS SQL RETURN 1;
+CREATE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+SET TIME ZONE INTERVAL '-03:30' HOUR TO MINUTE;
+CREATE OR REPLACE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN 2 + x;
+SELECT * FROM vsql.object_properties ORDER BY object_name, property_name;
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- msg: SET TIME ZONE
+-- msg: CREATE FUNCTION 1
+-- OBJECT_TYPE: FUNCTION OBJECT_NAME: "PUBLIC"."ADD_TWO" PROPERTY_NAME: CREATED CHARACTER_VALUE: NULL TIMESTAMP_VALUE: 2022-07-04T14:05:05.120056+0500
+-- OBJECT_TYPE: FUNCTION OBJECT_NAME: "PUBLIC"."ADD_TWO" PROPERTY_NAME: LAST_ALTERED CHARACTER_VALUE: NULL TIMESTAMP_VALUE: 2022-07-04T05:35:07.120056-0330
+-- OBJECT_TYPE: FUNCTION OBJECT_NAME: "my.schema"."UNO" PROPERTY_NAME: CREATED CHARACTER_VALUE: NULL TIMESTAMP_VALUE: 2022-07-04T14:05:04.120056+0500
+-- OBJECT_TYPE: FUNCTION OBJECT_NAME: "my.schema"."UNO" PROPERTY_NAME: LAST_ALTERED CHARACTER_VALUE: NULL TIMESTAMP_VALUE: 2022-07-04T14:05:04.120056+0500
+
+-- # A ROLLBACK undoes the properties, and DROP FUNCTION removes them.
+/* clock tick */
+START TRANSACTION;
+CREATE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+SELECT COUNT(*) FROM vsql.object_properties;
+ROLLBACK;
+SELECT COUNT(*) FROM vsql.object_properties;
+CREATE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+DROP FUNCTION add_two RESTRICT;
+SELECT COUNT(*) FROM vsql.object_properties;
+-- msg: START TRANSACTION
+-- msg: CREATE FUNCTION 1
+-- COL1: 2
+-- msg: ROLLBACK
+-- COL1: 0
+-- msg: CREATE FUNCTION 1
+-- msg: DROP FUNCTION 1
+-- COL1: 0
+
+-- # A function that's registered with create_function has no properties.
+/* external_function CREATE FUNCTION twice(x DOUBLE PRECISION) RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL */
+SELECT COUNT(*) FROM vsql.object_properties;
+-- COL1: 0
+
+-- # vsql out and a restore don't keep the properties: the function is created
+-- # again. Thus, IS_DUMPED of each property is NO.
+/* clock tick */
+CREATE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+/* out */
+/* in */
+SELECT property_name FROM vsql.object_properties;
+-- msg: CREATE FUNCTION 1
+-- #out CREATE FUNCTION "PUBLIC"."ADD_TWO"("X" INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+-- PROPERTY_NAME: CREATED
+-- PROPERTY_NAME: LAST_ALTERED
+
+-- # VSQL.OBJECT_PROPERTY_TYPES (V606-02) describes each property, and has the
+-- # column of VSQL.OBJECT_PROPERTIES with its value.
+/* flags */
+SELECT * FROM vsql.object_property_types;
+-- #flags F391, V606-02
+-- OBJECT_TYPE: FUNCTION PROPERTY_NAME: CREATED DATA_TYPE: TIMESTAMP(6) WITH TIME ZONE VALUE_COLUMN: TIMESTAMP_VALUE IS_DUMPED: NO DESCRIPTION: The CURRENT_TIMESTAMP of the CREATE FUNCTION that created the function.
+-- OBJECT_TYPE: FUNCTION PROPERTY_NAME: LAST_ALTERED DATA_TYPE: TIMESTAMP(6) WITH TIME ZONE VALUE_COLUMN: TIMESTAMP_VALUE IS_DUMPED: NO DESCRIPTION: The CURRENT_TIMESTAMP of the CREATE OR REPLACE FUNCTION that last changed the function, or CREATED if none did.
+
+-- # Every property has a description.
+/* clock tick */
+CREATE FUNCTION add_two(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 2;
+SELECT p.property_name, t.data_type, p.timestamp_value FROM vsql.object_properties p JOIN vsql.object_property_types t ON p.object_type = t.object_type AND p.property_name = t.property_name ORDER BY p.property_name;
+-- msg: CREATE FUNCTION 1
+-- PROPERTY_NAME: CREATED DATA_TYPE: TIMESTAMP(6) WITH TIME ZONE TIMESTAMP_VALUE: 2022-07-04T14:05:03.120056+0500
+-- PROPERTY_NAME: LAST_ALTERED DATA_TYPE: TIMESTAMP(6) WITH TIME ZONE TIMESTAMP_VALUE: 2022-07-04T14:05:03.120056+0500

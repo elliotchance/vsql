@@ -81,6 +81,10 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 		return not_decorrelated()
 	}
 
+	// The columns that the subquery collects are not columns of the queries
+	// that contain it (see Subquery.plan).
+	collected_columns := c.conn.collected_columns.clone()
+
 	// The tables of the subquery. It is planned without the scopes of the
 	// queries that contain it, so that it cannot refer to them.
 	scopes := c.conn.keep_scopes(0)
@@ -178,6 +182,13 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 	mut inner := []BoundExpr{}
 	for side in inner_sides {
 		inner << side.compile(mut inner_compiler)!
+	}
+	if c.conn.collect_columns {
+		for id, _ in c.conn.collected_columns {
+			if id !in collected_columns && id !in c.conn.outer_columns {
+				c.conn.subquery_columns[id] = true
+			}
+		}
 	}
 	c.conn.subquery_scopes = scopes
 	mut outer := []BoundExpr{}

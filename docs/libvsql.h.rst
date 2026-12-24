@@ -3729,6 +3729,10 @@ only once:
    * - PARAMETER STYLE SQL
      - The default.
 
+A function with DETERMINISTIC must always give the same result for the same
+arguments (vsql cannot check this). Then a CHECK constraint or a generated
+column can call it.
+
 You can qualify the name with the VSQL schema, which has all of the
 functions. The external routine name is only for the
 INFORMATION_SCHEMA.ROUTINES view. If you do not give it, it is the name of
@@ -3772,7 +3776,7 @@ exists is an error 42723. A statement that is not valid SQL is an error
 with a characteristic two times. A valid statement that vsql does not
 support is an error 0A000. Examples are a different ``LANGUAGE``,
 ``CONTAINS SQL``, ``READS SQL DATA``, ``MODIFIES SQL DATA``,
-``PARAMETER STYLE GENERAL``, ``DETERMINISTIC``, ``SPECIFIC``, or a schema
+``PARAMETER STYLE GENERAL``, ``SPECIFIC``, or a schema
 other than ``VSQL``. You cannot run ``CREATE FUNCTION`` as a statement
 (0A000), because it has no C function.
 

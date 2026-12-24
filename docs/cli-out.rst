@@ -56,6 +56,9 @@ SQL functions (see :doc:`create-function`) and then views (see
 :doc:`create-view`) come last, with the ``RETURN`` or the query as it was
 written. A function comes after the functions that it calls. A view comes after
 the views that it reads. Otherwise, they are in the order of their names.
+If a table calls a function (in a ``CHECK`` constraint or a generated column),
+the functions come before the tables, and all of the schemas come before the
+functions.
 
 With ``-no-schema``, the names in the query do not change. Thus, the schema that you
 load the output into must have the objects of these names. ``-data-only``

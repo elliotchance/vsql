@@ -576,7 +576,7 @@ cannot contain these items (``42601``):
   parameter.
 - ``CURRENT_DATE``, ``CURRENT_TIME``, ``CURRENT_TIMESTAMP``, ``LOCALTIME``,
   ``LOCALTIMESTAMP``, ``CURRENT_CATALOG`` or ``CURRENT_SCHEMA``.
-- A :ref:`custom function <language-v:Custom Functions>`.
+- A function that is not ``DETERMINISTIC`` (see :doc:`create-function`).
 - An item that uses the time zone of the session:
 
   - A comparison of a date or time without a time zone with one that has a

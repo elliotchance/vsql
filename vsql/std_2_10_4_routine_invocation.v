@@ -74,10 +74,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, Syntax Rules, 9.c.ii
 	mut schema_name := ''
 	if e.schema_name != '' {
-		schema_name = c.conn.resolve_schema_identifier(Identifier{
-			catalog_name: e.catalog_name
-			schema_name:  e.schema_name
-		})!.schema_name
+		schema_name = c.routine_schema(e)!
 	}
 
 	// CONCAT and CONCAT_WS take zero or more arguments (V404-08 and V404-09),
@@ -155,7 +152,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		return c.compile_interval_abs(args[0])
 	}
 
-	mut found_func, sql_function, is_sql_function := c.conn.find_function_in(schema_name,
+	mut found_func, sql_function, is_sql_function := c.find_function(schema_name,
 		func_name, arg_types)!
 	if is_sql_function {
 		return c.compile_sql_function_call(e, found_func, sql_function, args, arg_types)
@@ -308,8 +305,53 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 			return_type: return_type
 		}, eval_routine)
 		// UPPER and LOWER can add a warning. fold adds it again for each row.
-		constant: found_func.is_deterministic && compiled_args.all(it.constant)
+		// vsql calls a function that create_function registered for each row.
+		constant: found_func.is_deterministic && !is_external && compiled_args.all(it.constant)
 	}.fold(mut c))!
+}
+
+// routine_schema returns the schema of the qualified name of a function (see
+// enter_definition_schema).
+fn (mut c Compiler) routine_schema(e RoutineInvocation) !string {
+	catalog, schema := c.enter_definition_schema()
+	defer {
+		c.conn.current_catalog = catalog
+		c.conn.current_schema = schema
+	}
+
+	return c.conn.resolve_schema_identifier(Identifier{
+		catalog_name: e.catalog_name
+		schema_name:  e.schema_name
+	})!.schema_name
+}
+
+// find_function finds the function that a call uses, see
+// Connection.find_function_in and enter_definition_schema.
+fn (mut c Compiler) find_function(schema_name string, func_name string, arg_types []Type) !(Func, SqlFunction, bool) {
+	catalog, schema := c.enter_definition_schema()
+	defer {
+		c.conn.current_catalog = catalog
+		c.conn.current_schema = schema
+	}
+
+	return c.conn.find_function_in(schema_name, func_name, arg_types)
+}
+
+// enter_definition_schema makes the schema of the table the current schema for
+// a CHECK constraint or a generation expression. This is the same as for the
+// body of an SQL function. Thus, the name of a function without a schema does
+// not depend on the statement that writes to the table. It returns the current
+// catalog and schema, which the caller must set again.
+fn (mut c Compiler) enter_definition_schema() (string, string) {
+	catalog := c.conn.current_catalog
+	schema := c.conn.current_schema
+	if c.clause in [.check_condition, .check_constraint, .retrospective_comparand,
+		.generation_expression] {
+		c.conn.current_catalog = c.context.catalog_name
+		c.conn.current_schema = c.context.schema_name
+	}
+
+	return catalog, schema
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).
@@ -478,8 +520,8 @@ struct Func {
 	// is_deterministic is true when the function always returns the same result
 	// for the same arguments, so a CHECK constraint can use it. Most built-in
 	// functions are deterministic, but NOW, RANDOM, RANDOM_NORMAL,
-	// RANDOM_BINARY and the PostgreSQL functions are not. A custom function
-	// cannot be DETERMINISTIC, so it is NOT DETERMINISTIC (the SQL default, see
+	// RANDOM_BINARY and the PostgreSQL functions are not. The CREATE FUNCTION of
+	// a custom function decides, and NOT DETERMINISTIC is the default (see
 	// ISO/IEC 9075-2:2023, 4.24, Determinism).
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>

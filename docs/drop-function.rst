@@ -34,6 +34,9 @@ The statement must have ``CASCADE`` or ``RESTRICT``:
       that use them. The SQL flagger flags ``CASCADE`` with ``F032`` (see
       :doc:`sql-flagging`).
 
+You cannot drop a function that a ``CHECK`` constraint or a generated column of
+a table calls, also with ``CASCADE``. Drop the constraint or the column first.
+
 You cannot drop the routines of the ``VSQL`` schema. ``DROP SCHEMA ... CASCADE``
 (see :doc:`drop-schema`) also drops the functions in the schema.
 
@@ -48,7 +51,7 @@ Errors
 
   * - ``2BP01``
     - A view or a different function calls the function, and the statement has
-      ``RESTRICT``.
+      ``RESTRICT``. Or, a table calls the function.
 
   * - ``42501``
     - The function is in the ``VSQL`` schema.

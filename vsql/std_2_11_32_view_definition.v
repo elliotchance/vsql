@@ -295,7 +295,7 @@ fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
 // name. A derived column list renames the columns of the view.
 //
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, General Rules, 2.b.iii
-fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View, params map[string]Value, mut conn Connection, catalog_name string, filter bool) !(Plan, Table) {
+fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View, params map[string]Value, mut conn Connection, catalog_name string, filter bool, push bool) !(Plan, Table) {
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 20
 	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
 	if conn.nondeterministic_leaf_allowed && conn.subquery_scopes.len == 0 {
@@ -362,7 +362,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	// The query can use a key of its table for the WHERE clause, see
 	// pushed_down_query. vsql already planned the query one time, so it keeps
 	// the warnings and recursive_reads from that time.
-	if filter {
+	if push {
 		same_names := name.catalog_name == conn.current_catalog
 			&& name.schema_name == conn.current_schema
 		if pushed, all_pushed, pushed_factors := pushed_down_query(query, subplan, body, table, same_names,

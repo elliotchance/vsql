@@ -21,13 +21,13 @@ EXPLAIN SELECT y.n, n.name FROM x AS y JOIN m AS n ON n.id = y.t_id WHERE y.k = 
 -- STEP: 7 DESCRIPTION: Keep the rows of step 6 where Y.K = 'a'
 -- STEP: 8 DESCRIPTION: Calculate N, NAME from step 7
 
--- # A view with a correlation name in a join has no key.
+-- # The query of a view with a correlation name in a join uses its key.
 CREATE VIEW vx AS SELECT * FROM x;
 /* extensions V001-01 */
 EXPLAIN SELECT y.n, n.name FROM vx AS y JOIN m AS n ON n.id = y.t_id WHERE y.t_id = 1;
 -- msg: CREATE VIEW 1
--- STEP: 1 DESCRIPTION: Read all of X
--- STEP: 2 DESCRIPTION: Calculate T_ID, N, K, D from step 1
+-- STEP: 1 DESCRIPTION: Read X by its primary key where T_ID = 1
+-- STEP: 2 DESCRIPTION: Calculate T_ID, N from step 1
 -- STEP: 3 DESCRIPTION: Use the rows of step 2 as Y
 -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where Y.T_ID = 1
 -- STEP: 5 DESCRIPTION: Read M by its primary key where N.ID = Y.T_ID

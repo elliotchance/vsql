@@ -130,8 +130,62 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 4 DESCRIPTION: Sort the rows of step 3 by Z DESC OPTIMIZATIONS: NULL
 -- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL
 
--- # Q102-01 isn't used for a view in a join.
-SELECT v.id FROM v JOIN u ON u.id = v.id;
+-- # Q102-01 is also used for a view in a join. The used columns are also the
+-- # columns of the join condition. Without Q102-01, the division by zero in Z is
+-- # an error.
+/* extensions V017-01 */
+SELECT v0.id FROM v0 JOIN u ON u.id = v0.id;
+SELECT step, description, optimizations FROM vsql.last_explain;
+SET OPTIMIZATIONS DISABLE 'Q102-01';
+SELECT v0.id FROM v0 JOIN u ON u.id = v0.id;
+-- ID: 1
+-- ID: 2
+-- ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Calculate ID from step 1 OPTIMIZATIONS: Q102-01
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as V0 OPTIMIZATIONS: NULL
+-- STEP: 4 DESCRIPTION: Read U by its primary key where U.ID = V0.ID OPTIMIZATIONS: Q201-01
+-- STEP: 5 DESCRIPTION: INNER join each row of step 3 to the rows of U found by its primary key where U.ID = V0.ID OPTIMIZATIONS: Q302-01
+-- STEP: 6 DESCRIPTION: Calculate ID from step 5 OPTIMIZATIONS: NULL
+-- msg: SET OPTIMIZATIONS 1
+-- error 22012: division by zero
+
+-- # A column that only the join condition uses is calculated.
+SELECT u.id FROM v JOIN u ON u.t_id * 20 = v.z;
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 1
+-- ID: 2
+-- ID: 3
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Calculate Z from step 1 OPTIMIZATIONS: Q102-01
+-- STEP: 3 DESCRIPTION: Use the rows of step 2 as V OPTIMIZATIONS: NULL
+-- STEP: 4 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+-- STEP: 5 DESCRIPTION: INNER join step 3 to step 4 on U.T_ID * 20 = V.Z OPTIMIZATIONS: NULL
+-- STEP: 6 DESCRIPTION: Calculate ID from step 5 OPTIMIZATIONS: NULL
+
+-- # Q102-01 is used for each view of a join of more than two tables, and of an
+-- # outer join.
+SELECT u.id, v.z, w.id FROM u LEFT JOIN v ON v.id = u.t_id LEFT JOIN v0 AS w ON w.id = u.id;
+SELECT step, description, optimizations FROM vsql.last_explain;
+-- ID: 1 Z: 20 ID: 1
+-- ID: 2 Z: 20 ID: 2
+-- ID: 3 Z: 60 ID: 3
+-- STEP: 1 DESCRIPTION: Read all of U OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID, Z from step 2 OPTIMIZATIONS: NULL
+-- STEP: 4 DESCRIPTION: Use the rows of step 3 as V OPTIMIZATIONS: NULL
+-- STEP: 5 DESCRIPTION: Build a hash table of step 4 by V.ID OPTIMIZATIONS: Q301-01
+-- STEP: 6 DESCRIPTION: LEFT join step 1 to the hash table of step 5: V.ID = U.T_ID OPTIMIZATIONS: Q301-01
+-- STEP: 7 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 8 DESCRIPTION: Calculate ID from step 7 OPTIMIZATIONS: Q102-01
+-- STEP: 9 DESCRIPTION: Use the rows of step 8 as W OPTIMIZATIONS: NULL
+-- STEP: 10 DESCRIPTION: Build a hash table of step 9 by W.ID OPTIMIZATIONS: Q301-01
+-- STEP: 11 DESCRIPTION: LEFT join step 6 to the hash table of step 10: W.ID = U.ID OPTIMIZATIONS: Q301-01
+-- STEP: 12 DESCRIPTION: Calculate ID, Z, ID from step 11 OPTIMIZATIONS: NULL
+
+-- # Q102-01 isn't used for a join with USING, because a common column gets its
+-- # value from the two sides.
+SELECT id FROM v JOIN u USING (id);
 SELECT step, description, optimizations FROM vsql.last_explain;
 -- ID: 1
 -- ID: 2
@@ -139,8 +193,8 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
 -- STEP: 2 DESCRIPTION: Calculate ID, Z from step 1 OPTIMIZATIONS: NULL
 -- STEP: 3 DESCRIPTION: Use the rows of step 2 as V OPTIMIZATIONS: NULL
--- STEP: 4 DESCRIPTION: Read U by its primary key where U.ID = V.ID OPTIMIZATIONS: Q201-01
--- STEP: 5 DESCRIPTION: INNER join each row of step 3 to the rows of U found by its primary key where U.ID = V.ID OPTIMIZATIONS: Q302-01
+-- STEP: 4 DESCRIPTION: Read U by its primary key where ":memory:".PUBLIC.U.ID = PUBLIC.V.ID OPTIMIZATIONS: Q201-01
+-- STEP: 5 DESCRIPTION: INNER join each row of step 3 to the rows of U found by its primary key where PUBLIC.V.ID = ":memory:".PUBLIC.U.ID OPTIMIZATIONS: Q302-01
 -- STEP: 6 DESCRIPTION: Calculate ID from step 5 OPTIMIZATIONS: NULL
 
 -- # Q102-01 isn't used for a view with DISTINCT, because a different column can

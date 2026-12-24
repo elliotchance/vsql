@@ -303,6 +303,15 @@ Functions
    cannot be, such as SELECT and FROM, sorted by name. Non-reserved key words,
    such as NAME, are not included, because an identifier can be one.
 
+.. vfunc:: pub fn set_connection_hooks(on_open ConnectionHook, on_close ConnectionHook)
+
+   :vfunc:`set_connection_hooks` sets the functions that vsql calls after :vfunc:`open_database`
+   opens a connection (on_open), and before close closes it (on_close). If
+   on_open fails, the connection closes, and :vfunc:`open_database` returns the error.
+   The program sets them one time, before it opens a connection. The vsql
+   command uses them to run the extensions on each connection (see
+   libvsql.h).
+
 .. vfunc:: pub fn split_statements(script string) []string
 
    :vfunc:`split_statements` splits a SQL script into its statements, which semicolons
@@ -814,6 +823,14 @@ Connection
       :vfunc:`store_assignment <Connection.store_assignment>` converts a value to a type, such as a string to a NUMERIC.
       The conversion is the same as when a column of that type stores the value. It
       returns an error if a column of that type cannot store the value.
+
+ConnectionHook
+~~~~~~~~~~~~~~
+
+.. vtype:: pub type ConnectionHook = fn (mut conn Connection) !
+
+   :vtype:`ConnectionHook` is a function that vsql calls for each connection that
+   :vfunc:`open_database` opens, or that close closes (see :vfunc:`set_connection_hooks`).
 
 ConnectionOptions
 ~~~~~~~~~~~~~~~~~

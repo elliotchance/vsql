@@ -23,6 +23,7 @@ const hidden_macros = ['LIBVSQL_H', 'VSQL_MAYBE_UNUSED']
 
 enum Kind {
 	type
+	struct
 	macro
 	function
 }
@@ -31,7 +32,7 @@ struct Decl {
 	kind      Kind
 	name      string
 	signature string // after the directive, such as "SQL_NTS" or "SQLRETURN SQLFoo(...)"
-	source    string // the typedef, for a type
+	source    string // the typedef, for a type, or the lines of a struct
 	value     string // the value of a macro without parameters
 	comment   string // a comment on the same line
 }
@@ -186,13 +187,30 @@ fn read_blocks(lines []string) []Block {
 	return blocks
 }
 
-// parse_decls finds the typedefs, macros and routines that are declared in the
-// code of a block.
+// parse_decls finds the typedefs, structs, macros and routines that are
+// declared in the code of a block.
 fn parse_decls(code []string) []Decl {
 	mut decls := []Decl{}
 	mut pending := ''
 	mut depth := 0
+	mut body := []string{}
 	for line in code {
+		// A struct is part of the API, with its members.
+		if body.len > 0 || (pending == '' && depth == 0 && line.starts_with('struct ')
+			&& line.ends_with('{')) {
+			body << line
+			if line == '};' {
+				name := body[0].all_after('struct ').all_before(' ')
+				decls << Decl{
+					kind:      .struct
+					name:      name
+					signature: name
+					source:    body.join('\n')
+				}
+				body = []string{}
+			}
+			continue
+		}
 		if pending == '' && depth == 0 && line.starts_with('#define ') {
 			decls << parse_macro(line)
 			continue
@@ -276,6 +294,7 @@ fn squash(s string) string {
 fn print_decl(d Decl, comment []string, symbols map[string]Kind) {
 	directive := match d.kind {
 		.type { 'type' }
+		.struct { 'struct' }
 		.macro { 'macro' }
 		.function { 'function' }
 	}
@@ -284,7 +303,9 @@ fn print_decl(d Decl, comment []string, symbols map[string]Kind) {
 	if d.source != '' {
 		println('   .. code-block:: c')
 		println('')
-		println('      ${d.source}')
+		for line in d.source.split_into_lines() {
+			println('      ${line}')
+		}
 		println('')
 	}
 	if d.value != '' {
@@ -452,6 +473,7 @@ fn link_names(s string, symbols map[string]Kind) string {
 				&& (i == 0 || s[i - 1] == `:`)) {
 				role := match symbols[word] {
 					.type { 'type' }
+					.struct { 'struct' }
 					.macro { 'macro' }
 					.function { 'func' }
 				}

@@ -378,7 +378,10 @@ pub fn open(path string) !&Connection {
 // See ConnectionOptions and default_connection_options().
 pub fn open_database(path string, options ConnectionOptions) !&Connection {
 	catalog_name := catalog_name_from_path(path)
-	return open_database_named(path, catalog_name, options)
+	mut conn := open_database_named(path, catalog_name, options)!
+	run_open_hook(mut conn)!
+
+	return conn
 }
 
 // open_database_named is open_database with a catalog name that does not come
@@ -661,6 +664,7 @@ fn (mut conn Connection) make_frame_work() {
 // also removes its write-ahead log and lock files, see ``remove_log`` and
 // ``remove_lock_files``. Do not use the connection after you close it.
 pub fn (mut conn Connection) close() {
+	run_close_hook(mut conn)
 	conn.kept.dispose() or {}
 	conn.plan_cache.lifetime.dispose() or {}
 	for _, mut catalog in conn.catalogs {

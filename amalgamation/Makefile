@@ -8,6 +8,9 @@
 #   make vsql       Builds bin/vsql.
 #   make libvsql    Builds the library.
 #   make example    Builds and runs example.c with the library.
+#   make vsql EXTENSIONS=greeting.c
+#                   Builds bin/vsql with the extension greeting.c compiled
+#                   into it (also for libvsql, see libvsql.h).
 #   make clean      Removes bin/.
 #
 # vsql.c and libvsql.c have the C in one file each (see
@@ -78,6 +81,13 @@ CFLAGS ?= -O2
 # warnings.
 VSQL_CFLAGS = -std=gnu11 -fwrapv -w
 
+# EXTENSIONS are the C files of the extensions to compile into vsql and the
+# library (see libvsql.h), separated by spaces, such as "greeting.c geo.c". An
+# extension can have more than one file, and one of its files has its
+# VSQL_EXTENSION. There are none by default. A build with different EXTENSIONS
+# needs "make clean" first.
+EXTENSIONS ?=
+
 .PHONY: all vsql libvsql example clean
 
 all: vsql libvsql
@@ -86,13 +96,13 @@ vsql: $(VSQL)
 
 libvsql: $(LIBVSQL)
 
-$(VSQL): vsql.c
+$(VSQL): vsql.c $(EXTENSIONS)
 	mkdir -p bin
-	$(CC) $(VSQL_CFLAGS) $(CFLAGS) vsql.c -o $@ $(LDFLAGS) $(VSQL_FLAGS)
+	$(CC) $(VSQL_CFLAGS) $(CFLAGS) -I. vsql.c $(EXTENSIONS) -o $@ $(LDFLAGS) $(VSQL_FLAGS)
 
-$(LIBVSQL): libvsql.c
+$(LIBVSQL): libvsql.c $(EXTENSIONS)
 	mkdir -p bin
-	$(CC) $(VSQL_CFLAGS) $(CFLAGS) $(LIBVSQL_SHARED) libvsql.c -o $@ $(LDFLAGS) $(LIBVSQL_FLAGS)
+	$(CC) $(VSQL_CFLAGS) $(CFLAGS) $(LIBVSQL_SHARED) -I. libvsql.c $(EXTENSIONS) -o $@ $(LDFLAGS) $(LIBVSQL_FLAGS)
 
 example: $(LIBVSQL)
 	$(CC) $(CFLAGS) example.c -I. -Lbin -lvsql $(RPATH) -o $(EXAMPLE)

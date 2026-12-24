@@ -1,0 +1,29 @@
+#!/bin/sh
+
+# greeting-test.sh builds vsql and libvsql with the greeting extension
+# (libvsql/greeting.c) compiled into them, from the amalgamation zip, as
+# docs/language-c.rst shows. Then it checks that the connections of the vsql
+# command and of a C program have the function and the virtual table of the
+# extension, without calling anything.
+
+set -e
+
+ZIP="$1"
+DIR="${RUNNER_TEMP:-/tmp}/greeting-test"
+rm -rf "$DIR"
+mkdir -p "$DIR"
+unzip -q "$ZIP" -d "$DIR"
+AMALGAMATION="$(echo "$DIR"/vsql-*-amalgamation)"
+
+make -C "$AMALGAMATION" vsql libvsql EXTENSIONS=greeting.c
+
+printf "VALUES hello();\nSELECT price FROM produce;\n" | "$AMALGAMATION/bin/vsql" cli :memory: > "$DIR/out.txt"
+cat "$DIR/out.txt"
+grep -q '^hello$' "$DIR/out.txt"
+grep -q '^ *42$' "$DIR/out.txt"
+
+cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$AMALGAMATION" \
+  libvsql/test.c libvsql/greeting_test.c -pthread \
+  -L"$AMALGAMATION/bin" -lvsql -Wl,-rpath,"$AMALGAMATION/bin" \
+  -o "$DIR/greeting-test"
+"$DIR/greeting-test"

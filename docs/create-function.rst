@@ -16,7 +16,7 @@ Syntax
   CREATE [ OR REPLACE ] FUNCTION <function_name> ( [ <parameter_name> <type> , ... ] )
     RETURNS <type>
     [ LANGUAGE SQL ]
-    [ NOT DETERMINISTIC ]
+    [ DETERMINISTIC | NOT DETERMINISTIC ]
     CONTAINS SQL
     [ CALLED ON NULL INPUT | RETURNS NULL ON NULL INPUT ]
     RETURN <expression>
@@ -71,12 +71,42 @@ optional. An explicit ``LANGUAGE SQL`` is Feature B128 for the SQL flagger.
     - If an argument is ``NULL``, the function returns ``NULL``, and vsql does
       not calculate the expression.
 
-  * - ``NOT DETERMINISTIC``
-    - A function is always ``NOT DETERMINISTIC``. Thus, you cannot use it in a
-      ``CHECK`` constraint or a generated column.
+  * - ``NOT DETERMINISTIC`` (the default)
+    - The function can return a different result for the same arguments. Thus,
+      you cannot use it in a ``CHECK`` constraint, a generated column, or the
+      query of a view with ``CHECK OPTION``.
 
-``DETERMINISTIC``, ``SPECIFIC``, ``READS SQL DATA`` and ``MODIFIES SQL DATA``
-are not supported.
+  * - ``DETERMINISTIC``
+    - The function always returns the same result for the same arguments. The
+      expression cannot have an item that can give a different result, such as
+      ``CURRENT_TIMESTAMP`` or a ``NOT DETERMINISTIC`` function (see
+      `Deterministic Functions`_).
+
+``SPECIFIC``, ``READS SQL DATA`` and ``MODIFIES SQL DATA`` are not supported.
+
+Deterministic Functions
+-----------------------
+
+A ``CHECK`` constraint and a generated column can call a ``DETERMINISTIC``
+function:
+
+.. code-block:: sql
+
+  CREATE FUNCTION is_even(x INTEGER) RETURNS BOOLEAN
+    CONTAINS SQL DETERMINISTIC RETURN MOD(x, 2) = 0;
+  CREATE TABLE pairs (total INTEGER CHECK (is_even(total)));
+  INSERT INTO pairs (total) VALUES (3);
+  -- msg: CREATE FUNCTION 1
+  -- msg: CREATE TABLE 1
+  -- error 23514: violates check constraint: CHECK (IS_EVEN(TOTAL)) on ":memory:".PUBLIC.PAIRS
+
+If the name of the function has no schema, vsql finds the function in the schema
+of the table. The current schema does not change this.
+
+You cannot drop or replace a function while a table calls it (``2BP01``),
+because the rows of the table agree with the function. This is also true for
+a function that calls it, and for ``DROP FUNCTION ... CASCADE``. Drop the
+constraint or the column first.
 
 Replacing a Function
 --------------------
@@ -100,8 +130,9 @@ like PostgreSQL (``V122-01``, see :doc:`sql-flagging`).
 The views and functions that call the function are not dropped. They call the
 new function instead. Thus its parameters must have the same types as the
 function that it replaces, and its result must have the same type
-(``2BP01``). Anything else can change, such as the names of the parameters, the
-body and ``RETURNS NULL ON NULL INPUT``. If nothing calls the function, the
+(``2BP01``). A ``DETERMINISTIC`` function must also stay ``DETERMINISTIC``.
+Anything else can change, such as the names of the parameters, the body and
+``RETURNS NULL ON NULL INPUT``. If nothing calls the function, the
 types can change too.
 
 The new body cannot call the function itself, or a function that calls it,
@@ -141,6 +172,9 @@ Errors
 
   * - ``0A000``
     - The function has a subquery, or a characteristic that is not supported.
+
+  * - ``2BP01``
+    - The function that ``OR REPLACE`` replaces has something that depends on it.
 
   * - ``42601``
     - The function has no ``CONTAINS SQL``, or the expression has an item that

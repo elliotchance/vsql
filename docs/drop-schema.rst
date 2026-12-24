@@ -42,7 +42,9 @@ the default collation.
 ``CASCADE`` then drops each translation, and then each character set, of the
 schema like a ``DROP TRANSLATION`` and a ``DROP CHARACTER SET``. Thus, if an
 object in a different schema uses one of them, the error is ``2BP01`` (see
-:doc:`drop-translation` and :doc:`drop-character-set`).
+:doc:`drop-translation` and :doc:`drop-character-set`). The error is the same if
+a table in a different schema calls one of the functions in a ``CHECK``
+constraint or a generated column.
 
 With ``IF EXISTS``, a schema that does not exist does not cause an error.
 Nothing changes, and the result is ``DROP SCHEMA 0``. A catalog that does not
@@ -64,7 +66,8 @@ Errors
 
   * - ``2BP01``
     - With ``RESTRICT``, the schema is not empty. With ``CASCADE``, an object in
-      a different schema uses a translation or character set of the schema.
+      a different schema uses a translation or character set of the schema. Or, a
+      table in a different schema calls a function of the schema.
 
   * - ``3D000``
     - The catalog does not exist.

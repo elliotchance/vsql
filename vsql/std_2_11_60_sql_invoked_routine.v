@@ -47,6 +47,11 @@ mut:
 	// result is NULL when an argument is NULL, and vsql does not call the
 	// function.
 	called_on_null_input bool = true
+	// is_deterministic is true for DETERMINISTIC: the function always returns
+	// the same result for the same arguments. vsql checks the body of an SQL
+	// function (see SqlFunction.compile), but it cannot check an external
+	// routine. NOT DETERMINISTIC is implicit.
+	is_deterministic bool
 }
 
 // A ReturnStatement is the <return statement> that is the <SQL routine body>
@@ -158,13 +163,8 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 		return sqlstate_0a000('SPECIFIC is not supported for CREATE FUNCTION')
 	}
 
-	// A function cannot be DETERMINISTIC (at this time), so it is NOT
-	// DETERMINISTIC.
-	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
-	if characteristics[.deterministic] or { '' } == 'DETERMINISTIC' {
-		return sqlstate_0a000('DETERMINISTIC is not supported for CREATE FUNCTION')
-	}
+	f.is_deterministic = characteristics[.deterministic] or { '' } == 'DETERMINISTIC'
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.f.ii
 	f.called_on_null_input = characteristics[.null_call] or { '' } != 'RETURNS NULL ON NULL INPUT'
@@ -266,13 +266,8 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 		return sqlstate_0a000('SPECIFIC is not supported for CREATE FUNCTION')
 	}
 
-	// A function cannot be DETERMINISTIC (at this time), so it is NOT
-	// DETERMINISTIC.
-	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
-	if characteristics[.deterministic] or { '' } == 'DETERMINISTIC' {
-		return sqlstate_0a000('DETERMINISTIC is not supported for CREATE FUNCTION')
-	}
+	f.is_deterministic = characteristics[.deterministic] or { '' } == 'DETERMINISTIC'
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.f.ii
 	f.called_on_null_input = characteristics[.null_call] or { '' } != 'RETURNS NULL ON NULL INPUT'
@@ -319,6 +314,7 @@ fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) Sql
 		parameters:           stmt.parameters
 		return_type:          stmt.return_type
 		called_on_null_input: stmt.called_on_null_input
+		is_deterministic:     stmt.is_deterministic
 		body:                 body.text
 	}
 }
@@ -365,6 +361,10 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 //
 // - They are not dropped. Thus, new must have the same parameter types and
 //   result type as old, if a view or function calls it (2BP01).
+// - Something that calls old can depend on it to be DETERMINISTIC, such as a
+//   DETERMINISTIC function. Thus, new must be DETERMINISTIC too (2BP01).
+// - A table that calls old in a CHECK constraint or a generated column has
+//   rows that agree with old. Thus, you cannot replace old (2BP01).
 // - The body of new cannot call old (the function itself), or a function that
 //   calls old, because the function would call itself (0A000). A body can
 //   only call a function that already exists, so a CREATE FUNCTION cannot do
@@ -380,8 +380,11 @@ fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnect
 		}
 	}
 
+	conn.check_no_table_calls(catalog, old.name, calls, [])!
+
 	if (views.len > 0 || functions.len > 0)
-		&& (!same_function_arg_types(old.parameters.map(it.typ), new.parameters.map(it.typ))
+		&& ((old.is_deterministic && !new.is_deterministic)
+			|| !same_function_arg_types(old.parameters.map(it.typ), new.parameters.map(it.typ))
 			|| old.return_type.str() != new.return_type.str()) {
 		return sqlstate_2bp01(new.name.str())
 	}
@@ -477,6 +480,7 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		func:                 body
 		return_type:          external.return_type
 		called_on_null_input: true
+		is_deterministic:     f.is_deterministic
 		arg_names:            if external.parameter_names.any(it != '') {
 			external.parameter_names
 		} else {

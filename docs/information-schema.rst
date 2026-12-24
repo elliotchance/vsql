@@ -620,7 +620,7 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
       name), ``C`` and ``SQL``.
 
   * - ``IS_DETERMINISTIC``
-    - Always ``NO``, since a function cannot be declared ``DETERMINISTIC``.
+    - ``YES`` for a ``DETERMINISTIC`` function, or ``NO``.
 
   * - ``SQL_DATA_ACCESS``
     - Always ``NO SQL``, since that is the only data access that a function can

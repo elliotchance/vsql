@@ -48,8 +48,9 @@ VALUES ROW(two(), times_two(5), four(), ABS(four() - 10));
 -- msg: CREATE FUNCTION 1
 -- COL1: 2 COL2: 10 COL3: 4 COL4: 6
 
--- # A function is NOT DETERMINISTIC, so a CHECK constraint can't call it. Its
--- # body can call a function that isn't deterministic.
+-- # A function is NOT DETERMINISTIC by default, so a CHECK constraint can't call
+-- # it. Its body can call a function that isn't deterministic (see
+-- # std_2_11_60_sql_invoked_routine_deterministic.sql).
 CREATE FUNCTION two() RETURNS INTEGER CONTAINS SQL RETURN 2;
 CREATE FUNCTION later() RETURNS BOOLEAN CONTAINS SQL RETURN CURRENT_TIMESTAMP > TIMESTAMP '2000-01-01 00:00:00';
 CREATE TABLE t (x INTEGER CHECK (x > two()));
@@ -171,7 +172,6 @@ CREATE FUNCTION f(x INTEGER) RETURNS INTEGER READS SQL DATA RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER MODIFIES SQL DATA RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER LANGUAGE C CONTAINS SQL RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL PARAMETER STYLE SQL RETURN x;
-CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL SPECIFIC f_1 RETURN x;
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL CONTAINS SQL RETURN x;
 CREATE FUNCTION f(INTEGER) RETURNS INTEGER CONTAINS SQL RETURN 1;
@@ -182,7 +182,6 @@ CREATE FUNCTION f(x INTEGER, x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x;
 -- error 0A000: MODIFIES SQL DATA is not supported for a function with RETURN, only CONTAINS SQL
 -- error 42601: syntax error: a function with RETURN must be LANGUAGE SQL, not LANGUAGE C
 -- error 42601: syntax error: a function with RETURN cannot have a <parameter style clause>
--- error 0A000: DETERMINISTIC is not supported for CREATE FUNCTION
 -- error 0A000: SPECIFIC is not supported for CREATE FUNCTION
 -- error 42601: syntax error: CREATE FUNCTION can only have one <SQL-data access indication>
 -- error 42601: syntax error: parameter 1 of a function with RETURN needs a name

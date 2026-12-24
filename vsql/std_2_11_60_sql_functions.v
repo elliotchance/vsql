@@ -31,6 +31,7 @@ struct SqlFunction {
 	parameters           []SqlParameterDeclaration
 	return_type          Type
 	called_on_null_input bool
+	is_deterministic     bool
 	// body is the <return value> of the RETURN, as it was written.
 	body string
 	tid  u64
@@ -41,9 +42,10 @@ struct SqlFunction {
 // can have (see new_sql_function).
 fn (f SqlFunction) bytes() []u8 {
 	parameters := f.parameters.map('${delimit_identifier(it.name)} ${it.typ}').join(', ')
+	deterministic := if f.is_deterministic { ' DETERMINISTIC' } else { '' }
 	null_call := if f.called_on_null_input { '' } else { ' RETURNS NULL ON NULL INPUT' }
 
-	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} CONTAINS SQL${null_call} RETURN ${escape_definition_strings(f.body)}'.bytes()
+	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} CONTAINS SQL${deterministic}${null_call} RETURN ${escape_definition_strings(f.body)}'.bytes()
 }
 
 // new_sql_function_from_bytes reads a Function Object, which is only ever a
@@ -63,6 +65,7 @@ fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunc
 		parameters:           stmt.parameters
 		return_type:          stmt.return_type
 		called_on_null_input: stmt.called_on_null_input
+		is_deterministic:     stmt.is_deterministic
 		body:                 body.text
 		tid:                  tid
 	}
@@ -90,6 +93,7 @@ fn (f SqlFunction) func() Func {
 		}
 		return_type:          f.return_type
 		called_on_null_input: f.called_on_null_input
+		is_deterministic:     f.is_deterministic
 		arg_names:            f.parameters.map(it.name)
 	}
 }
@@ -144,6 +148,9 @@ fn (f SqlFunction) return_statement() !ReturnStatement {
 // - A parameter (see SchemaFunction.create).
 // - An aggregate function, because the body has no group of rows.
 // - A NEXT VALUE FOR. vsql does not support it in a function yet.
+// - A potential source of non-determinism, if the function is DETERMINISTIC.
+//   This is implementation-defined (IA077). vsql does not permit it, because
+//   the CHECK constraints that call the function depend on it.
 //
 // A NULL has the type of the result. vsql assigns the value of the body to the
 // result (see eval_routine). Thus, the type of the body must be assignable to
@@ -160,6 +167,7 @@ fn (f SqlFunction) return_statement() !ReturnStatement {
 // is true for the compile of CREATE FUNCTION, which flags the parameter
 // references that use Feature T325.
 //
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 23.e
 // ISO/IEC 9075-2:2023, 16.2, <return statement>, Syntax Rules, 2 and 4
 fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &ViewUsage, at_definition bool) !BoundExpr {
 	function := SqlFunction{
@@ -174,12 +182,19 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 
 	scope := conn.enter_view(function.name)
 	conn.next_value_not_allowed = 'a function'
+	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
+	conn.nondeterministic_not_allowed = if function.is_deterministic {
+		'a DETERMINISTIC function'
+	} else {
+		''
+	}
 	view_usage := conn.view_usage
 	conn.view_usage = usage
 	collect_columns := conn.collect_columns
 	conn.collect_columns = false
 	defer {
 		conn.leave_view(scope)
+		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
 		conn.view_usage = view_usage
 		conn.collect_columns = collect_columns
 	}
@@ -317,8 +332,10 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 	if !isnil(c.conn.view_usage) {
 		c.conn.view_usage.add_routine(function.name.schema_name, function.specific_name())
 	}
-	c.check_deterministic('non-deterministic function ${e.function_name}')!
-	c.conn.nondeterministic_subqueries()
+	if !function.is_deterministic {
+		c.check_deterministic('non-deterministic function ${e.function_name}')!
+		c.conn.nondeterministic_subqueries()
+	}
 
 	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
 

@@ -17,7 +17,10 @@ import time
 // function, or the query of a view, calls. CASCADE also drops those functions
 // and views (see dependents).
 //
-// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Syntax Rules, 4.c, 4.c.i and 4.c.iii
+// You cannot drop a function that a CHECK constraint or a generated column of
+// a table calls (see check_no_table_calls).
+//
+// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Syntax Rules, 4.c, 4.c.i, 4.c.iii and 4.c.iv
 struct DropRoutineStatement {
 	name Identifier
 	// parameter_types are the types in the <data type list>, which is none
@@ -53,6 +56,9 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	if (views.len > 0 || functions.len > 0) && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
+	mut dropped := [function.routine_id()]
+	dropped << functions.map(it.routine_id())
+	conn.check_no_table_calls(catalog, name, dropped, [])!
 	for view in views {
 		catalog.storage.delete_view(view)!
 	}
@@ -144,6 +150,48 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 	}
 
 	return dependent_views, dependent_functions
+}
+
+// check_no_table_calls returns an error (2BP01) if a CHECK constraint or a
+// generated column of a table calls one of the routines (each is the routine_id
+// of a function). name is the function that the statement drops or replaces.
+// dropped are the tables (each by its storage_id) that the statement also
+// drops.
+//
+// With CASCADE, the standard drops the constraint. vsql does not do this, so
+// CASCADE is the same error.
+fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name Identifier, routines []string, dropped []string) ! {
+	for table_name, _ in catalog.storage.tables {
+		if table_name in dropped {
+			continue
+		}
+		table := catalog.storage.table(table_name)
+		if conn.table_routines(table).any(it in routines) {
+			return sqlstate_2bp01('function ${name}: table ${table.name}')
+		}
+	}
+}
+
+// table_routines returns the routines (each by its storage_id) that the CHECK
+// constraints and the generated columns of a table call. One that vsql cannot
+// compile (such as when it calls a function that is not registered) does not
+// call anything.
+fn (mut conn Connection) table_routines(table Table) []string {
+	view_usage := conn.view_usage
+	mut usage := &ViewUsage{}
+	conn.view_usage = usage
+	defer {
+		conn.view_usage = view_usage
+	}
+	for constraint in table.check_constraints {
+		constraint.compile(mut conn, table, true) or { continue }
+	}
+	for column in table.columns {
+		generated := column.generated or { continue }
+		generated.compile(mut conn, table, column, true) or { continue }
+	}
+
+	return usage.routines.map(it.storage_id())
 }
 
 // sql_function_usage returns the routines that the body of a function calls

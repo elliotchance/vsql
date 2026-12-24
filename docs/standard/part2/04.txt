@@ -343,7 +343,7 @@
 # 4.35.1, Overview of SQL-invoked routines
 4.35.1                   partial      vsql/std_2_10_4_routine_invocation.v tests/std_2_10_4_routine_invocation.sql only built-in functions and ones registered from V (T321, #733)
 # 4.35.2, Characteristics of SQL-invoked routines
-4.35.2                   partial      vsql/std_2_10_4_routine_invocation.v tests/std_2_10_4_routine_invocation.sql only DETERMINISTIC and CALLED ON NULL INPUT, which can't be declared (T321, #733)
+4.35.2                   partial      vsql/std_2_10_4_routine_invocation.v tests/std_2_10_4_routine_invocation.sql only DETERMINISTIC, CALLED ON NULL INPUT and CONTAINS SQL (T321, #733)
 # 4.35.3, Execution of conventional SQL-invoked routines
 4.35.3                   partial      vsql/std_2_10_4_routine_invocation.v tests/std_2_10_4_routine_invocation.sql a function registered from V is called directly, there's no routine execution context (T321, #733)
 # 4.35.4, Invocation of polymorphic table functions

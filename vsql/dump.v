@@ -149,7 +149,8 @@ struct DumpSchema {
 	// view_dump_order).
 	views []View
 	// functions are the SQL functions, by name. They are in the output before
-	// the views (see function_dump_order).
+	// the views (see function_dump_order), or before the tables if a table
+	// calls one of them.
 	functions []SqlFunction
 }
 
@@ -345,23 +346,32 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 
 	mut foreign_keys := []string{}
 
+	// The functions usually come after the tables. But if a CHECK constraint or
+	// a generated column calls a function, all of the functions (which cannot
+	// read a table) must come before the tables. A function can call a function
+	// of a different schema, so then all of the schemas come before the
+	// functions.
+	functions := selected_functions(objects, selection, options.data_only)
+	mut functions_first := false
+	if functions.len > 0 {
+		for tables in dump_tables {
+			for dump_table in tables {
+				functions_first = functions_first || conn.table_routines(dump_table.table).any(it in functions.map(it.routine_id()))
+			}
+		}
+	}
+	if functions_first {
+		for object in objects {
+			write_schema(mut w, object, selection, options)!
+		}
+		write_functions(mut w, functions, options)!
+		write_line(mut w, '')!
+	}
+
 	for i, object in objects {
 		schema := object.schema
-		names := object.names()
-		// The output does not have "CREATE SCHEMA PUBLIC;", because every
-		// catalog has PUBLIC, and the statement would fail. For other
-		// databases, create_public_schema adds it.
-		if !options.data_only && !options.no_schema
-			&& (schema.name != 'PUBLIC' || options.create_public_schema)
-			&& (names.any(selection.selected(schema.name, it))
-				|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
-			write_line(mut w, '${schema}\n')!
-		}
-
-		for collation in object.collations.filter(selection.selected(schema.name, it.name.entity_name)) {
-			if !options.data_only {
-				write_line(mut w, '${collation.bytes().bytestr()};\n')!
-			}
+		if !functions_first {
+			write_schema(mut w, object, selection, options)!
 		}
 
 		for sequence in object.sequences.filter(selection.selected(schema.name, it.name.entity_name)) {
@@ -495,20 +505,15 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		write_line(mut w, foreign_key)!
 	}
 
-	// The functions and then the views come after everything else, because a
-	// view can read any table and call any function (and a table cannot read
-	// a view or call a function).
-	functions := selected_functions(objects, selection, options.data_only)
+	// The functions (if they are not first) and then the views come after
+	// everything else, because a view can read any table and call any function
+	// (and a table cannot read a view).
+	last_functions := if functions_first { []SqlFunction{} } else { functions }
 	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
-	if (functions.len > 0 || views.len > 0) && foreign_keys.len > 0 {
+	if (last_functions.len > 0 || views.len > 0) && foreign_keys.len > 0 {
 		write_line(mut w, '')!
 	}
-	for function in functions {
-		write_line(mut w, SqlFunction{
-			...function
-			name: options.output_name(function.name)
-		}.bytes().bytestr() + ';')!
-	}
+	write_functions(mut w, last_functions, options)!
 	for view in views {
 		write_line(mut w, View{
 			...view
@@ -517,10 +522,41 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 
 	if options.transaction {
-		if foreign_keys.len > 0 || functions.len > 0 || views.len > 0 {
+		if foreign_keys.len > 0 || last_functions.len > 0 || views.len > 0 {
 			write_line(mut w, '')!
 		}
 		write_line(mut w, 'COMMIT;')!
+	}
+}
+
+// write_schema writes the CREATE SCHEMA and the collations of a schema, if they
+// are in the output.
+fn write_schema(mut w io.Writer, object DumpSchema, selection DumpFilter, options DumpOptions) ! {
+	schema := object.schema
+	names := object.names()
+	// The output does not have "CREATE SCHEMA PUBLIC;", because every
+	// catalog has PUBLIC, and the statement would fail. For other
+	// databases, create_public_schema adds it.
+	if !options.data_only && !options.no_schema
+		&& (schema.name != 'PUBLIC' || options.create_public_schema)
+		&& (names.any(selection.selected(schema.name, it))
+			|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
+		write_line(mut w, '${schema}\n')!
+	}
+
+	for collation in object.collations.filter(selection.selected(schema.name, it.name.entity_name)) {
+		if !options.data_only {
+			write_line(mut w, '${collation.bytes().bytestr()};\n')!
+		}
+	}
+}
+
+fn write_functions(mut w io.Writer, functions []SqlFunction, options DumpOptions) ! {
+	for function in functions {
+		write_line(mut w, SqlFunction{
+			...function
+			name: options.output_name(function.name)
+		}.bytes().bytestr() + ';')!
 	}
 }
 

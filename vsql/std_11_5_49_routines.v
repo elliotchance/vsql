@@ -21,7 +21,7 @@ module vsql
 //   NAME, LANGUAGE C (which is what vsql is compiled to, Description, 12.a) and
 //   PARAMETER STYLE SQL, the implicit style.
 //
-// - IS_DETERMINISTIC is NO, because a function cannot be DETERMINISTIC
+// - IS_DETERMINISTIC is YES for DETERMINISTIC, and NO for NOT DETERMINISTIC
 //   (Description, 9).
 //
 // - SQL_DATA_ACCESS is NO SQL, because that is the only data access that a

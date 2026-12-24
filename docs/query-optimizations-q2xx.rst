@@ -46,6 +46,17 @@ The optimizations of how vsql reads the rows of a table. See
    * - ``Q204-01``
      - ``FETCH FIRST`` stops the read of a table when it has its rows.
 
+   * - ``Q205``
+     - Prefix of a string.
+
+   * - ``Q205-01``
+     - ``LIKE`` reads only the rows in the range of a key that starts with the
+       prefix of the pattern.
+
+   * - ``Q205-02``
+     - ``STARTS_WITH`` reads only the rows in the range of a key that starts
+       with the prefix.
+
 Q201: Primary Key
 -----------------
 
@@ -57,7 +68,8 @@ Q201: Primary Key
    ``AND``. An ``OR`` makes a range only as in 3. The column can also have an
    integer constant added or subtracted, such as ``5 + b = 1005`` (which is
    ``b = 1000``), when the column and the value are also integers. That
-   comparison is always applied again (see 8).
+   comparison is always applied again (see 8). ``LIKE`` and ``STARTS_WITH`` can
+   also make a range (see Q205-01 and Q205-02).
 2. ``NOT BETWEEN`` isn't one range, and ``BETWEEN SYMMETRIC`` can have its
    bounds either way around, so neither makes a range.
 3. An ``IN`` list, such as ``id IN (1, 2)``, reads a range for each of its
@@ -249,3 +261,75 @@ Q204: Early Stop of a Scan
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y <> 'a' OPTIMIZATIONS: NULL
    -- STEP: 3 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 2 OPTIMIZATIONS: NULL
    -- STEP: 4 DESCRIPTION: Calculate ID from step 3 OPTIMIZATIONS: NULL
+
+Q205: Prefix of a String
+------------------------
+
+Each predicate or function that has a prefix has its own code, because vsql
+finds the prefix in a different way.
+
+**Q205-01**: ``LIKE`` reads only the rows in the range of a key that starts
+with the prefix of the pattern.
+
+1. The ``WHERE`` clause has a ``LIKE`` of a column of the ``PRIMARY KEY`` (see
+   Q201-01) or of an index (see Q202-01), such as ``s LIKE 'ab%'``. The column
+   is a character string or a binary string.
+2. The prefix is the characters of the pattern before the first wildcard. For
+   example, it is ``ab`` for ``'ab%'``, ``'ab_d%'`` and ``'ab'``. A wildcard
+   that is escaped with ``ESCAPE`` is a character of the prefix.
+3. The pattern and the ``ESCAPE`` can use only literals and parameters.
+4. vsql reads the keys that start with the prefix. The range can include other
+   rows, because the trailing spaces of the prefix are not in the key. Thus,
+   the ``WHERE`` clause always checks the condition again.
+5. The condition is a range of its column. Thus, with a key of more than one
+   column, the columns before it must be compared with ``=``.
+6. These conditions do not make a range:
+
+   - A pattern that starts with a wildcard, such as ``'%ab'``, or that has only
+     spaces before its first wildcard.
+   - ``NOT LIKE`` and ``ILIKE``.
+   - ``LIKE`` of a column with a case-insensitive collation. ``LIKE`` matches
+     ``ß`` with ``ss``, but the key of ``ß`` does not start with ``ss``.
+   - A pattern with a different collation from the column.
+
+7. A kept plan (see Q501-01) with a parameter uses the key also when the new
+   value of the parameter has no prefix. Then vsql reads all of the key.
+8. The code is on the ``PK_RANGE``, ``INDEX_RANGE`` or ``KEY_UNION`` step, with
+   the code of the range (Q201-01 or Q202-01).
+9. When Q205-01 is off, ``LIKE`` does not make a range. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   CREATE INDEX t_y ON t (y);
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y LIKE ''b%''');
+   -- STEP: 1 DESCRIPTION: Read T by index T_Y where Y LIKE 'b%' OPTIMIZATIONS: Q202-01, Q205-01
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y LIKE 'b%' OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q205-02**: ``STARTS_WITH`` reads only the rows in the range of a key that
+starts with the prefix.
+
+1. The ``WHERE`` clause has a ``STARTS_WITH`` of a column of the ``PRIMARY KEY``
+   or of an index, such as ``STARTS_WITH(s, 'ab')``. The column is the first
+   argument. It is a character string or a binary string.
+2. The prefix is the second argument. It has no wildcards, and it can use only
+   literals and parameters.
+3. The range is the same as in Q205-01 (see 4, 5, 7 and 8 there).
+4. These conditions do not make a range:
+
+   - A prefix that is empty or has only spaces.
+   - A prefix with a different collation from the column. But the column can
+     have a case-insensitive collation, which is different from ``LIKE``.
+   - An SQL function that is also named ``STARTS_WITH``.
+
+5. When Q205-02 is off, ``STARTS_WITH`` does not make a range. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   CREATE INDEX t_y ON t (y);
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE STARTS_WITH(y, ''b'')');
+   -- STEP: 1 DESCRIPTION: Read T by index T_Y where STARTS_WITH(Y, 'b') OPTIMIZATIONS: Q202-01, Q205-02
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where STARTS_WITH(Y, 'b') OPTIMIZATIONS: NULL
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL

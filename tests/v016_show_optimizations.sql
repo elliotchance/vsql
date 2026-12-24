@@ -32,6 +32,9 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q203-01 DESCRIPTION: A condition that the range of a key covers is not checked again. IS_ENABLED: YES
 -- CODE: Q204 DESCRIPTION: Early stop of a scan. IS_ENABLED: NULL
 -- CODE: Q204-01 DESCRIPTION: FETCH FIRST stops the read of a table when it has its rows. IS_ENABLED: YES
+-- CODE: Q205 DESCRIPTION: Prefix of a string. IS_ENABLED: NULL
+-- CODE: Q205-01 DESCRIPTION: LIKE reads only the rows in the range of a key that starts with the prefix of the pattern. IS_ENABLED: YES
+-- CODE: Q205-02 DESCRIPTION: STARTS_WITH reads only the rows in the range of a key that starts with the prefix. IS_ENABLED: YES
 -- CODE: Q301 DESCRIPTION: Hash join. IS_ENABLED: NULL
 -- CODE: Q301-01 DESCRIPTION: A join compares only the rows with the same hash value. IS_ENABLED: YES
 -- CODE: Q302 DESCRIPTION: Index join. IS_ENABLED: NULL

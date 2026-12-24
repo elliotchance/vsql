@@ -211,12 +211,7 @@ fn eval_octet_like(mut conn Connection, e &BoundExpr, data Row, params map[strin
 			return new_unknown_value()
 		}
 
-		// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.d.i.1
-		escape_octet := escape_value.string_value()
-		if escape_octet.len != 1 {
-			return sqlstate_2200d()
-		}
-		escape = rune(escape_octet[0])
+		escape = escape_octet(escape_value)!
 	}
 
 	// Each octet is a "character" of the pattern and the value, so the
@@ -247,6 +242,19 @@ fn escape_character(value Value) !rune {
 	}
 
 	return runes[0]
+}
+
+// escape_octet is the octet of the ESCAPE of a LIKE of binary strings, or a
+// SQLSTATE 2200D error if it is not exactly one octet.
+//
+// ISO/IEC 9075-2:2023, 8.5, <like predicate>, General Rules, 4.d.i.1
+fn escape_octet(value Value) !rune {
+	octets := value.string_value()
+	if octets.len != 1 {
+		return sqlstate_2200d()
+	}
+
+	return rune(octets[0])
 }
 
 // LikeChar is one character of a LIKE pattern. "%" and "_" are wildcards

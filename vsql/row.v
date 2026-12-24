@@ -964,6 +964,22 @@ fn write_key_collated(mut buf Bytes, value string, collation Collation) {
 	}
 }
 
+// key_prefix_bytes is the start of the key of each string that starts with
+// prefix, for a column of type typ (a character string or a binary string). It
+// is the key of prefix (see write_key_collated and write_key_binary) without
+// the two bytes that show the end of the string.
+//
+// If trailing spaces are not important for the collation, the key of prefix
+// does not have its trailing spaces. Then the result is also the start of the
+// keys of other strings. If it is empty, each key starts with it.
+fn key_prefix_bytes(prefix Value, typ Type) []u8 {
+	mut buf := new_empty_bytes()
+	write_key_value(mut buf, prefix, typ)
+	key := buf.bytes()
+
+	return key[..key.len - 2]
+}
+
 // write_key_value writes one value of a PRIMARY KEY column of type typ. See
 // "Primary Key" in the "File Format" docs.
 fn write_key_value(mut buf Bytes, value Value, typ Type) {

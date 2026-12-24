@@ -56,6 +56,9 @@ const query_optimizations = [
 	QueryOptimization{optimization_covered_conditions, 'A condition that the range of a key covers is not checked again.'},
 	QueryOptimization{'Q204', 'Early stop of a scan.'},
 	QueryOptimization{optimization_scan_stops_early, 'FETCH FIRST stops the read of a table when it has its rows.'},
+	QueryOptimization{'Q205', 'Prefix of a string.'},
+	QueryOptimization{optimization_like_prefix, 'LIKE reads only the rows in the range of a key that starts with the prefix of the pattern.'},
+	QueryOptimization{optimization_starts_with_prefix, 'STARTS_WITH reads only the rows in the range of a key that starts with the prefix.'},
 	QueryOptimization{'Q301', 'Hash join.'},
 	QueryOptimization{optimization_hash_join, 'A join compares only the rows with the same hash value.'},
 	QueryOptimization{'Q302', 'Index join.'},
@@ -105,6 +108,8 @@ const optimization_scan_instead_of_index = 'Q202-02'
 const optimization_key_union = 'Q202-03'
 const optimization_covered_conditions = 'Q203-01'
 const optimization_scan_stops_early = 'Q204-01'
+const optimization_like_prefix = 'Q205-01'
+const optimization_starts_with_prefix = 'Q205-02'
 const optimization_hash_join = 'Q301-01'
 const optimization_primary_key_join = 'Q302-01'
 const optimization_index_join = 'Q302-02'
@@ -121,6 +126,9 @@ const optimization_primary_key_ends = 'Q402-01'
 const optimization_index_ends = 'Q402-02'
 const optimization_count_rows = 'Q403-01'
 const optimization_kept_plan = 'Q501-01'
+
+// prefix_optimizations are the codes that KeyCondition.prefix can have.
+const prefix_optimizations = [optimization_like_prefix, optimization_starts_with_prefix]
 
 // add_optimization adds the code of an optimization to operation i of the
 // plan. EXPLAIN shows it on each step of that operation (see Plan.add_steps).
@@ -153,6 +161,11 @@ fn operation_optimizations(operation PlanOperation) []string {
 					codes << code
 				}
 			}
+			for code in prefix_optimizations {
+				if operation.keys.any(it.conditions.any(it.prefix == code)) {
+					codes << code
+				}
+			}
 		}
 		KeyOperation {
 			if operation.conditions.len > 0 {
@@ -174,6 +187,11 @@ fn operation_optimizations(operation PlanOperation) []string {
 			}
 			if operation.conditions.any(it.subquery) {
 				codes << optimization_in_key_range
+			}
+			for code in prefix_optimizations {
+				if operation.conditions.any(it.prefix == code) {
+					codes << code
+				}
 			}
 		}
 		WhereOperation {

@@ -30,6 +30,12 @@ struct KeyCondition {
 	// subquery is true for "id IN (SELECT ...)". values then has only the
 	// subquery, and vsql reads a range for each of its values (Q103-04).
 	subquery bool
+	// prefix is for a column that starts with value, such as "s LIKE 'ab%'" (see
+	// prefix_condition). It is the code of the optimization that found value,
+	// such as Q205-01. op is then greater_than_or_equal, and the range also ends
+	// after the last key that starts with value. For other conditions it is
+	// empty.
+	prefix string
 }
 
 // KeyOperationChoice is the key operation that reads a table (if there is one).
@@ -262,6 +268,12 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 			{
 				return [condition]
 			}
+		} else if primary is NonparenthesizedValueExpressionPrimary {
+			if condition := key_starts_with_condition(primary, base_table, table,
+				key_columns, value_tables, params, mut conn)
+			{
+				return [condition]
+			}
 		}
 		return []
 	}
@@ -313,6 +325,13 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 				}
 			}
 		}
+		CharacterLikePredicate {
+			if condition := key_like_condition(predicate, base_table, table, key_columns,
+				value_tables, params, mut conn)
+			{
+				conditions << condition
+			}
+		}
 		else {}
 	}
 
@@ -326,6 +345,53 @@ fn key_conditions(test BooleanTest, base_table Table, table Table, key_columns [
 // value_tables. The types must be comparable. If they are not, the WHERE clause
 // (or join condition) must raise the error, even if vsql reads no rows.
 fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator, value_side RowValueConstructorPredicand, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeyCondition {
+	side := key_side(column_side, value_side, base_table, table, key_columns, value_tables,
+		from_names, params, mut conn)?
+	value := side.value
+	column_type := side.column_type
+
+	// A constant that the column cannot hold exactly (such as 1.5 for an
+	// INTEGER), or that fails (such as 1 / 0), is never used for the range
+	// (see key_range). So it does not make a condition, and the plan does not
+	// read a range. NULL makes a range without rows.
+	//
+	// Only a value that vsql already has is checked: a literal or a value
+	// that Q101-01 calculated (see fold), which are in data, and a parameter.
+	// vsql does not calculate an expression now, because it can add a warning.
+	if value.data is DeferredError {
+		return none
+	}
+	if value.has_known_value() {
+		v := value.eval(mut conn, Row{}, params) or { return none }
+		if !v.is_null {
+			key_value_bytes(mut conn, v, column_type) or { return none }
+		}
+	}
+
+	return KeyCondition{
+		column: side.column
+		op:     op
+		value:  value
+		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(side.params)}'
+		exact:  is_exact_key_value(mut conn, value, column_type, params)
+	}
+}
+
+// A KeySide is the two sides of a key condition (see key_side).
+struct KeySide {
+	// column is the position of the column in the key.
+	column      int
+	column_type Type
+	value       BoundExpr
+	// params are the parameters for the text of the condition in EXPLAIN (see
+	// Compiler.fold_params).
+	params map[string]Value
+}
+
+// key_side is the column and the value of a key condition. It is none if the
+// column is not in the key, or if vsql cannot compare the value with the key
+// (see key_condition).
+fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstructorPredicand, base_table Table, table Table, key_columns []string, value_tables map[string]&Table, from_names ?[]string, params map[string]Value, mut conn Connection) ?KeySide {
 	column := new_column_identifier(column_side.pstr(params)) or { return none }
 	if column.custom_id != '' || !column.is_column_of_table(conn, table) {
 		return none
@@ -393,32 +459,14 @@ fn key_condition(column_side RowValueConstructorPredicand, op ComparisonOperator
 		return none
 	}
 
-	// A constant that the column cannot hold exactly (such as 1.5 for an
-	// INTEGER), or that fails (such as 1 / 0), is never used for the range
-	// (see key_range). So it does not make a condition, and the plan does not
-	// read a range. NULL makes a range without rows.
-	//
-	// Only a value that vsql already has is checked: a literal or a value
-	// that Q101-01 calculated (see fold), which are in data, and a parameter.
-	// vsql does not calculate an expression now, because it can add a warning.
-	if value.data is DeferredError {
-		return none
-	}
-	if value.constant && !value.reads_box
-		&& (value.data is Value || (value.op != fold_op && value.args.len == 0)) {
-		v := value.eval(mut conn, Row{}, params) or { return none }
-		if !v.is_null {
-			key_value_bytes(mut conn, v, column_type) or { return none }
-		}
-	}
+	return KeySide{key_column, column_type, value, c.fold_params()}
+}
 
-	return KeyCondition{
-		column: key_column
-		op:     op
-		value:  value
-		text:   '${column_side.pstr(params)} ${op} ${value_side.pstr(c.fold_params())}'
-		exact:  is_exact_key_value(mut conn, value, column_type, params)
-	}
+// has_known_value is true for a constant that vsql already has the value of,
+// when it makes the plan (see key_condition).
+fn (e &BoundExpr) has_known_value() bool {
+	return e.constant && !e.reads_box
+		&& (e.data is Value || (e.op != fold_op && e.args.len == 0))
 }
 
 // shifted_key_condition is a key condition (see key_condition) for a column
@@ -1232,6 +1280,24 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 			value := condition.value.eval(mut conn, row, params) or { continue }
 			if value.is_null {
 				return none
+			}
+			// The keys that start with a prefix are from the prefix to the
+			// last key that starts with it. The bounds of the other conditions
+			// can make this range smaller.
+			if condition.prefix != '' {
+				start := key_prefix_bytes(value, column.typ)
+				if start.len == 0 {
+					continue
+				}
+				if compare_bytes(start, lower) > 0 {
+					lower = start.clone()
+					lower_open = false
+				}
+				if upper.len == 0 || compare_bytes(start, upper) < 0 {
+					upper = start.clone()
+					upper_open = false
+				}
+				continue
 			}
 			encoded := key_value_bytes(mut conn, value, column.typ) or { continue }
 			match condition.op {

@@ -265,6 +265,9 @@ the language is flagged.
    * - ``V404-28``
      - ``FORMAT``.
 
+   * - ``V404-29``
+     - ``UNQUOTE_IDENT``.
+
    * - ``V405``
      - Aggregate functions (see :doc:`functions-aggregate`).
 
@@ -1214,6 +1217,13 @@ flagged.
        VALUES FORMAT('%s and %s', 'a', 'b');
 
     ``'a' || ' and ' || 'b'`` is the same in standard SQL.
+
+29. Without Feature V404-29, "``UNQUOTE_IDENT``", conforming SQL language
+    shall not contain a ``<routine invocation>`` of ``UNQUOTE_IDENT``.
+
+    .. code-block:: sql
+
+       VALUES UNQUOTE_IDENT('"PUBLIC"."my table"', 2);
 
 V405: Aggregate Functions
 -------------------------

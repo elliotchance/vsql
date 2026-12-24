@@ -6,10 +6,10 @@ Quoting and Escaping Functions
    :depth: 1
 
 Quoting and escaping functions make a string safe to use in SQL or in a pattern.
-``QUOTE`` and ``QUOTE_IDENT`` make a literal or an identifier, and
-``LIKE_ESCAPE`` and ``SIMILAR_ESCAPE`` make a pattern that matches only the
-string itself (see :doc:`expressions`). They're vsql extensions (see
-:doc:`sql-flagging`).
+``QUOTE`` and ``QUOTE_IDENT`` make a literal or an identifier,
+``UNQUOTE_IDENT`` gives the name of an identifier again, and ``LIKE_ESCAPE``
+and ``SIMILAR_ESCAPE`` make a pattern that matches only the string itself (see
+:doc:`expressions`). They're vsql extensions (see :doc:`sql-flagging`).
 
 LIKE_ESCAPE
 ^^^^^^^^^^^
@@ -239,3 +239,54 @@ character is escaped only once. If an argument is ``NULL``, the result is
   character.
 - **Other databases:** no equivalent in PostgreSQL, MySQL, SQLite, Oracle, SQL
   Server or DuckDB.
+
+UNQUOTE_IDENT
+^^^^^^^^^^^^^
+
+.. code-block:: sql
+
+   UNQUOTE_IDENT(name CHARACTER VARYING) CHARACTER VARYING
+   UNQUOTE_IDENT(name CHARACTER VARYING, n BIGINT) CHARACTER VARYING
+
+Returns the name of one part of an identifier, without the quotes. It's the
+opposite of ``QUOTE_IDENT``. The identifier can be a chain of parts with a
+``.`` between them, such as ``"PUBLIC"."PRODUCTS"."NAME"``. ``n`` is the
+position of the part, from 1, and the default is 1. When ``n`` is negative,
+the position is from the end, so -1 is the last part.
+
+A part in double quotes keeps its case, each ``""`` in it is one ``"``, and a
+``.`` in it doesn't split the name. A part without quotes is in upper case, as
+in SQL, so ``UNQUOTE_IDENT('foo')`` is ``FOO``.
+
+If a part with that position doesn't exist, or an argument is ``NULL``, the
+result is ``NULL``. A position of 0 is a ``22023`` error (invalid parameter
+value). So is text that isn't an identifier, such as an empty part, a double
+quote that isn't closed, or a space that isn't in double quotes.
+
+``UNQUOTE_IDENT`` is a vsql extension flagged by ``V404-29`` (see
+:doc:`sql-flagging`).
+
+**Examples**
+
+.. code-block:: sql
+
+  VALUES UNQUOTE_IDENT('"Order Details"');
+  -- COL1: Order Details
+
+  VALUES UNQUOTE_IDENT('"PUBLIC"."my table"."a.b"', 2);
+  -- COL1: my table
+
+  VALUES UNQUOTE_IDENT('"PUBLIC"."my table"."a.b"', -1);
+  -- COL1: a.b
+
+  VALUES UNQUOTE_IDENT('foo.bar', 2);
+  -- COL1: BAR
+
+**Compatibility**
+
+- **SQL standard:** not standard.
+- **Other databases:**
+
+  - PostgreSQL: ``parse_ident``, which returns all of the parts as an array.
+  - SQL Server: ``PARSENAME``, which counts the parts from the end and has a
+    maximum of four parts.

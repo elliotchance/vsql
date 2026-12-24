@@ -3249,6 +3249,28 @@ The type of an expression is static, so the result is the same for every row and
 ``UNICODE`` is a vsql extension flagged by ``V404-06`` (see :doc:`sql-flagging`)."
 	},
 	FunctionDoc{
+		name:              'UNQUOTE_IDENT'
+		category:          'Quoting and Escaping'
+		short_description: 'The name of one part of an identifier'
+		long_description:  'Returns the name of one part of an identifier, without the quotes. It\'s the
+opposite of ``QUOTE_IDENT``. The identifier can be a chain of parts with a
+``.`` between them, such as ``"PUBLIC"."PRODUCTS"."NAME"``. ``n`` is the
+position of the part, from 1, and the default is 1. When ``n`` is negative,
+the position is from the end, so -1 is the last part.
+
+A part in double quotes keeps its case, each ``""`` in it is one ``"``, and a
+``.`` in it doesn\'t split the name. A part without quotes is in upper case, as
+in SQL, so ``UNQUOTE_IDENT(\'foo\')`` is ``FOO``.
+
+If a part with that position doesn\'t exist, or an argument is ``NULL``, the
+result is ``NULL``. A position of 0 is a ``22023`` error (invalid parameter
+value). So is text that isn\'t an identifier, such as an empty part, a double
+quote that isn\'t closed, or a space that isn\'t in double quotes.
+
+``UNQUOTE_IDENT`` is a vsql extension flagged by ``V404-29`` (see
+:doc:`sql-flagging`).'
+	},
+	FunctionDoc{
 		name:              'UPPER'
 		category:          'String'
 		short_description: 'Convert a string to upper case'

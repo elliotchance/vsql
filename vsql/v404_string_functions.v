@@ -138,6 +138,14 @@ fn register_string_funcs(mut conn Connection) ! {
 	conn.register_func(Func{'QUOTE_IDENT', [varchar], false, func_quote_ident, varchar, false, true, [
 		vsql_quote_ident,
 	], [], false})!
+	// UNQUOTE_IDENT (V404-29) is the opposite of QUOTE_IDENT. The position of
+	// the part is optional.
+	conn.register_func(Func{'UNQUOTE_IDENT', [varchar], false, func_unquote_ident, varchar, false, true, [
+		vsql_unquote_ident,
+	], [], false})!
+	conn.register_func(Func{'UNQUOTE_IDENT', [varchar, bigint], false, func_unquote_ident, varchar, false, true, [
+		vsql_unquote_ident,
+	], [], false})!
 	// LIKE_ESCAPE and SIMILAR_ESCAPE (V404-24 and V404-25) escape the special
 	// characters of a LIKE or SIMILAR TO pattern. The escape character is
 	// optional. The result can be two times longer than the string. Thus, it
@@ -208,6 +216,88 @@ fn quote_identifier_text(function_name string, name string) !string {
 	}
 
 	return '"${name.replace('"', '""')}"'
+}
+
+// UNQUOTE_IDENT(CHARACTER VARYING [, BIGINT]) CHARACTER VARYING
+//
+// The name of the nth part (from 1, which is the default) of an identifier
+// chain, such as "PUBLIC"."T"."X". When n is negative, vsql counts from the
+// end. A part that does not exist is NULL, and n = 0 is a 22023 error. Text
+// that is not an identifier chain is also a 22023 error.
+fn func_unquote_ident(_ FunctionContext, args []Value) !Value {
+	n := if args.len > 1 { args[1].int_value() } else { i64(1) }
+	if n == 0 {
+		return sqlstate_22023('UNQUOTE_IDENT: position must not be zero')
+	}
+
+	parts := unquote_identifier_parts(args[0].string_value())!
+	index := if n > 0 { n - 1 } else { parts.len + n }
+	if index < 0 || index >= parts.len {
+		return new_null_value(.is_varchar)
+	}
+
+	return new_varchar_value(parts[index])
+}
+
+// unquote_identifier_parts is the names of the parts of an identifier chain
+// (identifiers with a period between them), for UNQUOTE_IDENT. The name of a
+// part in double quotes is the text between the quotes, with one double quote
+// for each two double quotes. Thus, a period in the quotes does not split the
+// name. The name of a part without quotes is its upper case form, as for a
+// <regular identifier> in SQL.
+//
+// Unlike split_identifier_parts, each part must have a name, and nothing can
+// be before or after a part in double quotes other than a period.
+fn unquote_identifier_parts(s string) ![]string {
+	mut parts := []string{}
+	mut i := 0
+	for {
+		mut name := ''
+		if i < s.len && s[i] == `"` {
+			mut body := []u8{}
+			mut is_closed := false
+			i++
+			for i < s.len && !is_closed {
+				if s[i] != `"` {
+					body << s[i]
+					i++
+				} else if i + 1 < s.len && s[i + 1] == `"` {
+					body << `"`
+					i += 2
+				} else {
+					is_closed = true
+					i++
+				}
+			}
+			if !is_closed {
+				return sqlstate_22023('UNQUOTE_IDENT: a double quote is not closed: ${s}')
+			}
+			name = body.bytestr()
+		} else {
+			start := i
+			for i < s.len && s[i] != `.` {
+				i++
+			}
+			written := s[start..i]
+			if written.contains_any(' \t\r\n"') {
+				return sqlstate_22023('UNQUOTE_IDENT: a name with a space or a double quote must be in double quotes: ${s}')
+			}
+			name = upper_case_identifier(written)
+		}
+		if name == '' {
+			return sqlstate_22023("UNQUOTE_IDENT: an identifier can't be empty")
+		}
+		parts << name
+		if i == s.len {
+			break
+		}
+		if s[i] != `.` {
+			return sqlstate_22023('UNQUOTE_IDENT: there must be a period between two identifiers: ${s}')
+		}
+		i++
+	}
+
+	return parts
 }
 
 // STARTS_WITH(CHARACTER VARYING, CHARACTER VARYING) BOOLEAN, and for binary
@@ -669,4 +759,5 @@ const string_arg_names = {
 	'STARTS_WITH':    ['STRING', 'PREFIX']
 	'TRANSLATE':      ['STRING', 'FROM', 'TO']
 	'UNICODE':        ['STRING']
+	'UNQUOTE_IDENT':  ['NAME', 'N']
 }

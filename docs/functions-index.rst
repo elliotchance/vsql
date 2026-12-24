@@ -647,6 +647,9 @@ for a function, and does exactly the same thing. The same descriptions are in
    * - :ref:`UNICODE <functions-encoding:UNICODE>`
      - Unicode code point of a character
      - Encoding
+   * - :ref:`UNQUOTE_IDENT <functions-quoting-and-escaping:UNQUOTE_IDENT>`
+     - The name of one part of an identifier
+     - Quoting and Escaping
    * - :ref:`UPPER <functions-string:UPPER>`
      - Convert a string to upper case
      - String

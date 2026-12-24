@@ -246,6 +246,10 @@ mut:
 	// shrunk is true when there are no free pages before the end of the file
 	// (or after FULL made the file again).
 	shrunk bool
+	// ordered is true when the leaf pages are in the order of their keys (see
+	// VacuumRun.order). Only COMPACT moves them, the other modes set it to
+	// true.
+	ordered bool
 	// objects are the packed pages of each object (see vacuum_object).
 	// file_pages_read is the number of pages that shrink moved (or that FULL
 	// read).
@@ -433,8 +437,10 @@ fn (run VacuumRun) timed_out() bool {
 // - COMPACT (the default) packs the objects of the leaf pages of the B-tree (or
 //   only the pages of the objects, see VacuumTarget) into the minimum number of
 //   pages (see Btree.pack_leaves). Then it makes the file shorter (see
-//   Btree.shrink). It does both in batches of vacuum_batch_pages. Each batch
-//   commits, so the file is unlocked between the batches.
+//   Btree.shrink). Then it puts the leaf pages into the order of their keys
+//   (see Btree.order_leaves). It does all three in batches of
+//   vacuum_batch_pages. Each batch commits, so the file is unlocked between
+//   the batches.
 // - FREE PAGES only makes the files of the objects shorter.
 // - FULL makes all of the B-tree again in one step (see Storage.vacuum).
 //
@@ -468,14 +474,17 @@ fn (stmt VacuumStatement) execute(mut conn Connection, _ map[string]Value, elaps
 	for mut target in targets {
 		match stmt.mode {
 			.full {
+				target.ordered = true
 				run.full(mut conn, mut target)!
 			}
 			.compact {
 				run.pack(mut conn, mut target)!
 				run.shrink(mut conn, mut target)!
+				run.order(mut conn, mut target)!
 			}
 			.free_pages {
 				target.packed = true
+				target.ordered = true
 				run.shrink(mut conn, mut target)!
 			}
 		}
@@ -629,6 +638,44 @@ fn (mut run VacuumRun) shrink_batch(mut conn Connection, mut target VacuumTarget
 	run.scanned += moved
 	target.file_pages_read += moved
 	target.observe(catalog.storage.btree.pager.total_pages())
+
+	return done
+}
+
+// order moves the leaf pages (of all of the B-tree, or of each range) into the
+// order of their keys, one batch at a time (see Btree.order_leaves). Thus a
+// scan reads pages that are next to each other in the file. This is much
+// faster on a disk that must seek. order is after shrink, because shrink moves
+// pages from the end of the file into pages that are not in order.
+fn (mut run VacuumRun) order(mut conn Connection, mut target VacuumTarget) ! {
+	ranges := if target.whole { [VacuumRange{}] } else { target.ranges }
+	for range in ranges {
+		mut plan := []int{}
+		for {
+			if run.timed_out() {
+				return
+			}
+			done := run.order_batch(mut conn, mut target, range, mut plan)!
+			conn.finish_write(true)!
+			if done {
+				break
+			}
+		}
+	}
+	target.ordered = true
+}
+
+fn (mut run VacuumRun) order_batch(mut conn Connection, mut target VacuumTarget, range VacuumRange, mut plan []int) !bool {
+	mut catalog := conn.catalog_for(Identifier{ catalog_name: target.catalog })
+	catalog.open_write_connection()!
+	defer {
+		catalog.release_write_connection()
+	}
+
+	moved, done := catalog.storage.btree.order_leaves(range.start, range.end, vacuum_batch_pages, mut
+		plan)!
+	run.scanned += moved
+	target.file_pages_read += moved
 
 	return done
 }
@@ -936,15 +983,21 @@ fn (mut p Btree) move_page(from int, to int) ! {
 		path, _ := p.search_page(page.object_key(0))!
 		parent_number = path[path.index(from) - 1]
 	}
+	p.repoint(parent_number, {
+		from: to
+	})!
+}
+
+// repoint changes the pointers of a page above the leaf pages. A pointer to a
+// page number in moves then points to the page number that moves maps it to.
+fn (mut p Btree) repoint(parent_number int, moves map[int]int) ! {
 	mut parent := p.pager.fetch_page(parent_number)!
 	for object in parent.objects() {
-		if page_pointer(object) == from {
-			mut pointer := new_empty_bytes()
-			pointer.write_i32(to)
-			parent.delete(object.key, 0)
-			parent.add(new_page_object(object.key, 0, 0, pointer.bytes()))!
-			break
-		}
+		to := moves[page_pointer(object)] or { continue }
+		mut pointer := new_empty_bytes()
+		pointer.write_i32(to)
+		parent.delete(object.key, 0)
+		parent.add(new_page_object(object.key, 0, 0, pointer.bytes()))!
 	}
 	p.store_page(parent_number, parent)!
 }
@@ -968,6 +1021,256 @@ fn (mut p Btree) parent_of(page_number int) !int {
 	}
 
 	return sqlstate_xx001('page ${page_number} is not in the B-tree')
+}
+
+// LeafPointer is a leaf page, and the page above it that points to it.
+struct LeafPointer {
+	number int
+	parent int
+}
+
+// leaf_pointers returns the leaf pages that can have keys from start to end
+// (but not end), in the order of their keys. Empty start and end are the first
+// and last keys. It reads only the first leaf page and the pages above the
+// leaf pages. If the root is the only page, it returns only the root (and its
+// parent is -1). There is always at least one leaf page.
+fn (mut p Btree) leaf_pointers(start []u8, end []u8) ![]LeafPointer {
+	// All of the leaf pages are at the same depth.
+	mut depth := 0
+	mut number := p.pager.root_page()
+	for {
+		page := p.pager.read_page(number)!
+		if page.kind == kind_leaf {
+			break
+		}
+		number = page_pointer(page.objects()[0])
+		depth++
+	}
+
+	if depth == 0 {
+		return [LeafPointer{number, -1}]
+	}
+
+	mut leaves := []LeafPointer{}
+	p.collect_leaves(p.pager.root_page(), depth, start, end, mut leaves)!
+
+	return leaves
+}
+
+// collect_leaves adds the leaf pages below the page (see leaf_pointers). depth
+// is the number of pages from the page to its leaf pages.
+fn (mut p Btree) collect_leaves(number int, depth int, start []u8, end []u8, mut leaves []LeafPointer) ! {
+	pointers := (p.pager.read_page(number)!).objects()
+	for i, pointer in pointers {
+		// The keys below a pointer are before the key of the next pointer. The
+		// first pointer can also have keys before its own key.
+		if start.len > 0 && i + 1 < pointers.len && compare_bytes(pointers[i + 1].key, start) <= 0 {
+			continue
+		}
+		if end.len > 0 && i > 0 && compare_bytes(pointer.key, end) >= 0 {
+			break
+		}
+
+		if depth == 1 {
+			leaves << LeafPointer{page_pointer(pointer), number}
+		} else {
+			p.collect_leaves(page_pointer(pointer), depth - 1, start, end, mut leaves)!
+		}
+	}
+}
+
+// order_leaves moves the leaf pages from start to end (see leaf_pointers) into
+// the order of their keys, or closer to it (see leaf_order). The leaf pages
+// keep the same page numbers, but each can get the page number of a different
+// leaf page. The pages above the leaf pages do not move. Thus a scan reads
+// the leaf pages in the order of the file, and most of them are next to each
+// other.
+//
+// Each change swaps two leaf pages (see swap_leaves). order_leaves stops after
+// it moves approximately max_pages pages. It returns the number of pages that
+// it moved, and true if all of the leaf pages have their new page numbers.
+//
+// plan has the new page numbers (see leaf_order). The next batch continues
+// with the same plan. A new plan from the pages after a batch can be very
+// different, because leaf_order sees only some pages in their new places. But
+// if the leaf pages are not the same pages as in the plan (because a different
+// connection changed the B-tree between the batches), order_leaves makes a new
+// plan.
+fn (mut p Btree) order_leaves(start []u8, end []u8, max_pages int, mut plan []int) !(int, bool) {
+	mut leaves := p.leaf_pointers(start, end)!
+	numbers := leaves.map(it.number)
+	mut planned := plan.clone()
+	planned.sort()
+	mut sorted := numbers.clone()
+	sorted.sort()
+	if planned != sorted {
+		plan = leaf_order(numbers)
+	}
+	targets := plan.clone()
+	mut positions := map[int]int{}
+	for i, leaf in leaves {
+		positions[leaf.number] = i
+	}
+
+	mut moved := 0
+	for i, target in targets {
+		if leaves[i].number == target {
+			continue
+		}
+		if moved >= max_pages {
+			return moved, false
+		}
+
+		// Each leaf page before i already has its new page number. Thus the
+		// leaf page that has the new page number of i now is after i.
+		j := positions[target]
+		p.swap_leaves(leaves[i], leaves[j])!
+		positions[leaves[i].number] = j
+		leaves[j] = LeafPointer{leaves[i].number, leaves[j].parent}
+		leaves[i] = LeafPointer{target, leaves[i].parent}
+		moved += 2
+	}
+
+	return moved, true
+}
+
+// leaf_order_steps is the maximum number of times that leaf_order sorts the
+// leaf pages that are out of order (see leaf_order).
+const leaf_order_steps = 20
+
+// leaf_order returns the new page number of each leaf page. numbers are the
+// page numbers of the leaf pages now, in the order of their keys. There are
+// two possible orders:
+//
+// 1. All of the leaf pages are in order. The first leaf page gets the lowest
+//    page number, the second leaf page gets the next, and so on.
+// 2. The leaf pages of the longest increasing subsequence of numbers keep
+//    their page numbers. Only the other leaf pages get the page numbers of
+//    each other, in order (see sort_misplaced). Then the longest increasing
+//    subsequence can be different, so leaf_order does this again until the
+//    order does not change.
+//
+// The first is the best order, but a small change can move almost all of the
+// pages. For example, after a page splits, its new page is at the end of the
+// file. Then each leaf page after it must move by one. The second moves only
+// the new page. leaf_order uses the first order, unless it moves more than two
+// times the pages of the second order.
+fn leaf_order(numbers []int) []int {
+	mut all := numbers.clone()
+	all.sort()
+
+	// Each step only sorts some of the numbers, so the numbers are more in
+	// order after each step, until a step does not change them. Then the next
+	// VACUUM gets the same order, and does not move pages again.
+	mut some := numbers.clone()
+	for _ in 0 .. leaf_order_steps {
+		before := some.clone()
+		sort_misplaced(mut some)
+		if some == before {
+			break
+		}
+	}
+
+	if pages_moved(numbers, all) <= 2 * pages_moved(numbers, some) {
+		return all
+	}
+
+	return some
+}
+
+// sort_misplaced sorts the numbers that are not part of the longest increasing
+// subsequence. They get the places of each other, the other numbers do not
+// move.
+fn sort_misplaced(mut numbers []int) {
+	kept := longest_increasing(numbers)
+	mut slots := []int{}
+	for i, number in numbers {
+		if !kept[i] {
+			slots << number
+		}
+	}
+	slots.sort()
+	mut next := 0
+	for i, _ in kept {
+		if !kept[i] {
+			numbers[i] = slots[next]
+			next++
+		}
+	}
+}
+
+// pages_moved is the number of pages that get a different page number.
+fn pages_moved(numbers []int, targets []int) int {
+	mut moved := 0
+	for i, number in numbers {
+		if number != targets[i] {
+			moved++
+		}
+	}
+
+	return moved
+}
+
+// longest_increasing returns true for each number that is part of a longest
+// increasing subsequence of numbers. The numbers are all different.
+fn longest_increasing(numbers []int) []bool {
+	// tails has the index of the last number of the best subsequence of each
+	// length (the subsequence that ends with the smallest number).
+	mut tails := []int{}
+	mut previous := []int{len: numbers.len, init: -1}
+	for i, number in numbers {
+		mut low := 0
+		mut high := tails.len
+		for low < high {
+			middle := (low + high) / 2
+			if numbers[tails[middle]] < number {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		if low > 0 {
+			previous[i] = tails[low - 1]
+		}
+		if low == tails.len {
+			tails << i
+		} else {
+			tails[low] = i
+		}
+	}
+
+	mut kept := []bool{len: numbers.len}
+	mut i := tails.last()
+	for i >= 0 {
+		kept[i] = true
+		i = previous[i]
+	}
+
+	return kept
+}
+
+// swap_leaves swaps the page numbers of two leaf pages. It changes the
+// pointers to them in the pages above them. A leaf page does not point to
+// other pages, so no other page changes.
+fn (mut p Btree) swap_leaves(a LeafPointer, b LeafPointer) ! {
+	page_a := (p.pager.read_page(a.number)!).clone()
+	page_b := (p.pager.read_page(b.number)!).clone()
+	p.store_page(a.number, page_b)!
+	p.store_page(b.number, page_a)!
+	if a.parent == b.parent {
+		p.repoint(a.parent, {
+			a.number: b.number
+			b.number: a.number
+		})!
+		return
+	}
+
+	p.repoint(a.parent, {
+		a.number: b.number
+	})!
+	p.repoint(b.parent, {
+		b.number: a.number
+	})!
 }
 
 // vacuum_names has the schema, name, table name (to sort by) and type of each
@@ -1061,7 +1364,7 @@ fn (target VacuumTarget) rows(names map[string][]string) [][]Value {
 		new_varchar_value('FILE'),
 		new_integer_value(target.file_pages_read),
 		new_integer_value(target.pages_removed()),
-		yes_or_no(target.shrunk),
+		yes_or_no(target.shrunk && target.ordered),
 	]
 
 	return rows

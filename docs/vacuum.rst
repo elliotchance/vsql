@@ -116,7 +116,7 @@ another table or index. ``VACUUM`` also packs these objects.
 COMPACT
 ^^^^^^^
 
-``COMPACT`` is the default. It does two steps:
+``COMPACT`` is the default. It does three steps:
 
 1. It moves the objects of each page of the B-tree into the page before it,
    while they fit, and frees a page that becomes empty. It packs only the pages
@@ -129,9 +129,26 @@ COMPACT
    file after the last page that it uses. After this step, there are no free
    pages.
 
-It does the two steps in batches of approximately 1,000 pages, and commits each
+3. It puts the leaf pages (the pages with the rows, index entries and large
+   values) into the sequence of their keys. Then a scan of a table reads pages
+   that are adjacent in the file. This is much faster on a disk that must
+   seek. Only the leaf pages change places. Thus, the pages above them do not
+   move.
+
+It does each step in batches of approximately 1,000 pages, and commits each
 batch. Thus, other connections can read and change the database between the
 batches, and it does not need much memory.
+
+The third step does not always put all leaf pages in sequence. Sometimes only
+a small number of leaf pages are out of sequence, such as the new page of a
+page that split. To put all of them in sequence, each leaf page after them
+must move by one place. Then the step moves only that small number of leaf
+pages, into the places of each other. It does this when it moves less than
+half of the pages of a full sequence. Then a scan seeks only before and after
+each of these pages.
+
+``FULL`` always writes all pages in sequence. With objects, ``COMPACT`` puts
+only the leaf pages of each object in sequence.
 
 FULL
 ^^^^
@@ -330,7 +347,8 @@ the ``INFORMATION_SCHEMA`` (see :doc:`information-schema`):
 
   * - ``PAGES_READ``
     - The pages that ``VACUUM`` read to pack the object. For the file, the
-      pages that it moved into free pages (or that ``FULL`` read).
+      pages that it moved into free pages or into the sequence of their keys
+      (or that ``FULL`` read).
 
   * - ``PAGES_FREED``
     - The pages of the object that became empty, and that ``VACUUM`` freed.
@@ -338,7 +356,8 @@ the ``INFORMATION_SCHEMA`` (see :doc:`information-schema`):
 
   * - ``IS_FINISHED``
     - ``NO`` if the ``TIMEOUT`` ran out before ``VACUUM`` packed the object
-      (for the file, before it removed all free pages). Otherwise, ``YES``.
+      (for the file, before it removed all free pages and put the leaf pages
+      in sequence). Otherwise, ``YES``.
 
 ``VACUUM`` counts the numbers while it packs the pages. Thus, it does not read
 more pages for them. ``FULL`` and ``FREE PAGES`` do not pack the objects. Thus,

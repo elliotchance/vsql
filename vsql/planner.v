@@ -1256,57 +1256,69 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			}
 		}
 		RecursiveQueryReference {
-			// A query of the same stratum reads the previous iteration. All
-			// other queries read the result of the query, like a derived table
-			// when it is not recursive.
-			working := from_clause.body.working()
-			mut correlation := from_clause.correlation
-			if correlation.columns.len == 0 {
-				correlation = Correlation{
-					...correlation
-					columns: from_clause.body.query.columns
-				}
-			}
-			mut subplan := if working {
-				working_table_plan(from_clause.body.query, mut conn)!
-			} else {
-				next_value_not_allowed := conn.next_value_not_allowed
-				if next_value_not_allowed == '' {
-					conn.next_value_not_allowed = 'a WITH query'
-				}
-				in_derived_table := conn.in_derived_table
-				conn.in_derived_table = true
-				defer {
-					conn.next_value_not_allowed = next_value_not_allowed
-					conn.in_derived_table = in_derived_table
-				}
-
-				if from_clause.body.query.recursive {
-					recursive_query_plan(from_clause.body.query, params, mut conn)!
-				} else {
-					create_query_expression_plan(from_clause.body.query.query, params, mut
-						conn, correlation)!
-				}
-			}
-			if !working {
-				subplan.with_result = conn.with_results[from_clause.with_query] or {
-					unsafe { nil }
-				}
-			}
-			table = add_correlation_plan(mut &plan, correlation.name, subplan, correlation,
-				params, mut conn)!
-
-			if filter {
-				add_where_plan(mut &plan, body, params, conn, {
-					table.name.id(): &Table{
-						...table
-					}
-				}, [])!
-			}
+			table = add_recursive_query_plan(mut plan, body, from_clause, from_clause.body,
+				params, mut conn, filter)!
 		}
 	}
 
 	return plan, table
+}
+
+// add_recursive_query_plan adds the operations that read a <query name> of a WITH
+// clause to plan, and returns the table of its columns.
+//
+// This is a separate function to keep the stack frame of
+// create_select_plan_without_join small (see add_order_plan).
+fn add_recursive_query_plan(mut plan Plan, body QuerySpecification, from_clause TablePrimary, reference RecursiveQueryReference, params map[string]Value, mut conn Connection, filter bool) !Table {
+	// A query of the same stratum reads the previous iteration. All
+	// other queries read the result of the query, like a derived table
+	// when it is not recursive.
+	working := reference.working()
+	mut correlation := from_clause.correlation
+	if correlation.columns.len == 0 {
+		correlation = Correlation{
+			...correlation
+			columns: reference.query.columns
+		}
+	}
+	mut subplan := if working {
+		working_table_plan(reference.query, mut conn)!
+	} else {
+		next_value_not_allowed := conn.next_value_not_allowed
+		if next_value_not_allowed == '' {
+			conn.next_value_not_allowed = 'a WITH query'
+		}
+		in_derived_table := conn.in_derived_table
+		conn.in_derived_table = true
+		defer {
+			conn.next_value_not_allowed = next_value_not_allowed
+			conn.in_derived_table = in_derived_table
+		}
+
+		if reference.query.recursive {
+			recursive_query_plan(reference.query, params, mut conn)!
+		} else {
+			create_query_expression_plan(reference.query.query, params, mut
+				conn, correlation)!
+		}
+	}
+	if !working {
+		subplan.with_result = conn.with_results[from_clause.with_query] or {
+			unsafe { nil }
+		}
+	}
+	table := add_correlation_plan(mut plan, correlation.name, subplan, correlation,
+		params, mut conn)!
+
+	if filter {
+		add_where_plan(mut plan, body, params, conn, {
+			table.name.id(): &Table{
+				...table
+			}
+		}, [])!
+	}
+
+	return table
 }
 
 // is_same_range_variable returns true if one name is a table, and the other
@@ -1697,20 +1709,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	// (which belong to the query expression) remove some of the rows.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, General Rules, 1.a
-	mut next_value_exprs := []ValueExpression{}
-	if stmt.body is QuerySpecification && (stmt.fetch != none || stmt.offset != none) {
-		for expr in new_expr_operation(mut conn, params, stmt.body.exprs, tables)!.exprs {
-			mut c := Compiler{
-				conn:   conn
-				params: params
-				tables: tables
-			}
-			expr.expr.compile(mut c)!
-			if c.uses_next_value {
-				next_value_exprs << expr.expr
-			}
-		}
-	}
+	next_value_exprs := limited_next_value_exprs(stmt, tables, params, mut conn)!
 	if next_value_exprs.len > 0 {
 		plan.operations << &SequenceValuesOperation{
 			params:  params
@@ -1721,72 +1720,10 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		}
 	}
 
-	mut sort_key_names := map[string][]ValueExpression{}
-	if stmt.order.len > 0 {
-		// vsql calculates the expressions only when it compares rows. Thus, it
-		// compiles them here to find errors (such as an ambiguous column) also
-		// when there are no rows.
-		mut c := Compiler{
-			conn:   conn
-			params: params
-			tables: tables
-			clause: .order_by
-		}
-		result_columns := if stmt.body is QuerySpecification {
-			new_expr_operation(mut conn, params, stmt.body.exprs, tables)!.columns()
-		} else {
-			plan.columns()
-		}
-		c.set_grouping_columns(stmt.body)!
-		mut order := []SortSpecification{}
-		c.set_result_columns(stmt.body, result_columns)!
-		for spec in stmt.order {
-			c.set_distinct_columns(stmt.body, spec.expr)!
-
-			// vsql can calculate an aggregate function only for the groups of
-			// its query.
-			//
-			// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
-			compiled := spec.expr.compile(mut c)!
-			check_ordering_operand(mut conn, compiled.typ, '${spec.expr.pstr(params)} in ORDER BY')!
-			check_no_aggregate(compiled.contains_agg && !(stmt.body is QuerySpecification
-				&& plan.operations.any(it is GroupOperation)), 'ORDER BY unless the query is grouped')!
-
-			order << SortSpecification{
-				expr:        spec.expr
-				is_asc:      spec.is_asc
-				nulls_first: spec.nulls_first
-			}
-		}
-
-		sort_key_names = c.result_columns.clone()
-		for mut operation in plan.operations {
-			if mut operation is GroupOperation {
-				operation.sort_keys = order
-				operation.result_columns = c.result_columns.clone()
-			}
-		}
-
-		// If next_value_exprs is not empty, vsql got the values of the sort
-		// keys above, with the other items of the select list.
-		if c.next_value_sort_keys.len > 0 && next_value_exprs.len == 0 {
-			plan.operations << &SequenceValuesOperation{
-				params:  params
-				exprs:   c.next_value_sort_keys
-				columns: plan.columns()
-				tables:  tables
-				conn:    conn
-			}
-		}
-
-		// The rows can already be in order, when vsql reads them with a key.
-		if c.next_value_sort_keys.len > 0 || stmt.body !is QuerySpecification
-			|| !use_key_order(mut plan, order, c.result_columns, params, mut conn) {
-			plan.operations << new_order_operation(order, params, conn, plan.columns(),
-				tables, c.result_columns)
-		} else {
-			plan.add_optimization(0, key_order_optimization(plan.operations[0]))
-		}
+	sort_key_names := if stmt.order.len > 0 {
+		add_order_plan(mut plan, stmt, tables, next_value_exprs, params, mut conn)!
+	} else {
+		map[string][]ValueExpression{}
 	}
 
 	if stmt.fetch != none || stmt.offset != none {
@@ -1818,6 +1755,107 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	}
 
 	return plan
+}
+
+// limited_next_value_exprs returns the expressions of the select list that have a
+// NEXT VALUE FOR, if stmt has an OFFSET or a FETCH.
+//
+// create_query_expression_plan calls it after it plans the body. It is a
+// separate function so that its variables are not on the stack while vsql plans
+// the body (see add_order_plan).
+fn limited_next_value_exprs(stmt QueryExpression, tables map[string]&Table, params map[string]Value, mut conn Connection) ![]ValueExpression {
+	mut next_value_exprs := []ValueExpression{}
+	if stmt.body is QuerySpecification && (stmt.fetch != none || stmt.offset != none) {
+		for expr in new_expr_operation(mut conn, params, stmt.body.exprs, tables)!.exprs {
+			mut c := Compiler{
+				conn:   conn
+				params: params
+				tables: tables
+			}
+			expr.expr.compile(mut c)!
+			if c.uses_next_value {
+				next_value_exprs << expr.expr
+			}
+		}
+	}
+
+	return next_value_exprs
+}
+
+// add_order_plan adds the operations for the ORDER BY of stmt to plan. It returns
+// the expression for each column name of the result that a sort key can use.
+//
+// This is a separate function to keep the stack frame of
+// create_query_expression_plan small. A build without optimization reserves
+// stack for every variable of a function. A thread on macOS has only 512 KB of
+// stack, and a query with a join needed almost all of it (#2519).
+fn add_order_plan(mut plan Plan, stmt QueryExpression, tables map[string]&Table, next_value_exprs []ValueExpression, params map[string]Value, mut conn Connection) !map[string][]ValueExpression {
+	// vsql calculates the expressions only when it compares rows. Thus, it
+	// compiles them here to find errors (such as an ambiguous column) also
+	// when there are no rows.
+	mut c := Compiler{
+		conn:   conn
+		params: params
+		tables: tables
+		clause: .order_by
+	}
+	result_columns := if stmt.body is QuerySpecification {
+		new_expr_operation(mut conn, params, stmt.body.exprs, tables)!.columns()
+	} else {
+		plan.columns()
+	}
+	c.set_grouping_columns(stmt.body)!
+	mut order := []SortSpecification{}
+	c.set_result_columns(stmt.body, result_columns)!
+	for spec in stmt.order {
+		c.set_distinct_columns(stmt.body, spec.expr)!
+
+		// vsql can calculate an aggregate function only for the groups of
+		// its query.
+		//
+		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
+		compiled := spec.expr.compile(mut c)!
+		check_ordering_operand(mut conn, compiled.typ, '${spec.expr.pstr(params)} in ORDER BY')!
+		check_no_aggregate(compiled.contains_agg && !(stmt.body is QuerySpecification
+			&& plan.operations.any(it is GroupOperation)), 'ORDER BY unless the query is grouped')!
+
+		order << SortSpecification{
+			expr:        spec.expr
+			is_asc:      spec.is_asc
+			nulls_first: spec.nulls_first
+		}
+	}
+
+	sort_key_names := c.result_columns.clone()
+	for mut operation in plan.operations {
+		if mut operation is GroupOperation {
+			operation.sort_keys = order
+			operation.result_columns = c.result_columns.clone()
+		}
+	}
+
+	// If next_value_exprs is not empty, vsql got the values of the sort
+	// keys above, with the other items of the select list.
+	if c.next_value_sort_keys.len > 0 && next_value_exprs.len == 0 {
+		plan.operations << &SequenceValuesOperation{
+			params:  params
+			exprs:   c.next_value_sort_keys
+			columns: plan.columns()
+			tables:  tables
+			conn:    conn
+		}
+	}
+
+	// The rows can already be in order, when vsql reads them with a key.
+	if c.next_value_sort_keys.len > 0 || stmt.body !is QuerySpecification
+		|| !use_key_order(mut plan, order, c.result_columns, params, mut conn) {
+		plan.operations << new_order_operation(order, params, conn, plan.columns(),
+			tables, c.result_columns)
+	} else {
+		plan.add_optimization(0, key_order_optimization(plan.operations[0]))
+	}
+
+	return sort_key_names
 }
 
 // A Plan is the list of operations of a query, DELETE or UPDATE. It has the

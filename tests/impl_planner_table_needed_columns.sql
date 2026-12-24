@@ -25,6 +25,44 @@ SELECT step, operator, actual_pages_read FROM vsql.last_explain;
 -- STEP: 3 OPERATOR: SORT ACTUAL_PAGES_READ: 0
 -- STEP: 4 OPERATOR: PROJECT ACTUAL_PAGES_READ: 0
 
+-- # A WHERE before the aggregate is streamed, and the table also reads only
+-- # the columns that the WHERE and the aggregate use (#2520).
+SELECT COUNT(*) AS n FROM mixes WHERE notes IS NOT NULL;
+SELECT step, operator, actual_pages_read FROM vsql.last_explain;
+SELECT COUNT(*) AS n FROM mixes WHERE size > 10;
+SELECT step, operator, actual_pages_read FROM vsql.last_explain;
+-- N: 3
+-- STEP: 1 OPERATOR: SCAN ACTUAL_PAGES_READ: 15
+-- STEP: 2 OPERATOR: FILTER ACTUAL_PAGES_READ: 0
+-- STEP: 3 OPERATOR: AGGREGATE ACTUAL_PAGES_READ: 0
+-- STEP: 4 OPERATOR: PROJECT ACTUAL_PAGES_READ: 0
+-- N: 2
+-- STEP: 1 OPERATOR: SCAN ACTUAL_PAGES_READ: 15
+-- STEP: 2 OPERATOR: FILTER ACTUAL_PAGES_READ: 0
+-- STEP: 3 OPERATOR: AGGREGATE ACTUAL_PAGES_READ: 0
+-- STEP: 4 OPERATOR: PROJECT ACTUAL_PAGES_READ: 0
+
+-- # IS [NOT] NULL of a column uses only the NULL flag of its large value, which
+-- # is in the row. vsql reads the large value when the query also uses the
+-- # value of the column (#2520).
+SELECT COUNT(*) AS n FROM mixes WHERE notes IS NOT NULL AND CHAR_LENGTH(notes) > 1;
+SELECT step, operator, actual_pages_read FROM vsql.last_explain WHERE step = 1;
+SELECT path, notes IS NULL AS no_notes FROM mixes WHERE (size, notes) IS NOT NULL ORDER BY path;
+SELECT step, operator, actual_pages_read FROM vsql.last_explain WHERE step = 1;
+SELECT path, CHAR_LENGTH(notes) AS c FROM mixes WHERE notes IS NULL OR notes IS NOT NULL ORDER BY path;
+SELECT step, operator, actual_pages_read FROM vsql.last_explain WHERE step = 1;
+-- N: 3
+-- STEP: 1 OPERATOR: SCAN ACTUAL_PAGES_READ: 172
+-- PATH: m1 NO_NOTES: FALSE
+-- PATH: m2 NO_NOTES: FALSE
+-- PATH: m3 NO_NOTES: FALSE
+-- STEP: 1 OPERATOR: SCAN ACTUAL_PAGES_READ: 15
+-- PATH: m1 C: 5000
+-- PATH: m2 C: 5000
+-- PATH: m3 C: 5000
+-- PATH: m4 C: NULL
+-- STEP: 1 OPERATOR: SCAN ACTUAL_PAGES_READ: 172
+
 -- # The large values are read when the query uses them.
 SELECT MAX(CHAR_LENGTH(notes)) AS longest FROM mixes;
 SELECT step, operator, actual_pages_read FROM vsql.last_explain;

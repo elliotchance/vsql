@@ -180,6 +180,9 @@ mut:
 	collect_columns    bool
 	collected_columns  map[string]bool
 	correlated_columns map[string][]string
+	// skip_null_tested is set while vsql collects the columns that are not only
+	// a column of an IS [NOT] NULL (see unloaded_columns).
+	skip_null_tested bool
 	// outer_columns are the collected columns that are outer references: a
 	// column of a query that contains the query (see collect_column).
 	outer_columns map[string]bool

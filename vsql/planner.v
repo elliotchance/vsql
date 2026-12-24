@@ -2179,8 +2179,57 @@ fn (o Plan) stop_enabled() bool {
 //
 // vsql compiled the expressions when it made the plan, so they compile again
 // without an error.
-fn (mut o Plan) needed_columns(mut table TableOperation, end int) ![]bool {
-	return used_columns(table.conn, table.table, o.operations[1..end])
+//
+// The select list can also be after the operations before end, such as after
+// the aggregate of "SELECT COUNT(*) FROM t WHERE x > 1". vsql then finds the
+// columns that all of the operations use.
+//
+// unloaded are the needed columns that vsql does not have to load when they are
+// a large value (see unloaded_columns).
+fn (mut o Plan) needed_columns(mut table TableOperation, end int) !([]bool, []bool) {
+	mut operations := o.operations[1..end]
+	mut needed := used_columns(table.conn, table.table, operations)!
+	if needed.len == 0 && end < o.operations.len {
+		operations = o.operations[1..]
+		needed = used_columns(table.conn, table.table, operations)!
+	}
+
+	return needed, unloaded_columns(table.conn, table.table, operations, needed)!
+}
+
+// unloaded_columns is true for each needed column that operations use only in
+// an IS [NOT] NULL, such as "WHERE notes IS NOT NULL". The row has the NULL
+// flag of a large value, so vsql does not have to read the large value (see
+// Storage.resolve_row). It is empty if there are no such columns.
+//
+// vsql collects the columns again without the columns of each IS [NOT] NULL
+// (see Connection.skip_null_tested). A CHARACTER LARGE OBJECT or BINARY LARGE
+// OBJECT is never loaded before it is used, so it is not one of them.
+fn unloaded_columns(connection &Connection, table Table, operations []PlanOperation, needed []bool) ![]bool {
+	if needed.len == 0 || !table.columns.any(it.typ.typ in [.is_varchar, .is_character, .is_varbinary,
+		.is_binary]) {
+		return []
+	}
+
+	// The operations compiled with all of the columns. Thus, they also
+	// compile without the columns of IS [NOT] NULL, and give the same number
+	// of columns.
+	mut conn := unsafe { connection }
+	conn.skip_null_tested = true
+	defer {
+		conn.skip_null_tested = false
+	}
+	valued := used_columns(connection, table, operations)!
+
+	mut result := []bool{len: needed.len}
+	for i, is_needed in needed {
+		result[i] = is_needed && !valued[i]
+	}
+	if true !in result {
+		return []
+	}
+
+	return result
 }
 
 // used_columns is true for each column of table that operations use. It is
@@ -2214,6 +2263,10 @@ fn collect_used_columns(connection &Connection, ids []string, operations []PlanO
 	outer_columns := conn.outer_columns.clone()
 	subquery_columns := conn.subquery_columns.clone()
 	warnings := conn.warnings.clone()
+	// The expressions of a subquery that runs can be compiled here. That must
+	// not change its scope, or the subquery does not keep its results (see
+	// run_subquery).
+	subquery_scopes := conn.subquery_scopes.clone()
 	conn.collect_columns = true
 	conn.collected_columns = map[string]bool{}
 	conn.outer_columns = map[string]bool{}
@@ -2224,6 +2277,7 @@ fn collect_used_columns(connection &Connection, ids []string, operations []PlanO
 		conn.outer_columns = outer_columns
 		conn.subquery_columns = subquery_columns
 		conn.warnings = warnings
+		conn.subquery_scopes = subquery_scopes
 	}
 
 	for operation in operations {
@@ -2716,8 +2770,13 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![
 
 	mut start := time.sys_mono_now()
 	mut catalog := table.conn.catalog_for(table.table_name)
-	needed := if table.needed.len > 0 { table.needed } else { o.needed_columns(mut table, end)! }
+	mut needed := table.needed.clone()
+	mut unloaded := []bool{}
+	if needed.len == 0 {
+		needed, unloaded = o.needed_columns(mut table, end)!
+	}
 	mut scanner := catalog.storage.scan_rows(table.table_name, needed, table.reverse)!
+	scanner.unloaded = unloaded
 	defer {
 		scanner.finish()
 	}

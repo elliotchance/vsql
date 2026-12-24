@@ -20,7 +20,17 @@ fn (e NullPredicate) pstr(params map[string]Value) string {
 }
 
 fn (e NullPredicate) compile(mut c Compiler) !BoundExpr {
+	// IS [NOT] NULL of only columns does not use their values (see
+	// unloaded_columns).
+	collected := if c.conn.skip_null_tested {
+		c.conn.collected_columns.clone()
+	} else {
+		map[string]bool{}
+	}
 	compiled := e.expr.compile_fields(mut c)!
+	if c.conn.skip_null_tested && compiled.all(it.data is ColumnRef) {
+		c.conn.collected_columns = collected.clone()
+	}
 
 	not := if e.not { 'NOT ' } else { '' }
 	return bound_expr('IS ${not}NULL', new_type('BOOLEAN', 0, 0), compiled, NullData{e.not},

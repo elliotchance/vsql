@@ -12,6 +12,7 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q101-05 DESCRIPTION: A constant condition is calculated one time. IS_ENABLED: YES
 -- CODE: Q101-06 DESCRIPTION: A CAST of a constant is calculated one time. IS_ENABLED: YES
 -- CODE: Q101-07 DESCRIPTION: A constant JSON value is calculated one time. IS_ENABLED: YES
+-- CODE: Q101-08 DESCRIPTION: A call of a DETERMINISTIC function that you created is calculated one time when its arguments are constants. IS_ENABLED: YES
 -- CODE: Q102 DESCRIPTION: Unused columns. IS_ENABLED: NULL
 -- CODE: Q102-01 DESCRIPTION: A view or derived table does not calculate a column that the query does not use. IS_ENABLED: YES
 -- CODE: Q103 DESCRIPTION: Subqueries. IS_ENABLED: NULL

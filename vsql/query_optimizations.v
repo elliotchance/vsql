@@ -36,6 +36,7 @@ const query_optimizations = [
 	QueryOptimization{optimization_constant_boolean, 'A constant condition is calculated one time.'},
 	QueryOptimization{optimization_constant_cast, 'A CAST of a constant is calculated one time.'},
 	QueryOptimization{optimization_constant_json, 'A constant JSON value is calculated one time.'},
+	QueryOptimization{optimization_constant_function, 'A call of a DETERMINISTIC function that you created is calculated one time when its arguments are constants.'},
 	QueryOptimization{'Q102', 'Unused columns.'},
 	QueryOptimization{optimization_unused_columns, 'A view or derived table does not calculate a column that the query does not use.'},
 	QueryOptimization{'Q103', 'Subqueries.'},
@@ -90,6 +91,7 @@ const optimization_constant_datetime = 'Q101-04'
 const optimization_constant_boolean = 'Q101-05'
 const optimization_constant_cast = 'Q101-06'
 const optimization_constant_json = 'Q101-07'
+const optimization_constant_function = 'Q101-08'
 const optimization_unused_columns = 'Q102-01'
 const optimization_subquery_once = 'Q103-01'
 const optimization_decorrelated_exists = 'Q103-02'
@@ -264,11 +266,15 @@ fn (e &BoundExpr) add_optimizations(mut codes []string) {
 }
 
 // constant_optimization is the code of the constant expression e, which vsql
-// calculated one time (see fold). A CAST has its own code. Each other
+// calculated one time (see fold). A CAST has its own code, and so does a call
+// of a function that is not built-in (see RoutineData.is_external). Each other
 // expression has the code of the type of its value.
 fn constant_optimization(e BoundExpr) string {
 	if e.eval_fn == eval_cast {
 		return optimization_constant_cast
+	}
+	if e.data is RoutineData && e.data.is_external {
+		return optimization_constant_function
 	}
 
 	return match e.typ.typ {

@@ -305,8 +305,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 			return_type: return_type
 		}, eval_routine)
 		// UPPER and LOWER can add a warning. fold adds it again for each row.
-		// vsql calls a function that create_function registered for each row.
-		constant: found_func.is_deterministic && !is_external && compiled_args.all(it.constant)
+		// vsql trusts the DETERMINISTIC of a function that create_function
+		// registered, so its call can be a constant too (see
+		// custom_function_folds).
+		constant: found_func.is_deterministic && compiled_args.all(it.constant)
+			&& (!is_external || c.conn.custom_function_folds())
 	}.fold(mut c))!
 }
 

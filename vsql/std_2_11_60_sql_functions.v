@@ -339,19 +339,35 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 
 	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
 
-	return bound_expr('', function.return_type, args, RoutineData{
-		func:         &Func{
-			...found_func
-		}
-		func_name:    e.function_name
-		arg_types:    arg_types
-		is_external:  true
-		return_type:  function.return_type
-		body:         &BoundExpr{
-			...body
-		}
-		sql_function: &SqlFunction{
-			...function
-		}
-	}, eval_routine)
+	// A call of a DETERMINISTIC function with constant arguments is a constant
+	// expression, which vsql calculates one time (see fold and
+	// custom_function_folds).
+	return BoundExpr{
+		...bound_expr('', function.return_type, args, RoutineData{
+			func:         &Func{
+				...found_func
+			}
+			func_name:    e.function_name
+			arg_types:    arg_types
+			is_external:  true
+			return_type:  function.return_type
+			body:         &BoundExpr{
+				...body
+			}
+			sql_function: &SqlFunction{
+				...function
+			}
+		}, eval_routine)
+		constant: function.is_deterministic && args.all(it.constant) && c.conn.custom_function_folds()
+	}.fold(mut c)
+}
+
+// custom_function_folds is true if a call of a DETERMINISTIC function that is
+// not built-in can be a constant expression (Q101-08). When the optimization
+// is off, the call is not a constant. Thus, an expression that contains it is
+// not a constant, and vsql calls the function for each row. This is different
+// from the other codes of Q101, because vsql cannot check the DETERMINISTIC of
+// a function that create_function registered.
+fn (conn &Connection) custom_function_folds() bool {
+	return conn.optimization_enabled(optimization_constant_function)
 }

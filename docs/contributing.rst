@@ -49,11 +49,9 @@ vernacular reports two types of problem:
 - A **warning** is a guess, such as a word that can be a noun or a verb. Read
   it, and change the comment if the warning is correct. Warnings do not fail
   the check.
-- An **error** fails the check (in CI too), unless ``vernacular.baseline`` has
-  it. The baseline has only the errors that are false positives (bugs of
-  vernacular). If you find a new false positive, add the line that the check
-  shows (without the line and column) to the baseline. Add a comment that
-  says why it is wrong.
+- An **error** fails the check (in CI too), so change the comment. If the error
+  is a false positive (a bug of vernacular), correct the bug in vernacular.
+  Then, change ``VERNACULAR_VERSION`` in ``.github/workflows/ci.yml``.
 
 ``libvsql/utest.h`` is not checked, because it is a copy of
 `utest.h <https://github.com/sheredom/utest.h>`_.

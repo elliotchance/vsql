@@ -252,8 +252,8 @@ UTEST_F(db, 6_19_exec_direct_invalid_ipd_datetime_precision) {
             SQL_SUCCESS);
 }
 
-/* The length of a character parameter must be more than 0 (zero) or NULL
- * TERMINATED. Thus, an empty string must end with a null character. */
+/* The length of a character parameter must be more than 0 (zero) or SQL_NTS.
+ * Thus, an empty string must end with a null character. */
 UTEST_F(db, 6_19_exec_direct_character_length) {
   SQLHDESC apd = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_PARAM_DESC);
   char s[] = "";

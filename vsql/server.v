@@ -500,7 +500,7 @@ fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) 
 				mut msg := conn.read_message()!
 				s.handle_extended(mut db, mut conn, mut extended, msg_type, mut msg)!
 			}
-			`X` { // Terminate
+			`X` { // The Terminate message
 				// Do not read the rest of the message, because the server
 				// disconnects.
 				break

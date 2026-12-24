@@ -6,6 +6,12 @@ Contributing
 This page is for the developers of vsql. Send bug reports and ideas as
 `GitHub issues <https://github.com/elliotchance/vsql/issues>`_.
 
+Before you change vsql, read
+`AGENTS.md <https://github.com/elliotchance/vsql/blob/main/AGENTS.md>`_. It has a
+checklist for each type of change (such as a function, a statement or an
+optimization), and the problems that reviews find most often. It is for people
+and for coding agents, which read it automatically.
+
 .. contents::
 
 Building from Source

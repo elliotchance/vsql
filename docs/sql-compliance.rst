@@ -17,8 +17,8 @@ vsql follows three of them. Each has its own page:
 
    * - :doc:`sql-compliance-9075-2`
      - The SQL language
-     - 138 of 163
-     - 150 of 408
+     - 143 of 163
+     - 208 of 408
 
    * - :doc:`sql-compliance-9075-3`
      - The C API
@@ -28,7 +28,7 @@ vsql follows three of them. Each has its own page:
    * - :doc:`sql-compliance-9075-11`
      - The tables that describe a database
      - 13 of 15
-     - 2 of 24
+     - 5 of 24
 
 The counts include subfeatures, and only count the ones that are fully
 supported. Part 3 is the SQL:2003 working draft (2003-09) and Part 11 is the

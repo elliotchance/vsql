@@ -42,8 +42,8 @@ struct SubqueryScope {
 	tables  map[string]&Table
 	context Identifier
 	// parameters is true when this is the scope of the parameters of a
-	// procedure (see SqlProcedure.plan) and not a query. Then row has their
-	// values, and a reference to one is a constant (see
+	// procedure (see SqlProcedure.enter_parameters) and not a query. Then row
+	// has their values, and a reference to one is a constant (see
 	// Identifier.compile_outer).
 	parameters bool
 	// grouping_columns is set when the subquery is in the select list (or

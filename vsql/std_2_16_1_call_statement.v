@@ -9,9 +9,8 @@ import time
 //     CALL raise(10)
 //
 // The arguments are assigned to the parameters of the procedure, and the body
-// of the procedure runs in the schema of the procedure. The result of CALL is
-// the result of the body, which is the first dynamic result set of the
-// procedure.
+// of the procedure runs in the schema of the procedure. CALL returns no result
+// set; the body inserts rows into SQL-data.
 //
 // vsql does not support named arguments (T521) or OUT and INOUT parameters
 // (T321 with SQLGetParamData, see #2413).
@@ -26,10 +25,10 @@ struct CallStatement {
 fn (stmt CallStatement) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// The body of a procedure is a query, so CALL reads.
-	conn.open_read_connection()!
+	// The body of a procedure is an INSERT, so CALL writes.
+	conn.open_write_connection()!
 	defer {
-		conn.release_read_connection()
+		conn.release_write_connection()
 	}
 
 	outer_running := conn.kept_plan_scope()
@@ -38,38 +37,13 @@ fn (stmt CallStatement) execute(mut conn Connection, params map[string]Value, el
 	}
 
 	procedure, args := stmt.prepare(mut conn, params)!
+	procedure.insert_body(mut conn, args)!
 
-	// The parameters are in scope while vsql plans and runs the body.
-	scope := conn.enter_parameters(procedure, args)
-	defer {
-		conn.leave_parameters(scope)
-	}
-
-	mut plan := procedure.plan_body(mut conn, unsafe { nil })!
-	conn.set_last_explain(plan)
-
-	// ISO/IEC 9075-2:2023, 16.1, <call statement>, General Rules, 1
-	rows := plan.execute([]Row{})!
-
-	return new_result(plan.columns(), rows, elapsed_parse, t.elapsed())
+	return new_result_msg('CALL', elapsed_parse, t.elapsed())
 }
 
-fn (stmt CallStatement) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
-	conn.open_read_connection()!
-	defer {
-		conn.release_read_connection()
-	}
-
-	procedure, args := stmt.prepare(mut conn, params)!
-	scope := conn.enter_parameters(procedure, args)
-	defer {
-		conn.leave_parameters(scope)
-	}
-
-	mut plan := procedure.plan_body(mut conn, unsafe { nil })!
-	conn.set_last_explain(plan)
-
-	return plan.explain(elapsed_parse, conn.cost_weights()!)
+fn (stmt CallStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
+	return sqlstate_42601('Cannot EXPLAIN CALL')
 }
 
 // prepare finds the procedure and evaluates the arguments of the call.
@@ -84,18 +58,6 @@ fn (stmt CallStatement) prepare(mut conn Connection, params map[string]Value) !(
 	}
 
 	return procedure, stmt.arguments(mut conn, procedure, params)!
-}
-
-// create_call_plan plans the body of the procedure that a CALL invokes, for
-// PreparedStmt.columns, which describes the result without running it.
-fn create_call_plan(stmt CallStatement, params map[string]Value, mut conn Connection) !Plan {
-	procedure, args := stmt.prepare(mut conn, params)!
-	scope := conn.enter_parameters(procedure, args)
-	defer {
-		conn.leave_parameters(scope)
-	}
-
-	return procedure.plan_body(mut conn, unsafe { nil })
 }
 
 // arguments compiles and evaluates the arguments of the call, and assigns each
@@ -141,8 +103,6 @@ fn (stmt CallStatement) arguments(mut conn Connection, procedure SqlProcedure, p
 fn (mut p Parser) call_statement() !Stmt {
 	p.expect(token_call)!
 	p.flag('T321')
-	// CALL returns the result of a query body (see V123-01).
-	p.flag(vsql_procedure_query_body)
 	name := new_function_identifier(p.routine_name()!)!
 	args := p.sql_argument_list()!
 	if any_dynamic_parameter(args) {

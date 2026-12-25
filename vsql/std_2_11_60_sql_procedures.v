@@ -6,18 +6,19 @@ import time
 //
 // This file contains CREATE PROCEDURE. An SQL procedure, such as:
 //
-//     CREATE PROCEDURE raise(x INTEGER) CONTAINS SQL SELECT x + 1
+//     CREATE PROCEDURE raise(x INTEGER) MODIFIES SQL DATA
+//       INSERT INTO raised (x) VALUES (x)
 //
 // is a part of the schema like a view, and the file has it (see SqlProcedure).
-// CALL executes its body with the arguments of the call (see CallStatement),
-// and returns the result of the body.
+// CALL executes its body with the arguments of the call (see CallStatement).
 //
-// The body of a procedure is an <SQL procedure statement>. vsql supports a
-// query (see schema_procedure), for the first dynamic result set (T321-04).
+// The body of a procedure is an <SQL procedure statement>. vsql supports one
+// INSERT (see schema_procedure), which changes SQL-data. Thus, the procedure
+// must be MODIFIES SQL DATA, and CALL returns no result set.
 //
 // A parameter of the body is a column of the table of the parameters of the
-// procedure (see enter_parameters). The table is in a scope around the query,
-// so a column of the query hides a parameter with the same name.
+// procedure (see enter_parameters). The table is in a scope around the body,
+// so a column of the body hides a parameter with the same name.
 //
 // vsql does not support overloading (Feature T321-02 is "User-defined stored
 // procedures with no overloading"), so a schema cannot have two procedures
@@ -36,26 +37,18 @@ struct SqlProcedure {
 	// the key and the definition of the procedure do not have it).
 	name       Identifier
 	parameters []SqlParameterDeclaration
-	// max_dynamic_result_sets is the <returned result sets characteristic>,
-	// or 0 without one (which is implicit).
-	max_dynamic_result_sets int
 	// body is the <SQL procedure statement>, as it was written.
 	body string
 	tid  u64
 }
 
-// bytes is the SQL of the procedure, which the file has. It is always CONTAINS
-// SQL, because that is the only SQL-data access that a procedure can have (see
-// new_sql_procedure).
+// bytes is the SQL of the procedure, which the file has. It is always
+// MODIFIES SQL DATA, because that is the only SQL-data access that a procedure
+// with an INSERT can have (see new_sql_procedure).
 fn (f SqlProcedure) bytes() []u8 {
 	parameters := f.parameters.map('${delimit_identifier(it.name)} ${it.typ}').join(', ')
-	result_sets := if f.max_dynamic_result_sets > 0 {
-		' DYNAMIC RESULT SETS ${f.max_dynamic_result_sets}'
-	} else {
-		''
-	}
 
-	return 'CREATE PROCEDURE ${f.name.storage_sql()}(${parameters}) CONTAINS SQL${result_sets} ${escape_definition_strings(f.body)}'.bytes()
+	return 'CREATE PROCEDURE ${f.name.storage_sql()}(${parameters}) MODIFIES SQL DATA ${escape_definition_strings(f.body)}'.bytes()
 }
 
 // new_sql_procedure_from_bytes reads a Procedure Object, which is only ever a
@@ -64,15 +57,14 @@ fn new_sql_procedure_from_bytes(data []u8, tid u64, catalog_name string) !SqlPro
 	stmt := parse_definition(data)! as SchemaProcedure
 
 	return SqlProcedure{
-		name:                    Identifier{
+		name:       Identifier{
 			catalog_name: catalog_name
 			schema_name:  stmt.name.schema_name
 			entity_name:  stmt.name.entity_name
 		}
-		parameters:              stmt.parameters
-		max_dynamic_result_sets: stmt.max_dynamic_result_sets
-		body:                    stmt.text
-		tid:                     tid
+		parameters: stmt.parameters
+		body:       stmt.text
+		tid:        tid
 	}
 }
 
@@ -89,15 +81,10 @@ fn (f SqlProcedure) routine_id() string {
 }
 
 // sql_procedure_usage returns the objects that the body of a procedure uses
-// (see ViewUsage). It returns none if vsql cannot plan the body.
+// (see ViewUsage). It returns none if vsql cannot check the body.
 fn (mut conn Connection) sql_procedure_usage(procedure SqlProcedure) ?ViewUsage {
 	mut usage := &ViewUsage{}
-	null_args := procedure.parameters.map(Value{ typ: it.typ, is_null: true })
-	scope := conn.enter_parameters(procedure, null_args)
-	defer {
-		conn.leave_parameters(scope)
-	}
-	procedure.plan_body(mut conn, usage) or { return none }
+	procedure.check_body(mut conn, usage) or { return none }
 
 	return *usage
 }
@@ -114,8 +101,8 @@ fn (f SqlProcedure) parameter_row(args []Value) Row {
 	return sql_routine_parameter_row(f.name, f.parameters, args)
 }
 
-// query_expression parses the body of the procedure again.
-fn (f SqlProcedure) query_expression() !QueryExpression {
+// insert_statement parses the body of the procedure again.
+fn (f SqlProcedure) insert_statement() !InsertStatement {
 	stmt := parse_definition(f.bytes())!
 
 	return (stmt as SchemaProcedure).body
@@ -123,7 +110,7 @@ fn (f SqlProcedure) query_expression() !QueryExpression {
 
 // enter_parameters enters the schema of the procedure and a scope with its
 // parameters, which have args. The caller must leave_parameters when the
-// statement (or the plan) ends.
+// statement ends.
 //
 // The parameters are columns of an outer scope of the body. Thus, a column of
 // the body hides a parameter with the same name. A qualified parameter (p.x) is
@@ -156,33 +143,30 @@ fn (mut conn Connection) leave_parameters(scope ViewScope) {
 // scope around its body. The scope has the values of the arguments, so a
 // reference to a parameter is a constant (see Identifier.compile_outer).
 
-// plan_body plans the body of the procedure, which the caller has entered (see
-// enter_parameters). vsql plans the body each time it calls the procedure, so
-// the plan of a call is not used by another call.
-//
-// usage gets the objects that the body uses, unless it is nil (see ViewUsage).
-fn (f SqlProcedure) plan_body(mut conn Connection, usage &ViewUsage) !Plan {
-	view_usage := conn.view_usage
-	conn.view_usage = usage
-	defer {
-		conn.view_usage = view_usage
-	}
-
-	return create_query_expression_plan(f.query_expression()!, map[string]Value{}, mut conn,
-		Correlation{})
-}
-
-// check_body checks the body of the procedure with null arguments, for CREATE
-// PROCEDURE. A parameter has the null value of its type, because only its type
-// matters to the plan.
-fn (f SqlProcedure) check_body(mut conn Connection) ! {
-	null_args := f.parameters.map(Value{ typ: it.typ, is_null: true })
-	scope := conn.enter_parameters(f, null_args)
+// check_body checks the body of the procedure without inserting any rows.
+// args are the values of the parameters: null values of their types for CREATE
+// PROCEDURE, and the values of the call for CALL. usage gets the objects that
+// the body uses, unless it is nil (see ViewUsage).
+fn (f SqlProcedure) check_body(mut conn Connection, usage &ViewUsage) ! {
+	scope := conn.enter_parameters(f, f.parameters.map(Value{ typ: it.typ, is_null: true }))
 	defer {
 		conn.leave_parameters(scope)
 	}
 
-	f.plan_body(mut conn, unsafe { nil })!
+	f.insert_statement()!.check_insert(mut conn, usage)!
+}
+
+// insert_body runs the body of the procedure with args, which are in scope
+// (see enter_parameters). The caller must have the write connection open.
+fn (f SqlProcedure) insert_body(mut conn Connection, args []Value) ! {
+	// The parameters are constants in the plan of the body, so the body is
+	// planned and run with the values of this call.
+	scope := conn.enter_parameters(f, args)
+	defer {
+		conn.leave_parameters(scope)
+	}
+
+	f.insert_statement()!.insert(mut conn, map[string]Value{})!
 }
 
 // A SchemaProcedure is a CREATE PROCEDURE. new_sql_procedure checks its
@@ -191,13 +175,9 @@ struct SchemaProcedure {
 	name            Identifier
 	parameters      []SqlParameterDeclaration
 	characteristics []RoutineCharacteristic
-	body            QueryExpression
+	body            InsertStatement
 	// text is the body as it was written, which the file has.
 	text string
-mut:
-	// max_dynamic_result_sets is the <returned result sets characteristic>,
-	// or 0 without one (which is implicit).
-	max_dynamic_result_sets int
 }
 
 // new_sql_procedure checks the Syntax Rules of a CREATE PROCEDURE, and returns
@@ -220,18 +200,15 @@ fn new_sql_procedure(spec SchemaProcedure) !SchemaProcedure {
 		return sqlstate_42601('CREATE PROCEDURE cannot have a <parameter style clause>')
 	}
 
-	// The body is an SQL statement, so it cannot be NO SQL. vsql does not
-	// support a procedure that can change SQL-data yet.
+	// The body is an INSERT, which changes SQL-data, so the SQL-data access
+	// indication must be MODIFIES SQL DATA.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.g, 9.m.ii and 23.d
 	access := characteristics[.sql_data_access] or {
-		return sqlstate_42601('CREATE PROCEDURE must have an <SQL-data access indication>, such as CONTAINS SQL')
+		return sqlstate_42601('CREATE PROCEDURE must have an <SQL-data access indication>, such as MODIFIES SQL DATA')
 	}
-	if access == 'NO SQL' {
-		return sqlstate_42601('a procedure with a query cannot be NO SQL')
-	}
-	if access != 'CONTAINS SQL' {
-		return sqlstate_0a000('${access} is not supported for CREATE PROCEDURE, only CONTAINS SQL')
+	if access != 'MODIFIES SQL DATA' {
+		return sqlstate_42601('a procedure with an INSERT must be MODIFIES SQL DATA, not ${access}')
 	}
 
 	if _ := characteristics[.specific] {
@@ -249,15 +226,6 @@ fn new_sql_procedure(spec SchemaProcedure) !SchemaProcedure {
 		return sqlstate_42601('CREATE PROCEDURE cannot have a <null-call clause>')
 	}
 
-	// vsql returns the result of the query body, so it supports one result
-	// set, and not a cursor in a procedure yet.
-	//
-	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.d
-	max_result_sets := (characteristics[.dynamic_result_sets] or { '0' }).int()
-	if max_result_sets > 1 {
-		return sqlstate_0a000('only DYNAMIC RESULT SETS 1 is supported')
-	}
-
 	// The body uses a parameter by its name.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 14
@@ -267,10 +235,7 @@ fn new_sql_procedure(spec SchemaProcedure) !SchemaProcedure {
 		}
 	}
 
-	mut procedure := spec
-	procedure.max_dynamic_result_sets = max_result_sets
-
-	return procedure
+	return spec
 }
 
 fn (stmt SchemaProcedure) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -311,14 +276,14 @@ fn (stmt SchemaProcedure) create(mut conn Connection) ! {
 	}
 
 	procedure := SqlProcedure{
-		name:                    name
-		parameters:              stmt.parameters
-		max_dynamic_result_sets: stmt.max_dynamic_result_sets
-		body:                    stmt.text
+		name:       name
+		parameters: stmt.parameters
+		body:       stmt.text
 	}
 
-	// The body is checked now, in the schema of the procedure.
-	procedure.check_body(mut conn)!
+	// The body is checked now, in the schema of the procedure, without
+	// inserting anything.
+	procedure.check_body(mut conn, unsafe { nil })!
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 3
 	catalog.storage.create_sql_procedure(procedure)!
@@ -396,18 +361,17 @@ fn (mut f Storage) delete_sql_procedure(procedure SqlProcedure) ! {
 
 // schema_procedure is CREATE PROCEDURE, such as:
 //
-//   CREATE PROCEDURE raise(x INTEGER) CONTAINS SQL SELECT x + 1
+//   CREATE PROCEDURE raise(x INTEGER) MODIFIES SQL DATA
+//     INSERT INTO raised (x) VALUES (x)
 //
-// The parameters are IN parameters (the mode can be omitted). The body is a
-// query, which is the first dynamic result set of the procedure.
+// The parameters are IN parameters (the mode can be omitted). The body is an
+// <insert statement>, which is an <SQL procedure statement> (13.4).
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
 fn (mut p Parser) schema_procedure() !Stmt {
 	p.expect(token_create)!
 	p.expect(token_procedure)!
 	p.flag('T321')
-	// The standard does not have a query body (see V123-01).
-	p.flag(vsql_procedure_query_body)
 
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	p.expect(token_operator_left_paren)!
@@ -420,11 +384,11 @@ fn (mut p Parser) schema_procedure() !Stmt {
 		p.expect(token_operator_right_paren)!
 	}
 	mut characteristics := []RoutineCharacteristic{}
-	for !is_procedure_body_start(p.peek()) {
+	for p.peek() != token_insert {
 		characteristics << p.routine_characteristic()!
 	}
 	first := p.pos
-	body := p.query_expression()!
+	body := p.insert_statement()! as InsertStatement
 
 	return Stmt(new_sql_procedure(SchemaProcedure{
 		name:            name
@@ -433,12 +397,6 @@ fn (mut p Parser) schema_procedure() !Stmt {
 		body:            body
 		text:            p.written_text(first, p.pos - 1)
 	})!)
-}
-
-// is_procedure_body_start is true for the first token of a query, which is the
-// body of a procedure that vsql supports.
-fn is_procedure_body_start(token int) bool {
-	return token in [token_select, token_values, token_table, token_with, token_operator_left_paren]
 }
 
 // procedure_parameter_declaration is an <SQL parameter declaration> of a

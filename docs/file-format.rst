@@ -1414,12 +1414,12 @@ procedure, as a ``CREATE PROCEDURE`` statement:
 
 .. code-block:: sql
 
-  CREATE PROCEDURE "PUBLIC"."RAISE"("X" INTEGER) CONTAINS SQL SELECT x + 1
+  CREATE PROCEDURE "PUBLIC"."ADD_ITEM"("X" INTEGER) MODIFIES SQL DATA INSERT INTO items (x) VALUES (x)
 
 It always has the names and types of the parameters (which are ``IN``
-parameters). The body is kept as it was written, the same as the query of a
-`View Object`_. Thus, its names are resolved again each time the procedure is
-read, in the schema of the procedure.
+parameters) and ``MODIFIES SQL DATA``. The ``INSERT`` is kept as it was written,
+the same as the query of a `View Object`_. Thus, its names are resolved again
+each time the procedure is read, in the schema of the procedure.
 
 Index Object
 ------------

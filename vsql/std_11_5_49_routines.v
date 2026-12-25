@@ -121,8 +121,10 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 //   INTERVAL_PRECISION are NULL.
 // - ROUTINE_DEFINITION is the body (Description, 11.a).
 // - EXTERNAL_NAME, EXTERNAL_LANGUAGE, PARAMETER_STYLE and IS_NULL_CALL are NULL.
-// - MAX_DYNAMIC_RESULT_SETS is the <returned result sets characteristic> of
-//   the procedure, or 0 without one.
+// - SQL_DATA_ACCESS is MODIFIES SQL DATA, the only SQL-data access that a
+//   procedure with an INSERT can have (see new_sql_procedure).
+// - MAX_DYNAMIC_RESULT_SETS is 0, because vsql does not support cursors in a
+//   procedure (11.60 SR 9.d).
 fn sql_procedure_routines_row(catalog_name string, procedure SqlProcedure) []Value {
 	func := Func{
 		name:        procedure.name.entity_name
@@ -144,10 +146,10 @@ fn sql_procedure_routines_row(catalog_name string, procedure SqlProcedure) []Val
 	values['EXTERNAL_NAME'] = null_varchar
 	values['EXTERNAL_LANGUAGE'] = null_varchar
 	values['PARAMETER_STYLE'] = null_varchar
-	values['SQL_DATA_ACCESS'] = new_varchar_value('CONTAINS SQL')
+	values['SQL_DATA_ACCESS'] = new_varchar_value('MODIFIES SQL DATA')
 	values['IS_NULL_CALL'] = null_varchar
 	values['SQL_PATH'] = new_varchar_value('${delimit_identifier(procedure.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
-	values['MAX_DYNAMIC_RESULT_SETS'] = new_integer_value(procedure.max_dynamic_result_sets)
+	values['MAX_DYNAMIC_RESULT_SETS'] = new_integer_value(0)
 	values['SECURITY_TYPE'] = null_varchar
 	for i, line in routines_columns().split_into_lines() {
 		if value := values[line.trim_space().all_before(' ')] {
@@ -426,7 +428,7 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 					return_type: Type{ typ: SQLType.is_varchar }
 				}
 				for row in parameters_view_rows(c.catalog_name, procedure.specific_name(),
-					func) {
+					func, []) {
 					mut parameter := row.clone()
 					parameter[1] = new_varchar_value(procedure.name.schema_name) // SPECIFIC_SCHEMA
 					t.next_values(parameter)

@@ -81,8 +81,9 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	if functions.len > 0 {
 		mut routines := functions.map(it.routine_id())
-		_, callers := conn.dependents(catalog, [], [], routines)!
+		_, callers, dependent_procedures := conn.dependents(catalog, [], [], routines)!
 		routines << callers.map(it.routine_id())
+		routines << dependent_procedures.map(it.routine_id())
 		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names)!
 	}
 

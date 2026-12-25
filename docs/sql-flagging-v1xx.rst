@@ -611,23 +611,3 @@ also replace a function that already exists.
 
    In standard SQL, ``DROP FUNCTION add_tax RESTRICT`` and then ``CREATE
    FUNCTION`` is the same, if no view or function calls ``add_tax``.
-
-V123: CREATE PROCEDURE
-----------------------
-
-The body of a procedure of the standard is an ``<SQL procedure statement>``,
-which does not give a result set directly: a procedure returns a result set
-with a cursor and ``DYNAMIC RESULT SETS``. vsql runs a query body and returns
-its result.
-
-**Conformance Rules**
-
-1. Without Feature V123-01, "a procedure with a query body", conforming SQL
-   language shall not contain a ``<schema procedure>`` whose ``<SQL routine
-   body>`` is a ``<query expression>``, and shall not contain a ``CALL`` of
-   such a procedure.
-
-   .. code-block:: sql
-
-      CREATE PROCEDURE add_one(x INTEGER) CONTAINS SQL SELECT x + 1;
-      CALL add_one(10);

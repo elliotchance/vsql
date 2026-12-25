@@ -27,11 +27,11 @@ const max_character_length = 10485760
 const max_binary_length = max_character_length
 
 // max_large_object_length is the maximum <large object length> of a CHARACTER
-// LARGE OBJECT or BINARY LARGE OBJECT (6.1 Syntax Rule 17). It is 1P - 1, so
-// the largest length with the multiplier T is 1023T (Feature T043). A row is
-// smaller than this, so the size of a row is the real limit of a value (see
-// max_row_size).
-const max_large_object_length = 1125899906842623
+// LARGE OBJECT or BINARY LARGE OBJECT (6.1 Syntax Rule 17). It is the maximum
+// i64, so the largest length with the multiplier P is 8191P (Feature T044). A
+// row is smaller than this, so the size of a row is the real limit of a value
+// (see max_row_size).
+const max_large_object_length = max_i64
 
 // default_large_object_length is the length of a large object without a
 // <large object length>, which is a size of 0 (6.1 Syntax Rule 10).
@@ -98,14 +98,14 @@ fn parse_type_with_length(name string, length string) !Type {
 
 // large_object_length is the numeric value of a <large object length> with a
 // <multiplier> of scale (see the multiplier grammar), as a string. A value
-// that is too large for an i64 becomes max_i64, which is also too large for all
+// that is too large for an i64 becomes max_u64, which is also too large for all
 // types (see parse_large_object_type).
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 11.b
 fn large_object_length(digits string, scale u64) string {
 	d := strconv.parse_uint(digits, 10, 64) or { max_u64 }
 	if d > u64(max_i64) / scale {
-		return max_i64.str()
+		return max_u64.str()
 	}
 
 	return (d * scale).str()
@@ -462,9 +462,9 @@ fn (mut p Parser) large_object_type(name string, is_character bool) !Type {
 
 // multiplier is the value of a <multiplier> (K, M, G, T or P), which it reads.
 // It is 0 if the next token is not a multiplier. The multiplier T is Feature
-// T043.
+// T043, and P is Feature T044.
 //
-// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 5
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 5 and 6
 fn (mut p Parser) multiplier() u64 {
 	multiplier := match p.peek() {
 		token_k { u64(1024) }
@@ -476,6 +476,9 @@ fn (mut p Parser) multiplier() u64 {
 	}
 	if multiplier == 1099511627776 {
 		p.flag('T043')
+	}
+	if multiplier == 1125899906842624 {
+		p.flag('T044')
 	}
 	p.pos++
 

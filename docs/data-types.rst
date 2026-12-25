@@ -93,8 +93,9 @@ in the ``INFORMATION_SCHEMA``):
     - ``CHAR LARGE OBJECT(n)``, ``CLOB(n)``,
       ``NATIONAL CHARACTER LARGE OBJECT(n)``, ``NCHAR LARGE OBJECT(n)``,
       ``NCLOB(n)``
-    - Length *n* from 1 to 1125899906842623 (2147483647 if it is not
-      specified), with an optional ``K``, ``M``, ``G`` or ``T`` multiplier.
+    - Length *n* from 1 to 9223372036854775807 (2147483647 if it is not
+      specified), with an optional ``K``, ``M``, ``G``, ``T`` or ``P``
+      multiplier.
     - Up to *n* characters
 
   * - ``BINARY(n)``
@@ -109,8 +110,9 @@ in the ``INFORMATION_SCHEMA``):
 
   * - ``BINARY LARGE OBJECT(n)``
     - ``BLOB(n)``
-    - Length *n* from 1 to 1125899906842623 (2147483647 if it is not
-      specified), with an optional ``K``, ``M``, ``G`` or ``T`` multiplier.
+    - Length *n* from 1 to 9223372036854775807 (2147483647 if it is not
+      specified), with an optional ``K``, ``M``, ``G``, ``T`` or ``P``
+      multiplier.
     - Up to *n* octets
 
   * - ``BOOLEAN``

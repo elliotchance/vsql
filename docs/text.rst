@@ -49,7 +49,7 @@ Text Types
     - See ``CHARACTER LARGE OBJECT(n)``.
     - Is an alias for ``CHARACTER LARGE OBJECT(n)``. [1]_
 
-The length *n* must be from 1 to 10485760 (or 1125899906842623 for a
+The length *n* must be from 1 to 10485760 (or 9223372036854775807 for a
 ``CHARACTER LARGE OBJECT``). It is the number of characters, but it can also be
 the number of octets (bytes of UTF-8), such as ``VARCHAR(10 OCTETS)`` or
 ``CLOB(1K OCTETS)``. ``VARCHAR(10 CHARACTERS)`` is the same as
@@ -60,9 +60,9 @@ octets, and a cast to it never cuts a character in half.
 A ``CHARACTER VARYING`` (or ``CHAR VARYING`` or ``VARCHAR``) without a length
 is a ``CHARACTER VARYING(10485760)``, the maximum length. The length of a
 ``CHARACTER LARGE OBJECT`` can have a multiplier: ``K`` (1024), ``M``
-(1048576), ``G`` (1073741824) or ``T`` (1099511627776), such as ``CLOB(2M)``.
-``P`` is also a multiplier, but it is always longer than the maximum. A
-``CHARACTER LARGE OBJECT`` without a length is a ``CHARACTER LARGE
+(1048576), ``G`` (1073741824), ``T`` (1099511627776) or ``P``
+(1125899906842624), such as ``CLOB(2M)``. A ``CHARACTER LARGE
+OBJECT`` without a length is a ``CHARACTER LARGE
 OBJECT(2147483647)``. A length that is longer than 2147483647 is shown as
 2147483647 in the ``INFORMATION_SCHEMA`` and in libvsql.
 

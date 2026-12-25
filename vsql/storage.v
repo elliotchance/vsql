@@ -699,6 +699,13 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	f.load_schema(catalog_name)!
 }
 
+// schema_object_prefixes are the key prefixes of the objects that a schema
+// has: tables (T), schemas (S), indexes (N), views (W), statistics (A),
+// collations (O) and functions (K). A transaction that changes one of them
+// must load the schema again (see RollbackStatement.execute and
+// CatalogConnection.rollback_to).
+const schema_object_prefixes = [`T`, `S`, `N`, `W`, `A`, `O`, `K`]
+
 // load_schema reads the tables, schemas and indexes that the current
 // transaction can see from the file.
 fn (mut f Storage) load_schema(catalog_name string) ! {

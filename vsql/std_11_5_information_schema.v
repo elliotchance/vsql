@@ -149,7 +149,8 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		fn [c] (mut t VirtualTable) ! {
 			for table in c.information_schema_tables(mut t.conn)! {
 				for i, column in table.columns {
-					t.next_values(columns_view_row(c.catalog_name, table, i, column))
+					t.next_values(columns_view_row(c.catalog_name, table, i, column,
+						c.storage.distinct_types.values()))
 				}
 			}
 			t.done()
@@ -345,6 +346,8 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	catalog.register_schemata_view()!
 	catalog.register_sequences_view()!
 	catalog.register_translations_view()!
+	catalog.register_domains_view()!
+	catalog.register_user_defined_types_view()!
 	catalog.register_views_view()!
 	catalog.register_view_usage_views()!
 
@@ -614,8 +617,9 @@ fn is_known_not_nullable(table Table, column Column) bool {
 // - The columns of the query of a view describe the columns of the view
 //   (Description, 1.b, see view_table). The views of the INFORMATION_SCHEMA
 //   describe themselves.
-// - There are no domains (F251) or typed tables (S081), so the domain is NULL
-//   and IS_SELF_REFERENCING is NO (Description, 5 and 9).
+// - The domain is the domain that the column was defined with, if any (F251).
+//   There are no typed tables (S081), so IS_SELF_REFERENCING is NO
+//   (Description, 5 and 9).
 // - A column is known not nullable if it is NOT NULL, a part of the PRIMARY
 //   KEY, or has a CHECK that is exactly "c IS NOT NULL" (Description, 8, see
 //   is_known_not_nullable).
@@ -628,7 +632,7 @@ fn is_known_not_nullable(table Table, column Column) bool {
 // All of the columns are accessible, because there are no privileges (#732).
 // Thus, the view has all of the columns of the catalog (ISO/IEC 9075-11:2006,
 // 5.21, COLUMNS view).
-fn columns_view_row(catalog_name string, table Table, i int, column Column) []Value {
+fn columns_view_row(catalog_name string, table Table, i int, column Column, distinct_types []DistinctType) []Value {
 	column_name := column.name.sub_entity_name
 	mut row := [
 		new_varchar_value(catalog_name), // TABLE_CATALOG
@@ -640,13 +644,23 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 		yes_or_no(!is_known_not_nullable(table, column)), // IS_NULLABLE
 	]
 	row << data_type_descriptor(catalog_name, column.typ)
+	domain := column.domain_name
+	has_domain := domain.entity_name != ''
+	distinct := find_distinct_type(distinct_types, column.typ.distinct_name) or {
+		DistinctType{}
+	}
+	has_distinct := distinct.name.entity_name != ''
 	row << [
-		new_null_value(.is_varchar), // DOMAIN_CATALOG
-		new_null_value(.is_varchar), // DOMAIN_SCHEMA
-		new_null_value(.is_varchar), // DOMAIN_NAME
-		new_null_value(.is_varchar), // UDT_CATALOG
-		new_null_value(.is_varchar), // UDT_SCHEMA
-		new_null_value(.is_varchar), // UDT_NAME
+		optional_varchar_value(has_domain, if domain.catalog_name != '' {
+			domain.catalog_name
+		} else {
+			catalog_name
+		}), // DOMAIN_CATALOG
+		optional_varchar_value(has_domain, domain.schema_name), // DOMAIN_SCHEMA
+		optional_varchar_value(has_domain, domain.entity_name), // DOMAIN_NAME
+		optional_varchar_value(has_distinct, catalog_name), // UDT_CATALOG
+		optional_varchar_value(has_distinct, distinct.name.schema_name), // UDT_SCHEMA
+		optional_varchar_value(has_distinct, distinct.name.entity_name), // UDT_NAME
 		new_null_value(.is_varchar), // SCOPE_CATALOG
 		new_null_value(.is_varchar), // SCOPE_SCHEMA
 		new_null_value(.is_varchar), // SCOPE_NAME
@@ -925,6 +939,29 @@ fn column_default(column Column) Value {
 // types, reference types or user-defined types, so the other values are NULL
 // (Description, 4.d, 8, 9, 11 and 13).
 fn data_type_descriptor(catalog_name string, t Type) []Value {
+	// A distinct type is a user-defined type (S011): DATA_TYPE is
+	// USER-DEFINED, and the UDT_* fields of the view identify it. The source
+	// type is not in this descriptor.
+	if t.is_distinct() {
+		return [
+			new_varchar_value('USER-DEFINED'), // DATA_TYPE
+			new_null_value(.is_integer), // CHARACTER_MAXIMUM_LENGTH
+			new_null_value(.is_integer), // CHARACTER_OCTET_LENGTH
+			new_null_value(.is_integer), // NUMERIC_PRECISION
+			new_null_value(.is_integer), // NUMERIC_PRECISION_RADIX
+			new_null_value(.is_integer), // NUMERIC_SCALE
+			new_null_value(.is_integer), // DATETIME_PRECISION
+			new_null_value(.is_varchar), // INTERVAL_TYPE
+			new_null_value(.is_integer), // INTERVAL_PRECISION
+			new_null_value(.is_varchar), // CHARACTER_SET_CATALOG
+			new_null_value(.is_varchar), // CHARACTER_SET_SCHEMA
+			new_null_value(.is_varchar), // CHARACTER_SET_NAME
+			new_null_value(.is_varchar), // COLLATION_CATALOG
+			new_null_value(.is_varchar), // COLLATION_SCHEMA
+			new_null_value(.is_varchar), // COLLATION_NAME
+		]
+	}
+
 	mut data_type := t.typ.str()
 	mut character_maximum_length := ?int(none)
 	mut character_octet_length := ?int(none)

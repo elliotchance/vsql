@@ -10,9 +10,9 @@ SELECT * FROM information_schema.sql_features WHERE feature_id = 'E011' AND sub_
 SELECT feature_name, sub_feature_name, is_supported FROM information_schema.sql_features WHERE feature_id = 'F501' AND sub_feature_id = '01';
 -- FEATURE_NAME: Features and conformance views SUB_FEATURE_NAME: SQL_FEATURES view IS_SUPPORTED: YES
 
--- # A feature that isn't supported (a ❌ or ⭕) is NO.
+-- # A feature that is supported (a ✅) is YES.
 SELECT is_supported FROM information_schema.sql_features WHERE feature_id = 'S011' AND sub_feature_id = ' ';
--- IS_SUPPORTED: NO
+-- IS_SUPPORTED: YES
 
 -- # A feature that's in the pages of more than one part has one row for each
 -- # feature and subfeature.

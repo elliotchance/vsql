@@ -1074,6 +1074,16 @@ fn (mut p Parser) sequence_generator_name() !Identifier {
 	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
 }
 
+// domain_name is a <domain name>.
+fn (mut p Parser) domain_name() !Identifier {
+	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+}
+
+// distinct_type_name is the <user-defined type name> of a distinct type.
+fn (mut p Parser) distinct_type_name() !Identifier {
+	return new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
+}
+
 // cursor_name is a <cursor name>.
 fn (mut p Parser) cursor_name() !string {
 	return new_column_identifier(p.identifier()!.identifier)!.sub_entity_name

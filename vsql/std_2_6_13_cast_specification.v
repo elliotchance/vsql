@@ -142,6 +142,7 @@ fn eval_cast_null(mut conn Connection, e &BoundExpr, data Row, params map[string
 	}
 }
 
+// ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 3
 fn eval_cast(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := e.data as CastData
 	value := e.args[0].eval(mut conn, data, params)!
@@ -289,6 +290,28 @@ fn cast_kind(t SQLType) CastKind {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 7
 fn check_cast(from Type, to Type) ! {
+	// A cast to or from a distinct type is only the user-defined cast that its
+	// definition creates (S011). It is from the source type to the distinct
+	// type, and from the distinct type to the source type. A value's type can
+	// be a type that has the source type in its type precedence list, such as
+	// SMALLINT for INTEGER.
+	//
+	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 12
+	if to.is_distinct() && from.distinct_name != to.distinct_name {
+		if from.is_distinct() {
+			return sqlstate_42846(from, to)
+		}
+		source := to.without_distinct()
+		if implicit_cast_cost(from.typ, source.typ) == none {
+			return sqlstate_42846(from, to)
+		}
+	}
+	if from.is_distinct() && to.distinct_name != from.distinct_name {
+		source := from.without_distinct()
+		if to.typ != source.typ || to.size != source.size || to.scale != source.scale {
+			return sqlstate_42846(from, to)
+		}
+	}
 	from_kind := cast_kind(from.typ)
 	to_kind := cast_kind(to.typ)
 
@@ -550,7 +573,7 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	// so vsql flags it as V303-02.
 	//
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 1.b
-	target := p.collated_data_type(true)!
+	target := p.collated_data_type(true, true)!
 	if !target.collation.is_default() {
 		p.flag(vsql_cast_collate)
 	}

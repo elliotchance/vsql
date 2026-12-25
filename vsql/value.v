@@ -522,6 +522,14 @@ fn (v Value) pstr(_ map[string]Value) string {
 // literal returns the value as an SQL literal that gives the same value in a
 // statement, such as ``'it''s'`` or ``DATE '2022-06-30'``.
 pub fn (v Value) literal() string {
+	// A literal of a distinct type is a cast of the literal of its source type.
+	// A value of the source type is not a value of the distinct type (S011).
+	if v.typ.is_distinct() {
+		return 'CAST(${Value{
+			...v
+			typ: v.typ.without_distinct()
+		}.literal()} AS ${v.typ.distinct_name})'
+	}
 	if v.is_null {
 		return 'NULL'
 	}

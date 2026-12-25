@@ -442,7 +442,7 @@ fn set_function_type(name string, t Type) Type {
 	// ANY and SOME are a BOOLEAN, like their argument (SR 7.e). AVG of an
 	// approximate numeric also has the type of its argument, because it needs
 	// only at least the same precision (SR 7.g.iv).
-	return Type{ typ: t.typ, size: t.size, scale: t.scale, collation: t.collation }
+	return Type{ typ: t.typ, size: t.size, scale: t.scale, collation: t.collation, distinct_name: t.distinct_name }
 }
 
 // eval_set_function returns the result of the general set function (such as

@@ -157,10 +157,10 @@
 6.24/DE/3                n/a          - - domains (F251)
 6.24/DE/4                n/a          - - domains (F251)
 # 6.25, DOMAINS base table
-6.25                     n/a          - - domains (F251)
-6.25/DE/1                n/a          - - domains (F251)
-6.25/DE/2                n/a          - - domains (F251)
-6.25/DE/3                n/a          - - domains (F251)
+6.25                     implemented  vsql/std_11_5_28_domains.v tests/std_2_11_34_domain_definition.sql
+6.25/DE/1                implemented  vsql/std_11_5_28_domains.v tests/std_2_11_34_domain_definition.sql
+6.25/DE/2                implemented  vsql/std_11_5_28_domains.v tests/std_2_11_34_domain_definition.sql the data type is described like the data type of a column
+6.25/DE/3                implemented  vsql/std_11_5_28_domains.v tests/std_2_11_34_domain_definition.sql
 # 6.26, ELEMENT_TYPES base table
 6.26                     n/a          - - arrays and multisets (S091, S271)
 6.26/DE/1                n/a          - - arrays and multisets (S091, S271)
@@ -487,7 +487,7 @@
 6.60/DE/3                n/a          - - user-defined types (S023)
 6.60/DE/4                n/a          - - user-defined types (S023)
 # 6.61, USER_DEFINED_TYPES base table
-6.61                     n/a          - - user-defined types (S023)
+6.61                     partial      vsql/std_11_5_72_user_defined_types.v tests/std_2_11_51_distinct_type.sql only distinct types (S011), not structured types (S023)
 6.61/DE/1                n/a          - - user-defined types (S023)
 6.61/DE/2                n/a          - - user-defined types (S023)
 6.61/DE/3                n/a          - - user-defined types (S023)

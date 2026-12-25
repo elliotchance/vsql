@@ -105,7 +105,13 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 		check_no_aggregate(compiled.any(it.contains_agg), 'VALUES')!
 
 		if i == 0 {
-			types = compiled.map(Type{ typ: it.typ.typ, size: it.typ.size, scale: it.typ.scale, collation: it.typ.collation })
+			types = compiled.map(Type{
+				typ:           it.typ.typ
+				size:          it.typ.size
+				scale:         it.typ.scale
+				collation:     it.typ.collation
+				distinct_name: it.typ.distinct_name
+			})
 			continue
 		}
 

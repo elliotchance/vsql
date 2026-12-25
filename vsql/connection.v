@@ -1279,8 +1279,10 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
+	catalog := conn.catalog()
 	stmt, explain, tokens, features, character_sets := parse_sql_all(sql_stmt,
-		conn.literal_character_set)!
+		conn.literal_character_set, catalog.storage.domains.values(),
+		catalog.storage.distinct_types.values(), conn.current_schema, conn.current_catalog)!
 	if sql_stmt.len <= statement_cache_max_length {
 		conn.plan_cache.next_id++
 	}
@@ -1305,7 +1307,9 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 // parse_sql parses a statement. It returns the statement, if it has EXPLAIN,
 // its tokens (without the EXPLAIN) and the features that it uses.
 fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
-	stmt, explain, tokens, features, _ := parse_sql_all(sql_stmt, '')!
+	domains := []Domain{}
+	distinct_types := []DistinctType{}
+	stmt, explain, tokens, features, _ := parse_sql_all(sql_stmt, '', domains, distinct_types, '', '')!
 
 	return stmt, explain, tokens, features
 }
@@ -1314,8 +1318,11 @@ fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
 // that are not in the INFORMATION_SCHEMA (see
 // Connection.check_character_sets). literal_character_set is the character
 // set of a <character string literal> without an introducer (see
-// tokenize_all).
-fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []Token, []string, []CharacterSetName) {
+// tokenize_all). domains and distinct_types are those of the catalog, so that
+// a data type can be a domain or a distinct type (see Parser.domains and
+// Parser.distinct_types). current_schema and current_catalog are the schema
+// and catalog of a name that does not have them.
+fn parse_sql_all(sql_stmt string, literal_character_set string, domains []Domain, distinct_types []DistinctType, current_schema string, current_catalog string) !(Stmt, bool, []Token, []string, []CharacterSetName) {
 	mut tokens, lexical_features, mut character_sets := tokenize_all(sql_stmt,
 		literal_character_set)!
 
@@ -1329,7 +1336,7 @@ fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []
 	}
 
 	stmt, mut features, parsed_character_sets := parse_statement_all(tokens, sql_stmt,
-		sql_stmt)!
+		sql_stmt, domains, distinct_types, current_schema, current_catalog)!
 	features << lexical_features
 	character_sets << parsed_character_sets
 	// EXPLAIN is possible only for a query, searched DELETE or searched
@@ -1355,23 +1362,39 @@ fn parse_tokens(tokens []Token, text string) !Stmt {
 	return stmt
 }
 
+// parse_tokens_with_types is parse_tokens with the domains and distinct types
+// of the catalog (see Parser.domains and Parser.distinct_types).
+fn parse_tokens_with_types(tokens []Token, text string, domains []Domain, distinct_types []DistinctType, current_schema string, current_catalog string) !Stmt {
+	stmt, _, _ := parse_statement_all(tokens, text, '', domains, distinct_types,
+		current_schema, current_catalog)!
+
+	return stmt
+}
+
 // parse_statement parses a statement, and also returns the features outside
 // of Core SQL that it uses (see flag). text is the text of the tokens. source
 // is also the text if a syntax error must say where it is (see
 // describe_syntax_error).
 fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string) {
-	stmt, features, _ := parse_statement_all(tokens, text, source)!
+	domains := []Domain{}
+	distinct_types := []DistinctType{}
+	stmt, features, _ := parse_statement_all(tokens, text, source, domains, distinct_types, '', '')!
 
 	return stmt, features
 }
 
 // parse_statement_all is parse_statement, and also returns the names of the
 // character sets that are not in the INFORMATION_SCHEMA (see
-// Connection.check_character_sets).
-fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []string, []CharacterSetName) {
+// Connection.check_character_sets). domains and distinct_types are those of the
+// catalog (see Parser.domains and Parser.distinct_types).
+fn parse_statement_all(tokens []Token, text string, source string, domains []Domain, distinct_types []DistinctType, current_schema string, current_catalog string) !(Stmt, []string, []CharacterSetName) {
 	mut p := Parser{
-		tokens: tokens
-		text:   text
+		tokens:          tokens
+		text:            text
+		domains:         domains
+		distinct_types:  distinct_types
+		current_schema:  current_schema
+		current_catalog: current_catalog
 	}
 	stmt := p.start() or {
 		if err is ParseUnhandled {
@@ -1523,6 +1546,14 @@ fn (mut conn Connection) catalog_for(ident Identifier) &CatalogConnection {
 	}
 }
 
+// domain returns the domain with a name, which can be unqualified.
+fn (mut conn Connection) domain(name Identifier) !Domain {
+	ident := conn.resolve_schema_identifier(name)!
+	catalog := conn.catalog_for(ident)
+
+	return catalog.storage.domain(ident)
+}
+
 // find_function_in finds the function that a call with a name and arguments
 // uses. A name without a schema (schema_name is empty) finds a standard
 // function first. Then it finds a function of the current schema, and then a
@@ -1606,6 +1637,11 @@ fn function_cost(f Func, arg_types []Type) ?int {
 
 	mut cost := 0
 	for i, t in arg_types {
+		// A distinct type has only the functions that are defined for it
+		// (S011). vsql defines the general set functions for every type.
+		if t.distinct_name != '' && !(f.is_agg && f.name in distinct_type_functions) {
+			return none
+		}
 		// All CHARACTER types are CHARACTER VARYING, and BINARY types are
 		// BINARY VARYING, for the argument and the parameter (so that a call
 		// can use a function with a CHARACTER parameter). vsql compares only
@@ -1902,6 +1938,32 @@ pub fn (mut conn CatalogConnection) sequences(schema string) ![]Sequence {
 	conn.storage.take_isolation_error()!
 
 	return sequences
+}
+
+// domains returns the domains in the provided schema. If the schema does not
+// exist, it returns an empty list.
+pub fn (mut conn CatalogConnection) domains(schema string) ![]Domain {
+	mut domains := []Domain{}
+	for _, domain in conn.storage.domains {
+		if domain.name.schema_name == schema {
+			domains << domain
+		}
+	}
+
+	return domains
+}
+
+// distinct_types returns the distinct types in the provided schema. If the
+// schema does not exist, it returns an empty list.
+pub fn (mut conn CatalogConnection) distinct_types(schema string) ![]DistinctType {
+	mut types := []DistinctType{}
+	for _, typ in conn.storage.distinct_types {
+		if typ.name.schema_name == schema {
+			types << typ
+		}
+	}
+
+	return types
 }
 
 // indexes returns the indexes (see CREATE INDEX) of the tables in the provided

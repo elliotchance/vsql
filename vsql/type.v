@@ -37,6 +37,32 @@ pub mut:
 	// a character set that CREATE CHARACTER SET created. It is empty if the
 	// type has no CHARACTER SET, which is UTF8.
 	character_set string
+	// distinct_name is the name of the distinct type (S011) as SQL, such as
+	// "PUBLIC"."EUROS", and empty for a predefined type. typ, size and scale
+	// are then the source type, which is how the value is stored. It is a
+	// string, not an Identifier, because a Type is copied with each value.
+	distinct_name string
+}
+
+// is_distinct is true for a distinct type (S011).
+fn (t Type) is_distinct() bool {
+	return t.distinct_name != ''
+}
+
+// named returns t as the distinct type with the name.
+fn (t Type) named(name Identifier) Type {
+	return Type{
+		...t
+		distinct_name: name.storage_sql()
+	}
+}
+
+// without_distinct returns t as its source type.
+fn (t Type) without_distinct() Type {
+	return Type{
+		...t
+		distinct_name: ''
+	}
 }
 
 // SQLType is the fundamental SQL type, without its size or precision.
@@ -442,6 +468,9 @@ fn (t Type) size_str() string {
 
 // str is the SQL representation, such as ``TIME(3) WITHOUT TIME ZONE``.
 pub fn (t Type) str() string {
+	if t.is_distinct() {
+		return t.distinct_name + if t.not_null { ' NOT NULL' } else { '' }
+	}
 	mut s := match t.typ {
 		.is_bigint {
 			'BIGINT'

@@ -11,9 +11,9 @@ SELECT * FROM information_schema.views WHERE table_name IN ('T', 'TABLES', 'VIEW
 SELECT COUNT(*) FROM information_schema.views;
 SELECT COUNT(*) FROM information_schema.tables WHERE table_type = 'VIEW';
 SELECT COUNT(*) FROM information_schema.tables t JOIN information_schema.views v ON t.table_name = v.table_name;
--- COL1: 46
--- COL1: 46
--- COL1: 46
+-- COL1: 48
+-- COL1: 48
+-- COL1: 48
 
 -- # A view made by CREATE VIEW has the text of its query, as it was written.
 -- # It can be updated and inserted into if it's simply updatable.

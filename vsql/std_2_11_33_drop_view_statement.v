@@ -39,7 +39,7 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 		return sqlstate_42p01('view', name.str()) // view does not exist
 	}
 
-	dependents := conn.dependent_views(catalog, [name.storage_id()], [])!
+	dependents := conn.dependent_views(catalog, [name.storage_id()], [], [])!
 	if dependents.len > 0 && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
@@ -53,15 +53,20 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 	return new_result_msg('DROP VIEW 1', elapsed_parse, t.elapsed())
 }
 
-// dependent_views returns the views of a catalog that use one of the tables or
-// views in tables, or one of the columns in columns (see dependents).
+// dependent_views returns the views of a catalog that use an object. The
+// objects are the tables or views in tables, the columns in columns, or the
+// casts in casts. A column is by its storage_id (see ViewUsage), and a cast is
+// by its name (see cast_name). It also returns the views that use those views,
+// and so on. A view that vsql cannot read does not use anything. vsql finds
+// the views before it drops anything, because it cannot read a view after the
+// objects that it uses are gone.
 //
 // A view that uses a different view depends on it (ISO/IEC 9075-1:2023, 6.3.4,
 // Descriptors), so a DROP of the used view also drops it. A DROP of a table or
 // of a column of a table does the same, because it revokes the privileges that
 // the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>).
-fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) ![]View {
-	views, _ := conn.dependents(catalog, tables, columns, [])!
+fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string, casts []string) ![]View {
+	views, _ := conn.dependents(catalog, tables, columns, [], casts)!
 
 	return views
 }

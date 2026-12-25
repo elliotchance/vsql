@@ -179,7 +179,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 13 of the file format. All versions of vsql can
+vsql reads and writes version 14 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -293,6 +293,12 @@ decreases the two versions, also if the file does not use the feature now.
       ignores the function, thus it can drop or change an object that the
       function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
+
+  * - 14
+    - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
+      raises the *Write Version* to 14. An older version would ignore the
+      cast, and would keep a table whose ``CHECK`` uses it with the built-in
+      ``CAST``.
 
 A `Free Page`_ does not need a newer version:
 
@@ -633,6 +639,9 @@ objects (see `Compatibility`_):
 
   * - ``X``
     - `Index Entry Object`_
+
+  * - ``Y``
+    - `Cast Object`_
 
 All objects have this layout. All parts other than the *Key* and the *Value*
 are metadata, which is 23 bytes in total:
@@ -1109,7 +1118,7 @@ Schema Objects
 
 vsql keeps the definition of each schema object as the SQL statement that
 creates it, the same as SQLite. The schema objects are schemas, collations,
-character sets, translations, sequences, tables, views, functions and
+character sets, translations, sequences, tables, views, functions, casts and
 indexes. When vsql opens the file, it parses the
 statements to make the schema in memory again.
 
@@ -1394,6 +1403,21 @@ result. It has ``RETURNS NULL ON NULL INPUT`` (after ``CONTAINS SQL``) when the
 function has it. vsql keeps the ``RETURN`` as it was written, the same as the
 query of a `View Object`_. Thus, vsql finds its names again each time that it
 reads the function, in the schema of the function.
+
+Cast Object
+-----------
+
+A Cast Object (has the ``Y`` prefix, followed by the source and target data
+types) contains a user-defined cast (see :doc:`create-cast`), as a ``CREATE
+CAST`` statement:
+
+.. code-block:: sql
+
+  CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH"
+
+The data types are written without a length or precision, because a cast uses
+every value of its type (``CHARACTER VARYING`` for ``CHARACTER VARYING(10)``).
+An interval keeps its qualifier.
 
 Index Object
 ------------

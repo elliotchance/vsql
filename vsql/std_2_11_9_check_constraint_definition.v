@@ -82,6 +82,26 @@ fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]st
 	return c.check_columns.keys()
 }
 
+// used_casts are the user-defined casts that the constraint uses (see
+// cast_name).
+fn (e CheckConstraintDefinition) used_casts(mut conn Connection, table Table) ![]string {
+	mut c := Compiler{
+		conn:              conn
+		params:            map[string]Value{}
+		tables:            {
+			table.name.id(): &Table{
+				...table
+			}
+		}
+		context:           table.name
+		clause:            .check_constraint
+		stored_definition: true
+	}
+	e.compile_with(mut c)!
+
+	return c.used_casts
+}
+
 fn (e CheckConstraintDefinition) compile_with(mut c Compiler) !BoundExpr {
 	compiled := e.search_condition.compile(mut c)!
 

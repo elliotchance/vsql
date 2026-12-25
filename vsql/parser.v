@@ -479,6 +479,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_translation {
 			return Stmt(p.transliteration_definition()!)
 		}
+		token_cast {
+			return p.user_defined_cast_definition()!
+		}
 		token_index, token_unique {
 			return p.create_index_statement()!
 		}
@@ -529,6 +532,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_translation {
 			return p.drop_transliteration_statement()!
+		}
+		token_cast {
+			return p.drop_user_defined_cast_statement()!
 		}
 		token_index {
 			return p.drop_index_statement()!

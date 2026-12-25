@@ -52,7 +52,7 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 		}
 	}
 
-	views, functions := conn.dependents(catalog, [], [], [function.routine_id()])!
+	views, functions := conn.dependents(catalog, [], [], [function.routine_id()], [])!
 	if (views.len > 0 || functions.len > 0) && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
@@ -91,6 +91,7 @@ fn (f SqlFunction) routine_id() string {
 // - A table or view in tables.
 // - A column in columns.
 // - A routine in routines.
+// - A user-defined cast in casts, by its name (see cast_name).
 //
 // It also returns the views and functions that use those views and functions,
 // and so on. A view or a function that vsql cannot compile does not use anything.
@@ -98,8 +99,9 @@ fn (f SqlFunction) routine_id() string {
 // after the objects that they use are gone.
 //
 // The body of a function cannot read a table, so only a function can depend
-// on a function. vsql reads the functions only when it drops a routine.
-fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string) !([]View, []SqlFunction) {
+// on a function. vsql reads the functions only when it drops a routine or a
+// cast.
+fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string, casts []string) !([]View, []SqlFunction) {
 	views := catalog.sorted_views()!
 	mut view_usages := map[string]ViewUsage{}
 	for view in views {
@@ -108,7 +110,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		}
 	}
 
-	functions := if routines.len > 0 {
+	functions := if routines.len > 0 || casts.len > 0 {
 		catalog.storage.all_sql_functions(catalog.catalog_name)!
 	} else {
 		[]SqlFunction{}
@@ -130,7 +132,8 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		for function in functions {
 			id := function.routine_id()
 			usage := function_usages[id] or { continue }
-			if id !in used_routines && usage.routines.any(it.storage_id() in used_routines) {
+			if id !in used_routines && (usage.routines.any(it.storage_id() in used_routines)
+				|| usage.casts.any(it in casts)) {
 				used_routines << id
 				dependent_functions << function
 				found = true
@@ -141,7 +144,8 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 			usage := view_usages[id] or { continue }
 			if id !in used && (usage.tables.any(it.storage_id() in used)
 				|| usage.columns.any(it.storage_id() in columns)
-				|| usage.routines.any(it.storage_id() in used_routines)) {
+				|| usage.routines.any(it.storage_id() in used_routines)
+				|| usage.casts.any(it in casts)) {
 				used << id
 				dependent_views << view
 				found = true

@@ -207,6 +207,8 @@ mut:
 	// routines are the routines that the query invokes. The schema_name is the
 	// schema of the routine, and the entity_name is its specific name.
 	routines []Identifier
+	// casts are the user-defined casts that the query uses (see cast_name).
+	casts []string
 	// correlations are the tables that a table with a correlation name (such
 	// as "t AS x (a, b)") reads, by the id of the correlation name. Thus, the
 	// columns of the correlation name are the columns of the table.
@@ -272,6 +274,14 @@ fn (mut u ViewUsage) add_routine(schema_name string, specific_name string) {
 	if !u.routines.any(it.storage_id() == routine.storage_id()) {
 		u.routines << routine
 		u.routines.sort_with_compare(compare_view_usage)
+	}
+}
+
+// add_cast adds a user-defined cast that the query uses (see cast_name).
+fn (mut u ViewUsage) add_cast(name string) {
+	if name !in u.casts {
+		u.casts << name
+		u.casts.sort()
 	}
 }
 

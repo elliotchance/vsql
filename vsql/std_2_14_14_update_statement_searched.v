@@ -213,7 +213,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			// Here, NULL is like a known value (but not in most comparisons).
 			// A change from a value that is not NULL to NULL is a change, and a
 			// NULL that stays NULL is not a change.
-			check_store_assignment(raw_value, table_column.typ)!
+			check_store_assignment(mut conn, raw_value, table_column.typ)!
 			column_id := if is_view {
 				table_column.name.id()
 			} else {
@@ -235,7 +235,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			}
 			if changed {
 				did_modify = true
-				row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
+				row2.data.set(column_id, assignment_cast(mut conn, 'for column ${column_name}', raw_value,
 					table_column.typ)!)
 			}
 		}
@@ -329,8 +329,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			c.default_value = table_column.default_value
 			c.identity = identity_of(table, table_column)
 			raw_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
-			check_store_assignment(raw_value, table_column.typ)!
-			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
+			check_store_assignment(mut conn, raw_value, table_column.typ)!
+			assignment_cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
 		}
 	}
 

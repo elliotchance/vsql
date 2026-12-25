@@ -90,6 +90,9 @@ mut:
 	// next_value_sort_keys are the select list items that a sort key refers to
 	// by name, and that use a NEXT VALUE FOR, see SequenceValuesOperation.
 	next_value_sort_keys []ValueExpression
+	// used_casts are the user-defined casts that the expression uses, for the
+	// dependencies of a CHECK constraint (see cast_name).
+	used_casts []string
 	// These fields are for a CHECK or a generation expression (see
 	// Clause.restriction):
 	//
@@ -569,6 +572,7 @@ type BoundData = AtTimeZoneData
 	| Type
 	| TypeofData
 	| UniqueData
+	| UserDefinedCastData
 	| Value
 	| bool
 

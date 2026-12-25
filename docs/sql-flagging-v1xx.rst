@@ -154,6 +154,24 @@ for how the language is flagged.
    * - ``V119-01``
      - ``DROP VIEW`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
 
+   * - ``V120``
+     - ``DROP CAST`` (see :doc:`create-cast`).
+
+   * - ``V120-01``
+     - ``DROP CAST`` without ``CASCADE`` or ``RESTRICT`` (it's ``RESTRICT``).
+
+   * - ``V121``
+     - ``CREATE CAST`` between predefined types (see :doc:`create-cast`).
+
+   * - ``V121-01``
+     - ``CREATE CAST`` between predefined types.
+
+   * - ``V121-02``
+     - ``CREATE CAST`` with ``AS IMPLICIT``.
+
+   * - ``V121-03``
+     - ``CREATE CAST`` with ``WITH FUNCTION`` and no parameter list.
+
    * - ``V122``
      - ``CREATE FUNCTION`` (see :doc:`create-function`).
 
@@ -591,6 +609,58 @@ The ``DROP VIEW`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
       DROP VIEW cheap_products;
 
    ``DROP VIEW cheap_products RESTRICT`` is the same in standard SQL.
+
+V120: DROP CAST
+---------------
+
+The ``DROP CAST`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
+``CASCADE`` isn't flagged with V120 (it needs F032).
+
+**Conformance Rules**
+
+1. Without Feature V120-01, "``DROP CAST`` without ``CASCADE`` or
+   ``RESTRICT`` (it's ``RESTRICT``)", conforming SQL language shall not contain
+   a ``<drop user-defined cast statement>`` that doesn't contain a
+   ``<drop behavior>``.
+
+   .. code-block:: sql
+
+      DROP CAST (CHARACTER VARYING AS INTEGER);
+
+   ``DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT`` is the same in
+   standard SQL.
+
+V121: CREATE CAST between predefined types
+------------------------------------------
+
+The standard requires a user-defined type for a cast (11.63 SR 4), but vsql has
+no user-defined types. The standard also has only ``[ AS ASSIGNMENT ]``, and
+``WITH`` has a ``<specific routine designator>``.
+
+**Conformance Rules**
+
+1. Without Feature V121-01, "``CREATE CAST`` between predefined types",
+   conforming SQL language shall not contain a ``<user-defined cast
+   definition>`` between predefined types.
+
+   .. code-block:: sql
+
+      CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
+
+2. Without Feature V121-02, "``AS IMPLICIT``", conforming SQL language shall
+   not contain ``AS IMPLICIT``.
+
+   .. code-block:: sql
+
+      CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH" AS IMPLICIT;
+
+3. Without Feature V121-03, "``WITH FUNCTION`` without a parameter list",
+   conforming SQL language shall not contain a ``<member name>`` without a
+   ``<data type list>``.
+
+   .. code-block:: sql
+
+      CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
 
 V122: CREATE FUNCTION
 ---------------------

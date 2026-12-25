@@ -415,10 +415,11 @@ them with that libvsql. ``make libvsql-c-test`` does not include
 ``libvsql/greeting_test.c``, because its libvsql has no extension.
 ``libvsql/extension_loader_test.v`` tests the extensions of a program that
 opens its connections with ``vsql.open_database``, such as the ``vsql``
-command. ``make libvsql-coverage`` also runs it. ``make extension-test`` builds
-``greeting.c`` as a shared library and runs ``libvsql/extension_loader_test.c``,
-which loads it with ``VSQLLoadExtension``. ``make libvsql-coverage`` runs this
-test too.
+command. ``make libvsql-coverage`` also runs it.
+
+``make extension-test`` builds ``greeting.c`` as a shared library and runs
+``libvsql/extension_loader_test.c``, which loads it with ``VSQLLoadExtension``.
+``make libvsql-coverage`` runs this test too.
 
 The tests use `utest.h <https://github.com/sheredom/utest.h>`_
 (``libvsql/utest.h``). Each test examines one case of a CLI routine. Its name

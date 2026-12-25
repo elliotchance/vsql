@@ -63,6 +63,9 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 			for function in c.storage.all_sql_functions(c.catalog_name)! {
 				t.next_values(sql_function_routines_row(c.catalog_name, function))
 			}
+			for procedure in c.storage.all_sql_procedures(c.catalog_name)! {
+				t.next_values(sql_procedure_routines_row(c.catalog_name, procedure))
+			}
 			for routine in t.conn.vsql_routines() {
 				t.next_values(routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
 					routine.func, routine.external))
@@ -110,6 +113,60 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 
 	return row
 }
+
+// sql_procedure_routines_row returns the row of the ROUTINES view for an SQL
+// procedure. It is the row of a function, but:
+//
+// - ROUTINE_TYPE is PROCEDURE, and there is no result type, so DATA_TYPE to
+//   INTERVAL_PRECISION are NULL.
+// - ROUTINE_DEFINITION is the body (Description, 11.a).
+// - EXTERNAL_NAME, EXTERNAL_LANGUAGE, PARAMETER_STYLE and IS_NULL_CALL are NULL.
+// - SQL_DATA_ACCESS is MODIFIES SQL DATA, the only SQL-data access that a
+//   procedure with an INSERT can have (see new_sql_procedure).
+// - MAX_DYNAMIC_RESULT_SETS is 0, because vsql does not support cursors in a
+//   procedure (11.60 SR 9.d).
+fn sql_procedure_routines_row(catalog_name string, procedure SqlProcedure) []Value {
+	func := Func{
+		name:        procedure.name.entity_name
+		arg_types:   procedure.parameters.map(it.typ)
+		arg_names:   procedure.parameters.map(it.name)
+		return_type: Type{ typ: SQLType.is_varchar }
+	}
+	mut row := routines_view_row(catalog_name, procedure.specific_name(), procedure.name.schema_name,
+		func, none)
+	null_varchar := new_null_value(.is_varchar)
+	mut values := map[string]Value{}
+	for column in routines_data_type_columns {
+		values[column] = null_varchar
+	}
+	values['SPECIFIC_SCHEMA'] = new_varchar_value(procedure.name.schema_name)
+	values['ROUTINE_TYPE'] = new_varchar_value('PROCEDURE')
+	values['ROUTINE_BODY'] = new_varchar_value('SQL')
+	values['ROUTINE_DEFINITION'] = new_varchar_value(procedure.body)
+	values['EXTERNAL_NAME'] = null_varchar
+	values['EXTERNAL_LANGUAGE'] = null_varchar
+	values['PARAMETER_STYLE'] = null_varchar
+	values['SQL_DATA_ACCESS'] = new_varchar_value('MODIFIES SQL DATA')
+	values['IS_NULL_CALL'] = null_varchar
+	values['SQL_PATH'] = new_varchar_value('${delimit_identifier(procedure.name.schema_name)}, ${delimit_identifier(vsql_schema_name)}')
+	values['MAX_DYNAMIC_RESULT_SETS'] = new_integer_value(0)
+	values['SECURITY_TYPE'] = null_varchar
+	for i, line in routines_columns().split_into_lines() {
+		if value := values[line.trim_space().all_before(' ')] {
+			row[i] = value
+		}
+	}
+
+	return row
+}
+
+// routines_data_type_columns are the columns of the ROUTINES view from
+// DATA_TYPE to INTERVAL_PRECISION, which describe the result of a function (see
+// routine_data_type). A procedure has no result, so they are NULL.
+const routines_data_type_columns = ['DATA_TYPE', 'CHARACTER_MAXIMUM_LENGTH', 'CHARACTER_OCTET_LENGTH',
+	'CHARACTER_SET_CATALOG', 'CHARACTER_SET_SCHEMA', 'CHARACTER_SET_NAME', 'COLLATION_CATALOG',
+	'COLLATION_SCHEMA', 'COLLATION_NAME', 'NUMERIC_PRECISION', 'NUMERIC_PRECISION_RADIX',
+	'NUMERIC_SCALE', 'DATETIME_PRECISION', 'INTERVAL_TYPE', 'INTERVAL_PRECISION']
 
 // routines_columns returns the columns of the ROUTINES view, which
 // VSQL.FUNCTIONS also has (see register_functions_views).
@@ -360,6 +417,20 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 					function.func(), []) {
 					mut parameter := row.clone()
 					parameter[1] = new_varchar_value(function.name.schema_name) // SPECIFIC_SCHEMA
+					t.next_values(parameter)
+				}
+			}
+			for procedure in c.storage.all_sql_procedures(c.catalog_name)! {
+				func := Func{
+					name:        procedure.name.entity_name
+					arg_types:   procedure.parameters.map(it.typ)
+					arg_names:   procedure.parameters.map(it.name)
+					return_type: Type{ typ: SQLType.is_varchar }
+				}
+				for row in parameters_view_rows(c.catalog_name, procedure.specific_name(),
+					func, []) {
+					mut parameter := row.clone()
+					parameter[1] = new_varchar_value(procedure.name.schema_name) // SPECIFIC_SCHEMA
 					t.next_values(parameter)
 				}
 			}

@@ -346,12 +346,131 @@ fn (stmt InsertStatement) check_override_clause(table Table, columns []Identifie
 	}
 }
 
+// check_insert checks the target table, its columns and the types of the values
+// of an INSERT, without writing any rows. CREATE PROCEDURE uses it to check the
+// body of a procedure. usage gets the objects that the INSERT uses, unless it
+// is nil (see ViewUsage).
+fn (stmt InsertStatement) check_insert(mut conn Connection, usage &ViewUsage) ! {
+	// A column can be in the list only one time.
+	//
+	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 8
+	mut insert_columns := map[string]bool{}
+	for column in stmt.columns {
+		if column.sub_entity_name in insert_columns {
+			return sqlstate_42601('column ${column.sub_entity_name} is specified more than once')
+		}
+		insert_columns[column.sub_entity_name] = true
+	}
+
+	view_usage := conn.view_usage
+	conn.view_usage = usage
+	defer {
+		conn.view_usage = view_usage
+	}
+
+	// The target is a table or an updatable view. The target and its columns
+	// are dependencies of the body.
+	target_name := conn.resolve_target_identifier(stmt.table_name)!
+	if !isnil(usage) {
+		usage.add_table(target_name)
+	}
+	target, is_view := conn.view_target(stmt.table_name, map[string]Value{})!
+	mut table_name := target_name
+	mut table := Table{}
+	mut columns := []Identifier{}
+	if is_view {
+		view_columns := if stmt.columns.len > 0 {
+			stmt.columns.map(it.sub_entity_name)
+		} else {
+			target.view.columns
+		}
+		for column in view_columns {
+			base := target.base_column(column)!
+			if !isnil(usage) {
+				usage.add_column(target_name, column)
+				usage.add_column(target.table, base)
+			}
+			columns << Identifier{
+				sub_entity_name: base
+			}
+		}
+		table_name = target.table
+		table = conn.catalog_for(target.table).storage.table(target.table.storage_id())
+	} else {
+		table = conn.catalog_for(table_name).storage.table(table_name.storage_id())
+		columns = if stmt.columns.len > 0 { stmt.columns } else { table.columns.map(it.name) }
+	}
+	for column in columns {
+		table.column(column.sub_entity_name)!
+		if !isnil(usage) {
+			usage.add_column(table_name, column.sub_entity_name)
+		}
+	}
+	stmt.check_override_clause(table, columns)!
+
+	// Check the types of the values without evaluating constraints or writing
+	// anything.
+	if query := stmt.query {
+		mut plan := create_plan(query, map[string]Value{}, mut conn)!
+		query_columns := plan.columns()
+		check_insert_degree(columns.len, query_columns.len)!
+		for i, column in columns {
+			table_column := table.column(column.sub_entity_name)!
+			if identity := table_column.identity {
+				if identity.always && stmt.overriding == '' {
+					return sqlstate_428c9(column.sub_entity_name)
+				}
+			}
+			check_assignable(query_columns[i].typ, table_column.typ)!
+		}
+	} else if !stmt.from_default {
+		for values in stmt.values {
+			stmt.check_insert_values(mut conn, table, columns, row_elements(values))!
+		}
+	}
+}
+
+fn (stmt InsertStatement) check_insert_values(mut conn Connection, table Table, columns []Identifier, values []ContextuallyTypedRowValueConstructorElement) ! {
+	check_insert_degree(columns.len, values.len)!
+	for i, column in columns {
+		table_column := table.column(column.sub_entity_name)!
+		if table_column.generated != none {
+			if stmt.query == none && !is_default_specification(values[i]) {
+				return sqlstate_428c9(column.sub_entity_name)
+			}
+			continue
+		}
+		mut value := values[i]
+		if identity := table_column.identity {
+			if identity.always && stmt.overriding == '' && !is_default_specification(value) {
+				return sqlstate_428c9(column.sub_entity_name)
+			}
+			if stmt.overriding == 'USER' {
+				value = ContextuallyTypedValueSpecification(DefaultSpecification{})
+			}
+		}
+		checked_insert_value(mut conn, map[string]Value{}, table, table_column, value)!
+	}
+}
+
 // insert_value returns the value to keep in a column of the table. The element
 // can be DEFAULT. The type of the value is the type of the column.
 //
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 14 and 16
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.c
 fn insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement) !Value {
+	column_name := column.name.sub_entity_name
+	value := checked_insert_value(mut conn, params, table, column, element)!
+	if value.is_null && column.not_null {
+		return sqlstate_23502(table, column_name)
+	}
+
+	return value
+}
+
+// checked_insert_value compiles and casts an element of VALUES to the type of
+// column. It does not check whether the value is NULL in a NOT NULL column.
+fn checked_insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement) !Value {
 	column_name := column.name.sub_entity_name
 	mut c := Compiler{
 		conn:          conn
@@ -371,13 +490,7 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 	raw_value := compiled.eval(mut conn, Row{}, params)!
 
 	check_store_assignment(raw_value, column.typ)!
-	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
-
-	if value.is_null && column.not_null {
-		return sqlstate_23502(table, column_name)
-	}
-
-	return value
+	return cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
 }
 
 fn (stmt InsertStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

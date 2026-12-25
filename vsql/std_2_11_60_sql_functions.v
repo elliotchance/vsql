@@ -106,13 +106,20 @@ fn (f SqlFunction) func() Func {
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 17 and 18
 fn (f SqlFunction) parameter_table() Table {
+	return sql_routine_parameter_table(f.name, f.parameters)
+}
+
+// sql_routine_parameter_table is the table of the parameters of a routine
+// called name, which has a column for each parameter. It is the table that the
+// body of the routine sees (see SqlFunction.parameter_table).
+fn sql_routine_parameter_table(name Identifier, parameters []SqlParameterDeclaration) Table {
 	return Table{
-		name:    f.name
-		columns: f.parameters.map(Column{
+		name:    name
+		columns: parameters.map(Column{
 			name: Identifier{
-				catalog_name:    f.name.catalog_name
-				schema_name:     f.name.schema_name
-				entity_name:     f.name.entity_name
+				catalog_name:    name.catalog_name
+				schema_name:     name.schema_name
+				entity_name:     name.entity_name
 				sub_entity_name: it.name
 			}
 			typ:  it.typ
@@ -123,10 +130,16 @@ fn (f SqlFunction) parameter_table() Table {
 // parameter_row is the row of parameter_table that has the arguments of a
 // call. Each argument already has the type of its parameter.
 fn (f SqlFunction) parameter_row(args []Value) Row {
+	return sql_routine_parameter_row(f.name, f.parameters, args)
+}
+
+// sql_routine_parameter_row is the row of sql_routine_parameter_table that has
+// the arguments of a call (see SqlFunction.parameter_row).
+fn sql_routine_parameter_row(name Identifier, parameters []SqlParameterDeclaration, args []Value) Row {
 	mut data := map[string]Value{}
-	for i, param in f.parameters {
+	for i, param in parameters {
 		data[Identifier{
-			...f.name
+			...name
 			sub_entity_name: param.name
 		}.id()] = args[i]
 	}

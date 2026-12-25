@@ -256,6 +256,9 @@ fn (mut p Parser) start() !Stmt {
 		token_delete {
 			p.delete_statement_searched()!
 		}
+		token_call {
+			p.call_statement()!
+		}
 		token_select, token_values, token_table, token_with, token_operator_left_paren {
 			p.cursor_specification()!
 		}
@@ -488,6 +491,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_function {
 			return p.schema_function()!
 		}
+		token_procedure {
+			return p.schema_procedure()!
+		}
 		token_or {
 			// REPLACE is not a key word.
 			if p.pos + 2 < p.tokens.len && p.tokens[p.pos + 2].is_word(p.text, 'REPLACE') {
@@ -534,7 +540,10 @@ fn (mut p Parser) drop_statement() !Stmt {
 			return p.drop_index_statement()!
 		}
 		token_function {
-			return p.drop_routine_statement()!
+			return p.drop_routine_statement(.function)!
+		}
+		token_procedure {
+			return p.drop_routine_statement(.procedure)!
 		}
 		else {
 			p.pos++

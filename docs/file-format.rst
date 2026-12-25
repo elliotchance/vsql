@@ -179,7 +179,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 13 of the file format. All versions of vsql can
+vsql reads and writes version 14 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -293,6 +293,13 @@ decreases the two versions, also if the file does not use the feature now.
       ignores the function, thus it can drop or change an object that the
       function uses. The *Read Version* does not change, because older
       versions ignore the new objects.
+
+  * - 14
+    - SQL procedures (see `Procedure Object`_). The first ``CREATE
+      PROCEDURE`` raises the *Write Version* to 14. An older version would
+      ignore the procedure, so it could drop or change an object that the
+      procedure uses. The *Read Version* is not raised, because older versions
+      ignore the new objects.
 
 A `Free Page`_ does not need a newer version:
 
@@ -594,6 +601,9 @@ objects (see `Compatibility`_):
 
   * - ``I``
     - `Identity Value Object`_
+
+  * - ``J``
+    - `Procedure Object`_
 
   * - ``K``
     - `Function Object`_
@@ -1395,11 +1405,27 @@ function has it. vsql keeps the ``RETURN`` as it was written, the same as the
 query of a `View Object`_. Thus, vsql finds its names again each time that it
 reads the function, in the schema of the function.
 
+Procedure Object
+----------------
+
+A Procedure Object has the ``J`` prefix, followed by the name of the procedure,
+as it is written in a key, such as ``PUBLIC.RAISE``. It contains an SQL
+procedure, as a ``CREATE PROCEDURE`` statement:
+
+.. code-block:: sql
+
+  CREATE PROCEDURE "PUBLIC"."ADD_ITEM"("X" INTEGER) MODIFIES SQL DATA INSERT INTO items (x) VALUES (x)
+
+It always has the names and types of the parameters (which are ``IN``
+parameters) and ``MODIFIES SQL DATA``. The ``INSERT`` is kept as it was written,
+the same as the query of a `View Object`_. Thus, its names are resolved again
+each time the procedure is read, in the schema of the procedure.
+
 Index Object
 ------------
 
-An Index Object (with the prefix ``N``, followed by the table ID and then the
-index ID, each as a u64) contains the definition of an index (see
+An Index Object has the prefix ``N``, followed by the table ID and then the
+index ID, each as a u64. It contains the definition of an index (see
 :doc:`create-index`), as a ``CREATE INDEX`` (or ``CREATE UNIQUE INDEX``)
 statement:
 

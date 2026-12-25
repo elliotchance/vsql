@@ -27,6 +27,14 @@ struct DropRoutineStatement {
 	// without one.
 	parameter_types ?[]Type
 	behavior        string // CASCADE or RESTRICT
+	// kind is FUNCTION or PROCEDURE, which decides the object that it drops.
+	kind DropRoutineKind
+}
+
+// DropRoutineKind is the kind of routine of a DROP FUNCTION or DROP PROCEDURE.
+enum DropRoutineKind {
+	function
+	procedure
 }
 
 fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -41,6 +49,23 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 
+	if stmt.kind == .procedure {
+		procedure, found := catalog.storage.find_sql_procedure(name)!
+		if !found {
+			return sqlstate_42883('procedure does not exist: ${name}')
+		}
+		if types := stmt.parameter_types {
+			if !same_function_arg_types(types, procedure.parameters.map(it.typ)) {
+				return sqlstate_42883('procedure does not exist: ${name}(${types.map(it.str()).join(', ')})')
+			}
+		}
+
+		// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, General Rules, 6
+		catalog.storage.delete_sql_procedure(procedure)!
+
+		return new_result_msg('DROP PROCEDURE 1', elapsed_parse, t.elapsed())
+	}
+
 	// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Syntax Rules, 1
 	function, found := catalog.storage.find_sql_function(name)!
 	if !found {
@@ -52,8 +77,9 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 		}
 	}
 
-	views, functions := conn.dependents(catalog, [], [], [function.routine_id()])!
-	if (views.len > 0 || functions.len > 0) && stmt.behavior == 'RESTRICT' {
+	views, functions, procedures := conn.dependents(catalog, [], [], [function.routine_id()])!
+	if (views.len > 0 || functions.len > 0 || procedures.len > 0)
+		&& stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
 	mut dropped := [function.routine_id()]
@@ -64,6 +90,9 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	}
 	for dependent in functions {
 		catalog.storage.delete_sql_function(dependent)!
+	}
+	for procedure in procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
 	}
 
 	// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, General Rules, 6
@@ -79,27 +108,35 @@ fn (stmt DropRoutineStatement) explain(mut _ Connection, _ map[string]Value, _ t
 // routine_id is the storage_id of the schema and the specific name of the
 // function, the same as a routine in ViewUsage.
 fn (f SqlFunction) routine_id() string {
+	return routine_storage_id(f.name.schema_name, f.specific_name())
+}
+
+// routine_storage_id is the id of a routine in ViewUsage: its schema and its
+// specific name.
+fn routine_storage_id(schema_name string, specific_name string) string {
 	return Identifier{
-		schema_name: f.name.schema_name
-		entity_name: f.specific_name()
+		schema_name: schema_name
+		entity_name: specific_name
 	}.storage_id()
 }
 
-// dependents returns the views and the SQL functions of a catalog that use one
-// of these objects (each by its storage_id, see ViewUsage):
+// dependents returns the views, SQL functions and SQL procedures of a catalog
+// that use one of these objects (each by its storage_id, see ViewUsage):
 //
 // - A table or view in tables.
 // - A column in columns.
 // - A routine in routines.
 //
-// It also returns the views and functions that use those views and functions,
-// and so on. A view or a function that vsql cannot compile does not use anything.
-// vsql finds them before it drops anything, because it cannot compile them
-// after the objects that they use are gone.
+// It also returns the views, functions and procedures that use those views,
+// functions and procedures, and so on. A view or a routine that vsql cannot
+// compile does not use anything. vsql finds them before it drops anything,
+// because it cannot compile them after the objects that they use are gone.
 //
-// The body of a function cannot read a table, so only a function can depend
-// on a function. vsql reads the functions only when it drops a routine.
-fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string) !([]View, []SqlFunction) {
+// The body of a function cannot read a table, so only a procedure or a function
+// can depend on a routine. vsql reads the functions only when it drops a
+// routine. It reads the procedures when it drops anything, because their
+// bodies can read a table, a view or a function.
+fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string) !([]View, []SqlFunction, []SqlProcedure) {
 	views := catalog.sorted_views()!
 	mut view_usages := map[string]ViewUsage{}
 	for view in views {
@@ -120,10 +157,23 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		}
 	}
 
+	procedures := if tables.len > 0 || columns.len > 0 || routines.len > 0 {
+		catalog.storage.all_sql_procedures(catalog.catalog_name)!
+	} else {
+		[]SqlProcedure{}
+	}
+	mut procedure_usages := map[string]ViewUsage{}
+	for procedure in procedures {
+		if usage := conn.sql_procedure_usage(procedure) {
+			procedure_usages[procedure.routine_id()] = usage
+		}
+	}
+
 	mut used := tables.clone()
 	mut used_routines := routines.clone()
 	mut dependent_views := []View{}
 	mut dependent_functions := []SqlFunction{}
+	mut dependent_procedures := []SqlProcedure{}
 	mut found := true
 	for found {
 		found = false
@@ -133,6 +183,17 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 			if id !in used_routines && usage.routines.any(it.storage_id() in used_routines) {
 				used_routines << id
 				dependent_functions << function
+				found = true
+			}
+		}
+		for procedure in procedures {
+			id := procedure.routine_id()
+			usage := procedure_usages[id] or { continue }
+			if id !in used_routines && (usage.tables.any(it.storage_id() in used)
+				|| usage.columns.any(it.storage_id() in columns)
+				|| usage.routines.any(it.storage_id() in used_routines)) {
+				used_routines << id
+				dependent_procedures << procedure
 				found = true
 			}
 		}
@@ -149,7 +210,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		}
 	}
 
-	return dependent_views, dependent_functions
+	return dependent_views, dependent_functions, dependent_procedures
 }
 
 // check_no_table_calls returns an error (2BP01) if a CHECK constraint or a
@@ -203,14 +264,15 @@ fn (mut conn Connection) sql_function_usage(catalog_name string, function SqlFun
 	return *usage
 }
 
-// drop_routine_statement is a <drop routine statement> for a function: DROP
-// FUNCTION, the name, an optional <data type list>, and a <drop behavior>.
+// drop_routine_statement is a <drop routine statement>: DROP FUNCTION or DROP
+// PROCEDURE, the name, an optional <data type list>, and a <drop behavior>.
 // CASCADE is flagged with F032.
 //
 // ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Conformance Rules, 1
-fn (mut p Parser) drop_routine_statement() !Stmt {
+fn (mut p Parser) drop_routine_statement(kind DropRoutineKind) !Stmt {
 	p.expect(token_drop)!
-	p.expect(token_function)!
+	// FUNCTION or PROCEDURE decided the kind.
+	p.pos++
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	mut parameter_types := ?[]Type(none)
 	if p.accept(token_operator_left_paren) {
@@ -233,5 +295,6 @@ fn (mut p Parser) drop_routine_statement() !Stmt {
 		name:            name
 		parameter_types: parameter_types
 		behavior:        behavior
+		kind:            kind
 	})
 }

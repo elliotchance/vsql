@@ -52,17 +52,18 @@ at the end with ``ALTER TABLE ... ADD CONSTRAINT``:
   has its own index and also the index of a ``UNIQUE`` constraint. This makes
   sure that the table gets the same indexes.
 
-SQL functions (see :doc:`create-function`) and then views (see
-:doc:`create-view`) come last, with the ``RETURN`` or the query as it was
-written. A function comes after the functions that it calls. A view comes after
-the views that it reads. Otherwise, they are in the order of their names.
-If a table calls a function (in a ``CHECK`` constraint or a generated column),
-the functions come before the tables, and all of the schemas come before the
-functions.
+SQL functions (see :doc:`create-function`), then views (see
+:doc:`create-view`) and then procedures (see :doc:`create-procedure`) come
+last, with the ``RETURN``, query or body as it was written. A function comes
+after the functions that it calls. A view comes after the views that it reads.
+A procedure comes after the procedures that its body calls. Otherwise, they
+are in the order of their names. If a table calls a function (in a ``CHECK``
+constraint or a generated column), the functions come before the tables, and
+all of the schemas come before the functions.
 
-With ``-no-schema``, the names in the query do not change. Thus, the schema that you
-load the output into must have the objects of these names. ``-data-only``
-removes the functions and views.
+With ``-no-schema``, the names in the query do not change. Thus, the schema
+that you load the output into must have the objects of these names.
+``-data-only`` leaves the functions, views and procedures out.
 
 Options
 -------

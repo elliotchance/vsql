@@ -214,11 +214,19 @@ struct ViewScope {
 // enter_view resolves the names that follow in the schema of the view called
 // name, until leave_view.
 fn (mut conn Connection) enter_view(name Identifier) ViewScope {
+	return conn.enter_routine(name, 'a view', true)
+}
+
+// enter_routine resolves the names that follow in the schema of the routine
+// called name, until leave_view. kind is the routine in an error (such as "a
+// view"), and in_derived_table is Connection.in_derived_table (the query of a
+// view is like a derived table, but the body of a procedure is a statement).
+fn (mut conn Connection) enter_routine(name Identifier, kind string, in_derived_table bool) ViewScope {
 	scope := ViewScope{conn.current_catalog, conn.current_schema, conn.next_value_not_allowed, conn.in_derived_table}
 	conn.current_catalog = if name.catalog_name != '' { name.catalog_name } else { scope.catalog }
 	conn.current_schema = name.schema_name
-	conn.next_value_not_allowed = 'a view'
-	conn.in_derived_table = true
+	conn.next_value_not_allowed = kind
+	conn.in_derived_table = in_derived_table
 
 	return scope
 }

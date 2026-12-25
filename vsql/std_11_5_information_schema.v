@@ -983,13 +983,14 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		// A BOOLEAN and a JSON have no length or precision.
 		.is_boolean, .is_json {}
 		.is_clob {
-			// A CHARACTER LARGE OBJECT without a length has the maximum length.
-			length := if t.size == 0 { max_large_object_length } else { t.size }
-			character_maximum_length = length
+			// A CHARACTER LARGE OBJECT without a length has the implicit
+			// length.
+			length := if t.size == 0 { default_large_object_length } else { t.size }
+			character_maximum_length = cardinal_number(length)
 			character_octet_length = if t.octets {
-				length
-			} else if length > max_large_object_length / 4 {
-				max_large_object_length
+				cardinal_number(length)
+			} else if length > max_i32 / 4 {
+				max_i32
 			} else {
 				length * 4
 			}
@@ -997,9 +998,9 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		}
 		.is_binary, .is_varbinary, .is_blob {
 			// The length of a binary string is in octets (Description, 4.b).
-			length := if t.size == 0 { max_large_object_length } else { t.size }
-			character_maximum_length = length
-			character_octet_length = length
+			length := if t.size == 0 { default_large_object_length } else { t.size }
+			character_maximum_length = cardinal_number(length)
+			character_octet_length = cardinal_number(length)
 		}
 		// The precision of a DECFLOAT is in decimal digits.
 		//
@@ -1054,6 +1055,15 @@ fn yes_or_no(b bool) Value {
 
 fn optional_integer_value(x ?int) Value {
 	return new_integer_value(x or { return new_null_value(.is_integer) })
+}
+
+// cardinal_number is a length as a CARDINAL_NUMBER, which is an INTEGER. A
+// length that is greater than the maximum INTEGER (such as CLOB(1T)) is the
+// maximum INTEGER.
+//
+// ISO/IEC 9075-11:2006, 5.3, CARDINAL_NUMBER domain, Description, 1
+fn cardinal_number(n int) int {
+	return if n > max_i32 { max_i32 } else { n }
 }
 
 fn optional_varchar_value(present bool, s string) Value {

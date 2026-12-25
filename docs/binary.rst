@@ -42,11 +42,14 @@ A binary string is a sequence of octets (bytes), rather than characters.
     - See ``BINARY LARGE OBJECT(n)``.
     - Is an alias for ``BINARY LARGE OBJECT(n)``. [2]_
 
-The length *n* must be from 1 to 10485760 (or 2147483647 for a ``BINARY LARGE
-OBJECT``). A ``BINARY VARYING`` must have a length. The length of a ``BINARY
-LARGE OBJECT`` can have a multiplier: ``K`` (1024), ``M`` (1048576) or ``G``
-(1073741824), such as ``BLOB(2M)``. ``T`` and ``P`` are also multipliers, but
-they are always longer than the maximum.
+The length *n* must be from 1 to 10485760 (or 1125899906842623 for a ``BINARY
+LARGE OBJECT``). A ``BINARY VARYING`` must have a length. The length of a
+``BINARY LARGE OBJECT`` can have a multiplier: ``K`` (1024), ``M`` (1048576),
+``G`` (1073741824) or ``T`` (1099511627776), such as ``BLOB(2M)``. ``P`` is
+also a multiplier, but it is always longer than the maximum. A ``BINARY LARGE
+OBJECT`` without a length is a ``BINARY LARGE OBJECT(2147483647)``. A length
+that is longer than 2147483647 is shown as 2147483647 in the
+``INFORMATION_SCHEMA`` and in libvsql.
 
 A value that is too long for a column is an error ``22001``. But if the extra
 octets at the end are all ``X'00'``, vsql removes them. You can store a binary

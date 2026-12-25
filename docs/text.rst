@@ -49,9 +49,9 @@ Text Types
     - See ``CHARACTER LARGE OBJECT(n)``.
     - Is an alias for ``CHARACTER LARGE OBJECT(n)``. [1]_
 
-The length *n* must be from 1 to 10485760 (or 2147483647 for a ``CHARACTER
-LARGE OBJECT``). It is the number of characters, but it can also be the number
-of octets (bytes of UTF-8), such as ``VARCHAR(10 OCTETS)`` or
+The length *n* must be from 1 to 10485760 (or 1125899906842623 for a
+``CHARACTER LARGE OBJECT``). It is the number of characters, but it can also be
+the number of octets (bytes of UTF-8), such as ``VARCHAR(10 OCTETS)`` or
 ``CLOB(1K OCTETS)``. ``VARCHAR(10 CHARACTERS)`` is the same as
 ``VARCHAR(10)``. A string that has more octets than that is the same as one
 that is too long. A ``CHARACTER(n OCTETS)`` is padded with spaces to *n*
@@ -60,8 +60,11 @@ octets, and a cast to it never cuts a character in half.
 A ``CHARACTER VARYING`` (or ``CHAR VARYING`` or ``VARCHAR``) without a length
 is a ``CHARACTER VARYING(10485760)``, the maximum length. The length of a
 ``CHARACTER LARGE OBJECT`` can have a multiplier: ``K`` (1024), ``M``
-(1048576) or ``G`` (1073741824), such as ``CLOB(2M)``. ``T`` and ``P`` are also
-multipliers, but they are always longer than the maximum.
+(1048576), ``G`` (1073741824) or ``T`` (1099511627776), such as ``CLOB(2M)``.
+``P`` is also a multiplier, but it is always longer than the maximum. A
+``CHARACTER LARGE OBJECT`` without a length is a ``CHARACTER LARGE
+OBJECT(2147483647)``. A length that is longer than 2147483647 is shown as
+2147483647 in the ``INFORMATION_SCHEMA`` and in libvsql.
 
 A string of any type that is longer than a quarter of a page (1024 bytes, with
 the default page size) is stored outside of its row. Thus, a read of the row

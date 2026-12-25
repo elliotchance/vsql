@@ -1255,7 +1255,7 @@ Optional Features
    * - ✅ **T042**
      - **Extended LOB data type support**
 
-   * - ⭕ **T043**
+   * - ✅ **T043**
      - **Multiplier T**
 
    * - ⭕ **T044**

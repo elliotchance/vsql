@@ -1264,7 +1264,7 @@ fn eval_normalize(mut conn Connection, e &BoundExpr, data Row, params map[string
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 5.d
 	// A result that is longer than the declared length of the result is an
 	// error. A size of 0 is the maximum length of a large object.
-	limit := if typ.size == 0 { i64(max_large_object_length) } else { i64(typ.size) }
+	limit := if typ.size == 0 { i64(default_large_object_length) } else { i64(typ.size) }
 	actual := if typ.octets { i64(result.len) } else { i64(result.len_utf8()) }
 	if actual > limit {
 		return sqlstate_22001(Type{
@@ -1528,17 +1528,9 @@ fn (mut p Parser) normal_form() !NormalForm {
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Format
 fn (mut p Parser) normalize_result_length() !NormalizeLength {
 	mut length := p.unsigned_integer()!
-	multiplier := match p.peek() {
-		token_k { u64(1024) }
-		token_m { u64(1048576) }
-		token_g { u64(1073741824) }
-		token_t { u64(1099511627776) }
-		token_p { u64(1125899906842624) }
-		else { u64(0) }
-	}
+	multiplier := p.multiplier()
 	large_object := multiplier > 0
 	if large_object {
-		p.pos++
 		length = large_object_length(length, multiplier)
 	}
 	mut octets := false

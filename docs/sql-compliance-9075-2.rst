@@ -1447,7 +1447,7 @@ Optional Features
    * - ✅ **T323**
      - **Explicit security for external routines**
 
-   * - ❌ **T324**
+   * - ✅ **T324**
      - **Explicit security for SQL routines**
 
    * - ✅ **T325**

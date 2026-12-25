@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SQLite3 Functions
 =================
 
@@ -5,19 +7,19 @@ SQLite3 Functions
    :local:
    :depth: 1
 
-How to write the SQL functions of SQLite 3 in vsql. Every built-in function
-is here: the core, date and time, aggregate, window, math and JSON functions,
-in the same groups as the SQLite documentation, and each one can be linked to
-by its name, such as ``compatibility-sqlite3.html#instr``. Functions that have
-no equivalent in vsql are listed too, so you can tell that they haven't been
-missed.
+This page tells how to write the SQL functions of SQLite 3 in vsql. It has
+every built-in function: the core, date and time, aggregate, window, math and
+JSON functions. They are in the same groups as in the SQLite documentation.
+You can link to each function by its name, such as
+``compatibility-sqlite3.html#instr``. The functions that have no equivalent in
+vsql are on the page too, so you know that they are not missing.
 
 Differences from SQLite
 -----------------------
 
-Each function shows its SQLite signature, and below it the same statement in
-vsql with each argument as a comment where its value goes. An example follows
-on the example table, with the SQLite statement and its result in vsql:
+Each function shows its SQLite signature. Below it is the same statement in
+vsql, with each argument as a comment where its value goes. Then an example
+on the example table shows the SQLite statement and its result in vsql:
 
 .. code-block:: sql
 
@@ -28,44 +30,64 @@ on the example table, with the SQLite statement and its result in vsql:
   -- COL1: 3
 
 When an optional argument changes the statement, each form has its own
-statement and example. A comment that isn't the name of an argument says what
-goes there instead, such as ``/*table*/``. A ``SELECT`` without a ``FROM`` is
-written as a ``VALUES``, which is the standard form (vsql also takes the
-``SELECT`` as an extension).
+statement and example. A comment that is not the name of an argument tells
+what goes there, such as ``/*table*/``. A ``SELECT`` without a ``FROM`` is
+written as a ``VALUES``, which is the standard form. (vsql also accepts the
+``SELECT`` as an extension.)
 
-There are a few other differences to watch for:
+These are the other differences:
 
-- vsql checks types. A column only holds values of its type, so inserting
-  ``'many'`` into an ``INTEGER`` column is an error, and there are no implicit
-  conversions between text and numbers: ``'10' + 1`` is 11 in SQLite and an
-  error in vsql. Use ``CAST``, such as ``CAST(qty AS VARCHAR(11))`` to join a
-  number to a text with ``||``.
-- A ``DECIMAL`` (or ``NUMERIC``) is exact in vsql, where SQLite stores it as an
-  integer or a floating point number. So ``price`` 4.00 is 4 in SQLite and 4.00
-  in vsql.
-- Dividing two integers gives an integer in both, so ``10 / 4`` is 2. A
-  decimal keeps the decimal places of its operands in vsql, so ``1 / 3.0`` is
-  0.3 rather than 0.333333333333333. Write ``1 / 3e0`` for a floating point
-  result.
-- Errors are errors. Dividing by zero, ``sqrt(-1)`` and
-  ``CAST('abc' AS INTEGER)`` are ``NULL``, ``NULL`` and 0 in SQLite, and each
-  one fails in vsql (see :doc:`sqlstate`).
-- A ``DOUBLE PRECISION`` is shown with up to 12 significant digits and an
-  exponent, so ``exp(1)`` is 2.718281828459e0 in vsql and 2.71828182845905 in
-  SQLite.
-- Booleans are ``TRUE`` and ``FALSE``, where SQLite has 1 and 0.
-- ``LIKE`` is case-sensitive in vsql, where SQLite ignores the case of ASCII
-  letters. Use ``ILIKE``, or ``UPPER`` on both sides.
-- Text is in single quotes (``'Apple'``). Double quotes are always names in
-  vsql, where SQLite takes ``"Apple"`` as a text when there's no column of
-  that name.
-- Names that aren't quoted are upper case in vsql, so the column ``name`` is
-  shown as ``NAME``, and a column without a name is ``COL1``, ``COL2``, ...
-- Dates and times are ``DATE``, ``TIME`` and ``TIMESTAMP`` values, not text or
-  numbers, so a text has to be cast (or written as ``DATE '2024-03-05'``)
-  before it can be compared with them.
-- ``NULL`` and the empty text are different in both, and ``||`` with a
-  ``NULL`` is ``NULL`` in both.
+.. list-table::
+  :header-rows: 1
+
+  * - SQLite
+    - vsql
+
+  * - A column can hold a value of a different type, such as ``'many'`` in an
+      ``INTEGER`` column.
+    - A column holds only values of its type. A different type is an error.
+
+  * - Text and numbers change into each other automatically, so ``'10' + 1``
+      is 11.
+    - ``'10' + 1`` is an error. Use ``CAST``, such as
+      ``CAST(qty AS VARCHAR(11))`` to join a number to a text with ``||``.
+
+  * - A ``DECIMAL`` (or ``NUMERIC``) is an integer or a floating point number,
+      so a ``price`` of 4.00 is 4.
+    - A ``DECIMAL`` is exact, so a ``price`` of 4.00 is 4.00.
+
+  * - ``10 / 4`` is 2, and ``1 / 3.0`` is 0.333333333333333.
+    - ``10 / 4`` is 2, and ``1 / 3.0`` is 0.3333333333333333 (a ``DECIMAL``
+      with 16 decimal places). Write ``1 / 3e0`` for a floating point result.
+
+  * - Division by zero, ``sqrt(-1)`` and ``CAST('abc' AS INTEGER)`` are
+      ``NULL``, ``NULL`` and 0.
+    - Each one is an error (see :doc:`sqlstate`).
+
+  * - ``exp(1)`` is 2.71828182845905.
+    - ``EXP(1)`` is 2.718281828459e0. A ``DOUBLE PRECISION`` shows a maximum
+      of 12 significant digits and an exponent.
+
+  * - Booleans are 1 and 0.
+    - Booleans are ``TRUE`` and ``FALSE``.
+
+  * - ``LIKE`` ignores the case of ASCII letters.
+    - ``LIKE`` is case-sensitive. Use ``ILIKE``, or ``UPPER`` on the two sides.
+
+  * - ``"Apple"`` is a text when there is no column with that name.
+    - Double quotes are always names. Text is in single quotes
+      (``'Apple'``).
+
+  * - Names keep their case.
+    - Names without quotes are upper case, so the column ``name`` shows as
+      ``NAME``. A column without a name is ``COL1``, ``COL2``, and so on.
+
+  * - Dates and times are text or numbers.
+    - Dates and times are ``DATE``, ``TIME`` and ``TIMESTAMP`` values. Cast a
+      text (or write ``DATE '2024-03-05'``) before you compare it with them.
+
+``NULL`` and the empty text are different in the two databases. ``||`` with a
+``NULL`` is ``NULL`` in the two databases.
 
 Example Table
 -------------
@@ -108,7 +130,7 @@ Returns the number of rows that the last INSERT, UPDATE or DELETE on the connect
   -- msg: UPDATE 2
   -- COL1: 2
 
-See :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`. It's 0 after any other
+See :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`. It is 0 after any other
 statement, where SQLite keeps the count of the last INSERT, UPDATE or DELETE.
 
 char
@@ -127,7 +149,7 @@ Returns the text made of the characters with the given Unicode code points.
 coalesce
 ^^^^^^^^
 
-Returns the first of its arguments that isn't NULL.
+Returns the first of its arguments that is not NULL.
 
 .. code-block:: sql
 
@@ -155,7 +177,7 @@ A number has to be cast to text first, such as ``CAST(qty AS VARCHAR(11))``.
 concat_ws
 ^^^^^^^^^
 
-Joins its arguments into one text with a separator between them, leaving out the ones that are NULL.
+Joins its arguments into one text with a separator between them. It does not include the ones that are NULL.
 
 .. code-block:: sql
 
@@ -186,7 +208,7 @@ Widths (``%5s`` and ``%-5s``) and positions (``%2$s``) are the same, and
 glob
 ^^^^
 
-Tells whether a text matches a pattern, where ``*`` matches any characters and ``?`` matches one, with the case mattering.
+Tells whether a text matches a pattern, where ``*`` matches any characters and ``?`` matches one. The case is important.
 
 .. code-block:: sql
 
@@ -203,18 +225,24 @@ same as ``glob(X, Y)``. A list of characters such as ``[abc]`` needs
 hex
 ^^^
 
-.. code-block:: text
-
-  hex(X)
-
 Returns the bytes of a value (a blob, or the UTF-8 of a text or number) as hexadecimal digits.
 
-No equivalent.
+.. code-block:: sql
+
+  -- hex(X)
+  VALUES BINARY_TO_HEX(TEXT_TO_BINARY(/*X*/));
+  -- SELECT hex('é');
+  VALUES BINARY_TO_HEX(TEXT_TO_BINARY('é'));
+  -- COL1: C3A9
+
+For a blob, leave out ``TEXT_TO_BINARY``. Cast a number to text first, such as
+``CAST(qty AS VARCHAR(11))``. See
+:ref:`BINARY_TO_HEX <functions-encoding:BINARY_TO_HEX>`.
 
 if
 ^^^
 
-Returns the value that goes with the first condition that's true, or the last value when none is.
+Returns the value that goes with the first condition that is true, or the last value when none is.
 
 .. code-block:: sql
 
@@ -226,7 +254,7 @@ Returns the value that goes with the first condition that's true, or the last va
 
 ``if`` is another name for ``iif``. Without the last value, both return
 ``NULL`` when no condition is true, the same as a ``CASE`` without ``ELSE``.
-With one condition and the last value, it's vsql's ``IF(B1, V1, E)``.
+With one condition and the last value, it is vsql's ``IF(B1, V1, E)``.
 
 ifnull
 ^^^^^^
@@ -244,7 +272,7 @@ Returns its first argument, or the second one when the first is NULL.
 iif
 ^^^
 
-Returns the value that goes with the first condition that's true, or the last value when none is.
+Returns the value that goes with the first condition that is true, or the last value when none is.
 
 .. code-block:: sql
 
@@ -257,7 +285,7 @@ Returns the value that goes with the first condition that's true, or the last va
 instr
 ^^^^^
 
-Returns the position of the first place a text is found in another, or 0 when it isn't there.
+Returns the position of the first place a text is found in another, or 0 when it is not there.
 
 .. code-block:: sql
 
@@ -276,11 +304,15 @@ Returns the rowid of the row that the last successful INSERT on the connection a
 
   -- last_insert_rowid()
   VALUES LASTVAL();
+  -- CREATE TABLE orders (id INTEGER PRIMARY KEY, sku VARCHAR(10));
+  -- INSERT INTO orders (sku) VALUES ('A1');
   -- SELECT last_insert_rowid();
+  CREATE TABLE orders (id INTEGER GENERATED BY DEFAULT AS IDENTITY, sku VARCHAR(10));
+  INSERT INTO orders (sku) VALUES ('A1');
   VALUES LASTVAL();
   -- COL1: 1
 
-vsql tables don't have a rowid. An ``INTEGER PRIMARY KEY`` that numbers the rows
+vsql tables do not have a rowid. An ``INTEGER PRIMARY KEY`` that numbers the rows
 is an identity column in vsql (see :doc:`create-table`), and ``LASTVAL`` is the
 last value it was given (see :ref:`LASTVAL <functions-sequences:LASTVAL>`).
 
@@ -303,7 +335,7 @@ SQLite counts the characters of a number as text, such as 3 for
 like
 ^^^^
 
-Tells whether a text matches a pattern, where ``%`` matches any characters and ``_`` matches one, without the case of ASCII letters mattering.
+Tells whether a text matches a pattern, where ``%`` matches any characters and ``_`` matches one. The case of ASCII letters is not important.
 
 .. code-block:: sql
 
@@ -320,7 +352,7 @@ Tells whether a text matches a pattern, where ``%`` matches any characters and `
   -- COL1: TRUE
 
 ``Y LIKE X`` is the same as ``like(X, Y)``. ``LIKE`` in vsql is
-case-sensitive, so both sides are upper-cased when the case mustn't matter
+case-sensitive, so both sides are upper-cased when the case must not matter
 (``ILIKE`` does the same). SQLite returns 1 or 0, and vsql ``TRUE`` or
 ``FALSE``.
 
@@ -342,7 +374,7 @@ vsql has no hints for the planner, so the condition is used on its own.
 likely
 ^^^^^^
 
-Returns its argument unchanged, and tells the query planner that it's almost always true.
+Returns its argument unchanged, and tells the query planner that it is almost always true.
 
 .. code-block:: sql
 
@@ -512,9 +544,9 @@ Returns a random integer.
   VALUES FLOOR(RANDOM() * 6) + 1 BETWEEN 1 AND 6;
   -- COL1: TRUE
 
-SQLite's ``random()`` is any 64-bit integer, and vsql's ``RANDOM()`` is a
-``DOUBLE PRECISION`` that's at least 0 and less than 1, so multiply it to get
-a range.
+SQLite's ``random()`` is any 64-bit integer. vsql's ``RANDOM()`` is a
+``DOUBLE PRECISION`` that is at least 0 and less than 1. Multiply it to get a
+range.
 
 randomblob
 ^^^^^^^^^^
@@ -529,8 +561,8 @@ Returns a blob of N random bytes.
   VALUES OCTET_LENGTH(RANDOM_BINARY(16));
   -- COL1: 16
 
-SQLite's ``randomblob`` gives 1 byte when N is less than 1, and vsql's
-``RANDOM_BINARY`` gives no bytes for 0 and an error for a negative N.
+SQLite's ``randomblob`` gives 1 byte when N is less than 1. vsql's
+``RANDOM_BINARY`` gives no bytes for 0, and an error for a negative N.
 
 replace
 ^^^^^^^
@@ -548,7 +580,7 @@ Replaces every place a text is found in another text with a third text.
 round
 ^^^^^
 
-Rounds a number to a number of decimal places (0 when it's left out), with halves going away from zero.
+Rounds a number to a number of decimal places (0 when it is left out), with halves going away from zero.
 
 .. code-block:: sql
 
@@ -599,7 +631,7 @@ Returns -1, 0 or 1 for a negative number, zero or a positive number.
   VALUES SIGN(-7.5);
   -- COL1: -1
 
-SQLite returns ``NULL`` for a text that isn't a number, where vsql won't
+SQLite returns ``NULL`` for a text that is not a number, where vsql will not
 accept a text at all.
 
 soundex
@@ -671,7 +703,8 @@ sqlite_version
 
 Returns the version of the SQLite library.
 
-No equivalent.
+No equivalent. ``BUILD_VERSION()`` returns the version of vsql (see
+:ref:`BUILD_VERSION <functions-build:BUILD_VERSION>`).
 
 substr
 ^^^^^^
@@ -693,7 +726,7 @@ Returns part of a text, from a starting character, for a number of characters (o
   -- COL1: erry
 
 A negative ``Y`` counts from the end in SQLite, so ``substr('Cherry', -3)``
-is ``'rry'``. In vsql that's ``SUBSTRING('Cherry' FROM CHAR_LENGTH('Cherry') -
+is ``'rry'``. In vsql that is ``SUBSTRING('Cherry' FROM CHAR_LENGTH('Cherry') -
 2)``, since a start before the first character only shortens the result.
 
 substring
@@ -761,13 +794,20 @@ See :ref:`TYPEOF <functions-utility:TYPEOF>`. SQLite returns the storage class o
 unhex
 ^^^^^
 
-.. code-block:: text
-
-  unhex(X, [Y])
-
 Returns the blob of the bytes that a text of hexadecimal digits stands for.
 
-No equivalent.
+.. code-block:: sql
+
+  -- unhex(X)
+  VALUES BINARY_TO_TEXT(HEX_TO_BINARY(/*X*/));
+  -- SELECT CAST(unhex('436865727279') AS TEXT);
+  VALUES BINARY_TO_TEXT(HEX_TO_BINARY('436865727279'));
+  -- COL1: Cherry
+
+``HEX_TO_BINARY`` returns the blob, and ``BINARY_TO_TEXT`` reads it as UTF-8.
+A character that is not a hexadecimal digit is an error, where SQLite returns
+``NULL``. The ``Y`` argument of ``unhex`` has no equivalent. See
+:ref:`HEX_TO_BINARY <functions-encoding:HEX_TO_BINARY>`.
 
 unicode
 ^^^^^^^
@@ -812,7 +852,7 @@ No equivalent.
 unlikely
 ^^^^^^^^
 
-Returns its argument unchanged, and tells the query planner that it's almost always false.
+Returns its argument unchanged, and tells the query planner that it is almost always false.
 
 .. code-block:: sql
 
@@ -841,24 +881,32 @@ SQLite only changes the ASCII letters, and vsql changes every letter, so
 zeroblob
 ^^^^^^^^
 
-.. code-block:: text
-
-  zeroblob(N)
-
 Returns a blob of N zero bytes.
 
-No equivalent.
+.. code-block:: sql
+
+  -- zeroblob(N)
+  VALUES HEX_TO_BINARY(REPEAT('00', /*N*/));
+  -- SELECT hex(zeroblob(4));
+  VALUES HEX_TO_BINARY(REPEAT('00', 4));
+  -- COL1: 00000000
 
 Date and Time Functions
 -----------------------
 
-A time value in SQLite is a text, a Julian day number or a Unix time, and the
+A time value in SQLite is a text, a Julian day number or a Unix time. The
 functions take modifiers such as ``'+1 day'`` or ``'start of month'``. vsql
 has ``DATE``, ``TIME`` and ``TIMESTAMP`` types instead (see
-:doc:`dates-times`), but no date arithmetic, so most modifiers have no
-equivalent. The parts of a value come from ``EXTRACT``, and ``MAKE_DATE``,
-``MAKE_TIME`` and ``MAKE_TIMESTAMP`` build a value from its parts (see
-:doc:`functions-date-and-time`).
+:doc:`dates-times`):
+
+- A modifier such as ``'+1 day'`` is the addition of an ``INTERVAL``, such as
+  ``+ INTERVAL '1' DAY`` (see `date`_).
+- A modifier such as ``'start of month'`` is ``DATE_TRUNC``.
+- ``EXTRACT`` gets a part of a value.
+- ``MAKE_DATE``, ``MAKE_TIME`` and ``MAKE_TIMESTAMP`` make a value from its
+  parts (see :doc:`functions-date-and-time`).
+
+The other modifiers have no equivalent.
 
 date
 ^^^^
@@ -885,11 +933,22 @@ Returns the date of a time value as YYYY-MM-DD.
   VALUES CAST(DATE_TRUNC('month', TIMESTAMP '2024-03-05 14:30:15') AS DATE);
   -- COL1: 2024-03-01
 
-A text has to be a timestamp literal (or cast to ``TIMESTAMP``) first, since
-only ``'2024-03-05'`` itself can be cast to a ``DATE``. ``'now'`` is in UTC
-in SQLite, and ``CURRENT_DATE`` is in the time zone of the session. ``'start of year'`` is
-``DATE_TRUNC('year', ...)``, and ``'start of day'`` (of a ``datetime``) is
-``DATE_TRUNC('day', ...)``.
+  -- date(time-value, '+N days')
+  VALUES CAST(/*time-value*/ + INTERVAL '/*N*/' DAY AS DATE);
+  -- SELECT date('2024-03-05 14:30:15', '+30 days');
+  VALUES CAST(TIMESTAMP '2024-03-05 14:30:15' + INTERVAL '30' DAY AS DATE);
+  -- COL1: 2024-04-04
+
+Make a text into a timestamp literal (or cast it to ``TIMESTAMP``) first. Only
+a text such as ``'2024-03-05'`` can be cast to a ``DATE``.
+
+``'now'`` is in UTC in SQLite. ``CURRENT_DATE`` is in the time zone of the
+session.
+
+``'start of year'`` is ``DATE_TRUNC('year', ...)``, and ``'start of day'`` (of
+a ``datetime``) is ``DATE_TRUNC('day', ...)``. The other units of an
+``INTERVAL`` are ``YEAR``, ``MONTH``, ``HOUR``, ``MINUTE`` and ``SECOND``. For a
+number in a column, multiply an interval, such as ``qty * INTERVAL '1' DAY``.
 
 datetime
 ^^^^^^^^
@@ -920,20 +979,20 @@ Returns the Julian day number of a time value, a number of days with a fraction.
 .. code-block:: sql
 
   -- julianday(time-value)
-  VALUES EXTRACT(EPOCH FROM /*time-value*/) / 86400.00000000 + 2440587.5;
+  VALUES EXTRACT(EPOCH FROM /*time-value*/) / 86400 + 2440587.5;
   -- SELECT julianday('2024-03-05 14:30:15');
-  VALUES EXTRACT(EPOCH FROM TIMESTAMP '2024-03-05 14:30:15') / 86400.00000000 + 2440587.5;
+  VALUES EXTRACT(EPOCH FROM TIMESTAMP '2024-03-05 14:30:15') / 86400 + 2440587.5;
   -- COL1: 2460375.1043402777777777
 
-The Julian day is the seconds since 1970 divided into days, plus the Julian day
-of 1970-01-01 (2440587.5). The decimal places of ``86400.00000000`` set the
-places of the result, which is cut rather than rounded, so SQLite has
-2460375.10434028. Dividing by ``86400e0`` gives a ``DOUBLE PRECISION``
-instead, which is shown with only 12 significant digits.
+The Julian day is the number of seconds since 1970, divided into days, plus the
+Julian day of 1970-01-01 (2440587.5). The result has 16 decimal places, and vsql
+cuts it (it does not round it). SQLite shows 2460375.10434028. Division by
+``86400e0`` gives a ``DOUBLE PRECISION``, which shows only 12 significant
+digits.
 
 ``EXTRACT(JULIAN FROM ...)`` (as in PostgreSQL) is a Julian day that starts at
-local midnight, rather than at noon UTC, so it's 0.5 more than ``julianday``
-for a value without a time zone:
+local midnight, not at noon UTC. Thus, it is 0.5 more than ``julianday`` for a
+value without a time zone:
 
 .. code-block:: sql
 
@@ -971,13 +1030,34 @@ Returns parts of a time value written by a format, such as %Y for the year.
   VALUES SUBSTRING(CAST(TIME '14:30:15' AS VARCHAR(15)) FROM 7 FOR 5);
   -- COL1: 14:30
 
-``EXTRACT`` returns an ``INTEGER``, where SQLite returns a text padded with
-zeros (``'065'``). ``%m``, ``%d``, ``%H``, ``%M`` and ``%S`` are ``MONTH``,
-``DAY``, ``HOUR``, ``MINUTE`` and ``SECOND``, ``%u`` is ``ISODOW``, ``%V`` is
-``WEEK``, ``%G`` is ``ISOYEAR`` and ``%s`` is ``EPOCH`` (see `unixepoch`_).
-For a padded text, cut it out of the value cast to text: a ``DATE`` cast to
-text is ``DATE '2024-03-05'`` and a ``TIME`` is ``TIME '14:30:15'``, which is
-where the positions come from, so ``%m`` is ``FROM 12 FOR 2`` and ``%d`` is
+``EXTRACT`` returns an ``INTEGER``, where SQLite returns a text with zeros
+before it (``'065'``). These are the fields of ``EXTRACT`` for the other
+formats:
+
+.. list-table::
+  :header-rows: 1
+
+  * - SQLite
+    - ``EXTRACT``
+
+  * - ``%m``, ``%d``
+    - ``MONTH``, ``DAY``
+
+  * - ``%H``, ``%M``, ``%S``
+    - ``HOUR``, ``MINUTE``, ``SECOND``
+
+  * - ``%u``
+    - ``ISODOW``
+
+  * - ``%V``, ``%G``
+    - ``WEEK``, ``ISOYEAR``
+
+  * - ``%s``
+    - ``EPOCH`` (see `unixepoch`_)
+
+For a text with zeros, cut it from the value cast to text. A ``DATE`` cast to
+text is ``DATE '2024-03-05'``, and a ``TIME`` is ``TIME '14:30:15'``. The
+positions come from these texts, so ``%m`` is ``FROM 12 FOR 2`` and ``%d`` is
 ``FROM 15 FOR 2``. Cast a ``TIMESTAMP`` to ``DATE`` or ``TIME`` first.
 
 time
@@ -1005,13 +1085,19 @@ session.
 timediff
 ^^^^^^^^
 
-.. code-block:: text
-
-  timediff(time-value, time-value)
-
 Returns the years, months, days, hours, minutes and seconds between two time values.
 
-No equivalent.
+.. code-block:: sql
+
+  -- timediff(A, B)
+  VALUES (/*A*/ - /*B*/) DAY(8) TO SECOND;
+  -- SELECT timediff('2024-03-15 12:00:00', '2023-01-01 00:00:00');
+  VALUES (TIMESTAMP '2024-03-15 12:00:00' - TIMESTAMP '2023-01-01 00:00:00') DAY(8) TO SECOND;
+  -- COL1: 439 12:00:00.000000
+
+SQLite gives ``+0001-02-14 12:00:00.000``. vsql gives the difference in days,
+hours, minutes and seconds. ``AGE(A, B)`` gives the years and months (see
+:ref:`AGE <functions-date-and-time:AGE>`).
 
 unixepoch
 ^^^^^^^^^
@@ -1039,7 +1125,7 @@ Aggregate Functions
 avg
 ^^^
 
-Returns the average of the values of a column that aren't NULL.
+Returns the average of the values of a column that are not NULL.
 
 .. code-block:: sql
 
@@ -1049,14 +1135,14 @@ Returns the average of the values of a column that aren't NULL.
   SELECT AVG(CAST(price AS DOUBLE PRECISION)) FROM products;
   -- COL1: 2.1875e0
 
-SQLite always returns a floating point number. vsql keeps the type of the
-column, so ``AVG(price)`` is 2.18, rounded down to the 2 decimal places of
-``price``.
+SQLite always returns a floating point number. In vsql, the average of a
+``DECIMAL`` is a ``DECIMAL`` with a minimum of 16 decimal places, so
+``AVG(price)`` is 2.1875000000000000. The cast gives a floating point number.
 
 count
 ^^^^^
 
-Counts the rows, or the values of a column that aren't NULL.
+Counts the rows, or the values of a column that are not NULL.
 
 .. code-block:: sql
 
@@ -1076,7 +1162,7 @@ Counts the rows, or the values of a column that aren't NULL.
 group_concat
 ^^^^^^^^^^^^
 
-Joins the values of a column that aren't NULL into one text, with a comma (or another separator) between them.
+Joins the values of a column that are not NULL into one text, with a comma (or another separator) between them.
 
 .. code-block:: sql
 
@@ -1109,9 +1195,9 @@ Returns the middle value of a column, or the average of the two in the middle. O
   -- COL1: 2.25e0
 
 ``MEDIAN`` is a vsql extension. The standard equivalent is
-``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(X AS DOUBLE PRECISION))``:
+``PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(X AS DOUBLE PRECISION))``.
 vsql's ``PERCENTILE_CONT`` returns a value between two values with the type of
-the sort key, so without the cast the result would be cut to the 2 decimal
+the sort key. Thus, without the cast, vsql cuts the result to the 2 decimal
 places of ``price``.
 
 percentile
@@ -1127,9 +1213,8 @@ Returns the value of a column at a percentage (0 to 100) of the way through its 
   SELECT PERCENTILE_CONT(25 / 100e0) WITHIN GROUP (ORDER BY CAST(price AS DOUBLE PRECISION)) FROM products;
   -- COL1: 1.1875e0
 
-Divide by ``100e0``, not ``100.0``: ``25 / 100.0`` is 0.2 in vsql, since a
-decimal keeps the decimal places of its operands. See `median`_ for the
-cast.
+Division by ``100e0`` gives a ``DOUBLE PRECISION``, the same as in SQLite.
+See `median`_ for the cast.
 
 percentile_cont
 ^^^^^^^^^^^^^^^
@@ -1147,7 +1232,7 @@ Returns the value of a column at a fraction (0 to 1) of the way through its sort
 percentile_disc
 ^^^^^^^^^^^^^^^
 
-Returns the first value of a column that's at least a fraction (0 to 1) of the way through its sorted values. Only when SQLite is built with SQLITE_ENABLE_PERCENTILE.
+Returns the first value of a column that is at least a fraction (0 to 1) of the way through its sorted values. Only when SQLite is built with SQLITE_ENABLE_PERCENTILE.
 
 .. code-block:: sql
 
@@ -1160,7 +1245,7 @@ Returns the first value of a column that's at least a fraction (0 to 1) of the w
 string_agg
 ^^^^^^^^^^
 
-Joins the values of a column that aren't NULL into one text, with a separator between them.
+Joins the values of a column that are not NULL into one text, with a separator between them.
 
 .. code-block:: sql
 
@@ -1175,7 +1260,7 @@ See `group_concat`_.
 sum
 ^^^
 
-Adds up the values of a column that aren't NULL, or returns NULL when there are none.
+Adds up the values of a column that are not NULL, or returns NULL when there are none.
 
 .. code-block:: sql
 
@@ -1189,7 +1274,7 @@ Adds up the values of a column that aren't NULL, or returns NULL when there are 
 total
 ^^^^^
 
-Adds up the values of a column that aren't NULL as a floating point number, and returns 0.0 when there are none.
+Adds up the values of a column that are not NULL as a floating point number, and returns 0.0 when there are none.
 
 .. code-block:: sql
 
@@ -1202,10 +1287,10 @@ Adds up the values of a column that aren't NULL as a floating point number, and 
 Window Functions
 ----------------
 
-vsql doesn't have window functions (``OVER``) yet. Most of them can be
-written as a subquery that looks at the other rows, which is shown here with
-``OVER (ORDER BY price)``. ``/*key*/`` is what the window is ordered by. A
-``PARTITION BY`` becomes one more condition in the ``WHERE`` of the
+vsql does not have window functions (``OVER``). For most of them, a subquery
+that looks at the other rows gives the same result. The examples show this
+with ``OVER (ORDER BY price)``. ``/*key*/`` is the ``ORDER BY`` of the window.
+A ``PARTITION BY`` becomes one more condition in the ``WHERE`` of the
 subquery, such as ``t2.category = t.category``.
 
 cume_dist
@@ -1266,7 +1351,7 @@ Returns an expression for the first row of the window frame.
 lag
 ^^^
 
-Returns an expression for the row a number of rows (1 by default) before the current row, or a default (NULL by default) when there's no such row.
+Returns an expression for the row a number of rows (1 by default) before the current row, or a default (NULL by default) when there is no such row.
 
 .. code-block:: sql
 
@@ -1309,7 +1394,7 @@ row tied with it).
 lead
 ^^^^
 
-Returns an expression for the row a number of rows (1 by default) after the current row, or a default (NULL by default) when there's no such row.
+Returns an expression for the row a number of rows (1 by default) after the current row, or a default (NULL by default) when there is no such row.
 
 .. code-block:: sql
 
@@ -1364,9 +1449,9 @@ Splits the rows into N groups of nearly the same size, and returns the number of
   -- NAME: Date G: 2
   -- NAME: Cherry G: 2
 
-When the rows can't be split evenly, SQLite makes the first groups the
-larger ones, and this can put a larger group after a smaller one (10 rows in
-4 groups are 3, 2, 3 and 2 rows, rather than 3, 3, 2 and 2). The key must be
+When the groups cannot have the same size, SQLite makes the first groups the
+larger ones. This subquery can put a larger group after a smaller one. For example, 10
+rows in 4 groups are 3, 2, 3 and 2 rows, not 3, 3, 2 and 2. The key must be
 unique.
 
 percent_rank
@@ -1411,7 +1496,7 @@ have.
 row_number
 ^^^^^^^^^^
 
-Returns the number of the current row, counting from 1.
+Returns the number of the current row. The first row is 1.
 
 .. code-block:: sql
 
@@ -1819,7 +1904,7 @@ Returns the hyperbolic tangent of a number.
 trunc
 ^^^^^
 
-Removes the fraction of a number, rounding it towards zero.
+Removes the fraction of a number, so the result is nearer to zero.
 
 .. code-block:: sql
 
@@ -1832,42 +1917,62 @@ Removes the fraction of a number, rounding it towards zero.
 JSON Functions
 --------------
 
-vsql has no JSON type or functions. JSON is text, so simple JSON can be built
-with ``||``, but nothing can read it. Every ``jsonb`` function works on the
-binary JSONB form that only SQLite reads, so they have no equivalent.
+vsql has a ``JSON`` type and the SQL/JSON functions of the SQL standard (see
+:doc:`json` and :doc:`functions-json`). A path in vsql starts with ``lax`` or
+``strict``, such as ``'lax $.a'`` for the SQLite path ``'$.a'``. The SQL/JSON
+functions take a JSON text or a ``JSON`` value.
+
+There are no functions that change a JSON value, such as ``json_set``. Each
+``jsonb`` function uses the binary JSONB form that only SQLite reads, so the
+``jsonb`` functions have no equivalent.
 
 ->
 ^^^
 
-.. code-block:: text
-
-  json -> path
-
 Returns the part of a JSON text at a path, as JSON.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json -> path
+  VALUES JSON_QUERY(/*json*/, 'lax /*path*/');
+  -- SELECT '{"a": [1, 2]}' -> '$.a';
+  VALUES JSON_QUERY('{"a": [1, 2]}', 'lax $.a');
+  -- COL1: [1,2]
+
+See :ref:`JSON_QUERY <functions-json:JSON_QUERY>`.
 
 ->>
 ^^^
 
-.. code-block:: text
-
-  json ->> path
-
 Returns the part of a JSON text at a path, as an SQL value.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json ->> path
+  VALUES JSON_VALUE(/*json*/, 'lax /*path*/');
+  -- SELECT '{"a": {"b": "x"}}' ->> '$.a.b';
+  VALUES JSON_VALUE('{"a": {"b": "x"}}', 'lax $.a.b');
+  -- COL1: x
+
+The result is a text. Add ``RETURNING`` for a different type, such as
+``RETURNING INTEGER``. An array or an object is ``NULL``, where SQLite returns
+its JSON text. See :ref:`JSON_VALUE <functions-json:JSON_VALUE>`.
 
 json
 ^^^^
 
-.. code-block:: text
-
-  json(json)
-
 Checks a JSON text and returns it without its extra whitespace.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json(json)
+  VALUES JSON(/*json*/);
+  -- SELECT json(' { "a" : [1, 2] } ');
+  VALUES JSON(' { "a" : [1, 2] } ');
+  -- COL1: {"a":[1,2]}
+
+The result is a ``JSON`` value. ``JSON_SERIALIZE`` changes it back to text (see
+:doc:`json`).
 
 jsonb
 ^^^^^
@@ -2031,13 +2136,13 @@ Returns a JSON array of its arguments.
 .. code-block:: sql
 
   -- json_array(value1, value2, ...)
-  VALUES '[' || /*value1 as JSON*/ || ',' || /*value2 as JSON*/ || ']';
-  -- SELECT json_array('A1', 10);
-  VALUES '["' || 'A1' || '",' || CAST(10 AS VARCHAR(11)) || ']';
-  -- COL1: ["A1",10]
+  VALUES JSON_ARRAY(/*value1*/, /*value2*/, ... NULL ON NULL);
+  -- SELECT json_array('A1', 10, NULL);
+  VALUES JSON_ARRAY('A1', 10, CAST(NULL AS INTEGER) NULL ON NULL);
+  -- COL1: ["A1",10,null]
 
-A text needs double quotes around it, and it must not have a double quote,
-a backslash or a control character in it, since nothing escapes them.
+Without ``NULL ON NULL``, ``JSON_ARRAY`` leaves out a ``NULL``. See
+:ref:`JSON_ARRAY <functions-json:JSON_ARRAY>`.
 
 json_array_insert
 ^^^^^^^^^^^^^^^^^
@@ -2053,24 +2158,47 @@ No equivalent.
 json_array_length
 ^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_array_length(json, [path])
-
 Returns the number of elements of a JSON array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_array_length(json)
+  VALUES JSON_VALUE(/*json*/, 'lax $.size()' RETURNING INTEGER);
+  -- SELECT json_array_length('[1, 2, 3]');
+  VALUES JSON_VALUE('[1, 2, 3]', 'lax $.size()' RETURNING INTEGER);
+  -- COL1: 3
+
+  -- json_array_length(json, path)
+  VALUES JSON_VALUE(/*json*/, 'lax /*path*/.size()' RETURNING INTEGER);
+  -- SELECT json_array_length('{"a": [1, 2]}', '$.a');
+  VALUES JSON_VALUE('{"a": [1, 2]}', 'lax $.a.size()' RETURNING INTEGER);
+  -- COL1: 2
+
+``size()`` of a value that is not an array is 1, where SQLite returns 0.
 
 json_each
 ^^^^^^^^^
 
-.. code-block:: text
-
-  json_each(json, [path])
-
 A table-valued function with a row for each element of a JSON array or object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- SELECT value FROM json_each(json)
+  SELECT v FROM JSON_TABLE(/*json*/, 'lax $[*]' COLUMNS (v /*type*/ PATH 'lax $')) AS t;
+  -- SELECT value FROM json_each('[1, 2, 3]');
+  SELECT v FROM JSON_TABLE('[1, 2, 3]', 'lax $[*]' COLUMNS (v INTEGER PATH 'lax $')) AS t;
+  -- V: 1
+  -- V: 2
+  -- V: 3
+
+  -- SELECT key, value FROM json_each(json) (for an object)
+  SELECT k, v FROM JSON_TABLE(/*json*/, 'lax $.keyvalue()' COLUMNS (k VARCHAR(/*n*/) PATH 'lax $.key', v /*type*/ PATH 'lax $.value')) AS t;
+  -- SELECT key, value FROM json_each('{"a": 1, "b": 2}');
+  SELECT k, v FROM JSON_TABLE('{"a": 1, "b": 2}', 'lax $.keyvalue()' COLUMNS (k VARCHAR(10) PATH 'lax $.key', v INTEGER PATH 'lax $.value')) AS t;
+  -- K: a V: 1
+  -- K: b V: 2
+
+Each column has a type. See :ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 json_error_position
 ^^^^^^^^^^^^^^^^^^^
@@ -2079,20 +2207,32 @@ json_error_position
 
   json_error_position(json)
 
-Returns the position of the first syntax error in a JSON text, or 0 when there's none.
+Returns the position of the first syntax error in a JSON text, or 0 when there is no error.
 
-No equivalent.
+No equivalent. ``IS JSON`` tells if a text is valid (see `json_valid`_). The
+error of ``JSON`` gives the position (see :doc:`json`).
 
 json_extract
 ^^^^^^^^^^^^
 
-.. code-block:: text
-
-  json_extract(json, path, ...)
-
 Returns the values of a JSON text at one or more paths.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_extract(json, path)
+  VALUES JSON_VALUE(/*json*/, 'lax /*path*/');
+  -- SELECT json_extract('{"a": {"b": 2}}', '$.a.b');
+  VALUES JSON_VALUE('{"a": {"b": 2}}', 'lax $.a.b');
+  -- COL1: 2
+
+  -- json_extract(json, path) (for an array or object)
+  VALUES JSON_QUERY(/*json*/, 'lax /*path*/');
+  -- SELECT json_extract('{"a": {"b": 2}}', '$.a');
+  VALUES JSON_QUERY('{"a": {"b": 2}}', 'lax $.a');
+  -- COL1: {"b":2}
+
+With more than one path, SQLite returns an array. For that, use one
+``JSON_QUERY`` (or ``JSON_VALUE``) for each path in a ``JSON_ARRAY``.
 
 json_group_array
 ^^^^^^^^^^^^^^^^
@@ -2102,13 +2242,13 @@ Returns a JSON array of the values of a column.
 .. code-block:: sql
 
   -- json_group_array(value ORDER BY key)
-  SELECT '[' || LISTAGG(/*value as JSON*/, ',') WITHIN GROUP (ORDER BY /*key*/) || ']' FROM /*table*/;
+  SELECT JSON_ARRAYAGG(/*value*/ ORDER BY /*key*/ NULL ON NULL) FROM /*table*/;
   -- SELECT json_group_array(name ORDER BY name) FROM products;
-  SELECT '[' || LISTAGG('"' || name || '"', ',') WITHIN GROUP (ORDER BY name) || ']' FROM products;
+  SELECT JSON_ARRAYAGG(name ORDER BY name NULL ON NULL) FROM products;
   -- COL1: ["Apple","Banana","Cherry","Date"]
 
-A text needs double quotes around it (see `json_array`_). ``LISTAGG`` leaves
-out a ``NULL``, where SQLite adds a JSON ``null``.
+Without ``NULL ON NULL``, ``JSON_ARRAYAGG`` leaves out a ``NULL``. See
+:ref:`JSON_ARRAYAGG <functions-json:JSON_ARRAYAGG>`.
 
 json_group_object
 ^^^^^^^^^^^^^^^^^
@@ -2118,14 +2258,14 @@ Returns a JSON object with a label and a value from each row.
 .. code-block:: sql
 
   -- json_group_object(label, value)
-  SELECT '{' || LISTAGG('"' || /*label*/ || '":' || /*value as JSON*/, ',') WITHIN GROUP (ORDER BY /*key*/) || '}' FROM /*table*/;
-  -- SELECT json_group_object(sku, price) FROM (SELECT * FROM products ORDER BY sku);
-  SELECT '{' || LISTAGG('"' || sku || '":' || CAST(price AS VARCHAR(12)), ',') WITHIN GROUP (ORDER BY sku) || '}'
-  FROM products;
+  SELECT JSON_OBJECTAGG(/*label*/ VALUE /*value*/) FROM /*table*/;
+  -- SELECT json_group_object(sku, price) FROM products;
+  SELECT JSON_OBJECTAGG(sku VALUE price) FROM products;
   -- COL1: {"A1":1.50,"B2":0.25,"C3":4.00,"D4":3.00}
 
-SQLite writes 4.00 as 4, since it stores the price as an integer, where
-vsql keeps the decimal places of the column.
+SQLite writes 4.00 as 4, because it stores the price as an integer. vsql keeps
+the decimal places of the column. See
+:ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`.
 
 json_insert
 ^^^^^^^^^^^
@@ -2134,7 +2274,7 @@ json_insert
 
   json_insert(json, path, value, ...)
 
-Adds values to a JSON text at paths that don't exist yet.
+Adds values to a JSON text at paths that do not exist.
 
 No equivalent.
 
@@ -2146,12 +2286,12 @@ Returns a JSON object of pairs of labels and values.
 .. code-block:: sql
 
   -- json_object(label1, value1, ...)
-  VALUES '{"' || /*label1*/ || '":' || /*value1 as JSON*/ || '}';
+  VALUES JSON_OBJECT(/*label1*/ VALUE /*value1*/, ...);
   -- SELECT json_object('sku', 'A1', 'qty', 10);
-  VALUES '{"sku":"' || 'A1' || '","qty":' || CAST(10 AS VARCHAR(11)) || '}';
+  VALUES JSON_OBJECT('sku' VALUE 'A1', 'qty' VALUE 10);
   -- COL1: {"sku":"A1","qty":10}
 
-See `json_array`_ for the text values.
+See :ref:`JSON_OBJECT <functions-json:JSON_OBJECT>`.
 
 json_patch
 ^^^^^^^^^^
@@ -2183,13 +2323,12 @@ Returns a value as JSON, such as a text in double quotes.
 .. code-block:: sql
 
   -- json_quote(value)
-  VALUES '"' || /*value*/ || '"';
-  -- SELECT json_quote('Banana');
-  VALUES '"' || 'Banana' || '"';
-  -- COL1: "Banana"
+  VALUES JSON_SCALAR(/*value*/);
+  -- SELECT json_quote('Ban"ana');
+  VALUES JSON_SCALAR('Ban"ana');
+  -- COL1: "Ban\"ana"
 
-Only for a text without a double quote, a backslash or a control character.
-A number cast to text is already JSON.
+The result is a ``JSON`` value (see :doc:`json`).
 
 json_remove
 ^^^^^^^^^^^
@@ -2238,21 +2377,33 @@ No equivalent.
 json_type
 ^^^^^^^^^
 
-.. code-block:: text
-
-  json_type(json, [path])
-
 Returns the type of a JSON value, such as object, array, text or integer.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_type(json, path)
+  VALUES JSON_VALUE(/*json*/, 'lax /*path*/.type()');
+  -- SELECT json_type('{"a": [1, 2]}', '$.a');
+  VALUES JSON_VALUE('{"a": [1, 2]}', 'lax $.a.type()');
+  -- COL1: array
+
+Without a path, use ``'lax $.type()'``. The types are ``object``, ``array``,
+``string``, ``number``, ``boolean`` and ``null``. SQLite has ``text`` for a
+string, ``integer`` and ``real`` for a number, and ``true`` and ``false`` for a
+boolean.
 
 json_valid
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  json_valid(json, [flags])
-
 Tells whether a text (or blob) is well-formed JSON or JSONB.
 
-No equivalent.
+.. code-block:: sql
+
+  -- json_valid(json)
+  VALUES /*json*/ IS JSON;
+  -- SELECT json_valid('{"a": 1');
+  VALUES '{"a": 1' IS JSON;
+  -- COL1: FALSE
+
+SQLite returns 1 or 0, and vsql returns ``TRUE`` or ``FALSE``. The flags have
+no equivalent. See :ref:`json:IS JSON`.

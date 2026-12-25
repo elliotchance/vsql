@@ -212,12 +212,49 @@ fn (mut p Page) update(old PageObject, tid u64) ! {
 	}
 }
 
+// read_u16, read_u32 and read_u64 read a big endian number at offset. A search
+// calls them for each object that it examines, so they are inline, unlike the
+// functions of encoding.binary. If the number is not in the page (which occurs
+// only if the page is damaged), the function of encoding.binary panics.
+@[inline]
+fn (p &Page) read_u16(offset int) int {
+	in_page := offset >= 0 && offset <= p.data.len - 2
+	value := if in_page { p.page_u16(offset) } else { binary.big_endian_u16_at(p.data, offset) }
+
+	return int(value)
+}
+
+@[inline]
+fn (p &Page) read_u32(offset int) u32 {
+	in_page := offset >= 0 && offset <= p.data.len - 4
+
+	return if in_page { p.page_u32(offset) } else { binary.big_endian_u32_at(p.data, offset) }
+}
+
+@[inline]
+fn (p &Page) read_u64(offset int) u64 {
+	return u64(p.read_u32(offset)) << 32 | u64(p.read_u32(offset + 4))
+}
+
+// page_u16 and page_u32 do not examine offset, so use read_u16 and read_u32.
+@[direct_array_access; inline]
+fn (p &Page) page_u16(offset int) u16 {
+	return u16(p.data[offset]) << 8 | u16(p.data[offset + 1])
+}
+
+@[direct_array_access; inline]
+fn (p &Page) page_u32(offset int) u32 {
+	high := u32(p.data[offset]) << 24 | u32(p.data[offset + 1]) << 16
+
+	return high | u32(p.data[offset + 2]) << 8 | u32(p.data[offset + 3])
+}
+
 // compare_key_at compares the key of the object at offset with key, like
 // compare_bytes. But it does not make a slice of the key, because a search
 // calls it for each key that it examines.
-@[direct_array_access]
-fn (p Page) compare_key_at(offset int, key []u8) int {
-	key_len := int(binary.big_endian_u16_at(p.data, offset + 20))
+@[direct_array_access; inline]
+fn (p &Page) compare_key_at(offset int, key []u8) int {
+	key_len := p.read_u16(offset + 20)
 	min := if key_len < key.len { key_len } else { key.len }
 	if min > 0 {
 		cmp := unsafe {
@@ -233,13 +270,15 @@ fn (p Page) compare_key_at(offset int, key []u8) int {
 }
 
 // object_len returns the length of the object at offset.
-fn (p Page) object_len(offset int) int {
-	return int(binary.big_endian_u32_at(p.data, offset))
+@[inline]
+fn (p &Page) object_len(offset int) int {
+	return int(p.read_u32(offset))
 }
 
 // object_tid returns the tid of the object at offset.
-fn (p Page) object_tid(offset int) u64 {
-	return binary.big_endian_u64_at(p.data, offset + page_object_tid_at)
+@[inline]
+fn (p &Page) object_tid(offset int) u64 {
+	return p.read_u64(offset + page_object_tid_at)
 }
 
 // object_key returns the key of the object at offset. It does not copy the
@@ -250,8 +289,9 @@ fn (p Page) object_key(offset int) []u8 {
 
 // object_xid returns the xid of the object at offset, without reading the
 // object.
-fn (p Page) object_xid(offset int) u64 {
-	return binary.big_endian_u64_at(p.data, offset + page_object_xid_at)
+@[inline]
+fn (p &Page) object_xid(offset int) u64 {
+	return p.read_u64(offset + page_object_xid_at)
 }
 
 // expired_objects are the objects of the page that xid expired (see
@@ -305,13 +345,18 @@ fn (p Page) has_schema_object_of(transaction_id u64) bool {
 }
 
 // versions returns all versions of a record. The result will have 0, 1 or 2
-// elements.
+// elements. The objects are in the order of their keys, so versions stops at the
+// first key that is greater (the same as find, delete and expire).
 fn (p Page) versions(key []u8) []u64 {
 	mut versions := []u64{}
 	end := int(p.used) - page_header_size
 	mut offset := 0
 	for offset < end {
-		if p.compare_key_at(offset, key) == 0 {
+		cmp := p.compare_key_at(offset, key)
+		if cmp > 0 {
+			break
+		}
+		if cmp == 0 {
 			versions << p.object_tid(offset)
 		}
 		offset += p.object_len(offset)
@@ -381,7 +426,11 @@ fn (mut p Page) delete(key []u8, tid u64) bool {
 	mut did_delete := false
 	for offset < end {
 		len := p.object_len(offset)
-		if p.object_tid(offset) != tid || p.compare_key_at(offset, key) != 0 {
+		cmp := p.compare_key_at(offset, key)
+		if cmp > 0 {
+			break
+		}
+		if cmp != 0 || p.object_tid(offset) != tid {
 			offset += len
 			continue
 		}
@@ -423,7 +472,11 @@ fn (p Page) find(key []u8, tid u64) int {
 	end := int(p.used) - page_header_size
 	mut offset := 0
 	for offset < end {
-		if p.object_tid(offset) == tid && p.compare_key_at(offset, key) == 0 {
+		cmp := p.compare_key_at(offset, key)
+		if cmp > 0 {
+			break
+		}
+		if cmp == 0 && p.object_tid(offset) == tid {
 			return offset
 		}
 		offset += p.object_len(offset)
@@ -446,8 +499,12 @@ fn (mut p Page) expire(key []u8, tid u64, xid u64) !bool {
 	mut offset := 0
 	mut modified := false
 	for offset < end {
-		if p.object_tid(offset) == tid && p.compare_key_at(offset, key) == 0 {
-			object_xid := binary.big_endian_u64_at(p.data, offset + page_object_xid_at)
+		cmp := p.compare_key_at(offset, key)
+		if cmp > 0 {
+			break
+		}
+		if cmp == 0 && p.object_tid(offset) == tid {
+			object_xid := p.object_xid(offset)
 			if xid != 0 && object_xid != 0 && object_xid != xid {
 				return sqlstate_40001('avoiding concurrent write on individual row')
 			}
@@ -534,17 +591,17 @@ fn (p Page) find_pointer(key []u8) (int, int) {
 	end := int(p.used) - page_header_size
 	mut offset := 0
 	mut index := 0
-	mut pointer_at := page_object_value_at(p.data, 0)
+	mut pointer_object := 0
 	for i := 0; offset < end; i++ {
-		value_at := page_object_value_at(p.data, offset)
 		if p.compare_key_at(offset, key) > 0 {
 			break
 		}
 
 		index = i
-		pointer_at = value_at
-		offset += int(binary.big_endian_u32_at(p.data, offset))
+		pointer_object = offset
+		offset += p.object_len(offset)
 	}
+	pointer_at := page_object_value_at(p.data, pointer_object)
 
 	return index, int(i32(binary.big_endian_u32_at(p.data, pointer_at)))
 }

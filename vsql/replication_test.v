@@ -378,7 +378,7 @@ fn test_replication_spool_at_commit() ! {
 	// The last record is the state of the database after the last statement,
 	// so it is the same as the file.
 	file := os.read_bytes(path)!
-	assert last.batch.page_size == 4096
+	assert last.batch.page_size == int(binary.big_endian_u32_at(file, 16))
 	assert last.batch.header_bytes == file[..header_size]
 	assert last.batch.total_pages == (file.len - header_size) / last.batch.page_size
 	for page_number, page in last.batch.pages {

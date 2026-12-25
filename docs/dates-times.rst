@@ -59,7 +59,7 @@ The literal ``TIME 'VALUE'`` makes a ``TIME(n) WITH TIME ZONE`` value. The
 
 A ``TIME WITH TIME ZONE`` (with any precision) is stored as 10 bytes.
 
-``TIMETZ(n)`` is an alias for ``TIME(n) WITH TIME ZONE``, as in PostgreSQL. It's
+``TIMETZ(n)`` is an alias for ``TIME(n) WITH TIME ZONE``, as in PostgreSQL. It is
 a vsql extension (see :doc:`sql-flagging-v7xx`).
 
 TIME(n) WITHOUT TIME ZONE
@@ -104,7 +104,7 @@ For example:
 A ``TIMESTAMP WITH TIME ZONE`` (with any precision) is stored as 10 bytes.
 
 ``TIMESTAMPTZ(n)`` is an alias for ``TIMESTAMP(n) WITH TIME ZONE``, as in
-PostgreSQL. It's a vsql extension (see :doc:`sql-flagging-v7xx`).
+PostgreSQL. It is a vsql extension (see :doc:`sql-flagging-v7xx`).
 
 TIMESTAMP(n) WITHOUT TIME ZONE
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

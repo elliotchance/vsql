@@ -315,6 +315,7 @@ fn (p PreparedStmt) changes_database() bool {
 // SQL-transaction.
 fn (p PreparedStmt) changes_database_name() string {
 	return match p.stmt {
+		AlterDomainStatement { 'ALTER DOMAIN' }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE' }
 		AlterTableStatement { 'ALTER TABLE' }
 		CharacterSetDefinition { 'CREATE CHARACTER SET' }
@@ -325,6 +326,8 @@ fn (p PreparedStmt) changes_database_name() string {
 		DropCollationStatement { 'DROP COLLATION' }
 		DropTransliterationStatement { 'DROP TRANSLATION' }
 		TransliterationDefinition { 'CREATE TRANSLATION' }
+		DomainDefinition { 'CREATE DOMAIN' }
+		DropDomainStatement { 'DROP DOMAIN' }
 		DropIndexStatement { 'DROP INDEX' }
 		DropSchemaStatement { 'DROP SCHEMA' }
 		DropRoutineStatement { 'DROP FUNCTION' }

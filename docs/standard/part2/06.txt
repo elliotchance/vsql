@@ -819,7 +819,7 @@
 6.13/GR/21.a.ii          implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/21.b             implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/22               implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_json.sql
-6.13/GR/23               n/a          - - domains (F251)
+6.13/GR/23               missing      - - a CAST to a domain does not check the constraints of the domain (#1271)
 6.13/GR/24               implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/CR/1                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_lob.sql
 6.13/CR/2                n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)

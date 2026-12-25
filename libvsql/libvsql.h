@@ -1802,7 +1802,8 @@ SQLRETURN SQLGetInfo(
 /*
  * SQLGetLength would read the length of the value of a large object locator.
  *
- * vsql does not have large object locators, so SQLGetLength always returns
+ * The SQL/CLI does not have large object locators (only a custom function can
+ * get one, see VSQLCreateFunction), so SQLGetLength always returns
  * SQL_ERROR. The SQLSTATE is HY010 (function sequence error) if the statement
  * was prepared or executed. It is HY024 (invalid attribute value) if
  * LocatorType is not SQL_BLOB_LOCATOR or SQL_CLOB_LOCATOR. Otherwise, it is
@@ -1833,7 +1834,8 @@ SQLRETURN SQLGetParamData(
 /*
  * SQLGetPosition would find a string in the value of a large object locator.
  *
- * vsql does not have large object locators, so SQLGetPosition always returns
+ * The SQL/CLI does not have large object locators (only a custom function can
+ * get one, see VSQLCreateFunction), so SQLGetPosition always returns
  * SQL_ERROR. The SQLSTATE is HY010 (function sequence error) if the statement
  * was prepared or executed. It is HY092 (invalid attribute identifier) if
  * LocatorType is not SQL_BLOB_LOCATOR or SQL_CLOB_LOCATOR. Otherwise, it is
@@ -1882,7 +1884,8 @@ SQLRETURN SQLGetStmtAttr(
 /*
  * SQLGetSubString would read part of the value of a large object locator.
  *
- * vsql does not have large object locators, so SQLGetSubString always returns
+ * The SQL/CLI does not have large object locators (only a custom function can
+ * get one, see VSQLCreateFunction), so SQLGetSubString always returns
  * SQL_ERROR. The SQLSTATE is HY010 (function sequence error) if the statement
  * was prepared or executed. It is HY024 (invalid attribute value) if
  * LocatorType is not SQL_BLOB_LOCATOR or SQL_CLOB_LOCATOR. Otherwise, it is
@@ -2363,8 +2366,9 @@ SQLRETURN SQLTables(
  * CREATE FUNCTION statement (ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>)
  * whose body is EXTERNAL. It must have LANGUAGE C and NO SQL::
  *
- *   CREATE FUNCTION <name> ( [ [ <parameter name> ] <data type> [ , ... ] ] )
- *     RETURNS <data type>
+ *   CREATE FUNCTION <name> ( [ [ <parameter name> ] <data type> [ AS LOCATOR ]
+ *                              [ , ... ] ] )
+ *     RETURNS <data type> [ AS LOCATOR ]
  *     <routine characteristic>...
  *     EXTERNAL [ NAME <external routine name> ] [ PARAMETER STYLE SQL ]
  *     [ EXTERNAL SECURITY { DEFINER | INVOKER | IMPLEMENTATION DEFINED } ]
@@ -2439,6 +2443,14 @@ SQLRETURN SQLTables(
  * other than ``VSQL``. You cannot run ``CREATE FUNCTION`` as a statement
  * (0A000), because it has no C function.
  *
+ * A BLOB or CLOB parameter can be AS LOCATOR. Then the C function gets a
+ * locator (an SQLINTEGER) that identifies the value, not the value. Similarly,
+ * a function that RETURNS a BLOB or CLOB AS LOCATOR sets a locator as its
+ * result, and the result is the value that the locator identifies. A locator
+ * is valid until the transaction ends, or until a rollback to a savepoint
+ * before it. A locator that is not valid is an error 0F001. Only a BLOB or
+ * CLOB can be AS LOCATOR (otherwise, it is an error 42601).
+ *
  * Each time a statement calls the SQL function, vsql calls the C function on
  * the same thread. It does not call it for RETURNS NULL ON NULL INPUT when an
  * argument is NULL. The C function gets a VSQLHFUNC for the call, the number of
@@ -2478,6 +2490,8 @@ SQLRETURN VSQLCreateFunction(
  * describes a column:
  *
  * - DataType is the concise type code (such as SQL_INTEGER or SQL_TYPE_DATE).
+ *   It is SQL_BLOB_LOCATOR or SQL_CLOB_LOCATOR for a parameter that is AS
+ *   LOCATOR, which is described as an INTEGER.
  * - ArgumentSize is its column size (such as the length of a VARCHAR, or the
  *   precision of a NUMERIC).
  * - DecimalDigits is the scale of a NUMERIC or DECIMAL, or the fractional
@@ -2508,7 +2522,9 @@ SQLRETURN VSQLDescribeArgument(
  * the argument is not NULL, otherwise it is 22002. If a string does not fit in
  * BufferLength octets, VSQLGetArgument truncates it and returns
  * SQL_SUCCESS_WITH_INFO. It sets StrLen_or_Ind to the whole length of the
- * string, so you can get it again with a larger buffer.
+ * string, so you can get it again with a larger buffer. The TargetType of a
+ * locator can also be its locator type (SQL_BLOB_LOCATOR or SQL_CLOB_LOCATOR),
+ * which is the same as SQL_INTEGER.
  *
  * For example::
  *
@@ -2530,7 +2546,9 @@ SQLRETURN VSQLGetArgument(
  * the value to the return type of the function, in the same way as a parameter
  * of SQLBindParameter. StrLen_or_Ind is the length of a string in octets (or
  * SQL_NTS), or SQL_NULL_DATA for a NULL (then Value is not used). The other
- * types ignore it.
+ * types ignore it. If the function RETURNS ... AS LOCATOR, the result is a
+ * locator. Its ValueType can be SQL_INTEGER or the locator type
+ * (SQL_BLOB_LOCATOR or SQL_CLOB_LOCATOR).
  *
  * For example::
  *

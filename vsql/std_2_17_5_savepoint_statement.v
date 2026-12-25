@@ -28,6 +28,10 @@ struct SavepointStatement {
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, General Rules, 26
 struct Savepoint {
 	name string
+	// last_locator is the last locator that the SQL-transaction generated
+	// before the savepoint. A rollback to the savepoint makes the locators
+	// after it invalid.
+	last_locator i64
 mut:
 	catalogs map[string]SavepointState
 }
@@ -61,7 +65,8 @@ fn (stmt SavepointStatement) execute(mut conn Connection, _ map[string]Value, el
 
 		// ISO/IEC 9075-2:2023, 17.5, <savepoint statement>, General Rules, 4
 		mut savepoint := Savepoint{
-			name: stmt.name
+			name:         stmt.name
+			last_locator: conn.last_locator
 		}
 		for name, mut catalog in conn.catalogs {
 			savepoint.catalogs[name] = catalog.storage.savepoint_state()
@@ -113,6 +118,14 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 		catalog.rollback_to(savepoint.catalogs[catalog_name] or { SavepointState{} })!
 	}
 	conn.savepoints.trim(index + 1)
+
+	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 3.f
+	for locator in conn.locators.keys() {
+		if locator > savepoint.last_locator {
+			conn.locators.delete(locator)
+		}
+	}
+
 	for _, mut cursor in conn.cursors {
 		if !cursor.hold {
 			cursor.close()

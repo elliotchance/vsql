@@ -5,8 +5,9 @@ module libvsql
 // This file contains GetLength, which gets the length of the value of a large
 // object locator.
 //
-// vsql has no large object locators. Thus, a locator is never valid (General
-// Rules, 5), and the rules after General Rule 5 never apply (see 8.2,
+// The SQL/CLI has no large object locators. Only the C function of a custom
+// function can get a locator, and it cannot call this routine (see
+// custom_functions.v). Thus, a locator is never valid (General Rules, 5), and the rules after General Rule 5 never apply (see 8.2,
 // "Additional conformance requirements for SQL/CLI", Note 72). GetFunctions
 // reports that vsql does not support this routine.
 

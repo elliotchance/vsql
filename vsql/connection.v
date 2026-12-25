@@ -264,6 +264,11 @@ mut:
 	// savepoints are the savepoints of the current SQL-transaction, oldest
 	// first.
 	savepoints []Savepoint
+	// locators are the values that the valid locators of the current
+	// SQL-transaction identify, by the locator (see new_locator).
+	locators map[i64]Value
+	// last_locator is the last locator that new_locator generated.
+	last_locator i64
 	// read_only is the access mode of the current SQL-transaction, see
 	// begin_transaction.
 	read_only bool

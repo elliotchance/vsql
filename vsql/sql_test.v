@@ -1205,9 +1205,17 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 // INTEGER or a CHARACTER VARYING. The INTEGER result is the number of
 // arguments that are NULL, so a test can see if vsql called it with a NULL
 // argument. The CHARACTER VARYING result is each argument between square
-// brackets, so a test can see the value that the function gets.
+// brackets, so a test can see the value that the function gets. A function
+// that RETURNS ... AS LOCATOR returns its first argument, which must be a
+// locator or an INTEGER.
 fn register_test_external_function(mut db Connection, create_function string) ! {
 	stmt, _ := parse_statement(tokenize(create_function)!, create_function, create_function)!
+	if stmt is SchemaFunction && stmt.returns_locator {
+		db.create_function(create_function, fn (_ FunctionContext, args []Value) !Value {
+			return args[0]
+		})!
+		return
+	}
 	if stmt is SchemaFunction && stmt.return_type.typ == .is_varchar {
 		db.create_function(create_function, fn (_ FunctionContext, args []Value) !Value {
 			return new_varchar_value(args.map('[${it.str()}]').join(''))

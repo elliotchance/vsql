@@ -33,14 +33,23 @@ type CFunctionPtr = fn (call SQLInteger, argument_count i16, user_data voidptr) 
 // vsql never frees a closure that is registered on a connection. return_type is
 // the type of the result. vsql does not cast the result of a custom function,
 // so set_result casts it to return_type.
+//
+// The C function gets an SQLINTEGER for a parameter that is AS LOCATOR, and
+// returns one for RETURNS ... AS LOCATOR (see vsql.ExternalFunction). Thus,
+// the type of such a parameter or result is INTEGER. locator_types has the
+// locator type (SQL_BLOB_LOCATOR or SQL_CLOB_LOCATOR) of each parameter, or 0
+// for a parameter that is not a locator. result_locator is the locator type of
+// the result, or 0.
 @[heap]
 struct CFunction {
 	dbc       i64
 	func      CFunctionPtr = unsafe { nil }
 	user_data voidptr
 mut:
-	param_types []vsql.Type
-	return_type vsql.Type
+	param_types    []vsql.Type
+	return_type    vsql.Type
+	locator_types  []i16
+	result_locator i16
 }
 
 // A FunctionCall is a call of a CFunction, while the C function runs. nts is
@@ -49,10 +58,12 @@ mut:
 // SQL_ERROR.
 @[heap]
 struct FunctionCall {
-	args        []vsql.Value
-	param_types []vsql.Type
-	return_type vsql.Type
-	nts         bool
+	args           []vsql.Value
+	param_types    []vsql.Type
+	return_type    vsql.Type
+	locator_types  []i16
+	result_locator i16
+	nts            bool
 mut:
 	conn   &vsql.Connection = unsafe { nil }
 	result ?vsql.Value
@@ -98,10 +109,36 @@ fn create_function(mut dbc Dbc, statement &char, statement_length i16, func CFun
 	external := conn.create_function(text, fn [f] (_ vsql.FunctionContext, args []vsql.Value) !vsql.Value {
 		return call_function(f, args)
 	})!
-	f.param_types = external.parameter_types
-	f.return_type = external.return_type
+	for i, typ in external.parameter_types {
+		f.locator_types << locator_type(typ, external.parameter_locators[i])
+		f.param_types << locator_or_type(typ, external.parameter_locators[i])
+	}
+	f.result_locator = locator_type(external.return_type, external.returns_locator)
+	f.return_type = locator_or_type(external.return_type, external.returns_locator)
 
 	return sql_success
+}
+
+// locator_type is the locator type of a large object type that is AS LOCATOR,
+// or 0 if it is not a locator.
+fn locator_type(typ vsql.Type, is_locator bool) i16 {
+	if !is_locator {
+		return 0
+	}
+
+	return if typ.typ == .is_blob { sql_blob_locator } else { sql_clob_locator }
+}
+
+// locator_or_type is INTEGER for a type that is AS LOCATOR (a locator is an
+// SQLINTEGER), otherwise it is the type.
+fn locator_or_type(typ vsql.Type, is_locator bool) vsql.Type {
+	return if is_locator {
+		vsql.Type{
+			typ: .is_integer
+		}
+	} else {
+		typ
+	}
 }
 
 // call_function calls the C function with the arguments, and returns its
@@ -109,11 +146,13 @@ fn create_function(mut dbc Dbc, statement &char, statement_length i16, func CFun
 fn call_function(f &CFunction, args []vsql.Value) !vsql.Value {
 	conn, nts := function_connection(f.dbc)!
 	mut call := &FunctionCall{
-		args:        args
-		param_types: f.param_types
-		return_type: f.return_type
-		nts:         nts
-		conn:        conn
+		args:           args
+		param_types:    f.param_types
+		return_type:    f.return_type
+		locator_types:  f.locator_types
+		result_locator: f.result_locator
+		nts:            nts
+		conn:           conn
 	}
 
 	cli_function_calls_mutex.lock()
@@ -214,14 +253,16 @@ fn vsql_get_argument(call_handle SQLInteger, argument_number i16, target_type i1
 }
 
 // get_argument is GetData for an argument, which is converted to the target
-// type in the same way.
-fn get_argument(mut call FunctionCall, argument_number i16, target_type i16, target_value voidptr, buffer_length i64, str_len_or_ind &SQLInteger) !i16 {
+// type in the same way. The target type of a locator can also be its locator
+// type, which is an SQLINTEGER.
+fn get_argument(mut call FunctionCall, argument_number i16, target_type_or_locator i16, target_value voidptr, buffer_length i64, str_len_or_ind &SQLInteger) !i16 {
 	if argument_number < 1 || argument_number > call.args.len {
 		return cli_error('07009', 'invalid descriptor index')
 	}
 	if target_value == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
+	target_type := locator_c_type(target_type_or_locator, call.locator_types[argument_number - 1])
 	if target_type != sql_default && c_type(target_type) == none {
 		return cli_error('HY003', 'invalid data type in application descriptor')
 	}
@@ -301,8 +342,13 @@ fn describe_argument(call &FunctionCall, argument_number i16, data_type &i16, ar
 		records: [describe_type(call.param_types[argument_number - 1], '')]
 	}
 	typ := ird.record_int(1, sql_desc_type)
+	locator := call.locator_types[argument_number - 1]
 	unsafe {
-		*data_type = i16(concise_type_code(typ, ird.record_int(1, sql_desc_datetime_interval_code)))
+		*data_type = if locator != 0 {
+			locator
+		} else {
+			i16(concise_type_code(typ, ird.record_int(1, sql_desc_datetime_interval_code)))
+		}
 		*argument_size = SQLInteger(describe_column_size(&ird, 1))
 		*decimal_digits = i16(if typ in [i64(sql_numeric), sql_decimal, sql_datetime, sql_interval] {
 			ird.record_int(1, if typ in [i64(sql_datetime), sql_interval] {
@@ -338,12 +384,20 @@ fn set_result(mut call FunctionCall, value_type i16, value voidptr, str_len_or_i
 		call.result = vsql.new_null_value(call.return_type.typ)
 		return sql_success
 	}
-	call.result = host_value(mut call.conn, value_type, value, str_len_or_ind, call.return_type)!
+	call.result = host_value(mut call.conn, locator_c_type(value_type, call.result_locator),
+		value, str_len_or_ind, call.return_type)!
 
 	return sql_success
 }
 
 // VSQLSetError also takes the handle of a table read (see virtual_tables.v).
+// locator_c_type is SQL_INTEGER (the C type of a locator) if the type is the
+// locator type of the argument or result, otherwise it is the type. locator is
+// 0 when the argument or result is not a locator.
+fn locator_c_type(typ i16, locator i16) i16 {
+	return if locator != 0 && typ == locator { sql_integer } else { typ }
+}
+
 @[export: 'VSQLSetError']
 fn vsql_set_error(handle SQLInteger, sqlstate &char, message &char, message_length i16) i16 {
 	registered := register_thread()

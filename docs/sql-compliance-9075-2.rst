@@ -1243,13 +1243,13 @@ Optional Features
    * - ✅ **T031**
      - **BOOLEAN data type**
 
-   * - ❌ **T039**
+   * - ✅ **T039**
      - **CLOB locator: non-holdable**
 
    * - ✅ **T040**
      - **Concatenation of CLOBs**
 
-   * - ❌ **T041**
+   * - ✅ **T041**
      - **Basic LOB data type support**
 
    * - ⭕ **T042**
@@ -1273,7 +1273,7 @@ Optional Features
    * - ✅ **T048**
      - **Concatenation of BLOBs**
 
-   * - ❌ **T049**
+   * - ✅ **T049**
      - **BLOB locator: non-holdable**
 
    * - ✅ **T050**

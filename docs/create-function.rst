@@ -191,6 +191,26 @@ Errors
   * - ``42883``
     - The expression calls a function that does not exist.
 
+Locators
+--------
+
+A ``BLOB`` or ``CLOB`` parameter of a ``LANGUAGE C`` function can be
+``AS LOCATOR``. The function then gets a locator (an ``INTEGER``) that
+identifies the value, not the value. The result can also be ``AS LOCATOR``.
+Then the function returns a locator, and the result is the value that the
+locator identifies:
+
+.. code-block:: text
+
+  CREATE FUNCTION pick(a CLOB AS LOCATOR, b CLOB AS LOCATOR, first BOOLEAN)
+    RETURNS CLOB AS LOCATOR LANGUAGE C NO SQL EXTERNAL
+
+A locator is valid until the transaction ends. A ``ROLLBACK TO SAVEPOINT`` also
+makes each locator after the savepoint invalid. A locator that is not valid is
+an error ``0F001``. Only a large object can be ``AS LOCATOR``, and a function
+with ``RETURN`` cannot have a locator (``42601``). A ``BLOB`` locator is Feature
+``T049``, and a ``CLOB`` locator is Feature ``T039``.
+
 Examples
 --------
 

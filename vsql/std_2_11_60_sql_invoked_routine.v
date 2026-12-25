@@ -32,9 +32,11 @@ import time
 // A SchemaFunction is a CREATE FUNCTION. new_schema_function (or
 // new_sql_function) checks its characteristics, and sets the fields after them.
 struct SchemaFunction {
-	name            Identifier
-	parameters      []SqlParameterDeclaration
-	return_type     Type
+	name        Identifier
+	parameters  []SqlParameterDeclaration
+	return_type Type
+	// returns_locator is true for RETURNS <data type> AS LOCATOR.
+	returns_locator bool
 	characteristics []RoutineCharacteristic
 	// or_replace is true for CREATE OR REPLACE FUNCTION.
 	or_replace bool
@@ -64,10 +66,12 @@ struct ReturnStatement {
 }
 
 // A SqlParameterDeclaration is an <SQL parameter declaration>. The name is
-// empty when the parameter does not have one.
+// empty when the parameter does not have one. locator is true for a
+// <locator indication> (AS LOCATOR).
 struct SqlParameterDeclaration {
-	name string
-	typ  Type
+	name    string
+	typ     Type
+	locator bool
 }
 
 enum RoutineCharacteristicKind {
@@ -245,6 +249,13 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 		return sqlstate_42601('a function with RETURN cannot have a <parameter style clause>')
 	}
 
+	// Only an external routine can have a locator.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.v.i and 16.b.i
+	if spec.returns_locator || spec.parameters.any(it.locator) {
+		return sqlstate_42601('a function with RETURN cannot have AS LOCATOR')
+	}
+
 	// The body of an SQL function is an SQL statement, so it cannot be NO SQL.
 	// It is implementation-defined if a CONTAINS SQL body can read SQL-data.
 	// vsql does not permit it: a body cannot have a subquery (see
@@ -407,8 +418,15 @@ pub:
 	parameter_names []string
 	// parameter_types are the types of the parameters.
 	parameter_types []Type
+	// parameter_locators are true for each parameter that is AS LOCATOR, in
+	// the same order as parameter_types. The function gets an INTEGER locator
+	// for such a parameter, not the value (see Connection.create_function).
+	parameter_locators []bool
 	// return_type is the type of the result.
 	return_type Type
+	// returns_locator is true for RETURNS ... AS LOCATOR. The function then
+	// returns an INTEGER locator, not the value.
+	returns_locator bool
 	// called_on_null_input is false for RETURNS NULL ON NULL INPUT, when vsql
 	// does not call the function if any argument is NULL (the result is NULL).
 	called_on_null_input bool
@@ -435,6 +453,13 @@ pub:
 // language for V) and NO SQL. It returns the function's definition, which
 // libvsql uses for VSQLCreateFunction.
 //
+// A BINARY LARGE OBJECT or CHARACTER LARGE OBJECT parameter can be AS LOCATOR.
+// Then func gets an INTEGER locator that identifies the value, not the value.
+// If the result is AS LOCATOR (RETURNS CLOB AS LOCATOR), func returns an
+// INTEGER locator, and the result is the value that it identifies. A locator is
+// valid until the transaction ends. A locator that is not valid is an error
+// 0F001.
+//
 // A statement that is not valid is an error 42601. A function with the same
 // name and parameter types as one that already exists is 42723. A valid
 // statement that is not supported is 0A000.
@@ -454,7 +479,9 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		name:                 f.name.entity_name
 		parameter_names:      f.parameters.map(it.name)
 		parameter_types:      f.parameters.map(it.typ)
+		parameter_locators:   f.parameters.map(it.locator)
 		return_type:          f.return_type
+		returns_locator:      f.returns_locator
 		called_on_null_input: f.called_on_null_input
 		external_name:        f.body.name
 		security:             f.body.security
@@ -464,6 +491,9 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 	// registers (each of them is a routine of the VSQL schema). For RETURNS
 	// NULL ON NULL INPUT, this wrapper returns NULL, and does not call func.
 	mut body := func
+	if f.returns_locator || f.parameters.any(it.locator) {
+		body = locator_function(func, external)
+	}
 	if !f.called_on_null_input {
 		null_result := new_null_value(f.return_type.typ)
 		body = fn [func, null_result] (ctx FunctionContext, args []Value) !Value {
@@ -490,6 +520,66 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 	conn.external_functions << external
 
 	return external
+}
+
+// locator_function is the body of an external function that has a locator
+// parameter or result. vsql generates a locator for the value of each locator
+// parameter, and func gets it (an INTEGER) as the argument. If the result is a
+// locator, func returns an INTEGER, and the result is the value that the
+// locator identifies. A locator that is not valid is a 0F001 error. A NULL
+// stays NULL.
+//
+// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 5.b.i.1 and 9.i.i.4.B.I
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 3.t
+fn locator_function(func fn (FunctionContext, []Value) !Value, external ExternalFunction) fn (FunctionContext, []Value) !Value {
+	return fn [func, external] (ctx FunctionContext, args []Value) !Value {
+		mut conn := unsafe { ctx.conn }
+		mut locators := args.clone()
+		for i, is_locator in external.parameter_locators {
+			if is_locator {
+				locators[i] = conn.new_locator(args[i])
+			}
+		}
+		result := func(ctx, locators)!
+		if !external.returns_locator {
+			return result
+		}
+
+		return conn.locator_value(result, external.return_type)
+	}
+}
+
+// new_locator generates a locator that identifies the value, and returns it
+// as an INTEGER. A locator is a four-octet integer, and a different locator
+// identifies each value. The locator is valid until the SQL-transaction ends
+// (it is not holdable), or until a rollback to a savepoint before it. A NULL
+// value has no locator, so the result is NULL.
+//
+// ISO/IEC 9075-2:2023, 4.37, Host parameters
+fn (mut conn Connection) new_locator(value Value) Value {
+	if value.is_null {
+		return new_null_value(.is_integer)
+	}
+	conn.last_locator = if conn.last_locator >= max_i32 { 1 } else { conn.last_locator + 1 }
+	conn.locators[conn.last_locator] = value
+
+	return new_integer_value(int(conn.last_locator))
+}
+
+// locator_value is the value that the INTEGER locator identifies, assigned to
+// the type typ. A NULL locator is a NULL value. A locator that is not valid is
+// a 0F001 error.
+//
+// ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 9.i.i.4.B.I
+fn (mut conn Connection) locator_value(locator Value, typ Type) !Value {
+	if locator.is_null {
+		return new_null_value(typ.typ)
+	}
+	value := conn.locators[locator.int_value()] or {
+		return sqlstate_0f001_locator(locator.int_value())
+	}
+
+	return conn.store_assignment(value, typ)
 }
 
 // external_function returns the definition of a function, if create_function
@@ -529,6 +619,7 @@ fn (mut p Parser) schema_function() !Stmt {
 	}
 	p.expect(token_returns)!
 	return_type := p.data_type()!
+	returns_locator := p.locator_indication(return_type)!
 	mut characteristics := []RoutineCharacteristic{}
 	for p.peek() !in [token_external, token_return] {
 		characteristics << p.routine_characteristic()!
@@ -537,6 +628,7 @@ fn (mut p Parser) schema_function() !Stmt {
 		name:            name
 		parameters:      parameters
 		return_type:     return_type
+		returns_locator: returns_locator
 		characteristics: characteristics
 		or_replace:      or_replace
 	}
@@ -574,17 +666,38 @@ fn (mut p Parser) return_statement() !ReturnStatement {
 // a name. An identifier is a name if a token other than "," or ")" comes after
 // it. The type comes after the name, and it cannot be an identifier.
 fn (mut p Parser) sql_parameter_declaration() !SqlParameterDeclaration {
+	mut name := ''
 	if p.at_identifier() && p.peek_at(1) !in [token_operator_comma, token_operator_right_paren] {
-		name := new_function_identifier(p.identifier()!.identifier)!.entity_name
-		return SqlParameterDeclaration{
-			name: name
-			typ:  p.data_type()!
-		}
+		name = new_function_identifier(p.identifier()!.identifier)!.entity_name
 	}
+	typ := p.data_type()!
 
 	return SqlParameterDeclaration{
-		typ: p.data_type()!
+		name:    name
+		typ:     typ
+		locator: p.locator_indication(typ)!
 	}
+}
+
+// locator_indication is true for a <locator indication> (AS LOCATOR) after
+// the type of a parameter or of the result. Only a large object can have a
+// locator, because vsql has no arrays, multisets or user-defined types. A
+// BINARY LARGE OBJECT locator is Feature T049, and a CHARACTER LARGE OBJECT
+// locator is Feature T039.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.v.ii and 16.b.ii
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Conformance Rules, 19-22
+fn (mut p Parser) locator_indication(typ Type) !bool {
+	if p.next_token() != token_as || p.peek_at(1) != token_locator {
+		return false
+	}
+	p.pos += 2
+	if !typ.typ.is_lob() {
+		return sqlstate_42601('only a BINARY LARGE OBJECT or CHARACTER LARGE OBJECT can be AS LOCATOR, not ${typ}')
+	}
+	p.flag(if typ.typ == .is_blob { 'T049' } else { 'T039' })
+
+	return true
 }
 
 // routine_characteristic is a <routine characteristic>. LANGUAGE C is flagged

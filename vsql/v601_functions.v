@@ -181,7 +181,7 @@ fn register_functions_views(mut catalog CatalogConnection) ! {
 	register_vsql_view(mut catalog, 'CREATE TABLE FUNCTION_PARAMETERS (\n${parameters_columns()}\n)',
 		vsql_function_parameters_view, fn [catalog_name] (mut t VirtualTable) ! {
 			for function in t.conn.vsql_functions() {
-				for row in parameters_view_rows(catalog_name, function.specific_name, function.func) {
+				for row in parameters_view_rows(catalog_name, function.specific_name, function.func, []) {
 					t.next_values(row)
 				}
 			}

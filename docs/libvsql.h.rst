@@ -4612,6 +4612,14 @@ decides what it has, so there are no privileges on it.
 .. c:function:: void VSQLRegisterExtension(struct VSQLExtension *Extension)
 
 
+.. c:function:: SQLRETURN VSQLLoadExtension(SQLHDBC ConnectionHandle, SQLCHAR *Path, SQLSMALLINT PathLength)
+
+   :c:func:`VSQLLoadExtension` is not part of the SQL/CLI. It loads the shared library at
+   Path (which has PathLength octets, or :c:macro:`SQL_NTS`), so that its extensions
+   register as if they were compiled into the program. Then it calls their
+   entry points for ConnectionHandle. A library is loaded one time in the
+   process, because the functions that it registered point into it.
+
 
 .. c:macro:: VSQL_EXTENSION(Name)
 

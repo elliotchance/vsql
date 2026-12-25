@@ -1,4 +1,4 @@
-.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test libvsql-coverage libvsql-coverage-uncovered module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test libvsql-coverage libvsql-coverage-uncovered extension-test module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -126,12 +126,18 @@ ifeq ($(OS),Windows_NT)
 LIBVSQL = bin/libvsql.dll
 LIBVSQL_C = gcc
 LIBVSQL_CPP = g++
+EXTENSION_LIB = bin/greeting.dll
+EXTENSION_LDFLAGS = -Wl,--export-all-symbols
 else ifeq ($(shell uname),Darwin)
 LIBVSQL = bin/libvsql.dylib
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.dylib
+EXTENSION_PIC = -fPIC
 else
 LIBVSQL = bin/libvsql.so
 LIBVSQL_RPATH = -Wl,-rpath,$(CURDIR)/bin
+EXTENSION_LIB = bin/greeting.so
+EXTENSION_PIC = -fPIC
 endif
 LIBVSQL_C ?= cc
 LIBVSQL_CPP ?= c++
@@ -170,7 +176,7 @@ endif
 # architecture is merged into amalgamation/, which is what's released.
 amalgamation-test: amalgamation $(VSQL_BIN) $(LIBVSQL)
 	.github/workflows/hello-test.sh $(VSQL_BIN)
-	$(MAKE) cli-test libvsql-c-test libvsql-example module-test embed-test
+	$(MAKE) cli-test libvsql-c-test extension-test libvsql-example module-test embed-test
 	$(MAKE) -C amalgamation example
 
 # The release is a zip of a folder named after the release (VERSION, such as
@@ -270,7 +276,7 @@ check-vernacular:
 # all-test runs the SQL, unit and B-tree tests (sql-test, unit-test and
 # btree-test) from one build, and examples-test builds all of the examples as
 # one program.
-test: all-test vorm-test big-test examples-test cli-test concurrency-test libvsql-test module-test embed-test
+test: all-test vorm-test big-test examples-test cli-test concurrency-test libvsql-test extension-test module-test embed-test
 
 # all-test runs all of the V tests in vsql/ (vsql/*_test.v: the SQL, unit and
 # B-tree tests) as one program, vsql/all_test.v (see scripts/all-tests.sh), so
@@ -549,9 +555,10 @@ libvsql-test: libvsql-c-test libvsql-coverage
 	v run scripts/check-libvsql-constants.vsh
 
 # GREETING_TESTS are the tests of the greeting extension, which need a libvsql
-# that has it compiled in. The Release job runs them (see
-# .github/workflows/greeting-test.sh).
-GREETING_TESTS = libvsql/greeting_test.c
+# that has it compiled in or loads it from a shared library. The Release job
+# runs greeting_test.c (see .github/workflows/greeting-test.sh), and
+# extension-test runs extension_loader_test.c.
+GREETING_TESTS = libvsql/greeting_test.c libvsql/extension_loader_test.c
 LIBVSQL_TESTS = $(filter-out $(GREETING_TESTS),$(wildcard libvsql/*_test.c))
 
 # libvsql-coverage builds libvsql with V's coverage (in bin/coverage/), runs the
@@ -580,6 +587,9 @@ endif
 	bin/coverage/libvsql-first-call
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/coverage/libvsql-load-thread
 	bin/coverage/libvsql-load-thread $(LIBVSQL_COVERAGE)
+	$(LIBVSQL_C) -shared $(EXTENSION_PIC) $(EXTENSION_LDFLAGS) libvsql/greeting.c -Ilibvsql $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/$(notdir $(EXTENSION_LIB))
+	$(LIBVSQL_CC) libvsql/test.c libvsql/extension_loader_test.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-extension-loader-test
+	EXTENSION_LIBRARY=$(CURDIR)/bin/coverage/$(notdir $(EXTENSION_LIB)) bin/coverage/libvsql-extension-loader-test
 	$(V) $(V3_OPTIONS) -enable-globals $(call COVERAGE_OPTIONS,coverage/libvsql-data) $(BUILD_OPTIONS) test libvsql/extension_loader_test.v
 	$(V) cover coverage/libvsql-data --filter "$(CURDIR)/libvsql/" --lcov coverage/libvsql.lcov > /dev/null
 	$(call coverage_summary,coverage/libvsql.lcov,libvsql test,libvsql-coverage-uncovered)
@@ -598,6 +608,18 @@ libvsql-c-test: $(LIBVSQL)
 	i=0; while [ $$i -lt 20 ]; do bin/libvsql-first-call || exit 1; i=$$((i+1)); done
 	$(LIBVSQL_CC) libvsql/load_thread.c $(LIBVSQL_PTHREAD) $(LIBVSQL_DL) -o bin/libvsql-load-thread
 	bin/libvsql-load-thread $(LIBVSQL)
+
+# extension-test runs the tests of an extension that loads from a shared
+# library with VSQLLoadExtension (see libvsql.h).
+extension-test: $(LIBVSQL) $(EXTENSION_LIB)
+	$(LIBVSQL_CC) libvsql/test.c libvsql/extension_loader_test.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-extension-loader-test
+	EXTENSION_LIBRARY=$(CURDIR)/$(EXTENSION_LIB) bin/libvsql-extension-loader-test
+
+# The extension of the tests is a shared library, so a program loads it like
+# any shared library (see libvsql.h).
+$(EXTENSION_LIB): libvsql/greeting.c libvsql/libvsql.h $(LIBVSQL)
+	mkdir -p bin
+	$(LIBVSQL_C) -shared $(EXTENSION_PIC) $(EXTENSION_LDFLAGS) libvsql/greeting.c -Ilibvsql -Lbin -lvsql $(LIBVSQL_RPATH) -o $@
 
 examples/%:
 	v $(V3_OPTIONS) run examples/$*.v

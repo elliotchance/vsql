@@ -125,10 +125,11 @@ same routines as the rest of the program (see
 :ref:`libvsql.h:Custom functions` and :ref:`libvsql.h:Virtual tables`).
 
 An extension is compiled into the program, into the library that the program
-uses, or into the ``vsql`` command. Thus, it is loaded when the program starts.
-There is nothing to install in the database and nothing to call. Each
-connection gets the objects of the extension, and they stay until the
-connection closes.
+uses, or into the ``vsql`` command. A program can also load one from a shared
+library with ``VSQLLoadExtension`` (see :ref:`libvsql.h:Extensions`). There is
+nothing to install in the database and nothing to call for a compiled-in
+extension. Each connection gets the objects of the extension, and they stay
+until the connection closes.
 
 ``libvsql/greeting.c`` is a small extension, with a function ``hello()`` and a
 virtual table ``produce``:
@@ -179,6 +180,24 @@ On Windows, compile it with MinGW (``gcc``), which links against
    gcc main.c greeting.c -Iinclude -Lbin -lvsql -o bin/main.exe
 
 There is no unload or cleanup, because the functions live until the connection
-closes, and the code is part of the program. The library or binary that has the
-extension is the one that decides what it can do, so there are no privileges on
-it.
+closes, and the code stays loaded while the process runs. The library or binary
+that has the extension is the one that decides what it can do, so there are no
+privileges on it.
+
+To load an extension from a shared library, build it as one and call
+``VSQLLoadExtension(dbc, path, SQL_NTS)`` on an established connection. The
+constructor of the extension registers its entry point, and ``VSQLLoadExtension``
+runs the entry points that have not run on that connection yet:
+
+.. code-block:: sh
+
+   cc -shared -fPIC greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib" -o libgreeting.so
+
+On Windows, use MinGW and export all symbols so that the constructor is visible:
+
+.. code-block:: sh
+
+   gcc -shared -Wl,--export-all-symbols greeting.c -Iinclude -Lbin -lvsql -o greeting.dll
+
+A library is loaded one time in the process. A program that links the library
+does not need ``VSQLLoadExtension``.

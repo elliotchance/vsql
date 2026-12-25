@@ -71,6 +71,7 @@ fn disconnect(mut dbc Dbc, h i64) !i16 {
 	dbc.conn = none
 	dbc.rolled_back = none
 	dbc.is_default = false
+	extension_cursors.delete(h)
 
 	// ISO/IEC 9075-3:2003, 6.16, Disconnect, General Rules, 7 and 10: if it was
 	// the current SQL-connection, there is no current SQL-connection after it.

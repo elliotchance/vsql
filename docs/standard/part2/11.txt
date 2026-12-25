@@ -2354,8 +2354,8 @@
 11.60/SR/9               n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.a             implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/9.b             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.c             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.d             n/a          - - SQL-invoked routines (T321)
+11.60/SR/9.c             implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
+11.60/SR/9.d             implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/9.e             implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql
 11.60/SR/9.f             container    - -
 11.60/SR/9.f.i           n/a          - - SQL-invoked routines (T321)

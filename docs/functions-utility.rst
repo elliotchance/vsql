@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Utility Functions
 =================
 
@@ -5,8 +7,8 @@ Utility Functions
    :local:
    :depth: 1
 
-Utility functions don't fit in another category. They're vsql extensions,
-flagged by ``V414``, except for ``FORMAT_SIZE`` and ``PARSE_SIZE`` (``V410``, see
+Utility functions do not have a different category. They are vsql extensions,
+flagged by ``V414``. But ``FORMAT_SIZE`` and ``PARSE_SIZE`` are ``V410`` (see
 :doc:`sql-flagging`).
 
 ERROR
@@ -16,30 +18,31 @@ ERROR
 
    ERROR(CHARACTER VARYING) ANY
 
-``ERROR(message)`` fails the statement with the message, as a ``45000`` error
-(unhandled user-defined exception, see :doc:`sqlstate`). ``ERROR(NULL)`` still
-fails, with the message ``unhandled user-defined exception``.
+``ERROR(message)`` stops the statement with the message, as a ``45000`` error
+(unhandled user-defined exception, see :doc:`sqlstate`). A ``NULL`` message also
+stops it, with the message ``unhandled user-defined exception``.
 
-It's only an error when it's evaluated, so it can stop a query when a value
-isn't what's expected:
+It is an error only when vsql calculates it. Thus, it can stop a query when a
+value is not correct:
 
 .. code-block:: sql
 
   SELECT CASE WHEN qty >= 0 THEN qty ELSE ERROR('negative qty') END FROM t;
 
-``CASE WHEN FALSE THEN ERROR('x') END`` is ``NULL``, and ``ERROR`` in a query
-that has no rows is never evaluated. The right side of an ``OR`` isn't
-evaluated when the left side is ``TRUE`` (and the right side of an ``AND``
-isn't evaluated when the left side is ``FALSE``), so it can be used in a
-``CHECK`` constraint to explain what's wrong:
+``CASE WHEN FALSE THEN ERROR('x') END`` is ``NULL``. In a query that has no
+rows, vsql never calculates ``ERROR``. When the left side of an ``OR`` is
+``TRUE``, vsql does not calculate the right side. When the left side of an
+``AND`` is ``FALSE``, vsql does not calculate the right side. Thus, a ``CHECK``
+constraint can use it to tell what is wrong:
 
 .. code-block:: sql
 
   CREATE TABLE t (x INT CHECK (x > 0 OR ERROR('x must be positive') IS NULL));
 
-Like ``NULL``, it has the type of where it's used: the type of the other
-results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column in an
-``INSERT`` or ``UPDATE``. Anywhere else, it's a ``CHARACTER VARYING``.
+Like ``NULL``, its type comes from where you use it. It is the type of the
+other results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column
+in an ``INSERT`` or ``UPDATE``. In all other places, it is a
+``CHARACTER VARYING``.
 
 ``ERROR`` is a vsql extension flagged by ``V414-01`` (see :doc:`sql-flagging`).
 
@@ -59,7 +62,7 @@ results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column in an
 **Compatibility**
 
 - **SQL standard:** not standard. ``SIGNAL SQLSTATE '45000'`` in a stored
-  procedure raises the same condition.
+  procedure gives the same condition.
 - **Other databases:** ``error`` in DuckDB, ``RAISE`` in an SQLite trigger,
   ``RAISE EXCEPTION`` in PostgreSQL (only in PL/pgSQL) and ``SIGNAL`` in MySQL
   (only in a stored program).
@@ -74,39 +77,64 @@ FORMAT_SIZE
    FORMAT_SIZE(bytes NUMERIC, significant_figures BIGINT, unit CHARACTER VARYING) CHARACTER VARYING
    FORMAT_SIZE(bytes NUMERIC, significant_figures BIGINT, unit CHARACTER VARYING, base BIGINT) CHARACTER VARYING
 
-Formats a number of bytes as a size, such as ``24 MB``. Any exact number can be
-used, and it's rounded to whole bytes.
+Writes a number of bytes as a size, such as ``24 MB``. ``bytes`` can be an
+exact number of any type, and vsql rounds it to whole bytes.
 
-Without a ``unit`` (or a ``NULL`` one), the size is in the largest decimal unit
-that isn't more than the bytes, so the number is at least 1 and less than 1000:
-``B``, ``kB``, ``MB``, ``GB``, ``TB``, ``PB``, ``EB``, ``ZB`` or ``YB`` (each
-is 1000 of the one before it). A ``unit`` gives the result in that unit,
-however big or small it is. It can be written in any way that ``PARSE_SIZE``
-reads, including a binary unit (``KiB``, ``MiB`` to ``YiB``, each 1024 of the
-one before it), and it's shown the standard way, such as ``MiB`` for
-``'mebibytes'`` or ``kB`` for ``'KB'``. An unknown unit is a ``22023`` error.
+.. list-table::
+  :header-rows: 1
 
-``base`` (``0`` or ``NULL`` by default) is ``2`` for the largest binary unit
-instead when there isn't a ``unit``, so the number is at least 1 and less than
-1024: ``B``, ``KiB``, ``MiB`` to ``YiB``. ``10`` is the same as the default.
-With a ``unit``, a ``base`` of ``2`` or ``10`` is used for it, the same as
-``PARSE_SIZE``, so ``FORMAT_SIZE(24117248, 0, 'MB', 2)`` is ``23 MB`` (and
-``PARSE_SIZE`` with the same ``base`` reads it back). It's a ``22023`` error if
-the ``base`` isn't ``0``, ``2`` or ``10``.
+  * - Argument
+    - Default
+    - What it does
 
-``significant_figures`` (``0`` or ``NULL`` by default) is the most digits that
-the number can have. The zeros at the end of a fraction aren't shown, so it's
-``1.5 kB`` rather than ``1.50 kB``, and ``1 MB`` rather than ``1.00 MB``.
-``0`` rounds to a whole number. The digits before the decimal point are never
-rounded off, so 999 kB is ``999 kB`` with 2 significant figures, and bytes
-never have a fraction. A number that's less than 1 (only with a ``unit``) is
-rounded to the significant figures after its zeros, such as ``0.000488 MiB``. A
-number is rounded to the nearest, with a half rounded away from zero. When that
-makes it 1000 (or 1024 for a ``base`` of ``2``) without a ``unit``, it's 1 of
-the next unit. It's a ``22023`` error
-if ``significant_figures`` isn't from 0 to 20.
+  * - ``significant_figures``
+    - ``0``
+    - The maximum number of digits. ``0`` rounds to a whole number. It must be
+      from 0 to 20.
 
-The result is ``NULL`` if ``bytes`` is ``NULL``. ``PARSE_SIZE`` converts a size
+  * - ``unit``
+    - None
+    - The unit of the result. Without it, vsql selects the unit.
+
+  * - ``base``
+    - ``0``
+    - ``2`` for binary units (1024), or ``10`` for decimal units (1000). ``0``
+      uses the unit as it is.
+
+A ``NULL`` argument (but not ``bytes``) is the same as its default. A
+``significant_figures`` or a ``base`` that is not correct is a ``22023`` error.
+
+Without a ``unit``, the size is in the largest decimal unit that is not more
+than the bytes. Thus, the number is at least 1 and less than 1000. The units
+are ``B``, ``kB``, ``MB``, ``GB``, ``TB``, ``PB``, ``EB``, ``ZB`` and ``YB``
+(each is 1000 of the unit before it). With a ``base`` of ``2``, it is the
+largest binary unit, and the number is less than 1024: ``B``, ``KiB``, ``MiB``
+to ``YiB``.
+
+With a ``unit``, the result is in that unit, also when it is very large or very
+small. The unit can be in each form that ``PARSE_SIZE`` reads. This includes a
+binary unit (``KiB``, ``MiB`` to ``YiB``, each 1024 of the unit before it). The
+result
+shows the standard name, such as ``MiB`` for ``'mebibytes'`` or ``kB`` for
+``'KB'``. An unknown unit is a ``22023`` error.
+
+A ``base`` of ``2`` or ``10``
+sets the value of the unit, the same as in ``PARSE_SIZE``. Thus,
+``FORMAT_SIZE(24117248, 0, 'MB', 2)`` is ``23 MB``, and ``PARSE_SIZE`` with the
+same ``base`` reads it back.
+
+The result does not show the zeros at the end of a fraction. Thus, it is
+``1.5 kB``, not ``1.50 kB``, and ``1 MB``, not ``1.00 MB``. vsql never removes
+the digits before the decimal point. Thus, 999 kB is ``999 kB`` with 2
+significant figures. Bytes never have a fraction. A number less than 1 (only
+with a ``unit``) has the significant figures after its zeros, such as
+``0.000488 MiB``.
+
+vsql rounds to the nearest number, and it rounds a half away from zero. Without
+a ``unit``, if this gives 1000 (or 1024 for a ``base`` of ``2``), the result is
+1 of the next unit.
+
+If ``bytes`` is ``NULL``, the result is ``NULL``. ``PARSE_SIZE`` changes a size
 back to bytes.
 
 ``FORMAT_SIZE`` is a vsql extension flagged by ``V410-01`` (see
@@ -148,12 +176,12 @@ back to bytes.
 - **SQL standard:** not standard.
 - **Other databases:**
 
-  - PostgreSQL: ``pg_size_pretty``, which uses ``kB``, ``MB`` and so on for
-    1024, only changes to the next unit at 10 of it, and doesn't have the
-    significant figures or the unit. ``FORMAT_SIZE(x, 0, NULL, 2)`` is the
-    closest, with the ``KiB`` names.
-  - MySQL: ``FORMAT_BYTES`` (8.0.16), in ``KiB``, ``MiB`` and so on, with two
-    decimal places, like a ``base`` of ``2``.
+  - PostgreSQL: ``pg_size_pretty``, which uses ``kB``, ``MB`` and the other
+    units for 1024. It changes to the next unit only at 10 of it. It does not
+    have the significant figures or the unit. ``FORMAT_SIZE(x, 0, NULL, 2)`` is
+    almost the same, with the ``KiB`` names.
+  - MySQL: ``FORMAT_BYTES`` (8.0.16), in ``KiB``, ``MiB`` and the other binary
+    units, with two decimal places, like a ``base`` of ``2``.
   - SQLite, SQL Server and Oracle: none.
 
 PARSE_SIZE
@@ -164,36 +192,47 @@ PARSE_SIZE
    PARSE_SIZE(size CHARACTER VARYING) BIGINT
    PARSE_SIZE(size CHARACTER VARYING, base BIGINT) BIGINT
 
-Converts a size, such as ``'23 MiB'``, to a number of bytes, rounded to a whole
-number (with a half rounded away from zero).
+Changes a size, such as ``'23 MiB'``, to a number of bytes. vsql rounds it to
+a whole number, and it rounds a half away from zero.
 
-The number can have a sign, a fraction and an exponent, such as ``-1.5e3``. Its
-digits can be grouped by an underscore anywhere between two of them
-(``1_048_576``), or by commas in groups of three (``1,048,576``), so ``1,5`` is
-an error rather than ``15``.
+The number can have a sign, a fraction and an exponent, such as ``-1.5e3``. An
+underscore can be between two of its digits (``1_048_576``). Commas can
+separate groups of three digits (``1,048,576``). Thus, ``1,5`` is an error, not
+``15``.
 
-The unit is in upper or lower case, and can be nothing (bytes), ``B``,
-``BYTE`` or ``BYTES``, or for each of kilo, mega, giga, tera, peta, exa, zetta
-and yotta (``K``, ``M``, ``G``, ``T``, ``P``, ``E``, ``Z`` and ``Y``):
+The unit is in uppercase or lowercase. It can be nothing (bytes), ``B``,
+``BYTE`` or ``BYTES``. The other units have a letter for kilo, mega, giga, tera,
+peta, exa, zetta and yotta (``K``, ``M``, ``G``, ``T``, ``P``, ``E``, ``Z`` and
+``Y``):
 
-- A decimal unit: ``K``, ``KB`` or ``KILOBYTE(S)``, which is 1000 (and 1000 to
-  the power of each one after it).
-- A binary unit: ``KI``, ``KIB`` or ``KIBIBYTE(S)``, which is 1024 (and 1024 to
-  the power of each one after it).
+.. list-table::
+  :header-rows: 1
 
-There can be any white space before, between and after the number and the
-unit. An ``E`` that's followed by a digit is an exponent, otherwise it's the
-unit (``1EB`` is 1 exabyte).
+  * - Type
+    - Names (for kilo)
+    - Value
 
-``base`` (``0`` or ``NULL`` by default) decides the unit from its name, as above.
-``2`` or ``10`` is used for every unit instead (1024 or 1000), whatever it's
-called, for a system that's known to name its units wrongly (such as ``MB`` for
-1024 KiB). Bytes are always bytes. It's a ``22023`` error if the ``base`` isn't
-``0``, ``2`` or ``10``.
+  * - Decimal
+    - ``K``, ``KB`` or ``KILOBYTE(S)``
+    - 1000, and 1000 to the power of each unit after it.
 
-It's a ``22018`` error if the size can't be read, and a ``22003`` error if it's
-more than a ``BIGINT``. The result is ``NULL`` if ``size`` is ``NULL``.
-``FORMAT_SIZE`` formats a number of bytes as a size.
+  * - Binary
+    - ``KI``, ``KIB`` or ``KIBIBYTE(S)``
+    - 1024, and 1024 to the power of each unit after it.
+
+There can be white space before, between and after the number and the unit. An
+``E`` before a digit is an exponent. Otherwise, it is the unit (``1EB`` is 1
+exabyte).
+
+``base`` (the default is ``0`` or ``NULL``) uses the name of the unit, as in
+the table. ``2`` or ``10`` gives each unit the value 1024 or 1000, for all
+names. Use it for a system that gives incorrect names to its units (such as
+``MB`` for 1024 KiB). Bytes are always bytes. If the ``base`` is not ``0``,
+``2`` or ``10``, it is a ``22023`` error.
+
+If vsql cannot read the size, it is a ``22018`` error. If the size is more than
+a ``BIGINT``, it is a ``22003`` error. If ``size`` is ``NULL``, the result is
+``NULL``. ``FORMAT_SIZE`` writes a number of bytes as a size.
 
 ``PARSE_SIZE`` is a vsql extension flagged by ``V410-02`` (see
 :doc:`sql-flagging`).
@@ -225,7 +264,8 @@ more than a ``BIGINT``. The result is ``NULL`` if ``size`` is ``NULL``.
 - **SQL standard:** not standard.
 - **Other databases:**
 
-  - PostgreSQL: ``pg_size_bytes``, where ``kB``, ``MB`` and so on are 1024.
+  - PostgreSQL: ``pg_size_bytes``, where ``kB``, ``MB`` and the other units are
+    1024.
   - MySQL, SQLite, SQL Server and Oracle: none.
 
 SLEEP
@@ -236,26 +276,26 @@ SLEEP
    SLEEP(seconds DOUBLE PRECISION) INTEGER
 
 Waits for ``seconds`` and returns ``NULL``. The seconds can have a fraction,
-such as ``SLEEP(0.25)``. A negative number or ``NULL`` doesn't wait.
+such as ``SLEEP(0.25)``. A negative number or ``NULL`` does not wait.
 
-It's mostly for testing locks, timeouts and concurrent transactions without
-relying on timing in the client:
+Usually, you use it to test locks, timeouts and concurrent transactions,
+without a timer in the client:
 
-- The statement (and its SQL-transaction) keeps any locks while it sleeps, so
-  another connection that needs them waits for up to its ``lock_timeout`` (see
-  :doc:`locking`). ``SLEEP`` itself doesn't wait for a lock, so it isn't
-  limited by ``lock_timeout``.
-- It's called each time it's evaluated, so ``SELECT SLEEP(1) FROM t`` waits one
-  second for each row.
-- A statement that's sleeping stops soon after it's canceled (with
-  ``cancel()`` in V, see :ref:`language-v:Canceling a Statement`, or
-  ``SQLCancel`` in libvsql), with a ``57014`` error. The server (see
-  :doc:`server`) doesn't support canceling a query, and the CLI has no way to
-  cancel a statement, so ``SLEEP`` waits for all of its seconds there (or until
-  the process is stopped).
+- The statement (and its SQL-transaction) keeps its locks while it waits. Thus,
+  a different connection that needs them waits for a maximum of its
+  ``lock_timeout`` (see :doc:`locking`). ``SLEEP`` does not wait for a lock.
+  Thus, ``lock_timeout`` does not limit it.
+- vsql calls it each time that it calculates it. Thus, ``SELECT SLEEP(1) FROM
+  t`` waits one second for each row.
+- When you cancel a statement that waits, it stops soon after, with a
+  ``57014`` error. To cancel, use ``cancel()`` in V (see
+  :ref:`language-v:Canceling a Statement`), or ``SQLCancel`` in libvsql. The
+  server (see :doc:`server`) cannot cancel a query, and the CLI cannot cancel a
+  statement. Thus, there, ``SLEEP`` waits for all of its seconds (or until the
+  process stops).
 
-It does something other than return a value, so it can't be in a ``CHECK``
-constraint or a generated column.
+It does more than return a value. Thus, a ``CHECK`` constraint or a generated
+column cannot use it.
 
 ``SLEEP`` is a vsql extension flagged by ``V414-02`` (see :doc:`sql-flagging`).
 
@@ -278,10 +318,10 @@ constraint or a generated column.
 
   - PostgreSQL: ``pg_sleep``, which returns ``void``. ``pg_sleep_for`` takes an
     interval.
-  - MySQL: ``SLEEP``, which returns 0 (or 1 when it's interrupted).
+  - MySQL: ``SLEEP``, which returns 0 (or 1 when something interrupts it).
   - SQL Server: the ``WAITFOR DELAY`` statement.
   - Oracle: the ``DBMS_SESSION.SLEEP`` procedure.
-  - SQLite doesn't have one.
+  - SQLite does not have one.
 
 TYPEOF
 ^^^^^^
@@ -290,9 +330,18 @@ TYPEOF
 
    TYPEOF(ANY) CHARACTER VARYING
 
-Returns the declared type of ``expression`` as a character string, such as ``INTEGER``, ``DECIMAL(10, 2)`` or ``CHARACTER VARYING(10)``. It is ``Type.str``, the form that ``CAST`` and error messages use, so it has the modifiers of the type: ``TYPEOF(CAST(x AS VARCHAR(10)))`` is ``CHARACTER VARYING(10)``. (The ``DATA_TYPE`` column of ``INFORMATION_SCHEMA.COLUMNS`` has no modifiers.)
+Returns the declared type of ``expression`` as a character string, such as
+``INTEGER``, ``DECIMAL(10, 2)`` or ``CHARACTER VARYING(10)``. It is the same
+text that ``CAST`` and error messages use. Thus, it has the modifiers of the
+type: ``TYPEOF(CAST(x AS VARCHAR(10)))`` is ``CHARACTER VARYING(10)``. The
+``DATA_TYPE`` column of ``INFORMATION_SCHEMA.COLUMNS`` does not have the
+modifiers.
 
-The type of an expression is static, so the result is the same for every row and the argument is not evaluated: ``TYPEOF(1 / 0)`` is ``INTEGER``, not a division by zero error. A ``NULL`` still has its type (``TYPEOF(CAST(NULL AS INTEGER))`` is ``INTEGER``), but a bare ``NULL`` has no type, and the argument list needs a cast after it.
+The type of an expression does not change. Thus, the result is the same for all
+rows, and vsql does not calculate the argument. ``TYPEOF(1 / 0)`` is
+``INTEGER``, not a division by zero error. A ``NULL`` value has the type of its
+expression (``TYPEOF(CAST(NULL AS INTEGER))`` is ``INTEGER``). But ``NULL``
+alone has no type, thus it needs a ``CAST``.
 
 ``TYPEOF`` is a vsql extension flagged by ``V414-03`` (see :doc:`sql-flagging`).
 

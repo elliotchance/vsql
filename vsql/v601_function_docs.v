@@ -44,16 +44,16 @@ least 1, otherwise it is a ``22003`` error, like ``ACOS``.
 		name:              'AGE'
 		category:          'Date and Time'
 		short_description: 'Years and months between two timestamps'
-		long_description:  "Returns the whole years and months from ``b`` to ``a``, such as a person's age
-from their date of birth. A month is only counted once the day and time of
-``b`` is reached in the month of ``a``, so from ``2024-01-31`` to
-``2024-02-29`` is 0 months. It's negative when ``a`` is before ``b``. ``AGE(a)``
-is ``AGE(CURRENT_DATE, a)``, from midnight today, so it's not deterministic
-and can't be in a ``CHECK``.
+		long_description:  'Returns the whole years and months from ``b`` to ``a``, such as the age of a
+person from their date of birth. A month counts only when the day and time of
+``b`` occur in the month of ``a``. Thus, from ``2024-01-31`` to ``2024-02-29``
+is 0 months. The result is negative when ``a`` is before ``b``. ``AGE(a)`` is
+``AGE(CURRENT_DATE, a)``, from midnight today. Thus, it is not deterministic,
+and a ``CHECK`` cannot use it.
 
 The arguments can be a ``DATE`` or a ``TIMESTAMP`` (both with or both without
-a time zone). Values ``WITH TIME ZONE`` are compared in the time zone of the
-session. A NULL argument is NULL."
+a time zone). vsql compares values ``WITH TIME ZONE`` in the time zone of the
+session. A NULL argument gives NULL.'
 	},
 	FunctionDoc{
 		name:              'ANY'
@@ -282,12 +282,12 @@ text back from a function of binary strings, such as ``DECOMPRESS``.
 		name:              'BINARY_TO_UUID'
 		category:          'UUID'
 		short_description: 'Convert 16 octets to a UUID string'
-		long_description:  "Converts the 16 octets of a UUID to its text, in lower case. A binary string
-that isn't 16 octets is a ``22018`` error. It's the opposite of
+		long_description:  'Changes the 16 octets of a UUID to its text, in lowercase. A binary string
+that is not 16 octets is a ``22018`` error. It is the opposite of
 ``UUID_TO_BINARY``.
 
 ``BINARY_TO_UUID`` is a vsql extension flagged by ``V407-04`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BIT_AND'
@@ -503,22 +503,23 @@ are the errors, the same as in a ``U&`` string:
 		name:              'COALESCE'
 		category:          'Conditional'
 		short_description: 'First value that is not ``NULL``'
-		long_description:  "``COALESCE`` returns the first value that is not ``NULL``. If all values are
-``NULL`` then ``NULL`` is also returned.
+		long_description:  '``COALESCE`` returns the first value that is not ``NULL``. If all values are
+``NULL``, the result is ``NULL``.
 
-It needs at least two values and they must have compatible types (all character
-strings, all numbers, all ``BOOLEAN`` or the same kind of date or time),
-otherwise it's a ``42804`` error. The result has a type that can hold any of
-them, so ``COALESCE(1, 2.5)`` is a ``NUMERIC``.
+It needs a minimum of two values. Their types must be compatible (all character
+strings, all numbers, all ``BOOLEAN``, or the same type of date or time).
+Otherwise, it is a ``42804`` error. The type of the result can hold all of the
+values. Thus, ``COALESCE(1, 2.5)`` is a ``NUMERIC``.
 
-The values are checked in order, and the values after the first one that is not
-``NULL`` aren't evaluated. So ``COALESCE(1, 1 / 0)`` is 1, not an error.
+vsql examines the values in sequence. It does not calculate the values after
+the first value that is not ``NULL``. Thus, ``COALESCE(1, 1 / 0)`` is 1, not an
+error.
 
 ``COALESCE(x, y)`` is the same as:
 
 .. code-block:: sql
 
-  CASE WHEN x IS NOT NULL THEN x ELSE y END"
+  CASE WHEN x IS NOT NULL THEN x ELSE y END'
 	},
 	FunctionDoc{
 		name:              'COMPRESS'
@@ -686,58 +687,58 @@ it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 		category:          'Session'
 		short_description: 'Name of the current catalog'
 		long_description:  '``CURRENT_CATALOG`` is the name of the current catalog, which is the file name
-up to the first ``.``. So, if the complete file path is ``/tmp/mydb.cool.vsql``
-the ``CURRENT_CATALOG`` would be ``mydb``. It can be changed with
+up to the first ``.``. Thus, if the full path of the file is
+``/tmp/mydb.cool.vsql``, the ``CURRENT_CATALOG`` is ``mydb``. To change it, use
 :doc:`set-catalog`.
 
-When using in-memory databases, the ``CURRENT_CATALOG`` will be ``:memory:``.'
+For an in-memory database, the ``CURRENT_CATALOG`` is ``:memory:``.'
 	},
 	FunctionDoc{
 		name:              'CURRENT_DATE'
 		category:          'Date and Time'
 		short_description: 'Current date'
-		long_description:  'Provides the current date (eg. ``2022-03-24``) within the time zone of the
+		long_description:  'Gives the current date (such as ``2022-03-24``) in the time zone of the
 session. There are no parentheses (``CURRENT_DATE()`` is a syntax error).'
 	},
 	FunctionDoc{
 		name:              'CURRENT_SCHEMA'
 		category:          'Session'
 		short_description: 'Name of the current schema'
-		long_description:  "``CURRENT_SCHEMA`` reports the current schema. The current schema is where
-objects (such as tables, sequences, etc) are located or created when their name
-doesn't include a schema. The default schema is ``PUBLIC``. The current schema
-can be changed with :doc:`set-schema`."
+		long_description:  '``CURRENT_SCHEMA`` is the current schema. When the name of an object (such as
+a table or a sequence) does not have a schema, the object is in the current
+schema. The default schema is ``PUBLIC``. To change the current schema, use
+:doc:`set-schema`.'
 	},
 	FunctionDoc{
 		name:              'CURRENT_TIME'
 		category:          'Date and Time'
 		short_description: 'Current time with the time zone'
-		long_description:  'Provides the time with the time zone (eg. ``15:45:55+05:00``) within the time
+		long_description:  'Gives the time with the time zone (such as ``15:45:55+05:00``) in the time
 zone of the session.
 
-The precision is optional and if not provided will use a value of ``0``.
-Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
-otherwise) and controls both the subsecond accuracy and result type.
+The precision is optional, and the default is ``0``. It must be an integer
+from ``0`` to ``6`` (otherwise, a ``42601`` error). It sets the fraction of a
+second and the type of the result.
 
-``CURRENT_TIME`` differs from ``LOCALTIME`` which returns the same time, but
-without the time zone.'
+``CURRENT_TIME`` is different from ``LOCALTIME``, which gives the same time,
+but without the time zone.'
 	},
 	FunctionDoc{
 		name:              'CURRENT_TIMESTAMP'
 		category:          'Date and Time'
 		short_description: 'Current date and time with the time zone'
-		long_description:  'Provides the date and time with the time zone (eg.
-``2022-03-24 15:45:55.123456+05:00``) within the time zone of the session.
+		long_description:  'Gives the date and time with the time zone (such as
+``2022-03-24 15:45:55.123456+05:00``) in the time zone of the session.
 
-The precision is optional and if not provided will use a value of ``6``.
-Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
-otherwise) and controls both the subsecond accuracy and result type.
+The precision is optional, and the default is ``6``. It must be an integer
+from ``0`` to ``6`` (otherwise, a ``42601`` error). It sets the fraction of a
+second and the type of the result.
 
 ``CURRENT_TIMESTAMP`` can be the ``DEFAULT`` of a column (see
 :doc:`create-table`).
 
-``CURRENT_TIMESTAMP`` differs from ``LOCALTIMESTAMP`` which returns the same
-date and time, but without the time zone.'
+``CURRENT_TIMESTAMP`` is different from ``LOCALTIMESTAMP``, which gives the
+same date and time, but without the time zone.'
 	},
 	FunctionDoc{
 		name:              'CURRVAL'
@@ -745,52 +746,75 @@ date and time, but without the time zone.'
 		short_description: 'Last value of a sequence in this session'
 		long_description:  '``CURRVAL`` is the value that ``NEXT VALUE FOR`` (see
 :ref:`expressions:NEXT VALUE FOR`) last returned for the sequence ``name`` in
-this session (connection). It\'s mostly used to get a generated key back after
+this session (connection). Usually, you use it to get a generated key after
 an :doc:`insert`.
 
-``name`` is a string, like PostgreSQL, which is read as an identifier: ``\'seq1\'``
-is the sequence ``SEQ1`` and ``\'"seq1"\'`` is ``seq1``. It can have a schema, such
-as ``\'myschema.seq1\'``, otherwise it\'s in the current schema. A sequence that
-doesn\'t exist is a ``42P01`` error.
+``name`` is a string, as in PostgreSQL. vsql reads it as an identifier:
+``\'seq1\'`` is the sequence ``SEQ1``, and ``\'"seq1"\'`` is ``seq1``. It can have
+a schema, such as ``\'myschema.seq1\'``. Otherwise, the sequence is in the
+current schema. A sequence that does not exist is a ``42P01`` error.
 
-It\'s a ``55000`` error if this session hasn\'t taken a value from the sequence
-yet. Another session taking values from the same sequence doesn\'t change it, and
-it isn\'t rolled back, the same as the sequence itself. It\'s always a ``BIGINT``,
-whatever the type of the sequence.
+If this session did not take a value from the sequence, it is a ``55000``
+error. When a different session takes values from the same sequence, the value
+does not change. A rollback does not change it, the same as the sequence. It is
+always a ``BIGINT``, for all types of sequence.
 
-``CURRVAL`` is NOT DETERMINISTIC, so it can\'t be used in a ``CHECK`` constraint
-or a generated column.'
+``CURRVAL`` is NOT DETERMINISTIC. Thus, a ``CHECK`` constraint or a generated
+column cannot use it.'
 	},
 	FunctionDoc{
 		name:              'DATE_TRUNC'
 		category:          'Date and Time'
 		short_description: 'Round a datetime down to the start of a unit'
 		long_description:  "Rounds a date, time or timestamp (with or without a time zone) down to the
-start of a unit, and resets every smaller field to its lowest value. The result
-has the same type as the source, including its precision and time zone.
+start of a unit. Each smaller field gets its lowest value. The result has the
+same type as the source, with its precision and time zone.
 
-The field is a character string, in any case, that must be a constant (usually
-a literal), so that it's checked when the statement is compiled. It's one of:
+The field is a character string, in uppercase or lowercase. It must be a
+constant (usually a literal), so that vsql can examine it when it compiles the
+statement. The fields are:
 
-- ``'microseconds'``, ``'milliseconds'``, ``'second'``, ``'minute'`` and
-  ``'hour'``: for a ``TIME`` or ``TIMESTAMP``.
-- ``'day'``: for a ``DATE`` or ``TIMESTAMP``.
-- ``'week'``: the Monday of the ISO 8601 week (the same as
-  ``EXTRACT(WEEK ...)``), which can be in the month or year before.
-- ``'month'``, ``'quarter'`` (January 1, April 1, July 1 or October 1) and
-  ``'year'``.
-- ``'decade'``: the start of the year divisible by 10 (``2020-01-01`` for
-  2026). There's no year 0, so the years 1 to 9 have no decade, which is a
-  ``22008`` error (datetime field overflow).
-- ``'century'`` and ``'millennium'``: they start in a year ending in 1, the same
-  as ``EXTRACT(CENTURY ...)``, so ``2000`` is in the century that starts in
-  ``1901``.
+.. list-table::
+  :header-rows: 1
 
-``'week'`` and larger are for a ``DATE`` or ``TIMESTAMP``. A field that the
-source doesn't have (such as ``'hour'`` of a ``DATE``) is a ``42804`` error, and
-a field that isn't one of these is a ``42601`` error. A field smaller than the
-precision of the source returns it unchanged. A NULL source is NULL, and a NULL
-field is an error."
+  * - Field
+    - Source
+    - Start of the unit
+
+  * - ``'microseconds'``, ``'milliseconds'``, ``'second'``, ``'minute'``,
+      ``'hour'``
+    - ``TIME`` or ``TIMESTAMP``
+    - The start of the second, minute or hour.
+
+  * - ``'day'``
+    - ``DATE`` or ``TIMESTAMP``
+    - Midnight.
+
+  * - ``'week'``
+    - ``DATE`` or ``TIMESTAMP``
+    - The Monday of the ISO 8601 week (the same as ``EXTRACT(WEEK ...)``). It
+      can be in the month or year before.
+
+  * - ``'month'``, ``'quarter'``, ``'year'``
+    - ``DATE`` or ``TIMESTAMP``
+    - The first day. A quarter starts on January 1, April 1, July 1 or
+      October 1.
+
+  * - ``'decade'``
+    - ``DATE`` or ``TIMESTAMP``
+    - The start of the year that 10 divides (``2020-01-01`` for 2026). There
+      is no year 0. Thus, the years 1 to 9 have no decade (a ``22008``
+      error, datetime field overflow).
+
+  * - ``'century'``, ``'millennium'``
+    - ``DATE`` or ``TIMESTAMP``
+    - A year that ends in 1, the same as ``EXTRACT(CENTURY ...)``. Thus,
+      ``2000`` is in the century that starts in ``1901``.
+
+A field that the source does not have (such as ``'hour'`` of a ``DATE``) is a
+``42804`` error. A field that is not in the table is a ``42601`` error. If the
+field is smaller than the precision of the source, the result is the source. A
+NULL source gives NULL, and a NULL field is an error."
 	},
 	FunctionDoc{
 		name:              'DECOMPRESS'
@@ -920,30 +944,31 @@ very small.
 		name:              'ERROR'
 		category:          'Utility'
 		short_description: 'Fail the statement with a message'
-		long_description:  "``ERROR(message)`` fails the statement with the message, as a ``45000`` error
-(unhandled user-defined exception, see :doc:`sqlstate`). ``ERROR(NULL)`` still
-fails, with the message ``unhandled user-defined exception``.
+		long_description:  "``ERROR(message)`` stops the statement with the message, as a ``45000`` error
+(unhandled user-defined exception, see :doc:`sqlstate`). A ``NULL`` message also
+stops it, with the message ``unhandled user-defined exception``.
 
-It's only an error when it's evaluated, so it can stop a query when a value
-isn't what's expected:
+It is an error only when vsql calculates it. Thus, it can stop a query when a
+value is not correct:
 
 .. code-block:: sql
 
   SELECT CASE WHEN qty >= 0 THEN qty ELSE ERROR('negative qty') END FROM t;
 
-``CASE WHEN FALSE THEN ERROR('x') END`` is ``NULL``, and ``ERROR`` in a query
-that has no rows is never evaluated. The right side of an ``OR`` isn't
-evaluated when the left side is ``TRUE`` (and the right side of an ``AND``
-isn't evaluated when the left side is ``FALSE``), so it can be used in a
-``CHECK`` constraint to explain what's wrong:
+``CASE WHEN FALSE THEN ERROR('x') END`` is ``NULL``. In a query that has no
+rows, vsql never calculates ``ERROR``. When the left side of an ``OR`` is
+``TRUE``, vsql does not calculate the right side. When the left side of an
+``AND`` is ``FALSE``, vsql does not calculate the right side. Thus, a ``CHECK``
+constraint can use it to tell what is wrong:
 
 .. code-block:: sql
 
   CREATE TABLE t (x INT CHECK (x > 0 OR ERROR('x must be positive') IS NULL));
 
-Like ``NULL``, it has the type of where it's used: the type of the other
-results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column in an
-``INSERT`` or ``UPDATE``. Anywhere else, it's a ``CHARACTER VARYING``.
+Like ``NULL``, its type comes from where you use it. It is the type of the
+other results of a ``CASE``, ``IF`` or ``COALESCE``, or the type of the column
+in an ``INSERT`` or ``UPDATE``. In all other places, it is a
+``CHARACTER VARYING``.
 
 ``ERROR`` is a vsql extension flagged by ``V414-01`` (see :doc:`sql-flagging`)."
 	},
@@ -982,14 +1007,14 @@ each step. See :doc:`explain` for what each column means.'
 		category:          'Date and Time'
 		short_description: 'One field of a datetime'
 		long_description:  "Returns one field of a date, time or timestamp, with or without a time zone.
-The field must be part of the type: a ``DATE`` has no ``HOUR``, and only a
-value ``WITH TIME ZONE`` has ``TIMEZONE_HOUR`` and ``TIMEZONE_MINUTE``.
-Otherwise it's a ``42804`` error. The fields of a value with a time zone are its
-local date and time, not UTC.
+The type must have the field: a ``DATE`` has no ``HOUR``, and only a value
+``WITH TIME ZONE`` has ``TIMEZONE_HOUR`` and ``TIMEZONE_MINUTE``. Otherwise, it
+is a ``42804`` error. The fields of a value with a time zone are its local date
+and time, not UTC.
 
-``SECOND`` keeps the fraction of a second, so its scale is the precision of the
-value. The time zone fields have the sign of the time zone, so ``-05:30`` is
-``-5`` hours and ``-30`` minutes.
+``SECOND`` keeps the fraction of a second. Thus, its scale is the precision of
+the value. The time zone fields have the sign of the time zone. Thus,
+``-05:30`` is ``-5`` hours and ``-30`` minutes.
 
 .. code-block:: sql
 
@@ -1002,43 +1027,75 @@ value. The time zone fields have the sign of the time zone, so ``-05:30`` is
   VALUES EXTRACT(TIMEZONE_HOUR FROM TIME '15:45:55-05:30');
   -- COL1: -5
 
-These fields aren't in the standard, and have the same meaning as in
+The SQL standard does not have these fields. They have the same meaning as in
 PostgreSQL:
 
-- ``DOW``: the day of the week, from ``0`` (Sunday) to ``6`` (Saturday).
-- ``ISODOW``: the ISO 8601 day of the week, from ``1`` (Monday) to ``7``
-  (Sunday).
-- ``DOY``: the day of the year, from ``1`` to ``366``.
-- ``WEEK``: the ISO 8601 week, from ``1`` to ``53``. A week starts on a Monday
-  and is in the year that has its Thursday, so ``2027-01-01`` is in week 53 of
-  2026.
-- ``ISOYEAR``: the ISO 8601 year that ``WEEK`` is in, which is the year before
-  or after for some days at the start or end of a year.
-- ``QUARTER``: the quarter of the year, from ``1`` to ``4``.
-- ``EPOCH``: the seconds since ``1970-01-01 00:00:00`` UTC, with the fraction
-  of a second. A ``DATE`` or a ``TIMESTAMP`` without a time zone is taken to be
-  UTC.
-- ``JULIAN``: the Julian Day Number, plus the fraction of the day since local
-  midnight for a ``TIMESTAMP`` (cut to 12 decimal places). So
-  ``2026-11-17 00:00:00`` is ``2461362`` and noon is ``2461362.5``. This isn't
-  the astronomical Julian date, which starts at noon UTC (and is 0.5 less, like
-  SQLite's ``julianday``).
-- ``CENTURY``: the century. The years 1 to 100 are the first century, so
-  ``2000`` is in the 20th century and ``2001`` starts the 21st.
-- ``DECADE``: the year divided by 10, so ``2026`` is ``202``.
-- ``MILLENNIUM``: the millennium. The years 1 to 1000 are the first, so
-  ``2001`` starts the 3rd.
-- ``MILLISECONDS``: the **whole** ``SECOND`` field (not only its fraction)
-  times 1000, so ``12:30:12.5`` is ``12500``. It's a ``NUMERIC`` that keeps the
-  places of the precision after the first 3 (the scale ``s`` is ``p - 3``, or
-  ``0``), so ``12:30:12.123456`` is ``12123.456``.
-- ``MICROSECONDS``: the whole ``SECOND`` field times 1000000, so
-  ``12:30:12.5`` is ``12500000``.
-- ``TIMEZONE``: the time zone in seconds, with its sign, so ``+10:30`` is
-  ``37800``. Like ``TIMEZONE_HOUR``, it's only for a value ``WITH TIME ZONE``.
+.. list-table::
+  :header-rows: 1
 
-They aren't keywords, so any other name is a ``42601`` error when the statement
-is compiled.
+  * - Field
+    - Value
+
+  * - ``DOW``
+    - The day of the week, from ``0`` (Sunday) to ``6`` (Saturday).
+
+  * - ``ISODOW``
+    - The ISO 8601 day of the week, from ``1`` (Monday) to ``7`` (Sunday).
+
+  * - ``DOY``
+    - The day of the year, from ``1`` to ``366``.
+
+  * - ``WEEK``
+    - The ISO 8601 week, from ``1`` to ``53``. A week starts on a Monday. It
+      is in the year of its Thursday. Thus, ``2027-01-01`` is in week 53 of
+      2026.
+
+  * - ``ISOYEAR``
+    - The ISO 8601 year of ``WEEK``. For some days at the start or end of a
+      year, it is the year before or after.
+
+  * - ``QUARTER``
+    - The quarter of the year, from ``1`` to ``4``.
+
+  * - ``EPOCH``
+    - The seconds since ``1970-01-01 00:00:00`` UTC, with the fraction of a
+      second. vsql uses UTC for a ``DATE``, or for a ``TIMESTAMP`` without a
+      time zone.
+
+  * - ``JULIAN``
+    - The Julian Day Number. For a ``TIMESTAMP``, it adds the fraction of the
+      day after local midnight (cut to 12 decimal places). Thus,
+      ``2026-11-17 00:00:00`` is ``2461362`` and noon is ``2461362.5``. This
+      is not the astronomical Julian date, which starts at noon UTC. That
+      value is 0.5 less, like ``julianday`` of SQLite.
+
+  * - ``CENTURY``
+    - The century. The years 1 to 100 are the first century. Thus, ``2000`` is
+      in the 20th century and ``2001`` starts the 21st.
+
+  * - ``DECADE``
+    - The year divided by 10. Thus, ``2026`` is ``202``.
+
+  * - ``MILLENNIUM``
+    - The millennium. The years 1 to 1000 are the first. Thus, ``2001`` starts
+      the 3rd.
+
+  * - ``MILLISECONDS``
+    - The **whole** ``SECOND`` field (not only its fraction) times 1000. Thus,
+      ``12:30:12.5`` is ``12500``. It is a ``NUMERIC``. Its scale ``s`` is
+      ``p - 3`` (or ``0``), for the digits of the precision after the first 3.
+      Thus, ``12:30:12.123456`` is ``12123.456``.
+
+  * - ``MICROSECONDS``
+    - The whole ``SECOND`` field times 1000000. Thus, ``12:30:12.5`` is
+      ``12500000``.
+
+  * - ``TIMEZONE``
+    - The time zone in seconds, with its sign. Thus, ``+10:30`` is ``37800``.
+      Like ``TIMEZONE_HOUR``, it is only for a value ``WITH TIME ZONE``.
+
+These fields are not keywords. When vsql compiles the statement, a different
+name is a ``42601`` error.
 
 .. code-block:: sql
 
@@ -1062,8 +1119,8 @@ is compiled.
 
 The source can also be an ``INTERVAL`` with that field (only ``YEAR``,
 ``MONTH``, ``DAY``, ``HOUR``, ``MINUTE`` and ``SECOND``). The first field of the
-interval is its whole number (``EXTRACT(HOUR FROM INTERVAL '25' HOUR)`` is 25),
-and the result has the sign of the interval."
+interval is its whole number (``EXTRACT(HOUR FROM INTERVAL '25' HOUR)`` is 25).
+The result has the sign of the interval."
 	},
 	FunctionDoc{
 		name:              'FACTORIAL'
@@ -1191,39 +1248,64 @@ The result is a ``CHARACTER VARYING``. ``TEMPLATE`` must be a character string.
 		name:              'FORMAT_SIZE'
 		category:          'Utility'
 		short_description: 'Format a number of bytes as a size'
-		long_description:  "Formats a number of bytes as a size, such as ``24 MB``. Any exact number can be
-used, and it's rounded to whole bytes.
+		long_description:  "Writes a number of bytes as a size, such as ``24 MB``. ``bytes`` can be an
+exact number of any type, and vsql rounds it to whole bytes.
 
-Without a ``unit`` (or a ``NULL`` one), the size is in the largest decimal unit
-that isn't more than the bytes, so the number is at least 1 and less than 1000:
-``B``, ``kB``, ``MB``, ``GB``, ``TB``, ``PB``, ``EB``, ``ZB`` or ``YB`` (each
-is 1000 of the one before it). A ``unit`` gives the result in that unit,
-however big or small it is. It can be written in any way that ``PARSE_SIZE``
-reads, including a binary unit (``KiB``, ``MiB`` to ``YiB``, each 1024 of the
-one before it), and it's shown the standard way, such as ``MiB`` for
-``'mebibytes'`` or ``kB`` for ``'KB'``. An unknown unit is a ``22023`` error.
+.. list-table::
+  :header-rows: 1
 
-``base`` (``0`` or ``NULL`` by default) is ``2`` for the largest binary unit
-instead when there isn't a ``unit``, so the number is at least 1 and less than
-1024: ``B``, ``KiB``, ``MiB`` to ``YiB``. ``10`` is the same as the default.
-With a ``unit``, a ``base`` of ``2`` or ``10`` is used for it, the same as
-``PARSE_SIZE``, so ``FORMAT_SIZE(24117248, 0, 'MB', 2)`` is ``23 MB`` (and
-``PARSE_SIZE`` with the same ``base`` reads it back). It's a ``22023`` error if
-the ``base`` isn't ``0``, ``2`` or ``10``.
+  * - Argument
+    - Default
+    - What it does
 
-``significant_figures`` (``0`` or ``NULL`` by default) is the most digits that
-the number can have. The zeros at the end of a fraction aren't shown, so it's
-``1.5 kB`` rather than ``1.50 kB``, and ``1 MB`` rather than ``1.00 MB``.
-``0`` rounds to a whole number. The digits before the decimal point are never
-rounded off, so 999 kB is ``999 kB`` with 2 significant figures, and bytes
-never have a fraction. A number that's less than 1 (only with a ``unit``) is
-rounded to the significant figures after its zeros, such as ``0.000488 MiB``. A
-number is rounded to the nearest, with a half rounded away from zero. When that
-makes it 1000 (or 1024 for a ``base`` of ``2``) without a ``unit``, it's 1 of
-the next unit. It's a ``22023`` error
-if ``significant_figures`` isn't from 0 to 20.
+  * - ``significant_figures``
+    - ``0``
+    - The maximum number of digits. ``0`` rounds to a whole number. It must be
+      from 0 to 20.
 
-The result is ``NULL`` if ``bytes`` is ``NULL``. ``PARSE_SIZE`` converts a size
+  * - ``unit``
+    - None
+    - The unit of the result. Without it, vsql selects the unit.
+
+  * - ``base``
+    - ``0``
+    - ``2`` for binary units (1024), or ``10`` for decimal units (1000). ``0``
+      uses the unit as it is.
+
+A ``NULL`` argument (but not ``bytes``) is the same as its default. A
+``significant_figures`` or a ``base`` that is not correct is a ``22023`` error.
+
+Without a ``unit``, the size is in the largest decimal unit that is not more
+than the bytes. Thus, the number is at least 1 and less than 1000. The units
+are ``B``, ``kB``, ``MB``, ``GB``, ``TB``, ``PB``, ``EB``, ``ZB`` and ``YB``
+(each is 1000 of the unit before it). With a ``base`` of ``2``, it is the
+largest binary unit, and the number is less than 1024: ``B``, ``KiB``, ``MiB``
+to ``YiB``.
+
+With a ``unit``, the result is in that unit, also when it is very large or very
+small. The unit can be in each form that ``PARSE_SIZE`` reads. This includes a
+binary unit (``KiB``, ``MiB`` to ``YiB``, each 1024 of the unit before it). The
+result
+shows the standard name, such as ``MiB`` for ``'mebibytes'`` or ``kB`` for
+``'KB'``. An unknown unit is a ``22023`` error.
+
+A ``base`` of ``2`` or ``10``
+sets the value of the unit, the same as in ``PARSE_SIZE``. Thus,
+``FORMAT_SIZE(24117248, 0, 'MB', 2)`` is ``23 MB``, and ``PARSE_SIZE`` with the
+same ``base`` reads it back.
+
+The result does not show the zeros at the end of a fraction. Thus, it is
+``1.5 kB``, not ``1.50 kB``, and ``1 MB``, not ``1.00 MB``. vsql never removes
+the digits before the decimal point. Thus, 999 kB is ``999 kB`` with 2
+significant figures. Bytes never have a fraction. A number less than 1 (only
+with a ``unit``) has the significant figures after its zeros, such as
+``0.000488 MiB``.
+
+vsql rounds to the nearest number, and it rounds a half away from zero. Without
+a ``unit``, if this gives 1000 (or 1024 for a ``base`` of ``2``), the result is
+1 of the next unit.
+
+If ``bytes`` is ``NULL``, the result is ``NULL``. ``PARSE_SIZE`` changes a size
 back to bytes.
 
 ``FORMAT_SIZE`` is a vsql extension flagged by ``V410-01`` (see
@@ -1291,26 +1373,26 @@ A ``step`` of zero is a ``22023`` error. Any other types are a ``42883`` error.
 		name:              'GENERATE_UUID_V4'
 		category:          'UUID'
 		short_description: 'Generate a random (version 4) UUID'
-		long_description:  "A version 4 UUID, which is random (other than the 6 bits of its version and
-variant). It's the most common kind of UUID.
+		long_description:  'A version 4 UUID, which is random (but not the 6 bits of its version and
+variant). It is the most usual type of UUID.
 
 ``GENERATE_UUID_V4`` is a vsql extension flagged by ``V407-01`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'GENERATE_UUID_V7'
 		category:          'UUID'
 		short_description: 'Generate a time-ordered (version 7) UUID'
-		long_description:  'A version 7 UUID, which starts with the time (in milliseconds since
-1970-01-01 00:00:00 UTC, and then a fraction of the millisecond), and the rest
-is random. They sort in the order they were generated, so they make a better
-primary key than a version 4 UUID: new rows go at the end of the index, rather
-than anywhere in it.
+		long_description:  'A version 7 UUID. It starts with the time (in milliseconds after
+1970-01-01 00:00:00 UTC, and then a fraction of the millisecond). The remaining
+bits are random. They sort in the sequence that vsql made them. Thus, they are
+a better primary key than a version 4 UUID. New rows go at the end of the
+index, not at a random position in it.
 
-Each UUID that a connection generates is greater than the last one, even when
-two are generated in the same fraction of a millisecond or the clock goes
-backwards. UUIDs generated by different connections at about the same time
-may not be in order.
+Each UUID that a connection makes is larger than the UUID before it. This is
+also true when vsql makes two UUIDs in the same fraction of a millisecond, or
+when the clock goes back. UUIDs from different connections at approximately
+the same time can be out of sequence.
 
 ``GENERATE_UUID_V7`` is a vsql extension flagged by ``V407-02`` (see
 :doc:`sql-flagging`).'
@@ -1319,17 +1401,17 @@ may not be in order.
 		name:              'GREATEST'
 		category:          'Conditional'
 		short_description: 'Greatest of the values'
-		long_description:  "``GREATEST`` returns the greatest of the values. If any of the values is
-``NULL`` then the result is ``NULL``.
+		long_description:  "``GREATEST`` returns the largest of the values. If a value is ``NULL``, the
+result is ``NULL``.
 
-It needs at least two values and they must be comparable with each other,
-otherwise it's a ``42883`` error. Like ``COALESCE``, the result has a type that
-can hold any of them, so ``GREATEST(1, 2.5)`` is a ``NUMERIC``.
+It needs a minimum of two values, and vsql must be able to compare them.
+Otherwise, it is a ``42883`` error. Like ``COALESCE``, the type of the result
+can hold all of the values. Thus, ``GREATEST(1, 2.5)`` is a ``NUMERIC``.
 
-Strings that are only different in their trailing spaces are equal, such as
-``'a'`` and ``'a '``, so either one could be the result. That's why
-``GREATEST`` of strings (or of times with a time zone) can't be used in a
-``CHECK`` constraint or a generated column.
+Strings that are different only in the spaces at their end are equal, such as
+``'a'`` and ``'a '``. Thus, the result can be either one. For this reason, a
+``CHECK`` constraint or a generated column cannot use ``GREATEST`` of strings
+(or of times with a time zone).
 
 See also `LEAST`_."
 	},
@@ -1358,17 +1440,17 @@ an odd number of digits or spaces, is a ``22018`` error. It is the opposite of
 		name:              'IF'
 		category:          'Conditional'
 		short_description: 'One value if a condition is true, otherwise another'
-		long_description:  "``IF(condition, then_value, else_value)`` returns ``then_value`` if the
-condition is ``TRUE``, otherwise ``else_value``. A condition that is ``FALSE``
-or ``UNKNOWN`` (``NULL``) returns ``else_value``.
+		long_description:  '``IF(condition, then_value, else_value)`` returns ``then_value`` if the
+condition is ``TRUE``. Otherwise, it returns ``else_value``. A condition that is
+``FALSE`` or ``UNKNOWN`` (``NULL``) returns ``else_value``.
 
-The condition must be a ``BOOLEAN`` (any search condition, such as
-``x > 0 AND y IS NOT NULL``), otherwise it's a ``42804`` error. The two values
-must have compatible types, and the result has a type that can hold either of
-them, like ``COALESCE``. It needs exactly three arguments.
+The condition must be a ``BOOLEAN`` (a search condition, such as
+``x > 0 AND y IS NOT NULL``). Otherwise, it is a ``42804`` error. The types of
+the two values must be compatible. Like ``COALESCE``, the type of the result
+can hold the two values. It needs exactly three arguments.
 
-Only the value that's chosen is evaluated, so ``IF(x = 0, 0, 1 / x)`` doesn't
-divide by zero.
+vsql calculates only the value that it selects. Thus, ``IF(x = 0, 0, 1 / x)``
+does not divide by zero.
 
 ``IF(c, x, y)`` is the same as:
 
@@ -1376,7 +1458,7 @@ divide by zero.
 
   CASE WHEN c THEN x ELSE y END
 
-``IF`` is a vsql extension flagged by ``V401-01`` (see :doc:`sql-flagging`)."
+``IF`` is a vsql extension flagged by ``V401-01`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'INITCAP'
@@ -1633,15 +1715,14 @@ the paths."
 		name:              'LASTVAL'
 		category:          'Sequence'
 		short_description: 'Last value taken from any sequence in this session'
-		long_description:  "``LASTVAL`` is the value that was last taken from any sequence in this session
-(connection). That includes ``NEXT VALUE FOR`` (see
-:ref:`expressions:NEXT VALUE FOR`) and the value of an identity column (see
-:doc:`create-table`), whether the column was left out of an :doc:`insert` or set
-to ``DEFAULT``.
+		long_description:  '``LASTVAL`` is the last value that this session (connection) took from a
+sequence. That is ``NEXT VALUE FOR`` (see :ref:`expressions:NEXT VALUE FOR`), or
+the value of an identity column (see :doc:`create-table`). The identity column
+can be out of the :doc:`insert`, or set to ``DEFAULT``.
 
-It's a ``55000`` error if this session hasn't taken a value from a sequence yet.
-Like ``CURRVAL``, other sessions don't change it, it isn't rolled back, and it's
-NOT DETERMINISTIC."
+If this session did not take a value from a sequence, it is a ``55000`` error.
+Like ``CURRVAL``, other sessions and a rollback do not change it, and it is NOT
+DETERMINISTIC.'
 	},
 	FunctionDoc{
 		name:              'LAST_DAY'
@@ -1649,7 +1730,7 @@ NOT DETERMINISTIC."
 		short_description: 'Last day of the month of a date'
 		long_description:  'Returns the last day of the month of a date or timestamp (with or without a time
 zone), as a ``DATE``. A value ``WITH TIME ZONE`` uses the date in its own time
-zone, the same as a ``CAST`` to ``DATE``. A NULL source is NULL.
+zone, the same as a ``CAST`` to ``DATE``. A NULL source gives NULL.
 
 ``LAST_DAY`` is a vsql extension flagged by ``V402-22`` (see
 :doc:`sql-flagging`).'
@@ -1671,17 +1752,17 @@ out of range).
 		name:              'LEAST'
 		category:          'Conditional'
 		short_description: 'Least of the values'
-		long_description:  "``LEAST`` returns the least of the values. If any of the values is ``NULL``
-then the result is ``NULL``.
+		long_description:  "``LEAST`` returns the smallest of the values. If a value is ``NULL``, the
+result is ``NULL``.
 
-It needs at least two values and they must be comparable with each other,
-otherwise it's a ``42883`` error. Like ``COALESCE``, the result has a type that
-can hold any of them, so ``LEAST(1, 2.5)`` is a ``NUMERIC``.
+It needs a minimum of two values, and vsql must be able to compare them.
+Otherwise, it is a ``42883`` error. Like ``COALESCE``, the type of the result
+can hold all of the values. Thus, ``LEAST(1, 2.5)`` is a ``NUMERIC``.
 
-Strings that are only different in their trailing spaces are equal, such as
-``'a'`` and ``'a '``, so either one could be the result. That's why ``LEAST``
-of strings (or of times with a time zone) can't be used in a ``CHECK``
-constraint or a generated column.
+Strings that are different only in the spaces at their end are equal, such as
+``'a'`` and ``'a '``. Thus, the result can be either one. For this reason, a
+``CHECK`` constraint or a generated column cannot use ``LEAST`` of strings (or
+of times with a time zone).
 
 See also `GREATEST`_."
 	},
@@ -1824,29 +1905,29 @@ it is a ``2201E`` error (invalid argument for natural logarithm).'
 		name:              'LOCALTIME'
 		category:          'Date and Time'
 		short_description: 'Current time without a time zone'
-		long_description:  'Provides the time without the time zone (eg. ``15:45:55``) within the time zone
+		long_description:  'Gives the time without the time zone (such as ``15:45:55``) in the time zone
 of the session.
 
-The precision is optional and if not provided will use a value of ``0``.
-Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
-otherwise) and controls both the subsecond accuracy and result type.
+The precision is optional, and the default is ``0``. It must be an integer
+from ``0`` to ``6`` (otherwise, a ``42601`` error). It sets the fraction of a
+second and the type of the result.
 
-``LOCALTIME`` differs from ``CURRENT_TIME`` which returns the same time, but
-also includes the time zone.'
+``LOCALTIME`` is different from ``CURRENT_TIME``, which gives the same time,
+but with the time zone.'
 	},
 	FunctionDoc{
 		name:              'LOCALTIMESTAMP'
 		category:          'Date and Time'
 		short_description: 'Current date and time without a time zone'
-		long_description:  'Provides the date and time without the time zone (eg.
-``2022-03-24 15:45:55.123456``) within the time zone of the session.
+		long_description:  'Gives the date and time without the time zone (such as
+``2022-03-24 15:45:55.123456``) in the time zone of the session.
 
-The precision is optional and if not provided will use a value of ``6``.
-Otherwise, it must be an integer between ``0`` and ``6`` (a ``42601`` error
-otherwise) and controls both the subsecond accuracy and result type.
+The precision is optional, and the default is ``6``. It must be an integer
+from ``0`` to ``6`` (otherwise, a ``42601`` error). It sets the fraction of a
+second and the type of the result.
 
-``LOCALTIMESTAMP`` differs from ``CURRENT_TIMESTAMP`` which returns the same
-date and time, but also includes the time zone.'
+``LOCALTIMESTAMP`` is different from ``CURRENT_TIMESTAMP``, which gives the
+same date and time, but with the time zone.'
 	},
 	FunctionDoc{
 		name:              'LOG'
@@ -1905,18 +1986,19 @@ characters from the end. A ``LENGTH`` of less than 1 is an empty string.
 		name:              'MAKE_DATE'
 		category:          'Date and Time'
 		short_description: 'Date from its year, month and day'
-		long_description:  "Builds a ``DATE`` from its year, month and day. Each one is any integer
-(``SMALLINT``, ``INTEGER`` or ``BIGINT``), another number is a ``42883`` error.
+		long_description:  'Makes a ``DATE`` from its year, month and day. Each one is an integer
+(``SMALLINT``, ``INTEGER`` or ``BIGINT``). A different number is a ``42883``
+error.
 
-Each field must be valid on its own, the year from 1 to 9999, the month from 1
-to 12, and the day must be in that month (including February 29 in a leap
-year). Otherwise it's a ``22007`` error (invalid datetime format), the same as
-a ``CAST`` of a string that isn't a valid date. Unlike the ``DATE`` function of
-a spreadsheet, a field out of range never rolls over into the next unit, so
+Each field must be correct alone: the year from 1 to 9999, the month from 1
+to 12, and a day of that month (February 29 only in a leap year). Otherwise, it
+is a ``22007`` error (invalid datetime format), the same as a ``CAST`` of a
+string that is not a correct date. A field out of range never goes into the
+next unit, as in the ``DATE`` function of a spreadsheet. Thus,
 ``MAKE_DATE(2024, 13, 1)`` is an error, not January 2025.
 
 ``MAKE_DATE`` is a vsql extension flagged by ``V402-09`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'MAKE_DIR'
@@ -1934,51 +2016,73 @@ file at ``path``, and a ``58P01`` error if there's a file before it.
 		name:              'MAKE_INTERVAL'
 		category:          'Date and Time'
 		short_description: 'Build an interval from numbers'
-		long_description:  "Builds an interval from numbers (usually columns), without a string literal or
-a multiplication. Each argument is ``0`` when it's left out, so any number of
-trailing arguments can be. They're any integer (``SMALLINT``, ``INTEGER`` or
-``BIGINT``), except ``secs``, which may have a fraction (an exact number or a
-``DOUBLE PRECISION``, with any digits past microseconds truncated). ``weeks`` is
-7 days. Negative values are allowed and can be mixed, and the result is NULL if
-any argument is NULL.
+		long_description:  'Makes an interval from numbers (usually columns), without a string literal or
+a multiplication. An argument that is not there is ``0``. Thus, you can
+leave out the arguments at the end.
 
-The SQL standard (and vsql) has two kinds of interval that can't be mixed: a
+The arguments are integers (``SMALLINT``,
+``INTEGER`` or ``BIGINT``), but ``secs`` can have a fraction. It is an exact
+number or a ``DOUBLE PRECISION``, and vsql truncates the digits after
+microseconds. ``weeks`` is 7 days. The values can be negative, and you can mix
+negative and positive values. If an argument is NULL, the result is NULL.
+
+The SQL standard (and vsql) has two types of interval that you cannot mix: a
 year-month interval and a day-time interval (see :doc:`dates-times`). The type
-of the result depends on which arguments are given, where an argument that's a
-constant ``0`` isn't given:
+of the result depends on the arguments that you give. An argument that is a
+constant ``0`` is not given:
 
-- Only ``years`` or ``months``: ``INTERVAL YEAR(8) TO MONTH``.
-- Otherwise, ``INTERVAL DAY(8)`` to the smallest unit that's given:
-  ``INTERVAL DAY(8)`` for ``weeks`` or ``days`` (so it can be added to a
-  ``DATE``), ``INTERVAL DAY(8) TO HOUR``, ``INTERVAL DAY(8) TO MINUTE`` or
-  ``INTERVAL DAY(8) TO SECOND(6)``. ``MAKE_INTERVAL()`` is a zero
-  ``INTERVAL DAY(8) TO SECOND(6)``.
-- Both (such as ``MAKE_INTERVAL(1, 0, 0, 3)``, or columns for ``months`` and
-  ``days``) is a ``42601`` error when the statement is compiled. Add two
-  intervals instead: ``MAKE_INTERVAL(1) + MAKE_INTERVAL(0, 0, 0, 3)`` (to a
-  date or timestamp).
+.. list-table::
+  :header-rows: 1
 
-The leading field (years or days) can have up to 8 digits, otherwise it's a
-``22015`` error (interval field overflow). An interval is shown normalised, so
-``MAKE_INTERVAL(0, 0, 0, 0, 25)`` (25 hours) is shown as ``1 01`` (1 day 1
-hour), and ``MAKE_INTERVAL(0, 14)`` is ``1-02``. A day is always 24 hours in
-vsql (time zones are fixed offsets), so they're the same."
+  * - Arguments
+    - Type of the result
+
+  * - Only ``years`` or ``months``
+    - ``INTERVAL YEAR(8) TO MONTH``
+
+  * - ``weeks`` or ``days``, but not a smaller unit
+    - ``INTERVAL DAY(8)`` (you can add it to a ``DATE``)
+
+  * - ``hours``, but not a smaller unit
+    - ``INTERVAL DAY(8) TO HOUR``
+
+  * - ``mins``, but not ``secs``
+    - ``INTERVAL DAY(8) TO MINUTE``
+
+  * - ``secs``, or no arguments (a zero interval)
+    - ``INTERVAL DAY(8) TO SECOND(6)``
+
+  * - ``years`` or ``months``, and a smaller unit
+    - A ``42601`` error when vsql compiles the statement.
+
+For a smaller unit, such as ``MAKE_INTERVAL(1, 0, 0, 3)``, or columns for
+``months`` and ``days``, add two intervals to the date or timestamp:
+``MAKE_INTERVAL(1) + MAKE_INTERVAL(0, 0, 0, 3)``.
+
+The leading field (years or days) can have up to 8 digits. Otherwise, it is a
+``22015`` error (interval field overflow). vsql shows an interval in its
+normal form. Thus, ``MAKE_INTERVAL(0, 0, 0, 0, 25)`` (25 hours) shows as ``1
+01`` (1 day and 1 hour), and ``MAKE_INTERVAL(0, 14)`` is ``1-02``. In vsql, a
+day is always 24 hours (time zones are fixed offsets). Thus, these values are
+the same.'
 	},
 	FunctionDoc{
 		name:              'MAKE_TIME'
 		category:          'Date and Time'
 		short_description: 'Time from its hour, minute and second'
-		long_description:  "Builds a ``TIME(6) WITHOUT TIME ZONE`` from its hour, minute and second. The
-hour and minute are any integer, the second is any number and can have a
-fraction. A fraction past 6 digits is truncated (not rounded), the same as a
-``CAST`` to ``TIME(6)``, so ``MAKE_TIME(1, 2, 3.0000009)`` is
-``01:02:03.000000``.
+		long_description:  "Makes a ``TIME(6) WITHOUT TIME ZONE`` from its hour, minute and second. The
+hour and minute are integers. The second is a number, and it can have a
+fraction. vsql truncates the digits of the fraction after 6 digits (it does not
+round them), the same as a ``CAST`` to ``TIME(6)``. Thus,
+``MAKE_TIME(1, 2, 3.0000009)`` is ``01:02:03.000000``.
 
-The hour must be from 0 to 23, the minute from 0 to 59 and the second at least
-0 and less than 60, otherwise it's a ``22007`` error, they never roll over.
-Like a ``TIME`` literal, a leap second (60 up to, but not including, 62) is
-also accepted. vsql can't store a leap second, so it becomes the next minute,
-the same as ``TIME '23:59:60'`` (``00:00:00``).
+The hour must be from 0 to 23, and the minute from 0 to 59. The second must be
+at least 0 and less than 60. Otherwise, it is a ``22007`` error. A field never
+goes into the next unit.
+
+But, like a ``TIME`` literal, vsql accepts a leap
+second (from 60 to less than 62). vsql cannot keep a leap second. Thus, it
+becomes the next minute, the same as ``TIME '23:59:60'`` (``00:00:00``).
 
 ``MAKE_TIME`` is a vsql extension flagged by ``V402-10`` (see
 :doc:`sql-flagging`)."
@@ -1987,10 +2091,10 @@ the same as ``TIME '23:59:60'`` (``00:00:00``).
 		name:              'MAKE_TIMESTAMP'
 		category:          'Date and Time'
 		short_description: 'Timestamp from its fields'
-		long_description:  'Builds a ``TIMESTAMP(6) WITHOUT TIME ZONE`` from its fields. The date fields
-are the same as ``MAKE_DATE`` and the time fields are the same as
-``MAKE_TIME``, including a leap second, which can roll over into the next day
-(but not past 9999-12-31, a ``22007`` error).
+		long_description:  'Makes a ``TIMESTAMP(6) WITHOUT TIME ZONE`` from its fields. The date fields
+are the same as in ``MAKE_DATE``. The time fields are the same as in
+``MAKE_TIME``, with the leap second. A leap second can go into the next day,
+but not after 9999-12-31 (a ``22007`` error).
 
 ``MAKE_TIMESTAMP`` is a vsql extension flagged by ``V402-11`` (see
 :doc:`sql-flagging`).'
@@ -2001,16 +2105,18 @@ are the same as ``MAKE_DATE`` and the time fields are the same as
 		short_description: 'Timestamp with a time zone from its fields'
 		long_description:  "(and the same with a ``DOUBLE PRECISION`` second).
 
-Builds a ``TIMESTAMP(6) WITH TIME ZONE`` from its fields, with the same rules
-as ``MAKE_TIMESTAMP``. The fields are the local time in the time zone, which is
-the time zone of the session, or the ``time_zone`` string. That's an offset
-from UTC written the same way as in a ``TIMESTAMP`` literal, a sign followed by
-two digit hours and minutes, from ``-14:00`` to ``+14:00`` (such as
-``'+05:30'``). Any other string is a ``22007`` error. Named time zones (such as
-``'America/New_York'`` in PostgreSQL) aren't supported.
+Makes a ``TIMESTAMP(6) WITH TIME ZONE`` from its fields, with the same rules
+as ``MAKE_TIMESTAMP``. The fields are the local time in the time zone. The
+time zone is the time zone of the session, or the ``time_zone`` string.
 
-Without a time zone, the result depends on the time zone of the session, so it
-isn't deterministic and can't be used in a ``CHECK`` constraint (a ``42601``
+The ``time_zone`` string is an offset from UTC, as in a ``TIMESTAMP`` literal. It is a sign, the
+hours (two digits), a colon and the minutes (two digits), from ``-14:00`` to
+``+14:00`` (such as ``'+05:30'``). A different string is a ``22007`` error.
+vsql does not have named time zones (such as ``'America/New_York'`` in
+PostgreSQL).
+
+Without a time zone, the result depends on the time zone of the session. Thus,
+it is not deterministic, and a ``CHECK`` constraint cannot use it (a ``42601``
 error).
 
 ``MAKE_TIMESTAMPTZ`` is a vsql extension flagged by ``V402-12`` (see
@@ -2141,50 +2247,49 @@ A ``NULL`` argument is ``NULL``.'
 		name:              'NOW'
 		category:          'Date and Time'
 		short_description: 'Wall clock time when it is called'
-		long_description:  "Returns the time now, read from the wall clock each time it's called. It
-doesn't take a precision (``NOW(3)`` is a ``42883`` error), use
-``CAST(NOW() AS TIMESTAMP(3) WITH TIME ZONE)`` instead.
+		long_description:  'Returns the time now. It reads the clock each time that you call it. It does
+not have a precision (``NOW(3)`` is a ``42883`` error). Use
+``CAST(NOW() AS TIMESTAMP(3) WITH TIME ZONE)``.
 
-This is different from ``CURRENT_TIMESTAMP``, which is the time the statement
-started and is the same everywhere in the statement, even if the statement
-takes a long time. ``NOW()`` can be different each time it's called, including
-in the same statement:
+This is different from ``CURRENT_TIMESTAMP``, which is the time that the
+statement started. ``CURRENT_TIMESTAMP`` is the same in all of the statement,
+also when the statement takes a long time. ``NOW()`` can be different each
+time that you call it, also in the same statement:
 
 .. code-block:: sql
 
    SELECT CURRENT_TIMESTAMP AS started, NOW() AS now FROM big_table;
    -- STARTED is the same for every row, NOW moves as the rows are read.
 
-Use ``NOW()`` when you need the actual time, such as to measure how long
-something takes or to record when each row was processed. Use
-``CURRENT_TIMESTAMP`` when the statement needs one consistent time.
+To get the real time, use ``NOW()``. For example, use it to measure the
+duration of an operation, or to record when vsql processed each row. If the
+statement needs one time, use ``CURRENT_TIMESTAMP``.
 
-Because it can return a different value each time, ``NOW()`` is not
-deterministic, so it can't be used in a ``CHECK`` constraint (a ``42601``
-error). It's also a function, not a datetime value function like
-``CURRENT_TIMESTAMP``, so it can't be a ``DEFAULT`` (a syntax error). Use
-``CURRENT_TIMESTAMP`` for both.
+``NOW()`` can return a different value each time. Thus, it is not
+deterministic, and a ``CHECK`` constraint cannot use it (a ``42601`` error).
+Also, it is a function, not a datetime value function like
+``CURRENT_TIMESTAMP``. Thus, it cannot be a ``DEFAULT`` (a syntax error). Use
+``CURRENT_TIMESTAMP`` for the two.
 
 ``NOW`` is a vsql extension flagged by ``V402-01`` (see :doc:`sql-flagging`).
-It isn't a reserved word, so it can still be the name of a table or a
-column. A custom function (see :ref:`language-v:Custom Functions`) can't be
-registered as ``now()``, because that function already exists."
+It is not a reserved word. Thus, it can be the name of a table or a column. You
+cannot register a custom function (see :ref:`language-v:Custom Functions`) as
+``now()``, because that function exists.'
 	},
 	FunctionDoc{
 		name:              'NULLIF'
 		category:          'Conditional'
 		short_description: '``NULL`` if two values are equal'
 		long_description:  "``NULLIF(VALUE1, VALUE2)`` returns ``NULL`` if ``VALUE1`` and ``VALUE2`` are
-equal. Otherwise
-``VALUE1`` is returned. The result has the type of ``VALUE1``.
+equal. Otherwise, it returns ``VALUE1``. The result has the type of ``VALUE1``.
 
-The values are compared with ``=``, so ``1`` and ``1.0`` are equal, and so are
-``'a'`` and ``'a '``. They must have compatible types, otherwise it's a
-``42804`` error. If either value is ``NULL`` they aren't equal, so ``VALUE1``
-is returned.
+vsql compares the values with ``=``. Thus, ``1`` and ``1.0`` are equal, and
+``'a'`` and ``'a '`` are equal. Their types must be compatible. Otherwise, it is
+a ``42804`` error. If one of the values is ``NULL``, they are not equal, and
+the result is ``VALUE1``.
 
-``NULLIF`` is useful to avoid dividing by zero, ``x / NULLIF(y, 0)`` is
-``NULL`` instead of an error when ``y`` is 0.
+Use ``NULLIF`` to prevent a division by zero. When ``y`` is 0,
+``x / NULLIF(y, 0)`` is ``NULL``, not an error.
 
 ``NULLIF(x, y)`` is the same as:
 
@@ -2277,36 +2382,47 @@ result is a ``BINARY VARYING`` (or a ``BINARY LARGE OBJECT`` if either one is)."
 		name:              'PARSE_SIZE'
 		category:          'Utility'
 		short_description: 'Convert a size to a number of bytes'
-		long_description:  "Converts a size, such as ``'23 MiB'``, to a number of bytes, rounded to a whole
-number (with a half rounded away from zero).
+		long_description:  "Changes a size, such as ``'23 MiB'``, to a number of bytes. vsql rounds it to
+a whole number, and it rounds a half away from zero.
 
-The number can have a sign, a fraction and an exponent, such as ``-1.5e3``. Its
-digits can be grouped by an underscore anywhere between two of them
-(``1_048_576``), or by commas in groups of three (``1,048,576``), so ``1,5`` is
-an error rather than ``15``.
+The number can have a sign, a fraction and an exponent, such as ``-1.5e3``. An
+underscore can be between two of its digits (``1_048_576``). Commas can
+separate groups of three digits (``1,048,576``). Thus, ``1,5`` is an error, not
+``15``.
 
-The unit is in upper or lower case, and can be nothing (bytes), ``B``,
-``BYTE`` or ``BYTES``, or for each of kilo, mega, giga, tera, peta, exa, zetta
-and yotta (``K``, ``M``, ``G``, ``T``, ``P``, ``E``, ``Z`` and ``Y``):
+The unit is in uppercase or lowercase. It can be nothing (bytes), ``B``,
+``BYTE`` or ``BYTES``. The other units have a letter for kilo, mega, giga, tera,
+peta, exa, zetta and yotta (``K``, ``M``, ``G``, ``T``, ``P``, ``E``, ``Z`` and
+``Y``):
 
-- A decimal unit: ``K``, ``KB`` or ``KILOBYTE(S)``, which is 1000 (and 1000 to
-  the power of each one after it).
-- A binary unit: ``KI``, ``KIB`` or ``KIBIBYTE(S)``, which is 1024 (and 1024 to
-  the power of each one after it).
+.. list-table::
+  :header-rows: 1
 
-There can be any white space before, between and after the number and the
-unit. An ``E`` that's followed by a digit is an exponent, otherwise it's the
-unit (``1EB`` is 1 exabyte).
+  * - Type
+    - Names (for kilo)
+    - Value
 
-``base`` (``0`` or ``NULL`` by default) decides the unit from its name, as above.
-``2`` or ``10`` is used for every unit instead (1024 or 1000), whatever it's
-called, for a system that's known to name its units wrongly (such as ``MB`` for
-1024 KiB). Bytes are always bytes. It's a ``22023`` error if the ``base`` isn't
-``0``, ``2`` or ``10``.
+  * - Decimal
+    - ``K``, ``KB`` or ``KILOBYTE(S)``
+    - 1000, and 1000 to the power of each unit after it.
 
-It's a ``22018`` error if the size can't be read, and a ``22003`` error if it's
-more than a ``BIGINT``. The result is ``NULL`` if ``size`` is ``NULL``.
-``FORMAT_SIZE`` formats a number of bytes as a size.
+  * - Binary
+    - ``KI``, ``KIB`` or ``KIBIBYTE(S)``
+    - 1024, and 1024 to the power of each unit after it.
+
+There can be white space before, between and after the number and the unit. An
+``E`` before a digit is an exponent. Otherwise, it is the unit (``1EB`` is 1
+exabyte).
+
+``base`` (the default is ``0`` or ``NULL``) uses the name of the unit, as in
+the table. ``2`` or ``10`` gives each unit the value 1024 or 1000, for all
+names. Use it for a system that gives incorrect names to its units (such as
+``MB`` for 1024 KiB). Bytes are always bytes. If the ``base`` is not ``0``,
+``2`` or ``10``, it is a ``22023`` error.
+
+If vsql cannot read the size, it is a ``22018`` error. If the size is more than
+a ``BIGINT``, it is a ``22003`` error. If ``size`` is ``NULL``, the result is
+``NULL``. ``FORMAT_SIZE`` writes a number of bytes as a size.
 
 ``PARSE_SIZE`` is a vsql extension flagged by ``V410-02`` (see
 :doc:`sql-flagging`)."
@@ -2901,29 +3017,29 @@ character is escaped only once. If an argument is ``NULL``, the result is
 		name:              'SLEEP'
 		category:          'Utility'
 		short_description: 'Wait for a number of seconds'
-		long_description:  "Waits for ``seconds`` and returns ``NULL``. The seconds can have a fraction,
-such as ``SLEEP(0.25)``. A negative number or ``NULL`` doesn't wait.
+		long_description:  'Waits for ``seconds`` and returns ``NULL``. The seconds can have a fraction,
+such as ``SLEEP(0.25)``. A negative number or ``NULL`` does not wait.
 
-It's mostly for testing locks, timeouts and concurrent transactions without
-relying on timing in the client:
+Usually, you use it to test locks, timeouts and concurrent transactions,
+without a timer in the client:
 
-- The statement (and its SQL-transaction) keeps any locks while it sleeps, so
-  another connection that needs them waits for up to its ``lock_timeout`` (see
-  :doc:`locking`). ``SLEEP`` itself doesn't wait for a lock, so it isn't
-  limited by ``lock_timeout``.
-- It's called each time it's evaluated, so ``SELECT SLEEP(1) FROM t`` waits one
-  second for each row.
-- A statement that's sleeping stops soon after it's canceled (with
-  ``cancel()`` in V, see :ref:`language-v:Canceling a Statement`, or
-  ``SQLCancel`` in libvsql), with a ``57014`` error. The server (see
-  :doc:`server`) doesn't support canceling a query, and the CLI has no way to
-  cancel a statement, so ``SLEEP`` waits for all of its seconds there (or until
-  the process is stopped).
+- The statement (and its SQL-transaction) keeps its locks while it waits. Thus,
+  a different connection that needs them waits for a maximum of its
+  ``lock_timeout`` (see :doc:`locking`). ``SLEEP`` does not wait for a lock.
+  Thus, ``lock_timeout`` does not limit it.
+- vsql calls it each time that it calculates it. Thus, ``SELECT SLEEP(1) FROM
+  t`` waits one second for each row.
+- When you cancel a statement that waits, it stops soon after, with a
+  ``57014`` error. To cancel, use ``cancel()`` in V (see
+  :ref:`language-v:Canceling a Statement`), or ``SQLCancel`` in libvsql. The
+  server (see :doc:`server`) cannot cancel a query, and the CLI cannot cancel a
+  statement. Thus, there, ``SLEEP`` waits for all of its seconds (or until the
+  process stops).
 
-It does something other than return a value, so it can't be in a ``CHECK``
-constraint or a generated column.
+It does more than return a value. Thus, a ``CHECK`` constraint or a generated
+column cannot use it.
 
-``SLEEP`` is a vsql extension flagged by ``V414-02`` (see :doc:`sql-flagging`)."
+``SLEEP`` is a vsql extension flagged by ``V414-02`` (see :doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'SOME'
@@ -3158,23 +3274,24 @@ result that is longer than 10485760 octets (the longest ``BINARY VARYING``) is a
 		name:              'TO_TIMESTAMP'
 		category:          'Date and Time'
 		short_description: 'Timestamp from a Unix epoch'
-		long_description:  "Returns the timestamp that is a number of seconds since 1970-01-01 00:00:00 UTC
-(a Unix epoch), as a ``TIMESTAMP(6) WITH TIME ZONE`` at UTC (``+00:00``). It's
-the reverse of ``EXTRACT(EPOCH FROM ...)``. An integer of any size is an exact
-number of seconds. The seconds can have a fraction, which is kept to
-microseconds and rounded down past that, so ``-0.0000001`` is
-``1969-12-31 23:59:59.999999``. A negative number is before 1970. A NULL epoch
-is NULL.
+		long_description:  'Returns the timestamp that is a number of seconds after 1970-01-01 00:00:00
+UTC (a Unix epoch). The result is a ``TIMESTAMP(6) WITH TIME ZONE`` at UTC
+(``+00:00``). It is the opposite of ``EXTRACT(EPOCH FROM ...)``. 
+
+An integer of any size is an exact number of seconds. The seconds can have a fraction. vsql
+keeps microseconds, and rounds down the digits after them. Thus,
+``-0.0000001`` is ``1969-12-31 23:59:59.999999``. A negative number is before
+1970. A NULL epoch gives NULL.
 
 The result must be from 0001-01-01 00:00:00 to 9999-12-31 23:59:59.999999 (the
-range of a ``TIMESTAMP``), otherwise it's a ``22008`` error. The time zone is
-always UTC, not the time zone of the session, so ``TO_TIMESTAMP`` is
-deterministic and can be used in a ``CHECK`` constraint. ``CAST`` the result to
-a ``TIMESTAMP WITHOUT TIME ZONE`` for the UTC time without a time zone, or use
-``AT LOCAL`` for the time in the time zone of the session.
+range of a ``TIMESTAMP``). Otherwise, it is a ``22008`` error. The time zone is
+always UTC, not the time zone of the session. Thus, ``TO_TIMESTAMP`` is
+deterministic, and a ``CHECK`` constraint can use it. For the UTC time without
+a time zone, ``CAST`` the result to a ``TIMESTAMP WITHOUT TIME ZONE``. For the
+time in the time zone of the session, use ``AT LOCAL``.
 
 ``TO_TIMESTAMP`` is a vsql extension flagged by ``V402-24`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'TRANSACTION_ACTIVE'
@@ -3307,9 +3424,18 @@ of the result is the same as ``ROUND``, but without the extra digit.
 		name:              'TYPEOF'
 		category:          'Utility'
 		short_description: 'Declared type of an expression'
-		long_description:  'Returns the declared type of ``expression`` as a character string, such as ``INTEGER``, ``DECIMAL(10, 2)`` or ``CHARACTER VARYING(10)``. It is ``Type.str``, the form that ``CAST`` and error messages use, so it has the modifiers of the type: ``TYPEOF(CAST(x AS VARCHAR(10)))`` is ``CHARACTER VARYING(10)``. (The ``DATA_TYPE`` column of ``INFORMATION_SCHEMA.COLUMNS`` has no modifiers.)
+		long_description:  'Returns the declared type of ``expression`` as a character string, such as
+``INTEGER``, ``DECIMAL(10, 2)`` or ``CHARACTER VARYING(10)``. It is the same
+text that ``CAST`` and error messages use. Thus, it has the modifiers of the
+type: ``TYPEOF(CAST(x AS VARCHAR(10)))`` is ``CHARACTER VARYING(10)``. The
+``DATA_TYPE`` column of ``INFORMATION_SCHEMA.COLUMNS`` does not have the
+modifiers.
 
-The type of an expression is static, so the result is the same for every row and the argument is not evaluated: ``TYPEOF(1 / 0)`` is ``INTEGER``, not a division by zero error. A ``NULL`` still has its type (``TYPEOF(CAST(NULL AS INTEGER))`` is ``INTEGER``), but a bare ``NULL`` has no type, and the argument list needs a cast after it.
+The type of an expression does not change. Thus, the result is the same for all
+rows, and vsql does not calculate the argument. ``TYPEOF(1 / 0)`` is
+``INTEGER``, not a division by zero error. A ``NULL`` value has the type of its
+expression (``TYPEOF(CAST(NULL AS INTEGER))`` is ``INTEGER``). But ``NULL``
+alone has no type, thus it needs a ``CAST``.
 
 ``TYPEOF`` is a vsql extension flagged by ``V414-03`` (see :doc:`sql-flagging`).'
 	},
@@ -3363,12 +3489,13 @@ there is a ``01004`` warning."
 		name:              'UUID_TO_BINARY'
 		category:          'UUID'
 		short_description: 'Convert a UUID string to 16 octets'
-		long_description:  "Converts the text of a UUID (with digits in upper or lower case) to its 16
-octets. Anything that isn't 8, 4, 4, 4 and 12 hexadecimal digits separated by
-dashes, including without the dashes or in braces, is a ``22018`` error.
+		long_description:  'Changes the text of a UUID (with digits in uppercase or lowercase) to its 16
+octets. The text must be 8, 4, 4, 4 and 12 hexadecimal digits, with dashes
+between the groups. A different text is a ``22018`` error, also without the
+dashes or in braces.
 
 ``UUID_TO_BINARY`` is a vsql extension flagged by ``V407-03`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'VAR_POP'

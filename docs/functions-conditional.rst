@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Conditional Functions
 =====================
 
@@ -6,7 +8,7 @@ Conditional Functions
    :depth: 1
 
 Conditional functions choose between values. Unlike other functions, their
-result isn't always ``NULL`` when an argument is ``NULL``. See also ``CASE`` in
+result is not always ``NULL`` when an argument is ``NULL``. See also ``CASE`` in
 :doc:`expressions`.
 
 COALESCE
@@ -17,15 +19,16 @@ COALESCE
    COALESCE(ANY, ANY, ...) ANY
 
 ``COALESCE`` returns the first value that is not ``NULL``. If all values are
-``NULL`` then ``NULL`` is also returned.
+``NULL``, the result is ``NULL``.
 
-It needs at least two values and they must have compatible types (all character
-strings, all numbers, all ``BOOLEAN`` or the same kind of date or time),
-otherwise it's a ``42804`` error. The result has a type that can hold any of
-them, so ``COALESCE(1, 2.5)`` is a ``NUMERIC``.
+It needs a minimum of two values. Their types must be compatible (all character
+strings, all numbers, all ``BOOLEAN``, or the same type of date or time).
+Otherwise, it is a ``42804`` error. The type of the result can hold all of the
+values. Thus, ``COALESCE(1, 2.5)`` is a ``NUMERIC``.
 
-The values are checked in order, and the values after the first one that is not
-``NULL`` aren't evaluated. So ``COALESCE(1, 1 / 0)`` is 1, not an error.
+vsql examines the values in sequence. It does not calculate the values after
+the first value that is not ``NULL``. Thus, ``COALESCE(1, 1 / 0)`` is 1, not an
+error.
 
 ``COALESCE(x, y)`` is the same as:
 
@@ -52,8 +55,8 @@ The values are checked in order, and the values after the first one that is not
 **Compatibility**
 
 - **SQL standard:** Core SQL (F261-04).
-- **Other databases:** ``COALESCE`` in all of them. There are also two
-  argument versions: ``IFNULL`` (MySQL, SQLite), ``ISNULL`` (SQL Server) and
+- **Other databases:** ``COALESCE`` in all of them. There are also versions
+  with two arguments: ``IFNULL`` (MySQL, SQLite), ``ISNULL`` (SQL Server) and
   ``NVL`` (Oracle).
 
 GREATEST
@@ -63,17 +66,17 @@ GREATEST
 
    GREATEST(ANY, ANY, ...) ANY
 
-``GREATEST`` returns the greatest of the values. If any of the values is
-``NULL`` then the result is ``NULL``.
+``GREATEST`` returns the largest of the values. If a value is ``NULL``, the
+result is ``NULL``.
 
-It needs at least two values and they must be comparable with each other,
-otherwise it's a ``42883`` error. Like ``COALESCE``, the result has a type that
-can hold any of them, so ``GREATEST(1, 2.5)`` is a ``NUMERIC``.
+It needs a minimum of two values, and vsql must be able to compare them.
+Otherwise, it is a ``42883`` error. Like ``COALESCE``, the type of the result
+can hold all of the values. Thus, ``GREATEST(1, 2.5)`` is a ``NUMERIC``.
 
-Strings that are only different in their trailing spaces are equal, such as
-``'a'`` and ``'a '``, so either one could be the result. That's why
-``GREATEST`` of strings (or of times with a time zone) can't be used in a
-``CHECK`` constraint or a generated column.
+Strings that are different only in the spaces at their end are equal, such as
+``'a'`` and ``'a '``. Thus, the result can be either one. For this reason, a
+``CHECK`` constraint or a generated column cannot use ``GREATEST`` of strings
+(or of times with a time zone).
 
 See also `LEAST`_.
 
@@ -91,8 +94,8 @@ See also `LEAST`_.
 
 - **SQL standard:** T054 (GREATEST and LEAST).
 - **Other databases:** ``GREATEST`` in MySQL, PostgreSQL and SQL Server, but
-  PostgreSQL ignores ``NULL`` values instead. SQLite uses ``MAX`` with more
-  than one argument.
+  PostgreSQL ignores ``NULL`` values. SQLite uses ``MAX`` with more than one
+  argument.
 
 IF
 ^^
@@ -102,16 +105,16 @@ IF
    IF(BOOLEAN, ANY, ANY) ANY
 
 ``IF(condition, then_value, else_value)`` returns ``then_value`` if the
-condition is ``TRUE``, otherwise ``else_value``. A condition that is ``FALSE``
-or ``UNKNOWN`` (``NULL``) returns ``else_value``.
+condition is ``TRUE``. Otherwise, it returns ``else_value``. A condition that is
+``FALSE`` or ``UNKNOWN`` (``NULL``) returns ``else_value``.
 
-The condition must be a ``BOOLEAN`` (any search condition, such as
-``x > 0 AND y IS NOT NULL``), otherwise it's a ``42804`` error. The two values
-must have compatible types, and the result has a type that can hold either of
-them, like ``COALESCE``. It needs exactly three arguments.
+The condition must be a ``BOOLEAN`` (a search condition, such as
+``x > 0 AND y IS NOT NULL``). Otherwise, it is a ``42804`` error. The types of
+the two values must be compatible. Like ``COALESCE``, the type of the result
+can hold the two values. It needs exactly three arguments.
 
-Only the value that's chosen is evaluated, so ``IF(x = 0, 0, 1 / x)`` doesn't
-divide by zero.
+vsql calculates only the value that it selects. Thus, ``IF(x = 0, 0, 1 / x)``
+does not divide by zero.
 
 ``IF(c, x, y)`` is the same as:
 
@@ -136,7 +139,7 @@ divide by zero.
 
 **Compatibility**
 
-- **SQL standard:** not standard, use ``CASE``.
+- **SQL standard:** not standard. Use ``CASE``.
 - **Other databases:** ``IF`` in MySQL, ``IIF`` in SQL Server and SQLite (where
   ``IF`` is another name for it). PostgreSQL and Oracle use ``CASE``.
 
@@ -147,17 +150,17 @@ LEAST
 
    LEAST(ANY, ANY, ...) ANY
 
-``LEAST`` returns the least of the values. If any of the values is ``NULL``
-then the result is ``NULL``.
+``LEAST`` returns the smallest of the values. If a value is ``NULL``, the
+result is ``NULL``.
 
-It needs at least two values and they must be comparable with each other,
-otherwise it's a ``42883`` error. Like ``COALESCE``, the result has a type that
-can hold any of them, so ``LEAST(1, 2.5)`` is a ``NUMERIC``.
+It needs a minimum of two values, and vsql must be able to compare them.
+Otherwise, it is a ``42883`` error. Like ``COALESCE``, the type of the result
+can hold all of the values. Thus, ``LEAST(1, 2.5)`` is a ``NUMERIC``.
 
-Strings that are only different in their trailing spaces are equal, such as
-``'a'`` and ``'a '``, so either one could be the result. That's why ``LEAST``
-of strings (or of times with a time zone) can't be used in a ``CHECK``
-constraint or a generated column.
+Strings that are different only in the spaces at their end are equal, such as
+``'a'`` and ``'a '``. Thus, the result can be either one. For this reason, a
+``CHECK`` constraint or a generated column cannot use ``LEAST`` of strings (or
+of times with a time zone).
 
 See also `GREATEST`_.
 
@@ -175,7 +178,7 @@ See also `GREATEST`_.
 
 - **SQL standard:** T054 (GREATEST and LEAST).
 - **Other databases:** ``LEAST`` in MySQL, PostgreSQL and SQL Server, but
-  PostgreSQL ignores ``NULL`` values instead. SQLite uses ``MIN`` with more
+  PostgreSQL ignores ``NULL`` values. SQLite uses ``MIN`` with more
   than one argument.
 
 NULLIF
@@ -186,16 +189,15 @@ NULLIF
    NULLIF(ANY, ANY) ANY
 
 ``NULLIF(VALUE1, VALUE2)`` returns ``NULL`` if ``VALUE1`` and ``VALUE2`` are
-equal. Otherwise
-``VALUE1`` is returned. The result has the type of ``VALUE1``.
+equal. Otherwise, it returns ``VALUE1``. The result has the type of ``VALUE1``.
 
-The values are compared with ``=``, so ``1`` and ``1.0`` are equal, and so are
-``'a'`` and ``'a '``. They must have compatible types, otherwise it's a
-``42804`` error. If either value is ``NULL`` they aren't equal, so ``VALUE1``
-is returned.
+vsql compares the values with ``=``. Thus, ``1`` and ``1.0`` are equal, and
+``'a'`` and ``'a '`` are equal. Their types must be compatible. Otherwise, it is
+a ``42804`` error. If one of the values is ``NULL``, they are not equal, and
+the result is ``VALUE1``.
 
-``NULLIF`` is useful to avoid dividing by zero, ``x / NULLIF(y, 0)`` is
-``NULL`` instead of an error when ``y`` is 0.
+Use ``NULLIF`` to prevent a division by zero. When ``y`` is 0,
+``x / NULLIF(y, 0)`` is ``NULL``, not an error.
 
 ``NULLIF(x, y)`` is the same as:
 

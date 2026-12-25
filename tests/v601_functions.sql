@@ -63,7 +63,7 @@ SELECT REPLACE(long_description, CHR(10), ' ') FROM vsql.functions WHERE routine
 -- COL1: 0
 -- ROUTINE_NAME: CEILING SHORT_DESCRIPTION: Same as CEIL
 -- ROUTINE_NAME: CHARACTER_LENGTH SHORT_DESCRIPTION: Same as CHAR_LENGTH
--- COL1: CURRENT_CATALOG is the name of the current catalog, which is the file name up to the first .. So, if the complete file path is /tmp/mydb.cool.vsql the CURRENT_CATALOG would be mydb. It can be changed with set-catalog.  When using in-memory databases, the CURRENT_CATALOG will be :memory:.
+-- COL1: CURRENT_CATALOG is the name of the current catalog, which is the file name up to the first .. Thus, if the full path of the file is /tmp/mydb.cool.vsql, the CURRENT_CATALOG is mydb. To change it, use set-catalog.  For an in-memory database, the CURRENT_CATALOG is :memory:.
 
 -- # A function that create_function registers is in FUNCTIONS and ROUTINES,
 -- # without a category or descriptions, even if it has the name of a built-in

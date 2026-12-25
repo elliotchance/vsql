@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Session Functions
 =================
 
@@ -16,11 +18,11 @@ CURRENT_CATALOG
    CURRENT_CATALOG CHARACTER VARYING
 
 ``CURRENT_CATALOG`` is the name of the current catalog, which is the file name
-up to the first ``.``. So, if the complete file path is ``/tmp/mydb.cool.vsql``
-the ``CURRENT_CATALOG`` would be ``mydb``. It can be changed with
+up to the first ``.``. Thus, if the full path of the file is
+``/tmp/mydb.cool.vsql``, the ``CURRENT_CATALOG`` is ``mydb``. To change it, use
 :doc:`set-catalog`.
 
-When using in-memory databases, the ``CURRENT_CATALOG`` will be ``:memory:``.
+For an in-memory database, the ``CURRENT_CATALOG`` is ``:memory:``.
 
 **Examples**
 
@@ -45,10 +47,10 @@ CURRENT_SCHEMA
 
    CURRENT_SCHEMA CHARACTER VARYING
 
-``CURRENT_SCHEMA`` reports the current schema. The current schema is where
-objects (such as tables, sequences, etc) are located or created when their name
-doesn't include a schema. The default schema is ``PUBLIC``. The current schema
-can be changed with :doc:`set-schema`.
+``CURRENT_SCHEMA`` is the current schema. When the name of an object (such as
+a table or a sequence) does not have a schema, the object is in the current
+schema. The default schema is ``PUBLIC``. To change the current schema, use
+:doc:`set-schema`.
 
 **Examples**
 

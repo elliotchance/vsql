@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Arithmetic Functions
 ====================
 
@@ -5,22 +7,29 @@ Arithmetic Functions
    :local:
    :depth: 1
 
-Arithmetic functions return the absolute value, factorial or remainder of a
-number, the greatest common divisor or least common multiple of two integers,
-or which bucket a number is in. The result has the type of an argument (see each
-function).
+Arithmetic functions return these values:
 
-They accept any number. If there is no version of the function
-for the argument types, an exact number (such as an ``INTEGER``) is converted to
-a ``NUMERIC`` when possible, otherwise to a ``DOUBLE PRECISION``, and a ``REAL``
-is converted to a ``DOUBLE PRECISION``. If any argument is a ``DECFLOAT``, every
-argument is converted to a ``DECFLOAT`` with the largest precision of the
-``DECFLOAT`` arguments, and so is the result (see :doc:`numbers` for which
-functions are exact). A function without a ``DECFLOAT`` version converts it to
-a ``DOUBLE PRECISION``.
+- The absolute value, factorial or remainder of a number.
+- The greatest common divisor or least common multiple of two integers.
+- The bucket that a number is in.
 
-An integer literal is an ``INTEGER``, or a ``BIGINT`` or ``NUMERIC`` if it's too
-large, so ``-5`` is an ``INTEGER``, and ``1.50`` is a ``NUMERIC(3, 2)``.
+The result has the type of an argument (see each function).
+
+They accept all numbers. If the function has no version for the argument
+types, vsql changes the arguments:
+
+- An exact number (such as an ``INTEGER``) changes to a ``NUMERIC`` if
+  possible, otherwise to a ``DOUBLE PRECISION``.
+- A ``REAL`` changes to a ``DOUBLE PRECISION``.
+- If an argument is a ``DECFLOAT``, all of the arguments change to a
+  ``DECFLOAT`` with the largest precision of the ``DECFLOAT`` arguments. The
+  result is also that type (see :doc:`numbers` for the functions that are
+  exact). A function without a ``DECFLOAT`` version changes it to a ``DOUBLE
+  PRECISION``.
+
+An integer literal is an ``INTEGER``, or a ``BIGINT`` or ``NUMERIC`` if it is
+too large. Thus, ``-5`` is an ``INTEGER``, and ``1.50`` is a ``NUMERIC(3,
+2)``.
 
 ABS
 ^^^
@@ -37,14 +46,14 @@ ABS
    ABS(DECFLOAT(p)) DECFLOAT(p)
    ABS(INTERVAL) INTERVAL
 
-Absolute value. The result is the same type as the argument, including the
+Absolute value. The result has the same type as the argument. This includes the
 precision and scale of a ``DECIMAL`` or ``NUMERIC``, and the fields of an
 ``INTERVAL`` (see :doc:`dates-times`).
 
-The smallest value of each integer type has no positive value in the same type,
-so it's a ``22003`` error, such as ``ABS(CAST(-32768 AS SMALLINT))``. The
-literal ``-2147483648`` is an ``INTEGER``, so ``ABS(-2147483648)`` is also an
-error, use ``ABS(CAST(-2147483648 AS BIGINT))``.
+The smallest value of each integer type has no positive value in the same
+type. Thus, it is a ``22003`` error, such as ``ABS(CAST(-32768 AS SMALLINT))``.
+The literal ``-2147483648`` is an ``INTEGER``, thus ``ABS(-2147483648)`` is also
+an error. Use ``ABS(CAST(-2147483648 AS BIGINT))``.
 
 **Examples**
 
@@ -120,11 +129,11 @@ GCD
    GCD(a BIGINT, b BIGINT) BIGINT
 
 The greatest common divisor of two integers, the largest integer that divides
-both of them. It's never negative, ``GCD(x, 0)`` is the absolute value of
+both of them. It is never negative, ``GCD(x, 0)`` is the absolute value of
 ``x`` and ``GCD(0, 0)`` is 0.
 
 The result has the larger of the two types, such as ``GCD(SMALLINT, BIGINT)
-BIGINT``. A result that doesn't fit in it, such as
+BIGINT``. A result that does not fit in it, such as
 ``GCD(CAST(-32768 AS SMALLINT), CAST(0 AS SMALLINT))``, is a ``22003`` error
 (numeric value out of range).
 
@@ -158,10 +167,10 @@ LCM
    LCM(a BIGINT, b BIGINT) BIGINT
 
 The least common multiple of two integers, the smallest integer that both of
-them divide. It's never negative, and it's 0 if either argument is 0.
+them divide. It is never negative, and it is 0 if either argument is 0.
 
 The result has the larger of the two types, such as ``LCM(SMALLINT, BIGINT)
-BIGINT``. A result that doesn't fit in it is a ``22003`` error (numeric value
+BIGINT``. A result that does not fit in it is a ``22003`` error (numeric value
 out of range).
 
 ``LCM`` is a vsql extension flagged by ``V403-13`` (see :doc:`sql-flagging`).
@@ -210,7 +219,8 @@ When either is a ``NUMERIC`` or ``DECIMAL``, the result is a ``NUMERIC`` with
 the larger scale of the two. When either is approximate (``REAL`` or
 ``DOUBLE PRECISION``), the result is a ``DOUBLE PRECISION``.
 
-The standard only allows integers (exact numbers with a scale of 0). An
+The standard lets the arguments be only integers (exact numbers with a scale
+of 0). An
 argument with a scale or an approximate literal, such as ``MOD(5.5, 2)``, is a
 vsql extension flagged by ``V403-01`` (see :doc:`sql-flagging`).
 
@@ -256,7 +266,7 @@ SIGN
    SIGN(x NUMERIC(p, s)) NUMERIC(1)
    SIGN(x DECFLOAT(p)) DECFLOAT(p)
 
-The sign of a number: -1 if it's negative, 0 if it's zero and 1 if it's
+The sign of a number: -1 if it is negative, 0 if it is zero and 1 if it is
 positive. An integer returns the same type, a ``NUMERIC`` or ``DECIMAL`` returns
 a ``NUMERIC(1)``, and a ``REAL`` returns a ``DOUBLE PRECISION``.
 
@@ -291,9 +301,9 @@ WIDTH_BUCKET
    WIDTH_BUCKET(VALUE, BOUND1, BOUND2, NUMERIC(p)) NUMERIC(p)
    WIDTH_BUCKET(VALUE, BOUND1, BOUND2, DECIMAL(p)) DECIMAL(p)
 
-``WIDTH_BUCKET(VALUE, BOUND1, BOUND2, COUNT)`` splits the range from
+``WIDTH_BUCKET(VALUE, BOUND1, BOUND2, COUNT)`` divides the range from
 ``BOUND1`` to ``BOUND2`` into ``COUNT`` buckets of the same width, numbered from
-1, and returns the bucket that ``VALUE`` is in. Each bucket includes its start
+1. It returns the bucket that ``VALUE`` is in. Each bucket includes its start
 but not its end. A ``VALUE`` before the range is in bucket 0, and one at
 ``BOUND2`` or after it is in bucket ``COUNT + 1``. ``BOUND1`` can be greater
 than ``BOUND2``, then the buckets go down from ``BOUND1``.
@@ -302,9 +312,9 @@ than ``BOUND2``, then the buckets go down from ``BOUND1``.
 exact number with a scale of 0), and the result has its type. The bucket is
 calculated exactly, even for approximate numbers.
 
-A ``COUNT`` that isn't positive, or bounds that are equal, is a ``2201G`` error
+A ``COUNT`` that is not positive, or bounds that are equal, is a ``2201G`` error
 (invalid argument for width bucket function). If ``COUNT + 1`` is too large
-for the type of ``COUNT`` it's a ``22003`` error, but only when ``VALUE`` is
+for the type of ``COUNT`` it is a ``22003`` error, but only when ``VALUE`` is
 after the range.
 
 **Examples**
@@ -331,4 +341,4 @@ after the range.
 - **SQL standard:** T612 (advanced OLAP operations).
 - **Other databases:** PostgreSQL, Oracle and Db2 have ``WIDTH_BUCKET``.
   PostgreSQL also has a version that takes an array of bounds. MySQL, SQLite
-  and SQL Server don't have it.
+  and SQL Server do not have it.

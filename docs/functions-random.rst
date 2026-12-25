@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Random Functions
 ================
 
@@ -19,8 +21,8 @@ RANDOM
 ``RANDOM()`` is a random number that is at least 0 and less than 1.
 
 ``RANDOM(min, max)`` is a random number from ``min`` to ``max``. The result has
-the type of ``min`` and ``max`` combined, the same as a ``CASE`` or a
-``UNION``, so ``RANDOM(1, 6)`` is an ``INTEGER``, ``RANDOM(1, 10000000000)`` is
+the type of ``min`` and ``max`` together, the same as a ``CASE`` or a
+``UNION``. Thus, ``RANDOM(1, 6)`` is an ``INTEGER``, ``RANDOM(1, 10000000000)`` is
 a ``BIGINT`` and ``RANDOM(1.00, 9.99)`` is a ``NUMERIC(3, 2)``:
 
 - An exact number (``SMALLINT``, ``INTEGER``, ``BIGINT``, ``NUMERIC`` or
@@ -31,15 +33,15 @@ a ``BIGINT`` and ``RANDOM(1.00, 9.99)`` is a ``NUMERIC(3, 2)``:
   at least ``min`` and less than ``max``, like ``min + RANDOM() * (max - min)``.
 
 If ``min`` is equal to ``max`` the result is ``min``, and if ``min`` is greater
-than ``max`` it's a ``22023`` error. If either is ``NULL``, the result is
+than ``max`` it is a ``22023`` error. If either is ``NULL``, the result is
 ``NULL``.
 
-It's a different number each time it's called, even in the same statement, so
-it can't be used in a ``CHECK`` constraint.
+It is a different number each time it is called, even in the same statement, so
+it cannot be used in a ``CHECK`` constraint.
 
 .. warning::
 
-   ``RANDOM`` isn't cryptographically secure: the numbers that it returns can
+   ``RANDOM`` is not cryptographically secure: the numbers that it returns can
    be predicted from the ones before it. Use ``RANDOM_BINARY`` or
    ``GENERATE_UUID_V4`` for a value that must not be guessed, such as a token.
 
@@ -85,9 +87,9 @@ RANDOM_BINARY
 (unlike ``RANDOM``), so they can be used for tokens, salts and keys.
 
 ``n`` can be from 0 (which is ``X''``) to the maximum length of a ``BINARY
-VARYING`` (10485760), otherwise it's a ``22023`` error. If ``n`` is ``NULL``,
-the result is ``NULL``. It's a different value each time it's called, so it
-can't be used in a ``CHECK`` constraint.
+VARYING`` (10485760), otherwise it is a ``22023`` error. If ``n`` is ``NULL``,
+the result is ``NULL``. It is a different value each time it is called, so it
+cannot be used in a ``CHECK`` constraint.
 
 ``RANDOM_BINARY`` is a vsql extension flagged by ``V403-26`` (see
 :doc:`sql-flagging`).
@@ -122,12 +124,12 @@ RANDOM_NORMAL
    RANDOM_NORMAL(mean DOUBLE PRECISION) DOUBLE PRECISION
    RANDOM_NORMAL(mean DOUBLE PRECISION, stddev DOUBLE PRECISION) DOUBLE PRECISION
 
-A random number from a normal distribution with a mean of ``mean`` (0 if it's
-left out) and a standard deviation of ``stddev`` (1 if it's left out).
+A random number from a normal distribution with a mean of ``mean`` (0 if it is
+left out) and a standard deviation of ``stddev`` (1 if it is left out).
 
-If ``stddev`` is 0 the result is ``mean``, and if it's negative it's a
-``22023`` error. If either is ``NULL``, the result is ``NULL``. It's a
-different number each time it's called, so it can't be used in a ``CHECK``
+If ``stddev`` is 0 the result is ``mean``, and if it is negative it is a
+``22023`` error. If either is ``NULL``, the result is ``NULL``. It is a
+different number each time it is called, so it cannot be used in a ``CHECK``
 constraint.
 
 ``RANDOM_NORMAL`` is a vsql extension flagged by ``V403-25`` (see

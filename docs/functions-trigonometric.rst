@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Trigonometric Functions
 =======================
 
@@ -22,7 +24,7 @@ ACOS
    ACOS(DECFLOAT(p)) DECFLOAT(p)
 
 Inverse (arc) cosine. The result is between 0 and π. The argument must be
-between -1 and 1, otherwise it's a ``22003`` error.
+between -1 and 1, otherwise it is a ``22003`` error.
 
 **Examples**
 
@@ -52,7 +54,7 @@ ACOSH
    ACOSH(DECFLOAT(p)) DECFLOAT(p)
 
 Inverse hyperbolic cosine. The result is at least 0. The argument must be at
-least 1, otherwise it's a ``22003`` error, like ``ACOS``.
+least 1, otherwise it is a ``22003`` error, like ``ACOS``.
 
 ``ACOSH`` is a vsql extension flagged by ``V403-28`` (see :doc:`sql-flagging`).
 
@@ -87,7 +89,7 @@ ASIN
    ASIN(DECFLOAT(p)) DECFLOAT(p)
 
 Inverse (arc) sine. The result is between -π/2 and π/2. The argument must be
-between -1 and 1, otherwise it's a ``22003`` error.
+between -1 and 1, otherwise it is a ``22003`` error.
 
 **Examples**
 
@@ -168,7 +170,7 @@ ATAN2
    ATAN2(y DOUBLE PRECISION, x DOUBLE PRECISION) DOUBLE PRECISION
 
 ``ATAN2(Y, X)`` is the angle of the point (``X``, ``Y``) from the positive x
-axis. It's the inverse tangent of ``Y / X``, but the result is between -π and
+axis. It is the inverse tangent of ``Y / X``, but the result is between -π and
 π because the signs of both arguments are used. ``ATAN2(0, 0)`` is 0.
 
 ``ATAN2`` is a vsql extension flagged by ``V403-07`` (see :doc:`sql-flagging`).
@@ -198,7 +200,7 @@ ATANH
    ATANH(DECFLOAT(p)) DECFLOAT(p)
 
 Inverse hyperbolic tangent. The argument must be between -1 and 1, but not -1
-or 1 (where the result would be infinite), otherwise it's a ``22003`` error.
+or 1 (where the result would be infinite), otherwise it is a ``22003`` error.
 
 ``ATANH`` is a vsql extension flagged by ``V403-29`` (see :doc:`sql-flagging`).
 

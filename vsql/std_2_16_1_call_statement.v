@@ -10,7 +10,7 @@ import time
 //
 // The arguments are assigned to the parameters of the procedure, and the body
 // of the procedure runs in the schema of the procedure. CALL returns no result
-// set; the body inserts rows into SQL-data.
+// set. The body inserts rows into SQL-data.
 //
 // vsql does not support named arguments (T521) or OUT and INOUT parameters
 // (T321 with SQLGetParamData, see #2413).

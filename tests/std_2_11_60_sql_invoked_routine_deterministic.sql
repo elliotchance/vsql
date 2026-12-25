@@ -221,3 +221,36 @@ SELECT * FROM v;
 -- error 23514: violates check constraint: CHECK (F(X) < 20) on ":memory:".PUBLIC.T
 -- error 23514: violates check constraint: CHECK (X < TOP()) on ":memory:".ZOO.T
 -- Y: 11
+
+-- # Two calls of a DETERMINISTIC function with the same arguments are the same
+-- # expression. Thus, a sort key of SELECT DISTINCT can be the call in the
+-- # select list, also when the text is different. vsql does not know this for a
+-- # function that is NOT DETERMINISTIC.
+CREATE TABLE t (x INTEGER);
+INSERT INTO t (x) VALUES (2), (1), (2);
+CREATE FUNCTION twice(n INTEGER) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN n * 2;
+CREATE FUNCTION thrice(n INTEGER) RETURNS INTEGER CONTAINS SQL RETURN n * 3;
+SELECT DISTINCT twice(x) AS a FROM t ORDER BY twice(t.x);
+SELECT DISTINCT thrice(x) AS a FROM t ORDER BY thrice(t.x);
+SELECT DISTINCT twice(x) AS a FROM t ORDER BY twice(t.x + 1);
+-- msg: CREATE TABLE 1
+-- msg: INSERT 3
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- A: 2
+-- A: 4
+-- error 42P10: column T.X must be in the select list to be used in ORDER BY with SELECT DISTINCT
+-- error 42P10: column T.X must be in the select list to be used in ORDER BY with SELECT DISTINCT
+
+-- # This is also true for a DETERMINISTIC function of create_function.
+/* external_function CREATE FUNCTION nulls(a INTEGER) RETURNS INTEGER NO SQL DETERMINISTIC LANGUAGE C EXTERNAL */
+/* external_function CREATE FUNCTION nulls_now(a INTEGER) RETURNS INTEGER NO SQL LANGUAGE C EXTERNAL */
+CREATE TABLE t (x INTEGER);
+INSERT INTO t (x) VALUES (2), (NULL), (2);
+SELECT DISTINCT nulls(x) AS a FROM t ORDER BY nulls(t.x);
+SELECT DISTINCT nulls_now(x) AS a FROM t ORDER BY nulls_now(t.x);
+-- msg: CREATE TABLE 1
+-- msg: INSERT 3
+-- A: 0
+-- A: 1
+-- error 42P10: column T.X must be in the select list to be used in ORDER BY with SELECT DISTINCT

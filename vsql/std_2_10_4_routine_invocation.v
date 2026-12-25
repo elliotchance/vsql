@@ -286,11 +286,15 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	is_external := c.conn.external_function(found_func) != none
 
 	// A function that is not deterministic, or that can add a warning, has no
-	// op. So does a function that create_function registers.
-	op := if found_func.is_deterministic && !is_fold && !is_external {
-		'FUNCTION ${func_name}(${arg_types.map(it.str()).join(', ')}) USING ${e.using}'
-	} else {
+	// op. A function that create_function registers has its specific name in
+	// the VSQL schema, which no built-in function has. vsql trusts its
+	// DETERMINISTIC.
+	op := if !found_func.is_deterministic || is_fold {
 		''
+	} else if is_external {
+		'FUNCTION VSQL.${c.conn.vsql_routine_specific_name(found_func)}(${arg_types.map(it.str()).join(', ')})'
+	} else {
+		'FUNCTION ${func_name}(${arg_types.map(it.str()).join(', ')}) USING ${e.using}'
 	}
 
 	return operand_collation(BoundExpr{

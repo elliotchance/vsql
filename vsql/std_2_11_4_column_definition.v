@@ -372,12 +372,14 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			})
 		})
 	} else {
-		typ := p.collated_data_type(true)!
+		typ := p.collated_data_type(true, true)!
+		domain_name := p.last_domain
 		if p.peek() == token_default {
 			clause := p.default_clause()!
 			elements << TableElement(Column{
 				name:          name
 				typ:           typ
+				domain_name:   domain_name
 				default_value: new_ref(clause.option)
 				default_text:  clause.text
 			})
@@ -386,22 +388,25 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			generated := p.generation_clause()!
 			p.flag('T175')
 			elements << TableElement(Column{
-				name:      name
-				typ:       typ
-				generated: new_ref(generated)
+				name:        name
+				typ:         typ
+				domain_name: domain_name
+				generated:   new_ref(generated)
 			})
 		} else if p.peek() == token_generated {
 			identity := p.identity_column_specification()!
 			p.flag('T174')
 			elements << TableElement(Column{
-				name:     name
-				typ:      typ
-				identity: new_ref(identity)
+				name:        name
+				typ:         typ
+				domain_name: domain_name
+				identity:    new_ref(identity)
 			})
 		} else {
 			elements << TableElement(Column{
-				name: name
-				typ:  typ
+				name:        name
+				typ:         typ
+				domain_name: domain_name
 			})
 		}
 	}

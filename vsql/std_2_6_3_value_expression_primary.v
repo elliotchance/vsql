@@ -251,7 +251,7 @@ fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimar
 		}
 		p.flag(vsql_double_colon_cast)
 		operand := new_ref[CastOperand](CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary(primary)))))
-		primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.predefined_type_and_character_set()!)))
+		primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.predefined_type_and_character_set(true)!)))
 	}
 
 	return primary
@@ -340,10 +340,10 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			p.expect(token_operator_double_colon)!
 			p.flag(vsql_double_colon_cast)
 			operand := new_ref[CastOperand](CastOperand(NullSpecification{}))
-			return NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.predefined_type_and_character_set()!))
+			return NonparenthesizedValueExpressionPrimary(new_cast_specification(operand, p.predefined_type_and_character_set(true)!))
 		}
 		else {
-			if is_non_reserved_word(token) {
+			if is_non_reserved_word(token) || (token == token_value && p.value_is_identifier) {
 				return p.column_reference_or_routine_invocation()!
 			}
 			return NonparenthesizedValueExpressionPrimary(p.unsigned_value_specification()!)

@@ -203,7 +203,7 @@ fn (mut p Parser) char_length_units() !string {
 // Type.character_set), and a <collate clause>, but only of a collation of
 // INFORMATION_SCHEMA (see collated_data_type).
 fn (mut p Parser) data_type() !Type {
-	return p.collated_data_type(false)!
+	return p.collated_data_type(false, false)!
 }
 
 // collated_data_type is a <data type>, which can have a <character set
@@ -214,10 +214,14 @@ fn (mut p Parser) data_type() !Type {
 // resolve_collation). Thus a routine cannot use a collation that DROP
 // COLLATION can drop.
 //
+// A domain name is a <data type or domain name> or a <cast target>, not a
+// <data type>, so it is a type only if domain is true (see
+// predefined_type).
+//
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 11.44, <drop collation statement>, Syntax Rules, 4.e
-fn (mut p Parser) collated_data_type(user_collations bool) !Type {
-	mut typ := p.predefined_type_and_character_set()!
+fn (mut p Parser) collated_data_type(user_collations bool, domain bool) !Type {
+	mut typ := p.predefined_type_and_character_set(domain)!
 	if typ.typ.is_string() && p.peek() == token_collate {
 		typ.collation = p.collate_clause(user_collations)!.implicit()
 	}
@@ -229,9 +233,9 @@ fn (mut p Parser) collated_data_type(user_collations bool) !Type {
 // <character set specification> if it has one. It does not read a <collate
 // clause>. A <national character string type> is not a <character string
 // type>: it has only an optional <collate clause> (6.1).
-fn (mut p Parser) predefined_type_and_character_set() !Type {
+fn (mut p Parser) predefined_type_and_character_set(domain bool) !Type {
 	start := p.pos
-	typ := p.predefined_type()!
+	typ := p.predefined_type(domain)!
 	if p.tokens[start].token in [token_national, token_nchar, token_nclob]
 		|| typ.typ !in [.is_character, .is_varchar, .is_clob] {
 		return typ
@@ -248,10 +252,12 @@ fn (mut p Parser) predefined_type_and_character_set() !Type {
 }
 
 // predefined_type is a <predefined type>, without a <character set
-// specification> or a <collate clause>.
-fn (mut p Parser) predefined_type() !Type {
+// specification> or a <collate clause>. If domain is true, a domain name is
+// also a type (see Column.domain_name).
+fn (mut p Parser) predefined_type(domain bool) !Type {
 	token := p.peek()
 	p.pos++
+	p.last_domain = Identifier{}
 	match token {
 		token_character, token_char {
 			if p.accept(token_varying) {
@@ -400,6 +406,42 @@ fn (mut p Parser) predefined_type() !Type {
 			return new_interval_type(qualifier)
 		}
 		else {
+			// A name that is not a key word can be a domain (F251), where the
+			// caller asks for a <data type or domain name>. It has the base
+			// type of the domain, and Column gets the domain itself (see
+			// Column.domain_name). If the parser does not know any domains,
+			// then the name is not a domain, and the error is at the name (not
+			// after it).
+			if domain && p.domains.len > 0
+				&& (token == token_literal_identifier || is_non_reserved_word(token)) {
+				start := p.pos
+				p.pos--
+				name := p.local_or_schema_qualified_name()!
+				parsed := new_table_identifier(name.identifier)!
+				ident := Identifier{
+					catalog_name:    if parsed.catalog_name == '' {
+						p.current_catalog
+					} else {
+						parsed.catalog_name
+					}
+					schema_name:     if parsed.schema_name == '' {
+						p.current_schema
+					} else {
+						parsed.schema_name
+					}
+					entity_name:     parsed.entity_name
+					sub_entity_name: parsed.sub_entity_name
+				}
+				if found := p.domain(ident) {
+					p.flag('F251')
+					p.last_domain = ident
+					return found.typ
+				}
+				// The name is not a domain, so it is not a data type: the
+				// error is at the name.
+				p.pos = start
+			}
+
 			return unhandled()
 		}
 	}

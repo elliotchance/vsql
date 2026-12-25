@@ -50,6 +50,8 @@ SELECT code FROM vsql.optimizations WHERE is_enabled = 'NO';
 -- CODE: Q202-03
 -- CODE: Q203-01
 -- CODE: Q204-01
+-- CODE: Q205-01
+-- CODE: Q205-02
 
 -- # ALL is each code, as a key word or in the string.
 /* extensions V017-01 */

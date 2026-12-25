@@ -168,6 +168,25 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y <
 -- STEP: 3 DESCRIPTION: Keep FETCH FIRST 2 ROWS ONLY of step 2 OPTIMIZATIONS: NULL
 -- STEP: 4 DESCRIPTION: Calculate ID from step 3 OPTIMIZATIONS: NULL
 
+-- # Q205-01: Only the entries of the index that start with 'b' are read.
+/* extensions V002-01 */
+CREATE INDEX t_y ON t (y);
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE y LIKE ''b%''');
+-- msg: CREATE INDEX 1
+-- STEP: 1 DESCRIPTION: Read T by index T_Y where Y LIKE 'b%' OPTIMIZATIONS: Q202-01, Q205-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where Y LIKE 'b%' OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+-- # Q205-02: Only the entries of the index that start with 'b' are read,
+-- # also for STARTS_WITH.
+/* extensions V002-01 */
+CREATE INDEX t_y ON t (y);
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE STARTS_WITH(y, ''b'')');
+-- msg: CREATE INDEX 1
+-- STEP: 1 DESCRIPTION: Read T by index T_Y where STARTS_WITH(Y, 'b') OPTIMIZATIONS: Q202-01, Q205-02
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where STARTS_WITH(Y, 'b') OPTIMIZATIONS: NULL
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
 -- # Q301-01: Each row of T is compared only with the rows of U that have the
 -- # same hash value of T_ID.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT t.id, u.id FROM t JOIN u ON u.t_id = t.x');

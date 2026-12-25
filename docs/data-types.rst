@@ -20,10 +20,10 @@ they are stored, written as literals, compared and cast:
 Any type can be the type of a column (see :doc:`create-table`) or the target of
 a ``CAST``. Any column can be ``NULL`` unless it is declared ``NOT NULL``.
 
-You can also define your own type with ``CREATE DOMAIN``, which is a named
-predefined type with optional constraints (see :doc:`domains`), or with ``CREATE
-TYPE``, which is a distinct type (see :doc:`distinct-types`). They are a type
-wherever a data type is used.
+You can also define your own type with ``CREATE DOMAIN`` or ``CREATE TYPE``.
+A domain is a named predefined type with optional constraints (see
+:doc:`domains`). A ``CREATE TYPE`` type is a distinct type (see
+:doc:`distinct-types`). They are a type wherever a data type is used.
 
 Predefined Types
 ----------------

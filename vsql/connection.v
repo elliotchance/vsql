@@ -403,6 +403,9 @@ fn open_database_named(path string, catalog_name string, connection_options Conn
 	// makes sure that only one connection makes it, and that no connection
 	// opens it before it has the PUBLIC schema.
 	if !os.exists(path) && path != ':memory:' {
+		if options.replica {
+			return sqlstate_58030('unable to open ${path}: a replica is a copy of a primary database, so it must exist')
+		}
 		check_page_size(options.page_size)!
 		mut session := SessionLock{
 			path: session_path(path)
@@ -547,10 +550,12 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions, 
 		current_catalog:         catalog_name
 		current_schema:          default_schema_name
 		now:                     default_now
+		read_only:               options.replica
 		isolation_level:         options.isolation_level
 		default_isolation_level: options.isolation_level
 		enduring_transaction:    TransactionCharacteristics{
 			isolation_level: options.isolation_level
+			read_only:       options.replica
 		}
 	}
 
@@ -979,12 +984,22 @@ fn (mut conn CatalogConnection) open_read_connection() ! {
 }
 
 fn (mut conn Connection) open_write_connection() ! {
+	// A replica is read only: only its primary writes. This also stops a write
+	// connection from starting `Storage.recover`, which would roll back the
+	// active transactions of the primary in the header of the replica (see
+	// docs/replication.rst).
+	if conn.is_replica() {
+		return sqlstate_25006('cannot change a replica')
+	}
 	for _, mut catalog in conn.catalogs {
 		catalog.open_write_connection()!
 	}
 }
 
 fn (mut conn CatalogConnection) open_write_connection() ! {
+	if conn.options.replica {
+		return sqlstate_25006('cannot change a replica')
+	}
 	if conn.path == ':memory:' {
 		conn.storage.begin_statement()
 		conn.begin_transaction()!
@@ -1097,6 +1112,15 @@ fn (mut conn Connection) finish_write(success bool) ! {
 
 	for mut catalog in catalogs {
 		catalog.unlock_write()
+	}
+
+	// A statement that committed but could not write its replication spool
+	// still succeeded, so it is a warning, not an error (see
+	// Storage.finish_commit).
+	for mut catalog in catalogs {
+		if replication_err := catalog.storage.take_replication_error() {
+			conn.add_warning(replication_err)
+		}
 	}
 
 	if err := first_err {
@@ -1424,6 +1448,21 @@ fn (conn &Connection) check_canceled() ! {
 pub fn (conn Connection) in_transaction() bool {
 	for _, catalog in conn.catalogs {
 		if catalog.storage.transaction_state != .not_active {
+			return true
+		}
+	}
+
+	return false
+}
+
+// is_replica is true if a catalog of the connection is a replica (see
+// ConnectionOptions.replica). Such a connection is read only for SQL: every
+// SQL-transaction is READ ONLY, and a statement that changes the database
+// fails (see open_write_connection). The apply of a replication batch changes
+// the replica instead (see apply_replication_batch_online).
+fn (conn Connection) is_replica() bool {
+	for _, catalog in conn.catalogs {
+		if catalog.options.replica {
 			return true
 		}
 	}
@@ -2133,6 +2172,21 @@ pub mut:
 	// Optimizations" page of the docs. It is empty by default, so all of them
 	// are on.
 	disabled_optimizations string
+	// replication_spool copies each committed statement to the replication
+	// spool of the database file, for replicas (see docs/replication.rst). A
+	// replica that is behind applies the records, because the write-ahead log
+	// does not keep every change. It is off by default, because it writes the
+	// spool at each commit.
+	replication_spool bool
+	// replica opens the database as a replica of a primary: a connection that
+	// is read only for SQL. Every SQL-transaction is READ ONLY, and a statement
+	// that changes the database fails with 25006, because only the primary
+	// writes. The changes come from the primary with
+	// apply_replication_batch_online instead, which can run while other
+	// connections read the replica (see docs/replication.rst). It is off by
+	// default. The database file must exist, because a replica is a copy of a
+	// primary.
+	replica bool
 }
 
 // default_connection_options returns the sensible defaults that open() uses,

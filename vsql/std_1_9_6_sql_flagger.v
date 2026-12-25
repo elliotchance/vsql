@@ -492,7 +492,7 @@ import arrays
 // V701: BOOLEAN.
 // - V701-01: BOOL as an alias for BOOLEAN.
 //
-// V704: Data types.
+// V704: Datetime types.
 // - V704-01: DATETIME (an alias for TIMESTAMP WITHOUT TIME ZONE).
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'

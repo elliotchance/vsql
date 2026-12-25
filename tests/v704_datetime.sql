@@ -41,7 +41,7 @@ CREATE TABLE t (a DATETIME, b DATETIME(3));
 -- #flags F555, V704-01
 -- msg: CREATE TABLE 1
 
--- # DATETIME cannot have WITH TIME ZONE, and WITHOUT TIME ZONE is the same.
+-- # DATETIME cannot have WITH TIME ZONE or WITHOUT TIME ZONE.
 CREATE TABLE t (a DATETIME WITH TIME ZONE);
 CREATE TABLE t (b DATETIME(3) WITHOUT TIME ZONE);
 -- error 42601: syntax error: unexpected WITH at line 1, column 28 near "(a DATETIME WITH TIME"

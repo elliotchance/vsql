@@ -92,9 +92,9 @@ fn indent(s string, prefix string) string {
 	return s.split_into_lines().map(if it.trim_space() == '' { '' } else { prefix + it }).join('\n')
 }
 
-// signature is the first line of a declaration, without its body, such as
+// declaration_line is the first line of a declaration, without its body, such as
 // "pub struct Connection" or "pub fn open(path string) !&Connection".
-fn signature(dn doc.DocNode) string {
+fn declaration_line(dn doc.DocNode) string {
 	lines := dn.content.split_into_lines().filter(!it.starts_with('@['))
 	mut line := lines[0] or { '' }
 	line = line.trim_right(' {')
@@ -333,7 +333,7 @@ fn main() {
 
 	heading('Functions', '-')
 	for f in funcs {
-		print_entry('vfunc', signature(f), '', comment(f), '', symbols, '')
+		print_entry('vfunc', declaration_line(f), '', comment(f), '', symbols, '')
 	}
 
 	heading('Types', '-')
@@ -383,7 +383,7 @@ fn sqlstate_sections() map[string]string {
 // print_type prints the entry of a type, with its public fields and methods.
 // see is added to the end of its comment.
 fn print_type(t doc.DocNode, see string, symbols map[string]string) {
-	mut sig := signature(t)
+	mut sig := declaration_line(t)
 	mut text := comment(t)
 	if t.content == '' {
 		sig, text = declaration(t.name)
@@ -403,6 +403,6 @@ fn print_type(t doc.DocNode, see string, symbols map[string]string) {
 		if m.kind != .method {
 			continue
 		}
-		print_entry('vfunc', signature(m), '', comment(m), '   ', symbols, t.name)
+		print_entry('vfunc', declaration_line(m), '', comment(m), '   ', symbols, t.name)
 	}
 }

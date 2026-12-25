@@ -86,9 +86,9 @@ not in the ``GROUP BY``. The result has the same type as the values.'
 		name:              'APPEND_FILE'
 		category:          'File'
 		short_description: 'Add text to the end of a file'
-		long_description:  'Adds ``content`` to the end of the file at ``path`` (or creates the file), and
-returns the number of octets that it wrote. Like ``WRITE_FILE``, the path must
-be writable, and the directory of a new file must exist.
+		long_description:  'Adds ``content`` to the end of the file at ``path`` (or makes the file). It
+returns the number of octets that it wrote. Like ``WRITE_FILE``, you must be
+able to change the path, and the directory of a new file must exist.
 
 ``APPEND_FILE`` is a vsql extension flagged by ``V416-03`` (see
 :doc:`sql-flagging`).'
@@ -255,16 +255,17 @@ converts it back.
 		name:              'BINARY_TO_IP'
 		category:          'IP Address'
 		short_description: 'Convert 4 or 16 octets to an IP address string'
-		long_description:  "Converts the octets of an IP address to its text. 4 octets are an IPv4
+		long_description:  'Changes the octets of an IP address to its text. 4 octets are an IPv4
 address, such as ``192.168.1.10``. 16 octets are an IPv6 address, in the
-canonical form of RFC 5952: lower case digits without leading zeros, and the
-longest run of two or more groups of zeros as ``::``. An IPv4-mapped address
-(``::ffff:0:0/96``) ends with its IPv4 address, such as ``::ffff:1.2.3.4``. A
-binary string of any other length is a ``22018`` error. It's the opposite of
-``IP_TO_BINARY``.
+canonical form of RFC 5952. This form has lowercase digits without leading
+zeros. The longest series of two or more groups of zeros is ``::``.
+
+An IPv4-mapped address (``::ffff:0:0/96``) ends with its IPv4 address, such as
+``::ffff:1.2.3.4``. A binary string of a different length is a ``22018``
+error. It is the opposite of ``IP_TO_BINARY``.
 
 ``BINARY_TO_IP`` is a vsql extension flagged by ``V417-02`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BINARY_TO_TEXT'
@@ -368,68 +369,72 @@ start or the end.'
 		name:              'BUILD_COMMIT'
 		category:          'Build'
 		short_description: 'Git commit of the vsql release'
-		long_description:  "The git commit of vsql that was released or built from (with ``make`` in a git
-checkout), or ``NULL`` for any other build. It's the same as the ``BUILD COMMIT`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_commit()`` in V.
+		long_description:  'The git commit of the release of vsql, or of the build (with ``make`` in a git
+checkout). For a different build, it is ``NULL``. It is the same as the
+``BUILD COMMIT`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_commit()`` in V.
 
 ``BUILD_COMMIT`` is a vsql extension flagged by ``V411-02`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BUILD_C_COMPILER'
 		category:          'Build'
 		short_description: 'C compiler that compiled vsql'
-		long_description:  "The C compiler that compiled vsql, such as ``clang``. It's the same as the ``BUILD C COMPILER`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_c_compiler()`` in V.
+		long_description:  'The C compiler that compiled vsql, such as ``clang``. It is the same as the
+``BUILD C COMPILER`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_c_compiler()`` in V.
 
 ``BUILD_C_COMPILER`` is a vsql extension flagged by ``V411-06`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BUILD_DATE'
 		category:          'Build'
 		short_description: 'Date that vsql was compiled'
-		long_description:  "The date (in UTC) that vsql was compiled, such as ``2026-11-12``, as
-``YYYY-MM-DD``. Every build has one. For a release, it's the date of the
-release. It can be cast to a ``DATE``. It's the same as the ``BUILD DATE`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_date()`` in V.
+		long_description:  'The date (in UTC) of the build of vsql, such as ``2026-11-12``, as
+``YYYY-MM-DD``. Each build has one. For a release, it is the date of the
+release. You can cast it to a ``DATE``. It is the same as the ``BUILD DATE``
+item of ``SQL_IMPLEMENTATION_INFO`` and ``vsql.build_date()`` in V.
 
 ``BUILD_DATE`` is a vsql extension flagged by ``V411-03`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BUILD_VERSION'
 		category:          'Build'
 		short_description: 'Release of vsql'
-		long_description:  "The release of vsql, such as ``v1.8.0``. A build with ``make`` in a git
+		long_description:  'The release of vsql, such as ``v1.8.0``. A build with ``make`` in a git
 checkout has the version from ``git describe``, such as ``v1.8.5-12-g1a2b3c4``
-(12 commits after ``v1.8.5``), which ends in ``-dirty`` when there are changes
-that aren't committed. It's ``NULL`` for any other build, such as one with
-``v install``. It's the same as the ``BUILD VERSION`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_version()`` in V.
+(12 commits after ``v1.8.5``). It ends in ``-dirty`` when there are changes
+that are not committed. For a different build, such as a build with
+``v install``, it is ``NULL``. It is the same as the ``BUILD VERSION`` item of
+``SQL_IMPLEMENTATION_INFO`` and ``vsql.build_version()`` in V.
 
 ``BUILD_VERSION`` is a vsql extension flagged by ``V411-01`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BUILD_V_COMMIT'
 		category:          'Build'
 		short_description: 'Commit of the V compiler'
-		long_description:  "The commit of the V compiler that compiled vsql, such as ``5634a1f``. It's the same as the ``BUILD V COMMIT`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_v_commit()`` in V.
+		long_description:  'The commit of the V compiler that compiled vsql, such as ``5634a1f``. It is the
+same as the ``BUILD V COMMIT`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_v_commit()`` in V.
 
 ``BUILD_V_COMMIT`` is a vsql extension flagged by ``V411-05`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'BUILD_V_VERSION'
 		category:          'Build'
 		short_description: 'Version of the V compiler'
-		long_description:  "The version of the V compiler that compiled vsql, such as ``0.5.2``. It's the same as the ``BUILD V VERSION`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_v_version()`` in V.
+		long_description:  'The version of the V compiler that compiled vsql, such as ``0.5.2``. It is the
+same as the ``BUILD V VERSION`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_v_version()`` in V.
 
 ``BUILD_V_VERSION`` is a vsql extension flagged by ``V411-04`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'CBRT'
@@ -525,17 +530,16 @@ error.
 		name:              'COMPRESS'
 		category:          'Compression'
 		short_description: 'Compress a binary string with gzip'
-		long_description:  "Compresses a binary string (see :doc:`binary`) with gzip (RFC 1952), so it
-can be decompressed by ``DECOMPRESS`` or by other programs, such as ``gzip``.
-The result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
-``BINARY LARGE OBJECT``. A ``BINARY(n)`` includes its padding ``X'00'``
-octets.
+		long_description:  "Compresses a binary string (see :doc:`binary`) with gzip (RFC 1952). Thus,
+``DECOMPRESS`` or other programs (such as ``gzip``) can decompress it. The
+result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
+``BINARY LARGE OBJECT``. A ``BINARY(n)`` has its padding ``X'00'`` octets.
 
-Octets that don't compress (such as random octets) make a result that is a
-little longer than the argument. A ``BINARY VARYING`` result that's longer than
+If the octets do not compress (such as random octets), the result is a little
+longer than the argument. A ``BINARY VARYING`` result that is longer than
 10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error.
 
-The compressed octets can be different in another version of vsql, but
+The compressed octets can be different in a different version of vsql. But
 ``DECOMPRESS`` always returns the same octets.
 
 ``COMPRESS`` is a vsql extension flagged by ``V406-05`` (see
@@ -820,20 +824,21 @@ NULL source gives NULL, and a NULL field is an error."
 		name:              'DECOMPRESS'
 		category:          'Compression'
 		short_description: 'Decompress a gzip binary string'
-		long_description:  "Decompresses a binary string that is gzip (RFC 1952), such as the result of
+		long_description:  'Decompresses a binary string that is gzip (RFC 1952), such as the result of
 ``COMPRESS`` or a file that ``gzip`` made. ``DECOMPRESS(COMPRESS(x))`` is
-always ``x``. Octets that aren't gzip (including gzip that is cut short, or
-that has a wrong CRC) are a ``22023`` error. gzip with more than one member
-(such as two gzip files after each other) decompresses to all of their octets.
+always ``x``. Octets that are not gzip are a ``22023`` error. This includes
+gzip that is cut short, or that has an incorrect CRC. gzip with more than one
+member (such as two gzip files, one after the other) decompresses to all of
+their octets.
 
 The result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
-``BINARY LARGE OBJECT``. A ``BINARY VARYING`` result that's longer than
-10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error. It's
-an error as soon as the result is too long, so a short argument can't use a lot
-of memory first.
+``BINARY LARGE OBJECT``. A ``BINARY VARYING`` result that is longer than
+10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error. The
+error occurs immediately when the result is too long. Thus, a short argument
+cannot use a large quantity of memory first.
 
 ``DECOMPRESS`` is a vsql extension flagged by ``V406-06`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'DEGREES'
@@ -848,12 +853,12 @@ of memory first.
 		name:              'DELETE_FILE'
 		category:          'File'
 		short_description: 'Delete a file'
-		long_description:  "Deletes the file at ``path``. The result is ``TRUE`` if the file was deleted,
-and ``FALSE`` if it doesn't exist. The path must be writable. It's a ``22023``
-error for a directory (see ``REMOVE_DIR``).
+		long_description:  'Deletes the file at ``path``. The result is ``TRUE`` if it deleted the file,
+and ``FALSE`` if the file does not exist. You must be able to change the path.
+A directory is a ``22023`` error (see ``REMOVE_DIR``).
 
 ``DELETE_FILE`` is a vsql extension flagged by ``V416-06`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'DENSE_RANK'
@@ -872,43 +877,60 @@ it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 		name:              'DIAGNOSTICS'
 		category:          'Diagnostics'
 		short_description: 'Any item of the diagnostics area of the previous statement'
-		long_description:  "``DIAGNOSTICS`` returns an item of the diagnostics area. The item is its name in
-``GET DIAGNOSTICS`` (described in :doc:`sql-client-modules`), such as
-``DIAGNOSTICS(ROW_COUNT)``. It's a name rather than an expression (so a column
-with the same name isn't used), and an item that doesn't exist is a syntax
+		long_description:  '``DIAGNOSTICS`` returns an item of the diagnostics area. The item is its name in
+``GET DIAGNOSTICS`` (see :doc:`sql-client-modules`), such as
+``DIAGNOSTICS(ROW_COUNT)``. It is a name, not an expression (thus, vsql does not
+use a column with the same name). An item that does not exist is a syntax
 error.
 
-A statement information item doesn't have a condition number, and a condition
-information item must have one: it's of condition ``n``, which can be any
-exact numeric expression. It's ``NULL`` when the previous statement doesn't
-have that condition (or ``n`` is ``NULL``), and a number less than 1 is an
-error (``35000`` invalid condition number). Either one written the other way
-is a syntax error.
+A statement information item does not have a condition number. A condition
+information item must have one: it is of condition ``n``, which can be an
+integer expression. It is ``NULL`` when the previous statement does not have
+that condition (or ``n`` is ``NULL``). A number less than 1 is an error
+(``35000`` invalid condition number). An item with the incorrect form (with or
+without ``n``) is a syntax error.
 
-The first group is the statement information items, and the second is the
+The first group is the statement information items. The second group is the
 condition information items. The values are the same as in an SQL-client
-module, except that:
+module, but these items are different:
 
-- ``COMMAND_FUNCTION`` is the statement that was run (such as ``INSERT`` or
-  ``SELECT CURSOR``), and ``DYNAMIC_FUNCTION`` is always empty (and
-  ``DYNAMIC_FUNCTION_CODE`` is ``0``).
-- ``TRANSACTIONS_COMMITTED`` is ``1`` after a ``COMMIT``, and
-  ``TRANSACTIONS_ROLLED_BACK`` is ``1`` after a ``ROLLBACK`` (without ``TO
-  SAVEPOINT``) or an error that ended the transaction. A statement that runs
-  in a transaction of its own (without ``START TRANSACTION``) isn't counted.
-- ``CONNECTION_NAME`` and ``SERVER_NAME`` are always empty.
-- The routine, trigger and parameter items are always empty (or ``0``), since
-  vsql doesn't raise conditions for them."
+.. list-table::
+  :header-rows: 1
+
+  * - Item
+    - Value in vsql
+
+  * - ``COMMAND_FUNCTION``
+    - The statement that ran (such as ``INSERT`` or ``SELECT CURSOR``).
+
+  * - ``DYNAMIC_FUNCTION`` and ``DYNAMIC_FUNCTION_CODE``
+    - Always empty, and ``0``.
+
+  * - ``TRANSACTIONS_COMMITTED``
+    - ``1`` after a ``COMMIT``.
+
+  * - ``TRANSACTIONS_ROLLED_BACK``
+    - ``1`` after a ``ROLLBACK`` (without ``TO SAVEPOINT``), or after an error
+      that stopped the transaction.
+
+  * - ``CONNECTION_NAME`` and ``SERVER_NAME``
+    - Always empty.
+
+  * - The routine, trigger and parameter items
+    - Always empty (or ``0``), because vsql does not give conditions for them.
+
+The transaction counts do not include a statement that is a transaction alone
+(without ``START TRANSACTION``).'
 	},
 	FunctionDoc{
 		name:              'DIR_EXISTS'
 		category:          'File'
 		short_description: 'If a directory exists'
-		long_description:  "``TRUE`` if ``path`` is a directory (also ``/`` and the directories before a
-name), and ``FALSE`` if it's a file, doesn't exist or isn't given.
+		long_description:  '``TRUE`` if ``path`` is a directory (also ``/`` and the directories before a
+name). ``FALSE`` if it is a file, does not exist, or is not given.
 
 ``DIR_EXISTS`` is a vsql extension flagged by ``V416-10`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'ENDS_WITH'
@@ -1000,7 +1022,7 @@ result is too large) or less than about -745.13 (the result is too small) is a
 		category:          'Diagnostics'
 		short_description: 'The plan of a statement'
 		long_description:  'The plan of ``statement`` (a query, ``UPDATE`` or ``DELETE``), with a row for
-each step. See :doc:`explain` for what each column means.'
+each step. See :doc:`explain` for the meaning of each column.'
 	},
 	FunctionDoc{
 		name:              'EXTRACT'
@@ -1142,21 +1164,21 @@ of range).
 		name:              'FILE_EXISTS'
 		category:          'File'
 		short_description: 'If a file exists'
-		long_description:  "``TRUE`` if ``path`` is a file, and ``FALSE`` if it's a directory (see
-``DIR_EXISTS``), doesn't exist or isn't given.
+		long_description:  '``TRUE`` if ``path`` is a file. ``FALSE`` if it is a directory (see
+``DIR_EXISTS``), does not exist, or is not given.
 
 ``FILE_EXISTS`` is a vsql extension flagged by ``V416-04`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'FILE_SIZE'
 		category:          'File'
 		short_description: 'Size of a file in octets'
-		long_description:  "The number of octets in the file at ``path``. It's a ``58P01`` error if the
-file doesn't exist, and a ``22023`` error for a directory.
+		long_description:  'The number of octets in the file at ``path``. If the file does not exist, it
+is a ``58P01`` error. A directory is a ``22023`` error.
 
 ``FILE_SIZE`` is a vsql extension flagged by ``V416-05`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'FLOOR'
@@ -1497,15 +1519,17 @@ zeros.
 		category:          'IP Address'
 		short_description: 'Whether an IP address is in a CIDR range'
 		long_description:  "``TRUE`` if the address is in the CIDR range, such as ``'10.0.0.0/8'`` or
-``'2001:db8::/32'``: the first bits of the address (as many as the prefix
-length after the ``/``) are the same as the range. The other bits of the range
-don't have to be zero. The address can be its text or its octets (see
-``IP_TO_BINARY``). An address of the other family (IPv4 or IPv6) is ``FALSE``,
-and so is an IPv4-mapped IPv6 address in an IPv4 range.
+``'2001:db8::/32'``. This is when the first bits of the address are the same as
+the range. The prefix length after the ``/`` is the number of these bits. The
+other bits of the range can be different from zero.
 
-An address that isn't valid is a ``22018`` error. A range that isn't an address,
-a ``/`` and a prefix length (at most 32 for IPv4, 128 for IPv6) is a ``22023``
-error.
+The address can be its text or its octets (see ``IP_TO_BINARY``). An address
+of the other family (IPv4 or IPv6) gives ``FALSE``. An IPv4-mapped IPv6 address
+in an IPv4 range also gives ``FALSE``.
+
+An address that is not correct is a ``22018`` error. The range must be an
+address, a ``/`` and a prefix length (a maximum of 32 for IPv4, and 128 for
+IPv6). Otherwise, it is a ``22023`` error.
 
 ``IP_IN_RANGE`` is a vsql extension flagged by ``V417-03`` (see
 :doc:`sql-flagging`)."
@@ -1514,24 +1538,24 @@ error.
 		name:              'IP_TO_BINARY'
 		category:          'IP Address'
 		short_description: 'Convert an IP address string to 4 or 16 octets'
-		long_description:  "Converts the text of an IPv4 address to 4 octets, or an IPv6 address to 16
-octets. The digits of an IPv6 address can be upper or lower case, it can use
-``::``, and it can end with an IPv4 address. Text that isn't an address is a
-``22018`` error, including an IPv4 octet with a leading zero (such as
-``010.0.0.1``) and an IPv6 zone ID (such as ``fe80::1%eth0``).
+		long_description:  'Changes the text of an IPv4 address to 4 octets, or an IPv6 address to 16
+octets. The digits of an IPv6 address can be uppercase or lowercase. It can
+use ``::``, and it can end with an IPv4 address. Text that is not an address
+is a ``22018`` error. This includes an IPv4 octet with a leading zero (such as
+``010.0.0.1``), and an IPv6 zone ID (such as ``fe80::1%eth0``).
 
-An IPv4-mapped IPv6 address (such as ``::ffff:1.2.3.4``) stays 16 octets. It
-isn't converted to IPv4.
+An IPv4-mapped IPv6 address (such as ``::ffff:1.2.3.4``) stays 16 octets. vsql
+does not change it to IPv4.
 
 ``IP_TO_BINARY`` is a vsql extension flagged by ``V417-01`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'IS_IPV4'
 		category:          'IP Address'
 		short_description: 'Whether a string is an IPv4 address'
-		long_description:  '``TRUE`` if the text is an IPv4 address that ``IP_TO_BINARY`` accepts,
-otherwise ``FALSE`` (never an error). An IPv4-mapped IPv6 address (such as
+		long_description:  '``TRUE`` if the text is an IPv4 address that ``IP_TO_BINARY`` accepts.
+Otherwise, ``FALSE`` (never an error). An IPv4-mapped IPv6 address (such as
 ``::ffff:1.2.3.4``) is ``FALSE``.
 
 ``IS_IPV4`` is a vsql extension flagged by ``V417-04`` (see
@@ -1541,8 +1565,8 @@ otherwise ``FALSE`` (never an error). An IPv4-mapped IPv6 address (such as
 		name:              'IS_IPV6'
 		category:          'IP Address'
 		short_description: 'Whether a string is an IPv6 address'
-		long_description:  '``TRUE`` if the text is an IPv6 address that ``IP_TO_BINARY`` accepts,
-otherwise ``FALSE`` (never an error).
+		long_description:  '``TRUE`` if the text is an IPv6 address that ``IP_TO_BINARY`` accepts.
+Otherwise, ``FALSE`` (never an error).
 
 ``IS_IPV6`` is a vsql extension flagged by ``V417-05`` (see
 :doc:`sql-flagging`).'
@@ -1552,13 +1576,13 @@ otherwise ``FALSE`` (never an error).
 		category:          'JSON'
 		short_description: 'Parse JSON text'
 		long_description:  "Parses JSON text (RFC 8259) into a ``JSON`` value. The text must be one JSON
-value, with only white space around it. Otherwise it's a ``22032`` error, with
-the position of the first character that isn't valid. ``JSON(NULL)`` is
+value, with only white space around it. Otherwise, it is a ``22032`` error,
+with the position of the first character that is not correct. ``JSON(NULL)`` is
 ``NULL``, but ``JSON('null')`` is the JSON ``null``. With ``WITH UNIQUE KEYS``,
 an object with two members that have the same key is a ``22037`` error.
 
-A character string can't be cast or assigned to a ``JSON``, so this is the way
-to make a ``JSON`` from text. The text can also be a binary string in UTF8,
+You cannot cast or assign a character string to a ``JSON``. Thus, use this
+function to make a ``JSON`` from text. The text can also be a binary string in UTF8,
 UTF16 or UTF32. See :doc:`json` for the encodings, numbers, strings and
 limits."
 	},
@@ -1566,36 +1590,37 @@ limits."
 		name:              'JSON_ARRAY'
 		category:          'JSON'
 		short_description: 'Make a JSON array'
-		long_description:  "Makes a JSON array of the values, in order. A ``NULL`` is removed, unless
-there's ``NULL ON NULL``. A query with one column can be used instead of the
-values, and then its rows are the elements.
+		long_description:  'Makes a JSON array of the values, in sequence. vsql removes a ``NULL``, but
+not with ``NULL ON NULL``. In place of the values, you can use a query with one
+column. Then, its rows are the elements.
 
-A character string, number or ``BOOLEAN`` is a string, number or boolean, and a
+A character string, number or ``BOOLEAN`` is a string, number or boolean. A
 ``JSON`` is its own value. With ``FORMAT JSON``, a character string or a binary
-string is JSON text, which is parsed. Other values are cast to a character
-string. The result is a ``JSON`` if a value is a ``JSON``. Otherwise, it's the
-JSON text in a ``CHARACTER VARYING(10485760)``, unless there's a
-``RETURNING``. A binary string result is the JSON text in an encoding. See
-:doc:`json`."
+string is JSON text, which vsql parses. vsql casts other values to a character
+string.
+
+If a value is a ``JSON``, the result is a ``JSON``. Otherwise, it is the JSON
+text in a ``CHARACTER VARYING(10485760)``, or the ``RETURNING`` type. A binary
+string result is the JSON text in an encoding. See :doc:`json`.'
 	},
 	FunctionDoc{
 		name:              'JSON_ARRAYAGG'
 		category:          'JSON'
 		short_description: 'Make a JSON array of the values of a group'
-		long_description:  "An aggregate function that makes a JSON array of the values of a group. The
-order of the elements is the order of the ``ORDER BY``, or the order of the
-rows without it. A ``NULL`` is removed, unless there's ``NULL ON NULL``. With no
-rows, the result is ``NULL``.
+		long_description:  'An aggregate function that makes a JSON array of the values of a group. The
+sequence of the elements is the sequence of the ``ORDER BY``, or the sequence
+of the rows without it. vsql removes a ``NULL``, but not with ``NULL ON NULL``.
+With no rows, the result is ``NULL``.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
-:doc:`json`."
+:doc:`json`.'
 	},
 	FunctionDoc{
 		name:              'JSON_EXISTS'
 		category:          'JSON'
 		short_description: 'Whether an SQL/JSON path finds an item'
 		long_description:  "``TRUE`` if the SQL/JSON path finds at least one item in the ``JSON``, and
-``FALSE`` if it finds none. It's ``UNKNOWN`` if the ``JSON`` is ``NULL``.
+``FALSE`` if it finds none. It is ``UNKNOWN`` if the ``JSON`` is ``NULL``.
 
 An error of the path (such as ``'lax $ * 2'`` of a string) is ``FALSE``, unless
 ``ON ERROR`` is ``TRUE``, ``FALSE``, ``UNKNOWN`` or ``ERROR``. The path must be
@@ -1606,68 +1631,82 @@ See :doc:`json` for the paths."
 		name:              'JSON_OBJECT'
 		category:          'JSON'
 		short_description: 'Make a JSON object'
-		long_description:  "Makes a JSON object of the members, in order. Each member is a key, which is a
-character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
-``22004`` error. A member with a ``NULL`` value is kept, unless there's
+		long_description:  'Makes a JSON object of the members, in sequence. Each member is a key, which is
+a character string, and a value, after ``VALUE`` or ``:``. A ``NULL`` key is a
+``22004`` error. vsql keeps a member with a ``NULL`` value, but not with
 ``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two members with the same key
 are a ``22030`` error.
 
 The values and the result are the same as for ``JSON_ARRAY``. See
-:doc:`json`."
+:doc:`json`.'
 	},
 	FunctionDoc{
 		name:              'JSON_OBJECTAGG'
 		category:          'JSON'
 		short_description: 'Make a JSON object of the members of a group'
-		long_description:  "An aggregate function that makes a JSON object with a member for each row of a
-group. The order of the members is the order of the rows. A ``NULL`` key is a
-``22004`` error. A member with a ``NULL`` value is kept, unless there's
+		long_description:  'An aggregate function that makes a JSON object with a member for each row of a
+group. The sequence of the members is the sequence of the rows. A ``NULL`` key
+is a ``22004`` error. vsql keeps a member with a ``NULL`` value, but not with
 ``ABSENT ON NULL``. With ``WITH UNIQUE KEYS``, two rows with the same key are a
 ``22030`` error. With no rows, the result is ``NULL``.
 
 The member, the values and the result are the same as for ``JSON_OBJECT``. See
-:doc:`json`."
+:doc:`json`.'
 	},
 	FunctionDoc{
 		name:              'JSON_QUERY'
 		category:          'JSON'
 		short_description: 'The JSON value that an SQL/JSON path finds'
-		long_description:  "The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
+		long_description:  'The ``JSON`` value that the SQL/JSON path finds in the ``JSON``, which can also
 be an array or an object. The JSON ``null`` is the JSON ``null``, not ``NULL``.
 ``RETURNING`` can be ``JSON``, or a character string or binary string type,
-which is the JSON text of the value. ``OMIT QUOTES`` returns the characters of a string, rather
-than its JSON text.
+which is the JSON text of the value. ``OMIT QUOTES`` returns the characters of a
+string, not its JSON text.
 
-The path must find one item. A wrapper puts the items in an array, so the path
-can find any number of them. ``WITHOUT ARRAY WRAPPER`` (the default) doesn't
-use an array, ``WITH ARRAY WRAPPER`` (or ``WITH UNCONDITIONAL``) always does,
-and ``WITH CONDITIONAL ARRAY WRAPPER`` only does when there's more than one
-item.
+The path must find one item. A wrapper puts the items in an array. Thus, the
+path can find a different number of items:
 
-When the path finds nothing, the result is ``NULL``, even with a wrapper. When
-there's an error, the result is also ``NULL``. ``ON EMPTY`` and ``ON ERROR``
-change this, and each is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
+.. list-table::
+  :header-rows: 1
+
+  * - Wrapper
+    - Array
+
+  * - ``WITHOUT ARRAY WRAPPER`` (the default)
+    - Never.
+
+  * - ``WITH ARRAY WRAPPER`` or ``WITH UNCONDITIONAL ARRAY WRAPPER``
+    - Always.
+
+  * - ``WITH CONDITIONAL ARRAY WRAPPER``
+    - Only when there is more than one item.
+
+When the path finds nothing, the result is ``NULL``, also with a wrapper. When
+there is an error, the result is also ``NULL``. ``ON EMPTY`` and ``ON ERROR``
+change this. Each one is ``NULL``, ``ERROR``, ``EMPTY ARRAY`` or
 ``EMPTY OBJECT``. The path must be a character string literal, and ``PASSING``
-gives the values of its variables. See :doc:`json` for the paths."
+gives the values of its variables. See :doc:`json` for the paths.'
 	},
 	FunctionDoc{
 		name:              'JSON_SCALAR'
 		category:          'JSON'
 		short_description: 'Make a JSON scalar from a value'
-		long_description:  "Makes a ``JSON`` that is one scalar. A character string is a JSON string, and
-isn't parsed as JSON text (use ``JSON`` for that). A number keeps its digits
-and its scale, and a ``REAL``, a ``DOUBLE PRECISION`` or a number with an
-exponent is approximate. A datetime is an SQL/JSON datetime, which is shown as
-a string with its ISO 8601 value, but is still a datetime in a path (in
-``JSON_ARRAY`` it is a string). It can't be serialized as JSON text.
-``JSON_SCALAR(NULL)`` is ``NULL``, not the JSON ``null``."
+		long_description:  'Makes a ``JSON`` that is one scalar. A character string is a JSON string. vsql
+does not parse it as JSON text (use ``JSON`` for that). A number keeps its
+digits and its scale. A ``REAL``, a ``DOUBLE PRECISION`` or a number with an
+exponent is approximate.
+
+A datetime is an SQL/JSON datetime. It shows as a string with its ISO 8601
+value, but it is a datetime in a path (in ``JSON_ARRAY``, it is a string). You
+cannot serialize it as JSON text. ``JSON_SCALAR(NULL)`` is ``NULL``, not the
+JSON ``null``.'
 	},
 	FunctionDoc{
 		name:              'JSON_SERIALIZE'
 		category:          'JSON'
 		short_description: 'JSON text of a JSON value'
-		long_description:  'The JSON text of a ``JSON``, without any white space. The members of an object
-are in the order of the text that made them. ``RETURNING`` is the type of
+		long_description:  'The JSON text of a ``JSON``, without white space. The members of an object
+are in the sequence of the text that made them. ``RETURNING`` is the type of
 the text. A binary string has the text in the ``ENCODING``, or UTF8 without one
 (see :doc:`json`). Text that is longer than this type is a ``22001`` error.
 ``JSON_SERIALIZE(NULL)`` is ``NULL``, but the JSON ``null`` is the text
@@ -1679,37 +1718,40 @@ The value must be a ``JSON``.'
 		name:              'JSON_TABLE'
 		category:          'JSON'
 		short_description: 'A table of the items that an SQL/JSON path finds'
-		long_description:  "A table in ``FROM`` with a row for each item that the SQL/JSON path finds in
-the ``JSON``. ``COLUMNS`` has the columns of the table, and the path of each
-column starts at the item of the row. A ``FOR ORDINALITY`` column is the
-position of the item, from 1. Any other column is found like ``JSON_VALUE``,
-or like ``JSON_QUERY`` if its type is ``JSON`` or it has ``FORMAT JSON``.
-Without ``PATH``, the path of a column is its name, in lax mode. A
-``NESTED PATH`` has its own columns, with a row for each item that its path
-finds in the item of the row, and ``NULL`` columns if it finds none.
+		long_description:  'A table in ``FROM`` with a row for each item that the SQL/JSON path finds in
+the ``JSON``. ``COLUMNS`` has the columns of the table. The path of each column
+starts at the item of the row. A ``FOR ORDINALITY`` column is the position of
+the item, from 1.
 
-It needs a correlation name, and it's lateral: it can refer to the tables
-before it in ``FROM``. A ``NULL`` is no rows. When a path has an error, there
-are no rows, unless ``ERROR ON ERROR`` is after ``COLUMNS``. The path must be a
+vsql finds the other columns like ``JSON_VALUE``. If the type of a column is
+``JSON``, or it has ``FORMAT JSON``, vsql finds it like ``JSON_QUERY``. Without
+``PATH``, the path of a column is its name, in lax mode.
+
+A ``NESTED PATH`` has its own columns, with a row for each item that its path
+finds in the item of the row. If it finds no items, its columns are ``NULL``.
+
+It needs a correlation name, and it is lateral: it can refer to the tables
+before it in ``FROM``. A ``NULL`` gives no rows. When a path has an error, there
+are no rows, but not with ``ERROR ON ERROR`` after ``COLUMNS``. The path must be a
 character string literal, and ``PASSING`` gives the values of its variables.
-See :doc:`json` for the paths and the columns."
+See :doc:`json` for the paths and the columns.'
 	},
 	FunctionDoc{
 		name:              'JSON_VALUE'
 		category:          'JSON'
 		short_description: 'The scalar that an SQL/JSON path finds'
-		long_description:  "The SQL value of the one scalar (a string, number or boolean) that the SQL/JSON
-path finds in the ``JSON``. Without ``RETURNING``, it's a
-``CHARACTER VARYING(10485760)``. ``RETURNING`` can be another character string,
-number, ``BOOLEAN`` or datetime type, which the scalar is cast to. The JSON
-``null`` is ``NULL``.
+		long_description:  'The SQL value of the one scalar (a string, number or boolean) that the SQL/JSON
+path finds in the ``JSON``. Without ``RETURNING``, it is a
+``CHARACTER VARYING(10485760)``. ``RETURNING`` can be a different character
+string, number, ``BOOLEAN`` or datetime type, and vsql casts the scalar to it.
+The JSON ``null`` is ``NULL``.
 
-When the path finds nothing, the result is ``NULL``, unless ``ON EMPTY`` is
-``ERROR`` or ``DEFAULT`` with a value. When there's an error (such as the path
-finding more than one item, or an array), the result is ``NULL``, unless
-``ON ERROR`` is ``ERROR`` or ``DEFAULT``. The path must be a character string
+When the path finds nothing, the result is ``NULL``, but not when ``ON EMPTY``
+is ``ERROR`` or ``DEFAULT`` with a value. When there is an error, the result is
+``NULL``, but not when ``ON ERROR`` is ``ERROR`` or ``DEFAULT``. For example,
+it is an error when the path finds more than one item, or an array. The path must be a character string
 literal, and ``PASSING`` gives the values of its variables. See :doc:`json` for
-the paths."
+the paths.'
 	},
 	FunctionDoc{
 		name:              'LASTVAL'
@@ -2004,13 +2046,13 @@ next unit, as in the ``DATE`` function of a spreadsheet. Thus,
 		name:              'MAKE_DIR'
 		category:          'File'
 		short_description: 'Create a directory'
-		long_description:  "Creates a directory at ``path``, and the directories before it that don't
-exist. The result is ``TRUE`` if the directory was created, and ``FALSE`` if it
-already exists. The path must be writable. It's a ``22023`` error if there's a
-file at ``path``, and a ``58P01`` error if there's a file before it.
+		long_description:  'Makes a directory at ``path``, and the directories before it that do not
+exist. The result is ``TRUE`` if it made the directory, and ``FALSE`` if the
+directory exists. You must be able to change the path. A file at ``path`` is a
+``22023`` error. A file before it is a ``58P01`` error.
 
 ``MAKE_DIR`` is a vsql extension flagged by ``V416-07`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'MAKE_INTERVAL'
@@ -2158,10 +2200,10 @@ reserved word, so a column or a table can still be called ``median``.'
 		name:              'MESSAGE_TEXT'
 		category:          'Diagnostics'
 		short_description: 'Message of an error or warning of the previous statement'
-		long_description:  "The message of condition ``n`` (1 by default) of the previous statement, or
-``NULL`` when there isn't that condition, such as after a statement that
-succeeded without a warning. A number less than 1 is an error (``35000``
-invalid condition number). It's the same as ``DIAGNOSTICS(MESSAGE_TEXT, n)``."
+		long_description:  'The message of condition ``n`` (1 by default) of the previous statement. If
+there is no condition ``n``, it is ``NULL``, such as after a statement that
+was successful without a warning. A number less than 1 is an error (``35000``
+invalid condition number). It is the same as ``DIAGNOSTICS(MESSAGE_TEXT, n)``.'
 	},
 	FunctionDoc{
 		name:              'MIN'
@@ -2729,20 +2771,35 @@ it is a ``42883`` error). Rows with a ``NULL`` sort key are not ignored.'
 		category:          'File'
 		short_description: 'Files and directories in a directory'
 		long_description:  "A table with a row for each file and directory in the directory at ``path``
-(but not the ones inside them), ordered by ``NAME``. A name that starts with
-``.`` is listed, but ``.`` and ``..`` are not:
+(but not the files and directories in them), sorted by ``NAME``. The table
+shows a name that starts with ``.``, but not ``.`` and ``..``:
 
-- ``NAME`` is the name of the file or directory, such as ``a.csv``.
-- ``PATH`` is its full path, such as ``/data/a.csv``. It can be given to the
-  other file functions.
-- ``TYPE`` is ``FILE`` or ``DIRECTORY``.
-- ``SIZE`` is the number of octets of a file, or ``NULL`` for a directory.
-- ``MODIFIED`` is when it was last changed, in the time zone of the session.
+.. list-table::
+  :header-rows: 1
 
-``READ_DIR('/')`` lists the names that are given. Their parent directories
+  * - Column
+    - Value
+
+  * - ``NAME``
+    - The name of the file or directory, such as ``a.csv``.
+
+  * - ``PATH``
+    - Its full path, such as ``/data/a.csv``. You can give it to the other
+      file functions.
+
+  * - ``TYPE``
+    - ``FILE`` or ``DIRECTORY``.
+
+  * - ``SIZE``
+    - The number of octets of a file, or ``NULL`` for a directory.
+
+  * - ``MODIFIED``
+    - The time of the last change, in the time zone of the session.
+
+``READ_DIR('/')`` shows the names that are given. Their parent directories
 (such as ``/my`` for ``/my/dir``), and the names of ``-fs-write-only``, have a
-``NULL`` ``SIZE`` and ``MODIFIED``. A name of a file that doesn't exist yet
-isn't listed. A ``NULL`` ``path`` has no rows.
+``NULL`` ``SIZE`` and ``MODIFIED``. The table does not show the name of a file
+that does not exist. A ``NULL`` ``path`` gives no rows.
 
 ``READ_DIR`` is a vsql extension flagged by ``V416-09`` (see
 :doc:`sql-flagging`)."
@@ -2751,21 +2808,21 @@ isn't listed. A ``NULL`` ``path`` has no rows.
 		name:              'READ_FILE'
 		category:          'File'
 		short_description: 'Text of a file'
-		long_description:  "The text of the file at ``path``, which must be UTF-8 (otherwise it's a
-``22021`` error). It's a ``58P01`` error if the file doesn't exist (or isn't
-given), and a ``22023`` error for a directory.
+		long_description:  'The text of the file at ``path``, which must be UTF-8 (otherwise, a ``22021``
+error). If the file does not exist (or is not given), it is a ``58P01`` error. A
+directory is a ``22023`` error.
 
-With only ``path``, it reads the whole file. It's a ``22001`` error if the file
-has more characters than a ``CHARACTER VARYING`` can have (10485760).
+With only ``path``, it reads all of the file. If the file has more characters
+than a ``CHARACTER VARYING`` can have (10485760), it is a ``22001`` error.
 
-With ``offset`` and ``size``, it reads up to ``size`` characters (from 0 to
-10485760, otherwise it's a ``22023`` error), from the character at ``offset``.
-The first character is 0, and a negative ``offset`` is from the end (-1 is the
-last character). The ``offset`` must be in the file, or at its end (which reads
-nothing), otherwise it's a ``22011`` error.
+With ``offset`` and ``size``, it reads a maximum of ``size`` characters, from
+the character at ``offset``. ``size`` must be from 0 to 10485760 (otherwise, a
+``22023`` error). The first character is 0. A negative ``offset`` is from the
+end (-1 is the last character). The ``offset`` must be in the file, or at its
+end (which reads nothing). Otherwise, it is a ``22011`` error.
 
 ``READ_FILE`` is a vsql extension flagged by ``V416-01`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'REGR_AVGX'
@@ -2849,13 +2906,13 @@ where ``N`` is the number of rows. It is 0 if every ``Y`` is the same.'
 		name:              'REMOVE_DIR'
 		category:          'File'
 		short_description: 'Remove an empty directory'
-		long_description:  "Removes the directory at ``path``, which must be empty. The result is ``TRUE``
-if the directory was removed, and ``FALSE`` if it doesn't exist. The path must
-be writable. It's a ``22023`` error for a file (see ``DELETE_FILE``) or a
-directory that isn't empty.
+		long_description:  'Removes the directory at ``path``, which must be empty. The result is ``TRUE``
+if it removed the directory, and ``FALSE`` if the directory does not exist. You
+must be able to change the path. A file (see ``DELETE_FILE``), or a directory
+that is not empty, is a ``22023`` error.
 
 ``REMOVE_DIR`` is a vsql extension flagged by ``V416-08`` (see
-:doc:`sql-flagging`)."
+:doc:`sql-flagging`).'
 	},
 	FunctionDoc{
 		name:              'REPEAT'
@@ -2891,11 +2948,11 @@ longer than ``STRING``.
 		name:              'RETURNED_SQLSTATE'
 		category:          'Diagnostics'
 		short_description: 'SQLSTATE of an error or warning of the previous statement'
-		long_description:  "The SQLSTATE (see :doc:`sqlstate`) of condition ``n`` (1 by default) of the
-previous statement, or ``NULL`` when there isn't that condition, such as after
-a statement that succeeded without a warning. A number less than 1 is an error
-(``35000`` invalid condition number). It's the same as
-``DIAGNOSTICS(RETURNED_SQLSTATE, n)``."
+		long_description:  'The SQLSTATE (see :doc:`sqlstate`) of condition ``n`` (1 by default) of the
+previous statement. If there is no condition ``n``, it is ``NULL``, such as
+after a statement that was successful without a warning. A number less than 1
+is an error (``35000`` invalid condition number). It is the same as
+``DIAGNOSTICS(RETURNED_SQLSTATE, n)``.'
 	},
 	FunctionDoc{
 		name:              'REVERSE'
@@ -2948,11 +3005,11 @@ more digit for the integer part, because rounding up can need it, such as
 		name:              'ROW_COUNT'
 		category:          'Diagnostics'
 		short_description: 'Rows changed by the previous statement'
-		long_description:  "The number of rows that the previous statement inserted, updated or deleted.
-It's the same value as :c:func:`SQLRowCount` in libvsql and
-``DIAGNOSTICS(ROW_COUNT)``, so it's ``0`` before the first statement and after
-any other statement, such as DDL, a query (including one that calls
-``ROW_COUNT()``) or a statement that fails."
+		long_description:  'The number of rows that the previous statement inserted, updated or deleted.
+It is the same value as :c:func:`SQLRowCount` in libvsql and
+``DIAGNOSTICS(ROW_COUNT)``. Thus, it is ``0`` before the first statement. It is
+also ``0`` after all other statements, such as DDL, a query (also a query that
+calls ``ROW_COUNT()``), or a statement that fails.'
 	},
 	FunctionDoc{
 		name:              'RPAD'
@@ -3297,10 +3354,10 @@ time in the time zone of the session, use ``AT LOCAL``.
 		name:              'TRANSACTION_ACTIVE'
 		category:          'Diagnostics'
 		short_description: 'Whether a transaction is active after the previous statement'
-		long_description:  "``1`` if there's an active transaction after the previous statement, otherwise
-``0``. A statement without ``START TRANSACTION`` is a transaction of its own,
-which has ended by the time the next statement runs. It's the same as
-``DIAGNOSTICS(TRANSACTION_ACTIVE)``."
+		long_description:  '``1`` if there is an active transaction after the previous statement.
+Otherwise, ``0``. A statement without ``START TRANSACTION`` is a transaction
+alone, which stops before the next statement starts. It is the same as
+``DIAGNOSTICS(TRANSACTION_ACTIVE)``.'
 	},
 	FunctionDoc{
 		name:              'TRANSLATE'
@@ -3537,10 +3594,10 @@ after the range.'
 		name:              'WRITE_FILE'
 		category:          'File'
 		short_description: 'Write text to a file'
-		long_description:  'Writes ``content`` to the file at ``path`` as UTF-8, and returns the number of
-octets that it wrote. It replaces the file if it exists, otherwise it creates
-it. The path must be writable (``42501`` otherwise), and the directory of a new
-file must exist (``58P01`` otherwise).
+		long_description:  'Writes ``content`` to the file at ``path`` as UTF-8. It returns the number of
+octets that it wrote. If the file exists, it replaces the file. Otherwise, it
+makes the file. You must be able to change the path (otherwise, a ``42501``
+error). The directory of a new file must exist (otherwise, a ``58P01`` error).
 
 ``WRITE_FILE`` is a vsql extension flagged by ``V416-02`` (see
 :doc:`sql-flagging`).'

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Compression Functions
 =====================
 
@@ -6,7 +8,7 @@ Compression Functions
    :depth: 1
 
 Compression functions make a binary string (see :doc:`binary`) shorter with
-gzip (RFC 1952), and back. They're vsql extensions (see :doc:`sql-flagging`).
+gzip (RFC 1952), and back. They are vsql extensions (see :doc:`sql-flagging`).
 
 COMPRESS
 ^^^^^^^^
@@ -16,17 +18,16 @@ COMPRESS
    COMPRESS(octets BINARY VARYING) BINARY VARYING
    COMPRESS(octets BINARY LARGE OBJECT) BINARY LARGE OBJECT
 
-Compresses a binary string (see :doc:`binary`) with gzip (RFC 1952), so it
-can be decompressed by ``DECOMPRESS`` or by other programs, such as ``gzip``.
-The result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
-``BINARY LARGE OBJECT``. A ``BINARY(n)`` includes its padding ``X'00'``
-octets.
+Compresses a binary string (see :doc:`binary`) with gzip (RFC 1952). Thus,
+``DECOMPRESS`` or other programs (such as ``gzip``) can decompress it. The
+result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
+``BINARY LARGE OBJECT``. A ``BINARY(n)`` has its padding ``X'00'`` octets.
 
-Octets that don't compress (such as random octets) make a result that is a
-little longer than the argument. A ``BINARY VARYING`` result that's longer than
+If the octets do not compress (such as random octets), the result is a little
+longer than the argument. A ``BINARY VARYING`` result that is longer than
 10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error.
 
-The compressed octets can be different in another version of vsql, but
+The compressed octets can be different in a different version of vsql. But
 ``DECOMPRESS`` always returns the same octets.
 
 ``COMPRESS`` is a vsql extension flagged by ``V406-05`` (see
@@ -65,15 +66,16 @@ DECOMPRESS
 
 Decompresses a binary string that is gzip (RFC 1952), such as the result of
 ``COMPRESS`` or a file that ``gzip`` made. ``DECOMPRESS(COMPRESS(x))`` is
-always ``x``. Octets that aren't gzip (including gzip that is cut short, or
-that has a wrong CRC) are a ``22023`` error. gzip with more than one member
-(such as two gzip files after each other) decompresses to all of their octets.
+always ``x``. Octets that are not gzip are a ``22023`` error. This includes
+gzip that is cut short, or that has an incorrect CRC. gzip with more than one
+member (such as two gzip files, one after the other) decompresses to all of
+their octets.
 
 The result is a ``BINARY VARYING``, or a ``BINARY LARGE OBJECT`` for a
-``BINARY LARGE OBJECT``. A ``BINARY VARYING`` result that's longer than
-10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error. It's
-an error as soon as the result is too long, so a short argument can't use a lot
-of memory first.
+``BINARY LARGE OBJECT``. A ``BINARY VARYING`` result that is longer than
+10485760 octets (the longest ``BINARY VARYING``) is a ``22001`` error. The
+error occurs immediately when the result is too long. Thus, a short argument
+cannot use a large quantity of memory first.
 
 ``DECOMPRESS`` is a vsql extension flagged by ``V406-06`` (see
 :doc:`sql-flagging`).

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 Build Functions
 ===============
 
@@ -5,17 +7,20 @@ Build Functions
    :local:
    :depth: 1
 
-Build functions return how vsql was built. They're the same values as the
-``BUILD`` items of ``SQL_IMPLEMENTATION_INFO`` (see :doc:`information-schema`),
-the ``VSQL_BUILD`` variables of ``vsql version -v`` (see :doc:`cli`), and the
-``build_*()`` functions of V, with the same names.
+Build functions return data about the build of vsql. Their values are the same
+as:
 
-Each one takes no arguments (the parentheses are required) and returns a
-``CHARACTER VARYING``. The value is fixed when vsql is compiled, but it changes
-when vsql is upgraded, so they can't be in a ``CHECK`` constraint or a generated
-column.
+- The ``BUILD`` items of ``SQL_IMPLEMENTATION_INFO`` (see
+  :doc:`information-schema`).
+- The ``VSQL_BUILD`` variables of ``vsql version -v`` (see :doc:`cli`).
+- The ``build_*()`` functions of V, with the same names.
 
-They're vsql extensions, flagged by ``V411`` (see :doc:`sql-flagging`).
+Each one has no arguments (but the parentheses are necessary) and returns a
+``CHARACTER VARYING``. The compiler sets the value. But the value changes when
+you upgrade vsql. Thus, a ``CHECK`` constraint or a generated column cannot use
+them.
+
+They are vsql extensions, flagged by ``V411`` (see :doc:`sql-flagging`).
 
 BUILD_C_COMPILER
 ^^^^^^^^^^^^^^^^
@@ -24,8 +29,9 @@ BUILD_C_COMPILER
 
    BUILD_C_COMPILER() CHARACTER VARYING
 
-The C compiler that compiled vsql, such as ``clang``. It's the same as the ``BUILD C COMPILER`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_c_compiler()`` in V.
+The C compiler that compiled vsql, such as ``clang``. It is the same as the
+``BUILD C COMPILER`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_c_compiler()`` in V.
 
 ``BUILD_C_COMPILER`` is a vsql extension flagged by ``V411-06`` (see
 :doc:`sql-flagging`).
@@ -43,7 +49,7 @@ and ``vsql.build_c_compiler()`` in V.
 - **Other databases:**
 
   - PostgreSQL: part of ``VERSION()``.
-  - MySQL, SQLite, SQL Server and Oracle don't have one.
+  - MySQL, SQLite, SQL Server and Oracle do not have one.
 
 BUILD_COMMIT
 ^^^^^^^^^^^^
@@ -52,9 +58,10 @@ BUILD_COMMIT
 
    BUILD_COMMIT() CHARACTER VARYING
 
-The git commit of vsql that was released or built from (with ``make`` in a git
-checkout), or ``NULL`` for any other build. It's the same as the ``BUILD COMMIT`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_commit()`` in V.
+The git commit of the release of vsql, or of the build (with ``make`` in a git
+checkout). For a different build, it is ``NULL``. It is the same as the
+``BUILD COMMIT`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_commit()`` in V.
 
 ``BUILD_COMMIT`` is a vsql extension flagged by ``V411-02`` (see
 :doc:`sql-flagging`).
@@ -72,7 +79,7 @@ and ``vsql.build_commit()`` in V.
 - **Other databases:**
 
   - SQLite: ``SQLITE_SOURCE_ID()``, which also has the date.
-  - PostgreSQL, MySQL, SQL Server and Oracle don't have one.
+  - PostgreSQL, MySQL, SQL Server and Oracle do not have one.
 
 BUILD_DATE
 ^^^^^^^^^^
@@ -81,10 +88,10 @@ BUILD_DATE
 
    BUILD_DATE() CHARACTER VARYING
 
-The date (in UTC) that vsql was compiled, such as ``2026-11-12``, as
-``YYYY-MM-DD``. Every build has one. For a release, it's the date of the
-release. It can be cast to a ``DATE``. It's the same as the ``BUILD DATE`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_date()`` in V.
+The date (in UTC) of the build of vsql, such as ``2026-11-12``, as
+``YYYY-MM-DD``. Each build has one. For a release, it is the date of the
+release. You can cast it to a ``DATE``. It is the same as the ``BUILD DATE``
+item of ``SQL_IMPLEMENTATION_INFO`` and ``vsql.build_date()`` in V.
 
 ``BUILD_DATE`` is a vsql extension flagged by ``V411-03`` (see
 :doc:`sql-flagging`).
@@ -103,7 +110,7 @@ and ``vsql.build_date()`` in V.
 
   - SQLite: part of ``SQLITE_SOURCE_ID()``.
   - SQL Server: part of ``@@VERSION``.
-  - PostgreSQL, MySQL and Oracle don't have one.
+  - PostgreSQL, MySQL and Oracle do not have one.
 
 BUILD_V_COMMIT
 ^^^^^^^^^^^^^^
@@ -112,8 +119,9 @@ BUILD_V_COMMIT
 
    BUILD_V_COMMIT() CHARACTER VARYING
 
-The commit of the V compiler that compiled vsql, such as ``5634a1f``. It's the same as the ``BUILD V COMMIT`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_v_commit()`` in V.
+The commit of the V compiler that compiled vsql, such as ``5634a1f``. It is the
+same as the ``BUILD V COMMIT`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_v_commit()`` in V.
 
 ``BUILD_V_COMMIT`` is a vsql extension flagged by ``V411-05`` (see
 :doc:`sql-flagging`).
@@ -130,7 +138,7 @@ and ``vsql.build_v_commit()`` in V.
 - **SQL standard:** not standard.
 - **Other databases:**
 
-  - The other databases aren't written in V.
+  - The other databases are not written in V.
 
 BUILD_V_VERSION
 ^^^^^^^^^^^^^^^
@@ -139,8 +147,9 @@ BUILD_V_VERSION
 
    BUILD_V_VERSION() CHARACTER VARYING
 
-The version of the V compiler that compiled vsql, such as ``0.5.2``. It's the same as the ``BUILD V VERSION`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_v_version()`` in V.
+The version of the V compiler that compiled vsql, such as ``0.5.2``. It is the
+same as the ``BUILD V VERSION`` item of ``SQL_IMPLEMENTATION_INFO`` and
+``vsql.build_v_version()`` in V.
 
 ``BUILD_V_VERSION`` is a vsql extension flagged by ``V411-04`` (see
 :doc:`sql-flagging`).
@@ -157,7 +166,7 @@ and ``vsql.build_v_version()`` in V.
 - **SQL standard:** not standard.
 - **Other databases:**
 
-  - The other databases aren't written in V.
+  - The other databases are not written in V.
 
 BUILD_VERSION
 ^^^^^^^^^^^^^
@@ -168,10 +177,10 @@ BUILD_VERSION
 
 The release of vsql, such as ``v1.8.0``. A build with ``make`` in a git
 checkout has the version from ``git describe``, such as ``v1.8.5-12-g1a2b3c4``
-(12 commits after ``v1.8.5``), which ends in ``-dirty`` when there are changes
-that aren't committed. It's ``NULL`` for any other build, such as one with
-``v install``. It's the same as the ``BUILD VERSION`` item of ``SQL_IMPLEMENTATION_INFO``
-and ``vsql.build_version()`` in V.
+(12 commits after ``v1.8.5``). It ends in ``-dirty`` when there are changes
+that are not committed. For a different build, such as a build with
+``v install``, it is ``NULL``. It is the same as the ``BUILD VERSION`` item of
+``SQL_IMPLEMENTATION_INFO`` and ``vsql.build_version()`` in V.
 
 ``BUILD_VERSION`` is a vsql extension flagged by ``V411-01`` (see
 :doc:`sql-flagging`).
@@ -188,8 +197,8 @@ and ``vsql.build_version()`` in V.
 - **SQL standard:** not standard.
 - **Other databases:**
 
-  - PostgreSQL: ``VERSION()``, which also has the compiler. vsql has
-    ``version()`` for PostgreSQL clients too (see :doc:`server`).
+  - PostgreSQL: ``VERSION()``, which also has the compiler. vsql also has
+    ``version()`` for PostgreSQL clients (see :doc:`server`).
   - MySQL: ``VERSION()``.
   - SQLite: ``SQLITE_VERSION()``.
   - SQL Server: ``SERVERPROPERTY('ProductVersion')``.

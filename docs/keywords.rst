@@ -713,6 +713,8 @@ Extension Key Words
    * ``ANALYZE``
    * ``BOOL``
    * ``COMPACT``
+   * ``FLOAT4``
+   * ``FLOAT8``
    * ``IF``
    * ``ILIKE``
    * ``INDEX``

@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V7XX: Data Types
 ================
 
@@ -5,7 +7,7 @@ V7XX: Data Types
    :local:
    :depth: 1
 
-A data type that isn't in the standard, or another name for one. Each ``VXXX``
+A data type that is not in the standard, or another name for one. Each ``VXXX``
 is one type. See :doc:`sql-flagging` for how the language is flagged.
 
 .. list-table::
@@ -24,10 +26,10 @@ V701: BOOLEAN
 -------------
 
 ``BOOL`` is another name for the ``BOOLEAN`` type, as it is in PostgreSQL and
-MySQL. It's also flagged with T031, which is the ``BOOLEAN`` data type itself.
+MySQL. It is also flagged with T031, which is the ``BOOLEAN`` data type itself.
 
-``BOOL`` is not a reserved word, so a column, table or other object can still
-be named ``bool``.
+``BOOL`` is not a reserved word, so you can still use ``bool`` as the name of a
+column, table or other object.
 
 **Conformance Rules**
 

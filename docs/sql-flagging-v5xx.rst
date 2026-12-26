@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V5XX: PostgreSQL Compatibility
 ==============================
 
@@ -7,15 +9,15 @@ V5XX: PostgreSQL Compatibility
 
 The functions and tables that PostgreSQL clients use, such as to describe the
 database. Only the connections of the clients of the server have them (see
-:doc:`server`), so SQL language with them can't run on another connection. Each
-``VXXX`` is a section of PostgreSQL's docs that they're in. See
+:doc:`server`). Thus, SQL language with them cannot run on another connection.
+Each ``VXXX`` is the section of the PostgreSQL docs that has them. See
 :doc:`sql-flagging` for how the language is flagged.
 
 ``vsql server`` removes ``pg_catalog.`` before a name, so
 ``pg_catalog.pg_class`` and ``pg_catalog.version()`` are flagged the same as
-``pg_class`` and ``version()``. If the connection already has a table with the
-same name, or a function with the same name and parameters, the server doesn't
-replace it, and it isn't flagged.
+``pg_class`` and ``version()``. The connection can already have a table with
+the same name, or a function with the same name and parameters. Then the server
+does not replace it, and vsql does not flag it.
 
 .. list-table::
    :header-rows: 1
@@ -227,7 +229,7 @@ V502: System Catalogs
 
 The tables of the "System Catalogs" chapter of PostgreSQL's docs. vsql flags a
 ``<table reference>`` when its ``<table name>`` resolves to one of these tables.
-They're virtual tables in the default schema.
+They are virtual tables in the default schema.
 
 **Conformance Rules**
 
@@ -429,7 +431,7 @@ V503: System Views
 
 The views of the "System Views" chapter of PostgreSQL's docs. vsql flags a
 ``<table reference>`` when its ``<table name>`` resolves to one of these views.
-They're virtual tables in the default schema.
+They are virtual tables in the default schema.
 
 **Conformance Rules**
 
@@ -460,7 +462,7 @@ V504: Statistics
 
 The views and functions of the cumulative statistics system, in the "Monitoring
 Database Activity" chapter of PostgreSQL's docs. A view is flagged like a table
-of V502, and a function like a function of V501. PostgreSQL doesn't document
+of V502, and a function like a function of V501. PostgreSQL does not document
 ``pg_stat_get_numscans``, but it uses it for the ``seq_scan`` column of
 ``pg_stat_user_tables``.
 
@@ -486,7 +488,7 @@ V505: System Catalog Information Functions
 ------------------------------------------
 
 The functions of "System Catalog Information Functions" in PostgreSQL's docs.
-PostgreSQL doesn't document ``pg_encoding_to_char``, but ``psql`` uses it to
+PostgreSQL does not document ``pg_encoding_to_char``, but ``psql`` uses it to
 show the encoding of a database. vsql flags a ``<routine invocation>`` when it
 resolves to one of these functions.
 
@@ -515,7 +517,7 @@ resolves to one of these functions.
 
       VALUES pg_get_constraintdef(1);
 
-   It's the same with a second argument, such as
+   It is the same with a second argument, such as
    ``pg_get_constraintdef(1, TRUE)``.
 
 4. Without Feature V505-04, "``pg_get_expr()``", conforming SQL language shall
@@ -525,7 +527,7 @@ resolves to one of these functions.
 
       VALUES pg_get_expr('x', 1);
 
-   It's the same with a third argument, such as
+   It is the same with a third argument, such as
    ``pg_get_expr('x', 1, TRUE)``.
 
 5. Without Feature V505-05, "``pg_get_function_identity_arguments()``",

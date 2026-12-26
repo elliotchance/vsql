@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V2XX: Queries
 =============
 
@@ -28,7 +30,7 @@ the language is flagged.
      - ``ORDER BY``.
 
    * - ``V202-01``
-     - A sort key that doesn't contain a column reference, such as
+     - A sort key that does not contain a column reference, such as
        ``ORDER BY 1``.
 
    * - ``V202-02``
@@ -65,7 +67,7 @@ always has a name.
 **Conformance Rules**
 
 1. Without Feature V201-01, "``SELECT`` without a ``FROM`` clause", conforming
-   SQL language shall not contain a ``<query specification>`` that doesn't
+   SQL language shall not contain a ``<query specification>`` that does not
    contain a ``<table expression>``.
 
    .. code-block:: sql
@@ -76,7 +78,7 @@ always has a name.
 
 2. Without Feature V201-02, "A derived table without a correlation name",
    conforming SQL language shall not contain a ``<derived table>`` in a
-   ``<table primary>`` that doesn't contain a ``<correlation name>``.
+   ``<table primary>`` that does not contain a ``<correlation name>``.
 
    .. code-block:: sql
 
@@ -89,13 +91,13 @@ V202: ORDER BY
 
 vsql flags what each ``<sort key>`` of the ``ORDER BY`` of a query contains, on
 its own. The ``ORDER BY`` of an aggregate function (such as ``ARRAY_AGG``) and
-the value in ``WITHIN GROUP`` aren't flagged with V202.
+the value in ``WITHIN GROUP`` are not flagged with V202.
 
 **Conformance Rules**
 
-1. Without Feature V202-01, "A sort key that doesn't contain a column
+1. Without Feature V202-01, "A sort key that does not contain a column
    reference", conforming SQL language shall not contain a ``<sort key>`` that
-   doesn't contain a ``<column reference>``.
+   does not contain a ``<column reference>``.
 
    .. code-block:: sql
 
@@ -126,9 +128,9 @@ V203: LIMIT
 
 ``LIMIT`` and ``OFFSET`` without ``ROW`` or ``ROWS`` are the same as the
 ``<fetch first clause>`` and ``<result offset clause>`` of the standard. Their
-counts still need the same features as in the standard: a count that isn't an
-unsigned integer literal needs F860 (the count of ``LIMIT``) or F865 (the
-offset).
+counts still need the same features as in the standard. When a count is not an
+``<unsigned integer>`` literal, it needs F860 (the count of ``LIMIT``) or F865
+(the offset).
 
 **Conformance Rules**
 
@@ -142,7 +144,7 @@ offset).
    ``FETCH FIRST 10 ROWS ONLY`` is the same in standard SQL.
 
 2. Without Feature V203-02, "``OFFSET`` without ``ROW`` or ``ROWS``",
-   conforming SQL language shall not contain an ``OFFSET <offset>`` that isn't
+   conforming SQL language shall not contain an ``OFFSET <offset>`` that is not
    followed by ``ROW`` or ``ROWS``.
 
    .. code-block:: sql
@@ -152,7 +154,7 @@ offset).
    ``OFFSET 20 ROWS`` is the same in standard SQL.
 
 3. Without Feature V203-03, "``LIMIT <offset>, <count>``", conforming SQL
-   language shall not contain ``LIMIT <offset>, <count>``. It's also flagged
+   language shall not contain ``LIMIT <offset>, <count>``. It is also flagged
    with V203-01.
 
    .. code-block:: sql
@@ -164,7 +166,7 @@ offset).
 V204: Select List
 -----------------
 
-The ``*`` of the standard is the whole ``<select list>``, and can't be with
+The ``*`` of the standard is the whole ``<select list>``, and cannot be with
 other items.
 
 **Conformance Rules**

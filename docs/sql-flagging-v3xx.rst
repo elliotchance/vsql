@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 V3XX: Operators and Predicates
 ==============================
 
@@ -39,7 +41,7 @@ flagged.
      - Dynamic parameters (see :doc:`prepared-statements`).
 
    * - ``V304-01``
-     - ``$1``, ``$2``, etc. (numbered parameters) instead of ``?``.
+     - ``$1``, ``$2`` and the other numbered parameters instead of ``?``.
 
    * - ``V305``
      - Datetime subtraction (see :doc:`dates-times`).
@@ -76,9 +78,9 @@ V301: Comparison Operators
 V302: ILIKE
 -----------
 
-``ILIKE`` is a ``<like predicate>`` that ignores the case of letters. It's
-flagged when it's an operator. ``ilike`` that is a name (such as a column or a
-correlation name) isn't flagged.
+``ILIKE`` is a ``<like predicate>`` that ignores the case of letters. It is
+flagged when it is an operator. ``ilike`` that is a name (such as a column or a
+correlation name) is not flagged.
 
 **Conformance Rules**
 
@@ -97,8 +99,8 @@ V303: CAST
 ----------
 
 ``x::type`` is the PostgreSQL form of a ``<cast specification>``. It applies
-to the ``<value expression primary>`` before it, so it can be repeated, such as
-``x::INT::VARCHAR(10)``. Each ``::`` is flagged.
+to the ``<value expression primary>`` before it, so you can use it more than
+one time, such as ``x::INT::VARCHAR(10)``. Each ``::`` is flagged.
 
 **Conformance Rules**
 
@@ -133,12 +135,12 @@ V304: Dynamic Parameters
 A numbered parameter, such as ``$1``, is the PostgreSQL form of a
 ``<dynamic parameter specification>``. ``$n`` is the n-th parameter value, so a
 statement can use the same ``$n`` more than one time for the same value. A
-statement can't use both ``?`` and ``$n``.
+statement cannot use both ``?`` and ``$n``.
 
 **Conformance Rules**
 
-1. Without Feature V304-01, "``$1``, ``$2``, etc. (numbered parameters) instead
-   of ``?``", conforming SQL language shall not contain a
+1. Without Feature V304-01, "``$1``, ``$2`` and the other numbered parameters
+   instead of ``?``", conforming SQL language shall not contain a
    ``<dynamic parameter specification>`` that is ``$`` followed by digits.
 
    .. code-block:: sql
@@ -157,14 +159,17 @@ leave it out, and implies one from the type of the operands. vsql flags it when
 it compiles the expression, from the declared types of the operands. Thus, a
 dynamic parameter gets the type of the other datetime. The subtraction also
 needs F052, the same as in the standard. A difference with an
-``<interval qualifier>`` isn't flagged with V305.
+``<interval qualifier>`` is not flagged with V305.
+
+In these rules, a difference without an interval qualifier is a
+``<datetime value expression>`` ``-`` ``<datetime term>`` that is not in an
+``<interval value expression>`` with an ``<interval qualifier>``.
 
 **Conformance Rules**
 
 1. Without Feature V305-01, "``DATE - DATE`` without an interval qualifier",
-   conforming SQL language shall not contain a ``<datetime value expression>``
-   ``-`` ``<datetime term>`` of two ``DATE`` values that isn't in an
-   ``<interval value expression>`` with an ``<interval qualifier>``.
+   conforming SQL language shall not contain a difference without an interval
+   qualifier of two ``DATE`` values.
 
    .. code-block:: sql
 
@@ -174,9 +179,8 @@ needs F052, the same as in the standard. A difference with an
    SQL.
 
 2. Without Feature V305-02, "``TIME - TIME`` without an interval qualifier",
-   conforming SQL language shall not contain a ``<datetime value expression>``
-   ``-`` ``<datetime term>`` of two ``TIME`` values that isn't in an
-   ``<interval value expression>`` with an ``<interval qualifier>``.
+   conforming SQL language shall not contain a difference without an interval
+   qualifier of two ``TIME`` values.
 
    .. code-block:: sql
 
@@ -186,10 +190,8 @@ needs F052, the same as in the standard. A difference with an
    standard SQL. A ``TIME`` with or without a time zone is a ``TIME``.
 
 3. Without Feature V305-03, "``TIMESTAMP - TIMESTAMP`` without an interval
-   qualifier", conforming SQL language shall not contain a
-   ``<datetime value expression>`` ``-`` ``<datetime term>`` of two
-   ``TIMESTAMP`` values that isn't in an ``<interval value expression>`` with
-   an ``<interval qualifier>``.
+   qualifier", conforming SQL language shall not contain a difference without
+   an interval qualifier of two ``TIMESTAMP`` values.
 
    .. code-block:: sql
 

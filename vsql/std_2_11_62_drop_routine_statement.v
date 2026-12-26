@@ -37,7 +37,9 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 		conn.release_write_connection()
 	}
 
-	name := conn.resolve_schema_identifier(stmt.name)!
+	name := conn.temporary_object(`K`, stmt.name) or {
+		conn.resolve_schema_identifier(stmt.name)!
+	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 

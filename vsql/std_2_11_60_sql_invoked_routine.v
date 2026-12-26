@@ -40,6 +40,9 @@ struct SchemaFunction {
 	characteristics []RoutineCharacteristic
 	// or_replace is true for CREATE OR REPLACE FUNCTION.
 	or_replace bool
+	// is_temporary is a CREATE TEMPORARY FUNCTION (V122-02), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 mut:
 	body ExternalBodyReference
 	// return_statement is the body of an SQL routine. It is none for an
@@ -302,6 +305,9 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 
 fn (stmt SchemaFunction) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	body := stmt.return_statement or {
+		if stmt.is_temporary {
+			return sqlstate_0a000('CREATE TEMPORARY FUNCTION is only supported for a function with RETURN')
+		}
 		if stmt.or_replace {
 			return sqlstate_0a000('CREATE OR REPLACE FUNCTION is only supported for a function with RETURN')
 		}
@@ -339,8 +345,7 @@ fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) Sql
 // create creates an SQL function. The caller must have the write connection
 // open.
 fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
-	name := conn.resolve_schema_identifier(stmt.name)!
-	check_writable_schema(name)!
+	name := conn.new_object_name(stmt.name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)
 
 	// vsql does not support overloading, so the name of a function is unique
@@ -348,8 +353,11 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 20.b.iv
 	old, exists := catalog.storage.find_sql_function(name)!
-	if exists && !stmt.or_replace {
-		return sqlstate_42723(name.str())
+	if !exists || !stmt.or_replace {
+		if conn.has_object(`K`, name)! {
+			return duplicate_object(`K`, name.str())
+		}
+		conn.check_name_of_other_connections([`K`], name)!
 	}
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 19
@@ -480,6 +488,9 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		return sqlstate_42601('must provide a CREATE FUNCTION statement')
 	}
 	f := stmt as SchemaFunction
+	if f.is_temporary {
+		return sqlstate_0a000('CREATE TEMPORARY FUNCTION is only supported for a function with RETURN')
+	}
 	if f.or_replace {
 		return sqlstate_0a000('CREATE OR REPLACE FUNCTION is only supported for a function with RETURN')
 	}
@@ -615,6 +626,10 @@ fn (mut p Parser) schema_function() !Stmt {
 		p.pos++
 		p.flag(vsql_create_or_replace_function)
 	}
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_function)
+	}
 	p.expect(token_function)!
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	p.expect(token_operator_left_paren)!
@@ -640,6 +655,7 @@ fn (mut p Parser) schema_function() !Stmt {
 		returns_locator: returns_locator
 		characteristics: characteristics
 		or_replace:      or_replace
+		is_temporary:    is_temporary
 	}
 
 	if p.peek() == token_return {

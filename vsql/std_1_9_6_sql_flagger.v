@@ -200,6 +200,7 @@ import arrays
 //
 // V122: CREATE FUNCTION.
 // - V122-01: CREATE OR REPLACE FUNCTION.
+// - V122-02: CREATE TEMPORARY FUNCTION.
 //
 // V123: CREATE VIEW.
 // - V123-01: CREATE TEMPORARY VIEW.
@@ -613,6 +614,7 @@ const vsql_prepare_literal = 'V117-01'
 const vsql_execute_immediate_literal = 'V118-01'
 const vsql_drop_view_behavior = 'V119-01'
 const vsql_create_or_replace_function = 'V122-01'
+const vsql_create_temporary_function = 'V122-02'
 const vsql_create_temporary_view = 'V123-01'
 const vsql_select_without_from = 'V201-01'
 const vsql_derived_table_without_name = 'V201-02'
@@ -1727,7 +1729,8 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 			// The body of an SQL function is compiled at its definition, which
 			// flags its features (see SqlFunction.compile).
 			if body := stmt.return_statement {
-				name := conn.resolve_identifier(stmt.name)
+				resolved := conn.resolve_identifier(stmt.name)
+				name := if stmt.is_temporary { resolved.as_temporary() } else { resolved }
 				f := stmt.sql_function(name, body)
 				f.compile(mut conn, name.catalog_name, unsafe { nil }, true) or {}
 			}

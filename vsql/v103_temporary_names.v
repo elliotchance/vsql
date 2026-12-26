@@ -68,6 +68,9 @@ fn (mut catalog CatalogConnection) temporary_name_lines() ![]string {
 	for sequence in catalog.storage.sequences()! {
 		lines << temporary_name_line(`Q`, sequence.name)
 	}
+	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
+		lines << temporary_name_line(`K`, function.name)
+	}
 	lines.sort()
 
 	return lines
@@ -179,6 +182,7 @@ fn duplicate_object(kind u8, message string) IError {
 	return match kind {
 		`N` { sqlstate_42p07('index', message) }
 		`Q` { sqlstate_42p07('sequence', message) }
+		`K` { sqlstate_42723(message) }
 		else { sqlstate_42p07('table', message) }
 	}
 }

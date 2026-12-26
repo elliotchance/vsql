@@ -483,6 +483,9 @@ fn (mut p Parser) create_statement() !Stmt {
 			if p.peek_at(2) == token_sequence {
 				return Stmt(p.sequence_generator_definition()!)
 			}
+			if p.peek_at(2) == token_function {
+				return p.schema_function()!
+			}
 			return Stmt(p.table_definition()!)
 		}
 		token_view, token_recursive {

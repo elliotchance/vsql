@@ -157,6 +157,7 @@ fn test_custom_function_already_exists() ! {
 fn test_custom_function_or_replace() ! {
 	mut db := open(':memory:')!
 	assert create_function_error(mut db, 'CREATE OR REPLACE FUNCTION foo(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '0A000 CREATE OR REPLACE FUNCTION is only supported for a function with RETURN'
+	assert create_function_error(mut db, 'CREATE TEMPORARY FUNCTION foo(integer) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '0A000 CREATE TEMPORARY FUNCTION is only supported for a function with RETURN'
 }
 
 // create_function_error is the error from create_function for the statement,

@@ -149,6 +149,9 @@ fn (stmt CommentStatement) execute(mut conn Connection, _ map[string]Value, elap
 		'INDEX' {
 			conn.resolve_index_identifier(stmt.name)!
 		}
+		'FUNCTION' {
+			conn.temporary_object(`K`, stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
+		}
 		'SEQUENCE' {
 			conn.temporary_object(`Q`, stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
 		}

@@ -130,7 +130,7 @@ CREATE OR REPLACE FUNCTION e(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERN
 
 -- # OR REPLACE is only for a function.
 CREATE OR REPLACE VIEW w AS SELECT 1 FROM t;
--- error 42601: syntax error: unexpected VIEW at line 1, column 19 near "CREATE OR REPLACE VIEW w", expecting FUNCTION
+-- error 42601: syntax error: unexpected VIEW at line 1, column 19 near "CREATE OR REPLACE VIEW w", expecting TEMPORARY or FUNCTION
 
 CREATE OR TABLE t (x INT);
 -- error 42601: syntax error: unexpected OR at line 1, column 8 near "CREATE OR TABLE"

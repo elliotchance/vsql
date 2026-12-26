@@ -53,6 +53,8 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		}
 	}
 
+	domains := catalog.storage.domains.values().filter(it.name.schema_name == schema_name)
+
 	mut views := []View{}
 	for _, view in catalog.storage.all_views()! {
 		if view.name.schema_name == schema_name {
@@ -73,7 +75,7 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 	functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
 
 	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
-		|| views.len > 0 || collations.len > 0 || character_sets.len > 0
+		|| domains.len > 0 || views.len > 0 || collations.len > 0 || character_sets.len > 0
 		|| translations.len > 0 || functions.len > 0) {
 		return sqlstate_2bp01(schema_name)
 	}
@@ -123,6 +125,14 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 
 	for function in functions {
 		catalog.storage.delete_sql_function(function)!
+	}
+
+	// A domain is dropped like a DROP DOMAIN CASCADE, which fails if a CAST in
+	// another schema uses it.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 3
+	for domain in domains {
+		drop_domain(mut catalog, domain, 'CASCADE')!
 	}
 
 	// A collation is dropped like a DROP COLLATION CASCADE. Thus, the columns

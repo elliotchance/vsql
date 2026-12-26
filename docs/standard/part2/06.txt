@@ -328,7 +328,7 @@
 6.7/SR/4                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_19_correlated_subquery.sql
 6.7/SR/5                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
 6.7/SR/5.a               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_6_6_column_qualifier.sql
-6.7/SR/5.b               n/a          - - domains (F251)
+6.7/SR/5.b               implemented  vsql/std_2_4_14_domains.v tests/std_2_6_1_domain_data_type.sql
 6.7/SR/6                 definition   - -
 6.7/SR/7                 implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
 6.7/SR/7.a               implemented  vsql/std_2_6_7_column_reference.v tests/std_2_7_13_group_by.sql
@@ -547,7 +547,7 @@
 # 6.13, <cast specification>
 6.13                     implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/SR/1                container    - -
-6.13/SR/1.a              n/a          - - domains (F251)
+6.13/SR/1.a              implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_1_domain_data_type.sql
 6.13/SR/1.b              implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_10_7_collate_clause.sql a COLLATE is also allowed (V303-02)
 6.13/SR/2                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/SR/3                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
@@ -585,10 +585,10 @@
 6.13/SR/15.d             n/a          - - row types (T051)
 6.13/SR/15.e             n/a          - - row types (T051)
 6.13/SR/15.f             n/a          - - row types (T051)
-6.13/SR/16               n/a          - - domains (F251)
-6.13/AR/1                n/a          - - domains (F251)
-6.13/AR/1.a              n/a          - - domains (F251)
-6.13/AR/1.b              n/a          - - domains (F251)
+6.13/SR/16               implemented  vsql/std_2_4_14_domains.v tests/std_2_6_1_domain_data_type.sql
+6.13/AR/1                n/a          - - privileges (E081, #732)
+6.13/AR/1.a              n/a          - - privileges (E081, #732)
+6.13/AR/1.b              n/a          - - privileges (E081, #732)
 6.13/AR/2                n/a          - - user-defined types (S023) and reference types (S041)
 6.13/AR/2.a              n/a          - - user-defined types (S023) and reference types (S041)
 6.13/AR/2.b              n/a          - - user-defined types (S023) and reference types (S041)
@@ -819,7 +819,7 @@
 6.13/GR/21.a.ii          implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/21.b             implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/22               implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_json.sql
-6.13/GR/23               n/a          - - domains (F251)
+6.13/GR/23               n/a          - - a domain has no constraints (F251)
 6.13/GR/24               implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/CR/1                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_lob.sql
 6.13/CR/2                n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)

@@ -13,6 +13,9 @@ pub:
 	name Identifier
 	// typ is the type of the column, with its size or precision.
 	typ Type
+	// domain_name is the domain (with its schema) that the definition of the
+	// column has as its type, or empty. typ is the type of the domain.
+	domain_name Identifier
 	// not_null is true if the column has ``NOT NULL``. For a column of a
 	// Result, it is true when the value of the column cannot be NULL. vsql
 	// knows this only for a column reference that is NOT NULL. The column must
@@ -209,7 +212,12 @@ pub fn (t Table) column(name string) !Column {
 fn (t Table) bytes() []u8 {
 	mut elements := []string{}
 	for i, col in t.columns {
-		mut element := '${delimit_identifier(col.name.sub_entity_name)} ${col.typ}'
+		typ := if col.domain_name.entity_name == '' {
+			col.typ.str()
+		} else {
+			col.domain_name.storage_sql()
+		}
+		mut element := '${delimit_identifier(col.name.sub_entity_name)} ${typ}'
 		if col.default_value != none {
 			element += ' DEFAULT ${escape_definition_strings(col.default_text)}'
 		}
@@ -365,7 +373,7 @@ fn (t Table) constraint_names() []string {
 // same name. It is also an error if a name is one of other_names (the names of
 // the constraints of the other tables in the schema). This is also the
 // assertion of ISO/IEC 9075-11:2006, 6.4, UNIQUE_CONSTRAINT_NAME assertion
-// (vsql has no domains or assertions).
+// (vsql has no domain constraints or assertions).
 //
 // A constraint without a name gets an implementation-dependent name, like its
 // default name (see constraint_name). The name has the first number that no

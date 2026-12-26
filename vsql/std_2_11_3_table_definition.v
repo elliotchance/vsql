@@ -151,7 +151,11 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		return sqlstate_42p07_table(table_name) // duplicate table
 	}
 
-	definition := stmt.with_schema_character_set(catalog.storage.schemas[table_name.schema_name].character_set).as_table_elements(mut conn)!.with_like_columns(mut conn,
+	typed := stmt.with_schema_character_set(catalog.storage.schemas[table_name.schema_name].character_set)
+	definition := TableDefinition{
+		...typed
+		table_elements: conn.with_domain_types(typed.table_elements, table_name.catalog_name)!
+	}.as_table_elements(mut conn)!.with_like_columns(mut conn,
 		table_name)!
 	definition.check_limits(table_name)!
 	mut table := definition.table(table_name, 0)!

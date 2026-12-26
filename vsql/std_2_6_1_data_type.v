@@ -225,6 +225,22 @@ fn (mut p Parser) collated_data_type(user_collations bool) !Type {
 	return typ
 }
 
+// domain_name_as_type is the <domain name> of a <data type or domain name>, or
+// an empty name if the next token is not a name (it is the start of a
+// <predefined type>). The domain does not have to exist (see
+// Connection.domain).
+//
+// ISO/IEC 9075-2:2023, 11.4, <column definition>
+fn (mut p Parser) domain_name_as_type() !Identifier {
+	token := p.peek()
+	if token == token_bool || (token != token_literal_identifier && !is_non_reserved_word(token)) {
+		return Identifier{}
+	}
+	p.flag('F251')
+
+	return p.domain_name()!
+}
+
 // predefined_type_and_character_set is a <predefined type>, with its
 // <character set specification> if it has one. It does not read a <collate
 // clause>. A <national character string type> is not a <character string

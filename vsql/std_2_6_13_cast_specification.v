@@ -33,6 +33,9 @@ fn (e CastOperand) compile(mut c Compiler) !BoundExpr {
 struct CastSpecification {
 	expr   &CastOperand
 	target Type
+	// domain is the name of the domain to cast to, or empty. target is not used
+	// if there is a domain, because compile finds its type.
+	domain Identifier
 	// template is the <cast template> (FORMAT) of a cast between a datetime and
 	// a character string (T839).
 	template ?DatetimeTemplate
@@ -45,16 +48,32 @@ fn new_cast_specification(expr &CastOperand, target Type) CastSpecification {
 	}
 }
 
+// new_cast_to_domain is a CAST to a domain, or to target if domain is empty.
+fn new_cast_to_domain(expr &CastOperand, target Type, domain Identifier) CastSpecification {
+	return CastSpecification{
+		...new_cast_specification(expr, target)
+		domain: domain
+	}
+}
+
 fn (e CastSpecification) pstr(params map[string]Value) string {
+	target := if e.domain.entity_name == '' { e.target.str() } else { e.domain.storage_sql() }
 	if template := e.template {
-		return 'CAST(${e.expr.pstr(params)} AS ${e.target} FORMAT ${template})'
+		return 'CAST(${e.expr.pstr(params)} AS ${target} FORMAT ${template})'
 	}
 
-	return 'CAST(${e.expr.pstr(params)} AS ${e.target})'
+	return 'CAST(${e.expr.pstr(params)} AS ${target})'
 }
 
 fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	check_data_type(e.target)!
+	if e.domain.entity_name != '' {
+		return CastSpecification{
+			...e
+			target: c.domain_type(e.domain)!
+			domain: Identifier{}
+		}.compile(mut c)
+	}
 	if e.target.collation & collation_unresolved != 0 {
 		return CastSpecification{
 			...e
@@ -537,6 +556,23 @@ fn unquote_datetime_literal(s string, keyword string) string {
 	return quoted[1..quoted.len - 1]
 }
 
+// cast_target is a <cast target>, which is a type or the name of a domain (the
+// other one is empty). The type can have a <collate clause> if collate is true.
+//
+// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 1.a
+fn (mut p Parser) cast_target(collate bool) !(Type, Identifier) {
+	domain := p.domain_name_as_type()!
+	if domain.entity_name != '' {
+		p.cast_domains << domain
+		return Type{}, domain
+	}
+	if collate {
+		return p.collated_data_type(true)!, domain
+	}
+
+	return p.predefined_type_and_character_set()!, domain
+}
+
 // cast_specification is a <cast specification>. A FORMAT is flagged with T839
 // (and the features of its template).
 fn (mut p Parser) cast_specification() !CastSpecification {
@@ -553,12 +589,12 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	// so vsql flags it as V303-02.
 	//
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 1.b
-	target := p.collated_data_type(true)!
+	target, domain := p.cast_target(true)!
 	if !target.collation.is_default() {
 		p.flag(vsql_cast_collate)
 	}
 	if p.accept(token_operator_right_paren) {
-		return new_cast_specification(operand, target)
+		return new_cast_to_domain(operand, target, domain)
 	}
 
 	p.expect(token_format)!
@@ -571,7 +607,7 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	}
 
 	return CastSpecification{
-		...new_cast_specification(operand, target)
+		...new_cast_to_domain(operand, target, domain)
 		template: template
 	}
 }

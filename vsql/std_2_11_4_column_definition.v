@@ -372,12 +372,18 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			})
 		})
 	} else {
-		typ := p.collated_data_type(true)!
+		domain_name := p.domain_name_as_type()!
+		typ := if domain_name.entity_name == '' {
+			p.collated_data_type(true)!
+		} else {
+			Type{}
+		}
 		if p.peek() == token_default {
 			clause := p.default_clause()!
 			elements << TableElement(Column{
 				name:          name
 				typ:           typ
+				domain_name:   domain_name
 				default_value: new_ref(clause.option)
 				default_text:  clause.text
 			})
@@ -386,22 +392,25 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			generated := p.generation_clause()!
 			p.flag('T175')
 			elements << TableElement(Column{
-				name:      name
-				typ:       typ
-				generated: new_ref(generated)
+				name:        name
+				typ:         typ
+				domain_name: domain_name
+				generated:   new_ref(generated)
 			})
 		} else if p.peek() == token_generated {
 			identity := p.identity_column_specification()!
 			p.flag('T174')
 			elements << TableElement(Column{
-				name:     name
-				typ:      typ
-				identity: new_ref(identity)
+				name:        name
+				typ:         typ
+				domain_name: domain_name
+				identity:    new_ref(identity)
 			})
 		} else {
 			elements << TableElement(Column{
-				name: name
-				typ:  typ
+				name:        name
+				typ:         typ
+				domain_name: domain_name
 			})
 		}
 	}
@@ -446,6 +455,9 @@ fn with_column_collation(elements []TableElement, collation Collation, text stri
 		if generated.infer_type {
 			return sqlstate_42601('${text} needs a data type for the column ${column.name.sub_entity_name}')
 		}
+	}
+	if column.domain_name.entity_name != '' {
+		return sqlstate_42601('${text} cannot be on a column that uses a domain: ${column.name.sub_entity_name}')
 	}
 	if !column.typ.typ.is_string() {
 		return sqlstate_42804('COLLATE needs a character string', 'CHARACTER VARYING',

@@ -39,6 +39,11 @@ The statement must have ``CASCADE`` or ``RESTRICT``:
 ``CASCADE``. Thus, a column in a different schema that uses the collation gets
 the default collation.
 
+``CASCADE`` drops each domain of the schema like ``DROP DOMAIN`` with ``CASCADE``
+(see :doc:`domains`). Thus, a column in a different schema that uses the domain
+keeps the data type. If a ``CAST`` in a different schema uses the domain, the
+error is ``2BP01``.
+
 ``CASCADE`` then drops each translation, and then each character set, of the
 schema like a ``DROP TRANSLATION`` and a ``DROP CHARACTER SET``. Thus, if an
 object in a different schema uses one of them, the error is ``2BP01`` (see

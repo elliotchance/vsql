@@ -722,5 +722,7 @@ Extension Key Words
    * ``PAGES``
    * ``SAMPLE``
    * ``TIMEOUT``
+   * ``TIMESTAMPTZ``
+   * ``TIMETZ``
    * ``VACUUM``
    * ``VIRTUAL``

@@ -1,0 +1,55 @@
+-- # The DOMAINS view has a row for each domain, ordered by schema and name.
+CREATE DOMAIN d2 AS INTEGER;
+CREATE DOMAIN d1 AS NUMERIC(10, 2);
+CREATE SCHEMA s CREATE DOMAIN d1 AS DATE CREATE TABLE t (a d1);
+SELECT domain_catalog, domain_schema, domain_name, data_type, numeric_precision, numeric_scale, domain_default
+FROM information_schema.domains;
+SELECT table_schema, data_type FROM information_schema.columns WHERE domain_name = 'D1';
+-- msg: CREATE DOMAIN 1
+-- msg: CREATE DOMAIN 1
+-- msg: CREATE SCHEMA 1
+-- DOMAIN_CATALOG: :memory: DOMAIN_SCHEMA: PUBLIC DOMAIN_NAME: D1 DATA_TYPE: NUMERIC NUMERIC_PRECISION: 10 NUMERIC_SCALE: 2 DOMAIN_DEFAULT: NULL
+-- DOMAIN_CATALOG: :memory: DOMAIN_SCHEMA: PUBLIC DOMAIN_NAME: D2 DATA_TYPE: INTEGER NUMERIC_PRECISION: 32 NUMERIC_SCALE: 0 DOMAIN_DEFAULT: NULL
+-- DOMAIN_CATALOG: :memory: DOMAIN_SCHEMA: S DOMAIN_NAME: D1 DATA_TYPE: DATE NUMERIC_PRECISION: NULL NUMERIC_SCALE: NULL DOMAIN_DEFAULT: NULL
+-- TABLE_SCHEMA: S DATA_TYPE: DATE
+
+-- # The COLUMNS view has the data type and the domain.
+CREATE DOMAIN email AS VARCHAR(5);
+CREATE TABLE t (a INTEGER, b email);
+SELECT column_name, data_type, domain_catalog, domain_schema, domain_name
+FROM information_schema.columns WHERE table_name = 'T' ORDER BY ordinal_position;
+-- msg: CREATE DOMAIN 1
+-- msg: CREATE TABLE 1
+-- COLUMN_NAME: A DATA_TYPE: INTEGER DOMAIN_CATALOG: NULL DOMAIN_SCHEMA: NULL DOMAIN_NAME: NULL
+-- COLUMN_NAME: B DATA_TYPE: CHARACTER VARYING DOMAIN_CATALOG: :memory: DOMAIN_SCHEMA: PUBLIC DOMAIN_NAME: EMAIL
+
+-- # A column does not have the domain after DROP DOMAIN CASCADE, a new data type
+-- # or LIKE.
+CREATE DOMAIN d AS INTEGER;
+CREATE DOMAIN d2 AS INTEGER;
+CREATE TABLE t (a d, b d2, c d2);
+ALTER TABLE t ALTER COLUMN b SET DATA TYPE BIGINT;
+CREATE TABLE u (LIKE t);
+DROP DOMAIN d CASCADE;
+SELECT table_name, column_name, data_type, domain_name
+FROM information_schema.columns WHERE table_name IN ('T', 'U') ORDER BY table_name, ordinal_position;
+SELECT domain_name FROM information_schema.domains;
+-- msg: CREATE DOMAIN 1
+-- msg: CREATE DOMAIN 1
+-- msg: CREATE TABLE 1
+-- msg: ALTER TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: DROP DOMAIN 1
+-- TABLE_NAME: T COLUMN_NAME: A DATA_TYPE: INTEGER DOMAIN_NAME: NULL
+-- TABLE_NAME: T COLUMN_NAME: B DATA_TYPE: BIGINT DOMAIN_NAME: NULL
+-- TABLE_NAME: T COLUMN_NAME: C DATA_TYPE: INTEGER DOMAIN_NAME: D2
+-- TABLE_NAME: U COLUMN_NAME: A DATA_TYPE: INTEGER DOMAIN_NAME: NULL
+-- TABLE_NAME: U COLUMN_NAME: B DATA_TYPE: BIGINT DOMAIN_NAME: NULL
+-- TABLE_NAME: U COLUMN_NAME: C DATA_TYPE: INTEGER DOMAIN_NAME: NULL
+-- DOMAIN_NAME: D2
+
+-- # The DOMAINS view needs F251 and F391.
+/* flags */
+SELECT COUNT(*) FROM information_schema.domains;
+-- #flags F251, F391
+-- COL1: 0

@@ -3244,50 +3244,165 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
 
 /*
  * Extensions
- * ~~~~~~~~~~
+ * ----------
  *
- * An extension is native code that adds functions and virtual tables to the
- * connections of a program with these routines (see VSQLCreateFunction and
- * VSQLCreateVirtualTable). It is compiled into the program, into libvsql or
- * into the vsql command (see EXTENSIONS in the Makefile of the amalgamation),
- * or it is a shared library that the program links. Thus, the program loads
- * the extension when it starts, and the program does not call anything.
+ * An extension is C code that adds functions and virtual tables to the
+ * connections of a program. vsql calls the entry point of the extension with a
+ * connection, and the entry point registers the objects. Thus, the objects are
+ * ready to use in SQL, and the program does not have to register them.
  *
- * VSQL_EXTENSION(Name) declares the entry point of an extension and registers
- * it when the program loads the extension. Name is the name of the entry
- * point, which is Name_extension_init. For example::
+ * Extension example
+ * ~~~~~~~~~~~~~~~~~
+ *
+ * This is a full extension, with a function hello() and a virtual table
+ * produce. The amalgamation has it in the file ``greeting.c`` (see
+ * https://vsql.readthedocs.io/en/latest/install.html#amalgamation)::
+ *
+ *   #include "libvsql.h"
+ *
+ *   static VSQL_FUNCTION(hello) {
+ *     VSQL_RETURN_VARCHAR("hello");
+ *   }
+ *
+ *   static VSQL_TABLE(produce) {
+ *     VSQL_COLUMN_INTEGER(1, 42);
+ *     VSQL_ADD_ROW();
+ *
+ *     VSQL_END_TABLE();
+ *   }
  *
  *   VSQL_EXTENSION(greeting) {
- *     if (VSQL_CREATE_FUNCTION(...) != SQL_SUCCESS) {
+ *     if (VSQL_CREATE_FUNCTION(
+ *             ConnectionHandle,
+ *             "CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL",
+ *             hello) != SQL_SUCCESS) {
+ *       return 1;
+ *     }
+ *
+ *     if (VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle,
+ *                                   "CREATE VIRTUAL TABLE produce (price INTEGER)",
+ *                                   produce) != SQL_SUCCESS) {
  *       return 1;
  *     }
  *
  *     return 0;
  *   }
  *
- * vsql calls the entry point of each extension for each connection, after it
- * connects, with the handle of the connection. The entry point registers the
- * objects of the extension with the routines of this header, and returns 0.
- * Any other result is an error 08004, and the connection is not established.
+ * The block after VSQL_EXTENSION is the entry point. It gets the
+ * ConnectionHandle of an established connection, and it returns 0 if it was
+ * successful. It can also use the other routines on the connection, such as
+ * SQLExecDirect to run a statement.
  *
- * VSQLRegisterExtension adds the extension (a static struct VSQLExtension that
- * VSQL_EXTENSION declares) to a list in static memory. It does not allocate
- * and does not need V's runtime, because a constructor can run before vsql
- * initializes it.
+ * Build an extension into vsql
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *
- * An extension is just more stuff that is loaded in: vsql does not know which
- * extension provided an object. There is no ownership, no isolation, and no
- * unload or reload (the library stays loaded while the process runs). The
- * objects stay until the connection closes. The program that ships the code
- * decides what it has, so there are no privileges on it.
+ * The Makefile of the amalgamation compiles the C files in ``EXTENSIONS`` into
+ * the vsql command. You need only a C compiler::
+ *
+ *   make vsql EXTENSIONS=greeting.c
+ *   echo "VALUES hello();" | bin/vsql cli :memory:
+ *   echo "SELECT * FROM produce;" | bin/vsql cli :memory:
+ *
+ * To use more than one file, put spaces between them, such as
+ * ``EXTENSIONS="greeting.c geo.c"``. This can be more than one extension, or
+ * one extension that has more than one file. Before you build with different
+ * ``EXTENSIONS``, run ``make clean``.
+ *
+ * In the repository, ``make amalgamation`` makes the same files in the folder
+ * ``amalgamation``. This needs V.
+ *
+ * The vsql command is one of the places that an extension can be in. The source
+ * of the extension is the same for all of them:
+ *
+ * ================  ========================================  =================
+ * Extension is in   Build                                     Who has it
+ * ================  ========================================  =================
+ * The vsql command  ``make vsql EXTENSIONS=greeting.c``       Each connection
+ *                                                             of the command
+ * libvsql           ``make libvsql EXTENSIONS=greeting.c``    Each connection
+ *                                                             of each program
+ *                                                             that uses this
+ *                                                             libvsql
+ * Your program      Compile ``greeting.c`` with the other     Each connection
+ *                   files of the program, and link it with    of the program
+ *                   libvsql
+ * ================  ========================================  =================
+ *
+ * An extension can also be a shared library that your program links.
+ *
+ * The program has the extension when it starts, and vsql calls the entry point
+ * each time that a connection is established. If the entry point does not
+ * return 0, it is an error 08004, and the connection is not established.
+ *
+ * The objects of an extension stay until the connection closes. vsql does not
+ * know which extension added an object. You cannot unload an extension, and
+ * there are no privileges on it.
+ *
+ * Extension macros
+ * ~~~~~~~~~~~~~~~~
+ *
+ * An extension uses these macros:
+ *
+ * =========================  ==================================================
+ * Macro                      Does
+ * =========================  ==================================================
+ * VSQL_EXTENSION             Declares and registers the entry point of an
+ *                            extension.
+ * VSQL_FUNCTION              Declares the C function of an SQL function.
+ * VSQL_CREATE_FUNCTION       Registers a VSQL_FUNCTION on the connection.
+ * ``VSQL_ARG_*``             Declares a variable with the value of an argument,
+ *                            in a VSQL_FUNCTION. There is one for each SQL
+ *                            type.
+ * ``VSQL_RETURN_*``          Returns the result of a VSQL_FUNCTION. There is
+ *                            one for each SQL type.
+ * VSQL_RETURN_NULL           Returns NULL from a VSQL_FUNCTION.
+ * VSQL_RETURN_ERROR          Returns an error from a VSQL_FUNCTION.
+ * VSQL_TABLE                 Declares the C function that gives the rows of a
+ *                            virtual table.
+ * VSQL_CREATE_VIRTUAL_TABLE  Registers a VSQL_TABLE on the connection.
+ * ``VSQL_COLUMN_*``          Sets a column of the row, in a VSQL_TABLE. There
+ *                            is one for each SQL type.
+ * VSQL_COLUMN_NULL           Sets a column of the row to NULL.
+ * VSQL_ADD_ROW               Adds the row to the table.
+ * VSQL_END_TABLE             Ends the table, and returns from the VSQL_TABLE.
+ * VSQL_TABLE_ERROR           Returns an error from a VSQL_TABLE.
+ * =========================  ==================================================
+ *
+ * `Custom function macros`_ shows each ``VSQL_ARG_*`` and ``VSQL_RETURN_*``
+ * macro, and `Virtual table macros`_ shows each ``VSQL_COLUMN_*`` macro.
+ */
+
+/*
+ * VSQLExtension is an extension, with its entry point (init).
+ * VSQL_EXTENSION declares it, so an extension does not usually use it directly.
+ * vsql sets next.
  */
 struct VSQLExtension {
   int (*init)(SQLINTEGER ConnectionHandle);
   struct VSQLExtension *next;
 };
 
+/*
+ * VSQLRegisterExtension adds an extension to the list of extensions that
+ * vsql calls for each connection, in the sequence that they registered.
+ * VSQL_EXTENSION calls it, so an extension does not usually call it directly.
+ * It does not allocate, and it does not need V's runtime, because a constructor
+ * can run before vsql initializes it.
+ */
 void VSQLRegisterExtension(struct VSQLExtension *Extension);
 
+/*
+ * VSQL_EXTENSION declares an extension, and registers it when the program loads
+ * the code. Thus, the program does not call anything. After the macro, write
+ * the body of the entry point, which has the parameter ConnectionHandle and
+ * returns an int (0 if it was successful). Name is the name of the extension.
+ * It is part of the names of C symbols (such as Name_extension_init), so it
+ * must be a C identifier. For example::
+ *
+ *   VSQL_EXTENSION(greeting) {
+ *     return 0;
+ *   }
+ */
 #if defined(_MSC_VER)
 #define VSQL_EXTENSION(Name)                                                   \
   static int Name##_extension_init(SQLINTEGER ConnectionHandle);               \

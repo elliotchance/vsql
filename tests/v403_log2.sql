@@ -1,0 +1,40 @@
+/* setup */
+CREATE TABLE t (x DECFLOAT(16));
+INSERT INTO t (x) VALUES (8);
+
+VALUES LOG2(8);
+-- COL1: 3e0
+
+VALUES LOG2(1024);
+-- COL1: 10e0
+
+VALUES LOG2(0.5);
+-- COL1: -1e0
+
+VALUES LOG2(1);
+-- COL1: 0e0
+
+VALUES LOG2(0);
+-- error 22003: numeric value out of range
+
+VALUES LOG2(-1);
+-- error 22003: numeric value out of range
+
+VALUES ROW(LOG2(CAST(NULL AS DOUBLE PRECISION)), LOG2(CAST(8 AS NUMERIC(1))), LOG2(CAST(1024 AS SMALLINT)));
+-- COL1: NULL COL2: 3e0 COL3: 10e0
+
+/* types */
+VALUES LOG2(CAST(8 AS DECFLOAT));
+SELECT LOG2(x) FROM t;
+-- COL1: 3 (DECFLOAT(34))
+-- COL1: 3 (DECFLOAT(16))
+
+/* flags */
+VALUES LOG2(8);
+-- #flags F641, F661, V403-30
+-- COL1: 3e0
+
+/* flags */
+SELECT LOG2(x) FROM t;
+-- #flags V403-30
+-- COL1: 3

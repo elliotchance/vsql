@@ -489,9 +489,9 @@ Returns the base-2 logarithm of a number.
 .. code-block:: sql
 
   -- LOG2(X)
-  VALUES LOG(2, /*X*/);
+  VALUES LOG2(/*X*/);
   -- LOG2(65536)
-  VALUES LOG(2, 65536);
+  VALUES LOG2(65536);
   -- COL1: 16e0
 
 MOD

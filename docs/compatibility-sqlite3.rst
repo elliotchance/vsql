@@ -1761,9 +1761,9 @@ Returns the logarithm of a number to base 2.
 .. code-block:: sql
 
   -- log2(X)
-  VALUES LOG(2, /*X*/);
+  VALUES LOG2(/*X*/);
   -- SELECT log2(1024);
-  VALUES LOG(2, 1024);
+  VALUES LOG2(1024);
   -- COL1: 10e0
 
 mod

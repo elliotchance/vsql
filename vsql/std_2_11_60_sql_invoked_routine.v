@@ -353,7 +353,10 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 		}
 	}
 
-	f := stmt.sql_function(name, body)
+	f := SqlFunction{
+		...stmt.sql_function(name, body)
+		properties: conn.created_properties(old.properties)
+	}
 	mut usage := &ViewUsage{}
 	f.compile(mut conn, name.catalog_name, usage, true)!
 

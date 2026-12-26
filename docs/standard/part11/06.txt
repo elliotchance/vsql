@@ -332,8 +332,8 @@
 6.40/DE/23.b             implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
 6.40/DE/23.b.i           implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
 6.40/DE/23.b.ii          implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
-6.40/DE/24               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql NULL, the routines are built in
-6.40/DE/25               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql NULL, the routines are built in
+6.40/DE/24               implemented  vsql/v606_object_properties.v tests/std_11_5_49_routines.sql NULL for a function that create_function registers, or that an older version of vsql created
+6.40/DE/25               implemented  vsql/v606_object_properties.v tests/std_11_5_49_routines.sql CREATE OR REPLACE FUNCTION alters the function
 # 6.41, SCHEMATA base table
 6.41                     implemented  vsql/std_11_5_50_schemata.v tests/std_11_5_50_schemata.sql
 6.41/DE/1                implemented  vsql/std_11_5_50_schemata.v tests/std_11_5_50_schemata.sql

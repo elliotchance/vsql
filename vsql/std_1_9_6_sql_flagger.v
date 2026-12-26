@@ -488,6 +488,10 @@ import arrays
 // - V604-01: VSQL.COSTS.
 // - V604-02: VSQL.LAST_CALIBRATION.
 //
+// V606: The views of the properties of the objects in the VSQL schema.
+// - V606-01: VSQL.OBJECT_PROPERTIES.
+// - V606-02: VSQL.OBJECT_PROPERTY_TYPES.
+//
 // V701: BOOLEAN.
 // - V701-01: BOOL as an alias for BOOLEAN.
 const vsql_explain_query = 'V001-01'
@@ -515,6 +519,8 @@ const vsql_last_explain = 'V603-01'
 const vsql_optimizations = 'V603-02'
 const vsql_costs_view = 'V604-01'
 const vsql_last_calibration = 'V604-02'
+const vsql_object_properties = 'V606-01'
+const vsql_object_property_types = 'V606-02'
 const vsql_bool_type = 'V701-01'
 const vsql_show_functions = 'V007-01'
 const vsql_show_functions_like = 'V007-02'

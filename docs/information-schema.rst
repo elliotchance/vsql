@@ -640,7 +640,11 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
       a routine runs the same way for everyone.
 
   * - ``CREATED``, ``LAST_ALTERED``
-    - Always ``NULL``, since functions are not kept in the file.
+    - The ``CURRENT_TIMESTAMP`` of the ``CREATE FUNCTION`` that created the
+      function, and of the ``CREATE OR REPLACE FUNCTION`` that last changed
+      it. They are the same until a ``CREATE OR REPLACE FUNCTION`` changes the
+      function. They are ``NULL`` for a function that ``create_function``
+      registers, and for a function that an older version of vsql created.
 
   * - The other columns
     - Always ``NULL``. There are no modules, user-defined types, routine

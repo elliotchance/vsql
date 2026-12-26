@@ -7,4 +7,4 @@
 # 7.2, Additional conformance requirements for SQL/Schemata
 7.2                      untestable   - - a rule for claims; the features claimed in Part 11 (F021, F341) aren't in Part 2
 # 7.3, Implied feature relationships of SQL/Schemata
-7.3                      n/a          - - T011 isn't claimed
+7.3                      untestable   - - a rule for claims; T011 implies F411 and F555, which vsql supports

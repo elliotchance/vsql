@@ -114,14 +114,16 @@ fn (conn &Connection) vsql_routine_specific_name(f Func) string {
 // - FUNCTIONS and FUNCTION_PARAMETERS have every function (see
 //   register_functions_views).
 // - COSTS has the weights of the costs of the catalog (see v018_set_costs.v).
-//   It is the only view that is different in each catalog. ACTUAL_COST and
+//   It is different in each catalog, like OBJECT_PROPERTIES. ACTUAL_COST and
 //   ESTIMATED_COST of LAST_EXPLAIN also use the weights of the catalog of
 //   the view.
 // - LAST_CALIBRATION has the steps of the last calibration of the connection
 //   (see CostCalibration.rows).
+// - OBJECT_PROPERTIES and OBJECT_PROPERTY_TYPES have the properties of the
+//   objects of the catalog (see register_object_properties_views).
 //
 // The vacuum views are only in memory, and they are removed when the connection closes.
-// Each view is the same in all catalogs, because a VACUUM can be of more than
+// They are the same in all catalogs, because a VACUUM can be of more than
 // one catalog. The names and types of their columns are like the views of the
 // INFORMATION_SCHEMA. But the byte counts are BIGINT, because they can be
 // larger than a CARDINAL_NUMBER.
@@ -275,6 +277,7 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 	})!
 
 	register_functions_views(mut catalog)!
+	register_object_properties_views(mut catalog)!
 }
 
 fn register_vsql_view(mut catalog CatalogConnection, create_table string, feature string, data VirtualTableProviderFn) ! {

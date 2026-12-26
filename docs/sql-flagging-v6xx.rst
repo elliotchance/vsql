@@ -59,6 +59,16 @@ statement changes it, such as a ``VACUUM`` that changes ``VSQL.LAST_VACUUM``.
    * - ``V604-02``
      - ``VSQL.LAST_CALIBRATION``.
 
+   * - ``V606``
+     - The views of the properties of the objects in the ``VSQL`` schema (see
+       :doc:`vsql-schema`).
+
+   * - ``V606-01``
+     - ``VSQL.OBJECT_PROPERTIES``.
+
+   * - ``V606-02``
+     - ``VSQL.OBJECT_PROPERTY_TYPES``.
+
 V601: Functions
 ---------------
 
@@ -166,3 +176,27 @@ calibration (see :doc:`set-costs`). ``SET COSTS`` is flagged with V018, and
    .. code-block:: sql
 
       SELECT * FROM vsql.last_calibration;
+
+V606: Object Properties
+-----------------------
+
+The views of the properties of the objects of the catalog, such as when a
+function was created (see :doc:`vsql-schema`).
+
+**Conformance Rules**
+
+1. Without Feature V606-01, "``VSQL.OBJECT_PROPERTIES``", conforming SQL
+   language shall not contain a ``<table reference>`` that references the view
+   ``VSQL.OBJECT_PROPERTIES``.
+
+   .. code-block:: sql
+
+      SELECT object_name, property_name, timestamp_value FROM vsql.object_properties;
+
+2. Without Feature V606-02, "``VSQL.OBJECT_PROPERTY_TYPES``", conforming SQL
+   language shall not contain a ``<table reference>`` that references the view
+   ``VSQL.OBJECT_PROPERTY_TYPES``.
+
+   .. code-block:: sql
+
+      SELECT * FROM vsql.object_property_types;

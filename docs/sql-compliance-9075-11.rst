@@ -139,7 +139,7 @@ here.
    * - ❌ **S271**
      - **Basic multiset support**
 
-   * - ❌ **T011**
+   * - ⭕ **T011**
      - **Timestamp in Information Schema**
 
    * - ❌ **T051**

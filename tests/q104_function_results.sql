@@ -5,7 +5,7 @@
 CREATE TABLE t (id INT PRIMARY KEY, x INT, y VARCHAR(10));
 INSERT INTO t (id, x, y) VALUES (1, 10, 'a'), (2, 20, 'b'), (3, 10, 'a'), (4, NULL, NULL);
 CREATE FUNCTION twice(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN n * 2;
-CREATE FUNCTION thrice(n INT) RETURNS INT CONTAINS SQL RETURN n * 3;
+CREATE FUNCTION thrice(n INT) RETURNS INT CONTAINS SQL NOT DETERMINISTIC RETURN n * 3;
 
 -- # Q104-01 keeps the results of a DETERMINISTIC function for the values of
 -- # its arguments. A function that isn't DETERMINISTIC is calculated for each

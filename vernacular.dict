@@ -65,3 +65,9 @@ derived column list, derived column lists | tn
 
 # The name of the MySQL function LOCATE, which is a section title.
 LOCATE | tn | files: /docs/compatibility-mysql.rst
+
+# Feature names of the SQL standard. INFORMATION_SCHEMA.SQL_FEATURES reads its
+# FEATURE_NAME from these tables, so they are quoted exactly.
+combined via table operators | tn | files: /docs/sql-compliance-9075-2.rst
+statement performed by non-owner | tn | files: /docs/sql-compliance-9075-2.rst
+Additional translation documentation | tn | files: /docs/sql-compliance-9075-11.rst

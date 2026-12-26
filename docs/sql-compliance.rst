@@ -1,11 +1,13 @@
+.. vernacular: checked
+
 SQL Compliance
 ==============
 
 .. contents::
 
-vsql aims to be SQL compliant by following the SQL standard (ISO/IEC 9075) in
-both BNF syntax and mandatory features. The standard is split into parts, and
-vsql follows three of them. Each has its own page:
+The aim of vsql is to comply with the SQL standard (ISO/IEC 9075), for the BNF
+syntax and the mandatory features. The standard has parts, and vsql uses three
+of them. Each part has its own page:
 
 .. list-table::
    :header-rows: 1
@@ -18,7 +20,7 @@ vsql follows three of them. Each has its own page:
    * - :doc:`sql-compliance-9075-2`
      - The SQL language
      - 143 of 163
-     - 208 of 408
+     - 212 of 408
 
    * - :doc:`sql-compliance-9075-3`
      - The C API
@@ -30,9 +32,9 @@ vsql follows three of them. Each has its own page:
      - 13 of 15
      - 5 of 24
 
-The counts include subfeatures, and only count the ones that are fully
-supported. Part 3 is the SQL:2003 working draft (2003-09) and Part 11 is the
-SQL:2008 committee draft (2006-02).
+The counts include subfeatures, and count only the features that vsql fully
+supports (✅ on the page of the part). Part 3 is the SQL:2003 working draft
+(2003-09) and Part 11 is the SQL:2008 committee draft (2006-02).
 
 .. toctree::
    :hidden:
@@ -41,33 +43,41 @@ SQL:2008 committee draft (2006-02).
    sql-compliance-9075-3.rst
    sql-compliance-9075-11.rst
 
-Each part is pinned to one edition of the standard (see :doc:`standard-index`),
-and each page only uses that edition: its feature IDs, feature names and table
-numbers can be different in other editions. There are still many features to
-be implemented before vsql can be considered fully compliant, as shown by the
-mandatory features of each part.
+Each part is pinned to one edition of the standard (see :doc:`standard-index`).
+Each page uses only that edition, and its feature IDs, feature names and table
+numbers can be different in other editions. The mandatory features of each part
+show that vsql must have many more features before it is fully compliant.
 
 Standard Index
 --------------
 
-The pages for each part are by feature. For the most detailed compliance notes, see
-:doc:`standard-index`, which tracks every rule of every Subclause: whether it's
-implemented, where, how it's tested, and the rules that don't apply or need a
-closer look. A summary of it can be printed with:
+The pages for each part are by feature. For the most detailed compliance notes,
+see :doc:`standard-index`. It has each rule of each Subclause, and it records:
+
+- whether vsql has the rule, where, and how it is tested
+- the rules that do not apply, or that need a closer look
+
+To show a summary of it, use:
 
 .. code-block:: sh
 
   scripts/standard-index.py report      # each part
   scripts/standard-index.py report 2    # each clause of Part 2
 
-For each part (or clause) it shows how many rules there are, how many of them
-have been reviewed, and how many of the reviewed rules that apply to vsql are
-implemented (a partially implemented rule counts as half). Then it lists the
-rules that need attention: the ones that are missing (with their issue),
-partially implemented, implemented without a test, deviate on purpose, or are
-unclear. The rules that haven't been reviewed yet aren't counted as implemented
-or missing, so the percentage implemented only describes what has been reviewed
-so far.
+For each part (or clause), the summary shows these counts:
+
+- the number of rules
+- the percentage of the rules that a person examined
+- the percentage of the examined rules that apply to vsql, and that vsql has (a
+  rule that vsql has only partially counts as half)
+- the number of rules that are missing, that do not apply (``n/a``), and that
+  are not clear
+
+Then it lists the rules that need attention. These are the rules that are
+missing (with their issue), partial, without a test, different on purpose, or
+not clear. A rule that no person examined is not counted as implemented or as
+missing. Thus, the percentage implemented is only for the rules that a person
+examined.
 
 See Also
 --------

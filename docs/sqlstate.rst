@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 SQLSTATE
 ========
 
@@ -6,33 +8,45 @@ SQLSTATE
 Handling Errors
 ---------------
 
-How errors and warnings reach an application, and what an error does to the
-transaction it's in, is explained in :doc:`errors-and-warnings`.
+:doc:`errors-and-warnings` tells how errors and warnings get to an
+application, and what an error does to its transaction.
 
 SQLSTATE Classes
 ----------------
 
-A SQLSTATE is five characters. The first two are the class, which is the kind
-of condition, and the last three are the subclass. A subclass of ``000`` is the
-class without any more detail, such as ``22000`` for a data exception. Classes
-``00`` (successful completion), ``01`` (warning) and ``02`` (no data) are
-completion conditions, where the statement still succeeds. Every other class is
-an exception, where the statement fails.
+A SQLSTATE has five characters. The first two are the class, which is the type
+of condition. The last three are the subclass. A subclass of ``000`` is the
+class without more detail, such as ``22000`` for a data exception.
 
-The SQLSTATEs that vsql returns are listed below under their class.
+.. list-table::
+  :header-rows: 1
+
+  * - Class
+    - Type of condition
+    - The statement
+
+  * - ``00`` (successful completion), ``01`` (warning), ``02`` (no data)
+    - Completion condition
+    - Succeeds
+
+  * - All other classes
+    - Exception
+    - Fails
+
+Each SQLSTATE that vsql returns is below, in its class.
 
 Class ``01``: Warning
 ---------------------
 
 The statement succeeded, but something happened that you may want to know
-about. A warning doesn't stop the statement or roll back the transaction.
+about. A warning does not stop the statement or roll back the transaction.
 
 ``01001`` cursor operation conflict
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``01001`` is a warning (the statement still succeeds) when a positioned
-``DELETE`` or ``UPDATE`` changes a row that another statement has changed since
-the cursor was opened, or the other way around. See :ref:`delete:Positioned DELETE`
+``01001`` is a warning (the statement still succeeds). It occurs when a
+positioned ``DELETE`` or ``UPDATE`` changes a row that a different statement
+changed after the cursor opened, or the opposite. See :ref:`delete:Positioned DELETE`
 and :ref:`update:Positioned UPDATE`.
 
 **Examples**
@@ -82,7 +96,7 @@ such as ``SUM(x)``, ignores one or more ``NULL`` values.
 
 ``01004`` is a warning (the query still succeeds) when a ``CAST`` of a
 character string to a shorter ``CHAR`` or ``VARCHAR`` removes characters that
-aren't spaces. The value is truncated. Storing the same value in a column with
+are not spaces. The value is truncated. Storing the same value in a column with
 ``INSERT`` or ``UPDATE`` is an error instead (``22001``).
 
 **Examples**
@@ -109,7 +123,7 @@ warning, this is a completion condition rather than an error.
 ^^^^^^^^^^^^^^^^^
 
 ``02000`` is a completion condition (the statement still succeeds, like a
-warning) when an ``UPDATE`` or ``DELETE`` doesn't match any rows. The server
+warning) when an ``UPDATE`` or ``DELETE`` does not match any rows. The server
 sends it as a ``NOTICE``.
 
 **Examples**
@@ -125,85 +139,89 @@ sends it as a ``NOTICE``.
 Class ``07``: Dynamic SQL Error
 -------------------------------
 
-The values given to a prepared statement don't match its dynamic parameters.
+The values given to a prepared statement do not match its dynamic parameters.
 
 ``07006`` restricted data type attribute violation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``07006`` is returned when a prepared statement is executed with a value for a
-dynamic parameter whose type can never be cast to the type of the dynamic
-parameter, such as a ``DOUBLE PRECISION`` for ``d < ?`` when ``d`` is a
+``07006`` occurs when a prepared statement gets a value for a dynamic
+parameter, and vsql cannot cast the value to the type of the parameter.
+An example is a ``DOUBLE PRECISION`` for ``d < ?`` when ``d`` is a
 ``DATE``. See :doc:`prepared-statements`.
 
 Class ``08``: Connection Exception
 ----------------------------------
 
-A connection couldn't be opened, used or closed.
+A connection could not be opened, used or closed.
 
 ``08001`` sql-client unable to establish sql-connection
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``08001`` is returned when :doc:`connect` (or the first statement of
-:doc:`cli`) can't open the database file.
+``08001`` occurs when :doc:`connect` (or the first statement of
+:doc:`cli`) cannot open the database file.
 
 ``08002`` connection name in use
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``08002`` is returned when :doc:`connect` uses the name of a connection that
+``08002`` occurs when :doc:`connect` uses the name of a connection that
 already exists.
 
 ``08003`` connection does not exist
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``08003`` is returned by :doc:`set-connection` or :doc:`disconnect` for a
-connection that doesn't exist, or for a statement when there is no current
-connection after :doc:`disconnect`.
+``08003`` occurs when :doc:`set-connection` or :doc:`disconnect` uses a
+connection that does not exist. It also occurs for a statement when there is
+no current connection after :doc:`disconnect`.
 
 Class ``0A``: Feature Not Supported
 -----------------------------------
 
-The statement is valid but uses something that vsql doesn't support, or a file
-that this version of vsql can't open.
+The statement is valid but uses something that vsql does not support, or a file
+that this version of vsql cannot open.
 
 ``0A000`` feature not supported
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``0A000`` is returned when opening a database file (or its write-ahead log)
-that needs a newer version of vsql, or was created by a version of vsql that is
-too old. See *Compatibility* in :doc:`file-format`.
+``0A000`` occurs when vsql opens a database file (or its write-ahead log) that
+needs a newer version of vsql, or that an old version of vsql created. See
+*Compatibility* in :doc:`file-format`.
 
-It's also returned for an aggregate function of only the columns of an outer
-query in a correlated subquery, such as ``(SELECT MAX(t1.x) FROM t2)``, which
-isn't supported yet.
+It also occurs for an option that vsql does not support, such as:
+
+- Some options of :doc:`create-function`, such as ``DETERMINISTIC`` or
+  ``SPECIFIC``.
+- A ``FOREIGN KEY`` that references a table in a different catalog.
+- A collation that is not supported in that location.
+- The binary format of a parameter type that the server does not support.
 
 Class ``0B``: Invalid Transaction Initiation
 --------------------------------------------
 
-A transaction couldn't be started.
+A transaction could not be started.
 
 ``0B000`` invalid transaction initiation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``0B000`` is caused when attempting to start a transaction but the pool of
+``0B000`` occurs when a transaction cannot start because the pool of
 in-flight transactions is full (see :doc:`limitations`).
 
 Class ``0F``: Locator Exception
 -------------------------------
 
-A large value couldn't be read, or a locator isn't valid.
+A large value could not be read, or a locator is not valid.
 
 ``0F001`` invalid LOB locator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT`` that's stored outside
-of its row (see *Large Values* in :doc:`file-format`) is read when it's used,
-rather than with its row. If the row was changed or deleted by another
-transaction that committed before then, its value has been removed, so reading
-it returns ``0F001`` rather than a different value.
+vsql can keep a ``CHARACTER LARGE OBJECT`` or ``BINARY LARGE OBJECT`` outside
+of its row (see *Large Values* in :doc:`file-format`). Then vsql reads it when
+it is used, not with its row. A different transaction can change or delete the
+row, and commit before then. Then the value is removed. Thus, vsql returns
+``0F001``, not a different value.
 
-A function that's written in another language can get or return a locator
-(see *Locators* in :doc:`create-function`). A locator is valid only until its
-transaction ends. A locator that isn't valid is also ``0F001``.
+A function in a different language can get or return a locator (see *Locators*
+in :doc:`create-function`). A locator is valid only until its transaction ends.
+A locator that is not valid is also ``0F001``.
 
 Class ``21``: Cardinality Violation
 -----------------------------------
@@ -227,16 +245,15 @@ scalar subquery that returns no rows is ``NULL``.
 Class ``22``: Data Exception
 ----------------------------
 
-A value was invalid for the operation it was used in, such as being out of
-range for a type, the wrong format for a ``CAST`` or an invalid argument for a
-function. These are found while the statement runs, so they depend on the
-data.
+A value was not valid for its operation. For example, it is out of range for a
+type, or it has the wrong format for a ``CAST``. Or it is not a valid argument
+of a function. vsql finds these errors while the statement runs, thus they depend
+on the data.
 
 ``22001`` string data right truncation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-This means a character value is trying to be converted to a type that is not
-large enough to store it.
+A character value is too large for the type that it is converted to.
 ``READ_FILE`` of a whole file with more characters than a
 ``CHARACTER VARYING`` can have is also this error (see :doc:`functions-file`).
 
@@ -270,9 +287,9 @@ A ``CAST`` to a shorter type is a ``01004`` warning instead.
 ``22004`` null value not allowed
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A value that can't be ``NULL`` is ``NULL``, such as the key of a member in
-``JSON_OBJECT`` (see :doc:`json`), or the argument of a ``%I`` of ``FORMAT``
-(see :doc:`functions-string`).
+A value that cannot be ``NULL`` is ``NULL``. Examples are the key of a member
+in ``JSON_OBJECT`` (see :doc:`json`), or the argument of a ``%I`` of
+``FORMAT`` (see :doc:`functions-string`).
 
 **Examples**
 
@@ -310,7 +327,7 @@ type.
 ``22008`` datetime field overflow
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Datetime arithmetic gives a date that doesn't exist, or a year that isn't
+Datetime arithmetic gives a date that does not exist, or a year that is not
 between 1 and 9999.
 
 **Examples**
@@ -323,10 +340,11 @@ between 1 and 9999.
 ``22009`` invalid time zone displacement value
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A character string cast to a time or timestamp has a time zone that's outside
-of ``-14:00`` to ``+14:00``, or that has more than 59 minutes. So does a time
-zone of ``AT TIME ZONE`` or ``SET TIME ZONE`` that's outside of that range. In a literal, it's
-a syntax error (``42601``) instead.
+A character string is cast to a time or timestamp, and its time zone is
+outside of ``-14:00`` to ``+14:00``. Or the time zone has more than 59
+minutes. A time zone of
+``AT TIME ZONE`` or ``SET TIME ZONE`` that is outside of that range also causes
+it. In a literal, it is a syntax error (``42601``).
 
 **Examples**
 
@@ -338,7 +356,7 @@ a syntax error (``42601``) instead.
 ``2200B`` escape character conflict
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The ``ESCAPE`` of a ``SIMILAR TO`` can't be ``:`` when the pattern has a
+The ``ESCAPE`` of a ``SIMILAR TO`` cannot be ``:`` when the pattern has a
 character class such as ``[:ALPHA:]``.
 
 **Examples**
@@ -351,8 +369,8 @@ character class such as ``[:ALPHA:]``.
 ``2200C`` invalid use of escape character
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When the ``ESCAPE`` of a ``SIMILAR TO`` is a character with a special meaning
-(such as ``%``), it can only be used in the pattern to escape a character.
+The ``ESCAPE`` of a ``SIMILAR TO`` can be a character with a special meaning
+(such as ``%``). Then, the pattern can use it only to escape a character.
 
 The pattern of a ``SUBSTRING`` with ``SIMILAR`` must have exactly two of the
 escape character followed by a double quote.
@@ -400,7 +418,7 @@ The ``ESCAPE`` of a ``LIKE`` of binary strings must be exactly one octet.
 ``2200P`` interval value out of range
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The ``SUM`` or ``AVG`` of intervals doesn't fit in an interval.
+The ``SUM`` or ``AVG`` of intervals does not fit in an interval.
 
 **Examples**
 
@@ -440,8 +458,8 @@ Nor can the offset of ``READ_FILE`` be outside of the file (see
 ``22015`` interval field overflow
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An interval has more digits in its start field than the type it's stored in
-allows, or the result of interval arithmetic doesn't fit in an interval.
+An interval has more digits in its start field than its type permits. Or the
+result of interval arithmetic does not fit in an interval.
 
 **Examples**
 
@@ -457,7 +475,7 @@ allows, or the result of interval arithmetic doesn't fit in an interval.
 
 A character string cast to a number or a ``BOOLEAN`` must be a valid number or
 boolean literal, once leading and trailing spaces are removed. A ``BOOLEAN``
-cast to a character string that's too short for ``TRUE`` or ``FALSE`` is also
+cast to a character string that is too short for ``TRUE`` or ``FALSE`` is also
 an error.
 
 **Examples**
@@ -519,7 +537,7 @@ with ``SIMILAR``) is not a valid regular expression.
 ``2201G`` invalid argument for width bucket function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The count of a ``WIDTH_BUCKET`` must be positive, and its bounds can't be equal.
+The count of a ``WIDTH_BUCKET`` must be positive, and its bounds cannot be equal.
 
 **Examples**
 
@@ -551,9 +569,9 @@ The pattern of a regex function such as ``OCCURRENCES_REGEX``, or of a
 ``2201T`` invalid XQuery option flag
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The ``FLAG`` of a regex function such as ``OCCURRENCES_REGEX``, or of a
-``LIKE_REGEX`` predicate, has a character that isn't ``s``, ``m``, ``i``, ``x``
-or ``q``.
+The ``FLAG`` of a regex function (such as ``OCCURRENCES_REGEX``) or of a
+``LIKE_REGEX`` predicate has a character that is not ``s``, ``m``, ``i``,
+``x`` or ``q``.
 
 **Examples**
 
@@ -578,8 +596,8 @@ an empty string.
 ``2201V`` invalid XQuery replacement string
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The replacement of ``TRANSLATE_REGEX`` has a ``\`` that isn't before a ``\``
-or a ``$``, or a ``$`` that isn't before a digit.
+The replacement of ``TRANSLATE_REGEX`` has a ``\`` that is not before a ``\``
+or a ``$``, or a ``$`` that is not before a digit.
 
 **Examples**
 
@@ -615,21 +633,24 @@ The row count of an ``OFFSET`` must not be negative.
 ``22021`` character not in repertoire
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``READ_FILE`` read a file that isn't UTF-8 (see :doc:`functions-file`).
+``READ_FILE`` read a file that is not UTF-8 (see :doc:`functions-file`).
 
 ``22023`` invalid parameter value
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An argument of a function isn't one that it accepts, such as ``CHR`` of a number
-that isn't a Unicode code point (see :doc:`functions-encoding`), field 0 of
-``SPLIT_PART`` (see :doc:`functions-string`) or ``QUOTE_IDENT`` of an empty
-string (see :doc:`functions-quoting-and-escaping`). It's also a template of
-``FORMAT`` that has a specifier it doesn't know, or that needs more arguments
-than it has (see :doc:`functions-string`). It's also a path of a file
-function that contains ``..``, or that is a directory when it must be a file
-(or the other way around, see :doc:`functions-file`). Or it's a unit of
-``CONVERT_UNIT`` that isn't known, or two units of different quantities (see
-:doc:`functions-units`).
+A function does not accept the value of an argument, such as:
+
+- ``CHR`` of a number that is not a Unicode code point (see
+  :doc:`functions-encoding`).
+- Field 0 of ``SPLIT_PART`` (see :doc:`functions-string`).
+- ``QUOTE_IDENT`` of an empty string (see
+  :doc:`functions-quoting-and-escaping`).
+- A template of ``FORMAT`` that has an unknown specifier, or that needs more
+  arguments than it has (see :doc:`functions-string`).
+- A path of a file function that contains ``..``, or that is a directory when
+  it must be a file, or the opposite (see :doc:`functions-file`).
+- A unit of ``CONVERT_UNIT`` that is not known, or two units of different
+  quantities (see :doc:`functions-units`).
 
 **Examples**
 
@@ -666,7 +687,7 @@ The trim character must be exactly one character.
 ``22029`` non-character in character string
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A character string can't contain a Unicode noncharacter (U+FDD0 to U+FDEF, and
+A character string cannot contain a Unicode noncharacter (U+FDD0 to U+FDEF, and
 the last two code points of each plane).
 
 **Examples**
@@ -679,7 +700,7 @@ the last two code points of each plane).
 ``2202V`` non-boolean SQL/JSON item
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The item method ``boolean()`` in an SQL/JSON path is applied to an item that isn't a Boolean or a string (see :doc:`json`).
+The item method ``boolean()`` in an SQL/JSON path is applied to an item that is not a Boolean or a string (see :doc:`json`).
 
 **Examples**
 
@@ -691,7 +712,7 @@ The item method ``boolean()`` in an SQL/JSON path is applied to an item that isn
 ``2202W`` non-date SQL/JSON item
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The item method ``date()`` in an SQL/JSON path is applied to an item that isn't a string (see :doc:`json`).
+The item method ``date()`` in an SQL/JSON path is applied to an item that is not a string (see :doc:`json`).
 
 **Examples**
 
@@ -703,7 +724,7 @@ The item method ``date()`` in an SQL/JSON path is applied to an item that isn't 
 ``2202X`` non-string SQL/JSON item
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The item method ``string()`` in an SQL/JSON path is applied to an item that isn't a string, a number or a Boolean (see :doc:`json`).
+The item method ``string()`` in an SQL/JSON path is applied to an item that is not a string, a number or a Boolean (see :doc:`json`).
 
 **Examples**
 
@@ -715,7 +736,7 @@ The item method ``string()`` in an SQL/JSON path is applied to an item that isn'
 ``2202Y`` non-time SQL/JSON item
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The item method ``time()`` or ``time_tz()`` in an SQL/JSON path is applied to an item that isn't a string (see :doc:`json`).
+The item method ``time()`` or ``time_tz()`` in an SQL/JSON path is applied to an item that is not a string (see :doc:`json`).
 
 **Examples**
 
@@ -727,7 +748,7 @@ The item method ``time()`` or ``time_tz()`` in an SQL/JSON path is applied to an
 ``2202Z`` non-timestamp SQL/JSON item
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The item method ``timestamp()`` or ``timestamp_tz()`` in an SQL/JSON path is applied to an item that isn't a string (see :doc:`json`).
+The item method ``timestamp()`` or ``timestamp_tz()`` in an SQL/JSON path is applied to an item that is not a string (see :doc:`json`).
 
 **Examples**
 
@@ -752,7 +773,8 @@ with the same key (see :doc:`json`).
 ``22031`` invalid argument for SQL/JSON datetime function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The item method ``datetime()`` in an SQL/JSON path is applied to an item that isn't a string, or to a string that isn't a datetime (see :doc:`json`).
+The item method ``datetime()`` in an SQL/JSON path is applied to an item that
+is not a string. Or the string is not a datetime (see :doc:`json`).
 
 **Examples**
 
@@ -764,8 +786,8 @@ The item method ``datetime()`` in an SQL/JSON path is applied to an item that is
 ``22032`` invalid JSON text
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The text given to ``JSON`` isn't valid JSON text (RFC 8259). The message has
-the position of the first character (counted in octets) that isn't valid (see
+The text given to ``JSON`` is not valid JSON text (RFC 8259). The message has
+the position of the first character (counted in octets) that is not valid (see
 :doc:`json`).
 
 **Examples**
@@ -778,7 +800,7 @@ the position of the first character (counted in octets) that isn't valid (see
 ``22033`` invalid SQL/JSON subscript
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A subscript of an array in an SQL/JSON path isn't one number (see :doc:`json`).
+A subscript of an array in an SQL/JSON path is not one number (see :doc:`json`).
 
 **Examples**
 
@@ -790,7 +812,7 @@ A subscript of an array in an SQL/JSON path isn't one number (see :doc:`json`).
 ``22034`` more than one SQL/JSON item
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The SQL/JSON path of ``JSON_VALUE`` found more than one item, so there's no single value to return (see :doc:`json`).
+The SQL/JSON path of ``JSON_VALUE`` found more than one item, so there is no single value to return (see :doc:`json`).
 
 **Examples**
 
@@ -814,7 +836,7 @@ The SQL/JSON path of ``JSON_VALUE`` found no item, and it has ``ERROR ON EMPTY``
 ``22036`` non-numeric SQL/JSON item
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An item method of numbers (such as ``double()`` or ``abs()``) in an SQL/JSON path is applied to an item that isn't a number (see :doc:`json`).
+An item method of numbers (such as ``double()`` or ``abs()``) in an SQL/JSON path is applied to an item that is not a number (see :doc:`json`).
 
 **Examples**
 
@@ -826,7 +848,7 @@ An item method of numbers (such as ``double()`` or ``abs()``) in an SQL/JSON pat
 ``22037`` non-unique keys in a JSON object
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-JSON text that's parsed with ``WITH UNIQUE KEYS`` has an object with two
+JSON text that is parsed with ``WITH UNIQUE KEYS`` has an object with two
 members that have the same key (see :doc:`json`).
 
 **Examples**
@@ -839,7 +861,7 @@ members that have the same key (see :doc:`json`).
 ``22038`` singleton SQL/JSON item required
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An operand of ``+``, ``-``, ``*``, ``/`` or ``%`` in an SQL/JSON path isn't one number (see :doc:`json`).
+An operand of ``+``, ``-``, ``*``, ``/`` or ``%`` in an SQL/JSON path is not one number (see :doc:`json`).
 
 **Examples**
 
@@ -851,7 +873,7 @@ An operand of ``+``, ``-``, ``*``, ``/`` or ``%`` in an SQL/JSON path isn't one 
 ``22039`` SQL/JSON array not found
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An array accessor (such as ``[0]`` or ``[*]``) in a strict SQL/JSON path is applied to an item that isn't an array (see :doc:`json`).
+An array accessor (such as ``[0]`` or ``[*]``) in a strict SQL/JSON path is applied to an item that is not an array (see :doc:`json`).
 
 **Examples**
 
@@ -863,7 +885,9 @@ An array accessor (such as ``[0]`` or ``[*]``) in a strict SQL/JSON path is appl
 ``2203A`` SQL/JSON member not found
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A member accessor (such as ``.a``) in a strict SQL/JSON path is applied to an item that isn't an object, or to an object that doesn't have the member (see :doc:`json`).
+A member accessor (such as ``.a``) in a strict SQL/JSON path is applied to an
+item that is not an object. Or the object does not have the member (see
+:doc:`json`).
 
 **Examples**
 
@@ -875,7 +899,7 @@ A member accessor (such as ``.a``) in a strict SQL/JSON path is applied to an it
 ``2203B`` SQL/JSON number not found
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An operand of ``+`` or ``-`` before an item in an SQL/JSON path isn't a number (see :doc:`json`).
+An operand of ``+`` or ``-`` before an item in an SQL/JSON path is not a number (see :doc:`json`).
 
 **Examples**
 
@@ -887,7 +911,7 @@ An operand of ``+`` or ``-`` before an item in an SQL/JSON path isn't a number (
 ``2203C`` SQL/JSON object not found
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The wildcard member accessor (``.*``) in a strict SQL/JSON path is applied to an item that isn't an object (see :doc:`json`).
+The wildcard member accessor (``.*``) in a strict SQL/JSON path is applied to an item that is not an object (see :doc:`json`).
 
 **Examples**
 
@@ -899,7 +923,7 @@ The wildcard member accessor (``.*``) in a strict SQL/JSON path is applied to an
 ``2203F`` SQL/JSON scalar required
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The SQL/JSON path of ``JSON_VALUE`` found an array or an object, which isn't an SQL value (see :doc:`json`).
+The SQL/JSON path of ``JSON_VALUE`` found an array or an object, which is not an SQL value (see :doc:`json`).
 
 **Examples**
 
@@ -929,7 +953,7 @@ effect.
 ``23001`` restrict violation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A row that's referenced by a ``FOREIGN KEY`` with ``ON DELETE RESTRICT`` was
+A row that is referenced by a ``FOREIGN KEY`` with ``ON DELETE RESTRICT`` was
 deleted, or its referenced columns were changed when the ``FOREIGN KEY`` has
 ``ON UPDATE RESTRICT``.
 
@@ -963,8 +987,8 @@ deleted, or its referenced columns were changed when the ``FOREIGN KEY`` has
 ``23503`` violates foreign key constraint
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A row doesn't reference a row of the table that a ``FOREIGN KEY`` references,
-or a row that's referenced was deleted or its referenced columns were changed.
+A row does not reference a row of the table that a ``FOREIGN KEY`` references.
+Or a referenced row was deleted, or its referenced columns were changed.
 
 **Examples**
 
@@ -998,7 +1022,7 @@ exists.
 ``23514`` violates check constraint
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A row doesn't satisfy a ``CHECK`` constraint of the table.
+A row does not satisfy a ``CHECK`` constraint of the table.
 
 **Examples**
 
@@ -1012,27 +1036,30 @@ A row doesn't satisfy a ``CHECK`` constraint of the table.
 Class ``24``: Invalid Cursor State
 ----------------------------------
 
-A cursor isn't in the right state for the statement that uses it.
+A cursor is not in the right state for the statement that uses it.
 
 ``24000`` invalid cursor state
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``24000`` occurs if a cursor isn't in the right state for the statement, such
-as a ``FETCH`` of a cursor that isn't open, or a ``DELETE ... WHERE CURRENT OF``
-a cursor that isn't positioned on a row (see :doc:`cursors`).
+``24000`` occurs if a cursor is not in the correct state for the statement
+(see :doc:`cursors`). Examples are a ``FETCH`` of a cursor that is not open,
+or a ``DELETE ... WHERE CURRENT OF`` a cursor that is not on a row.
 
 **Examples**
 
 .. code-block:: sql
 
+  CREATE TABLE products (x INT);
   DECLARE c CURSOR FOR SELECT * FROM products;
   FETCH c;
+  -- msg: CREATE TABLE 1
+  -- msg: DECLARE CURSOR
   -- error 24000: invalid cursor state: cursor C is not open
 
 Class ``25``: Invalid Transaction State
 ---------------------------------------
 
-The statement can't be run in the current state of the transaction.
+The statement cannot be run in the current state of the transaction.
 
 ``25001`` invalid transaction state: active sql transaction
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1052,38 +1079,37 @@ already active transaction.
 ``25002`` invalid transaction state: branch transaction already active
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``SET LOCAL TRANSACTION`` (see :doc:`set-transaction`) can't be used once the
+``SET LOCAL TRANSACTION`` (see :doc:`set-transaction`) cannot be used once the
 transaction has started on the current connection.
 
 ``25003`` invalid transaction state: inappropriate access mode for branch transaction
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``SET LOCAL TRANSACTION READ WRITE`` can't be used when the transaction is
+``SET LOCAL TRANSACTION READ WRITE`` cannot be used when the transaction is
 ``READ ONLY``.
 
 ``25004`` invalid transaction state: inappropriate isolation level for branch transaction
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``SET LOCAL TRANSACTION`` can't set an isolation level that's less strict than
-the isolation level of the transaction, such as ``READ COMMITTED`` when it's
+``SET LOCAL TRANSACTION`` cannot set an isolation level that is less strict than
+the isolation level of the transaction, such as ``READ COMMITTED`` when it is
 ``SERIALIZABLE``.
 
 ``25005`` invalid transaction state: no active sql transaction for branch transaction
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``SET LOCAL TRANSACTION`` sets the characteristics of the part of a
-transaction on another connection, so it can only be used when the transaction
-is active on another connection (see :doc:`set-transaction`).
+transaction on a different connection. Thus, you can use it only when the
+transaction is active on a different connection (see :doc:`set-transaction`).
 
 ``25006`` read-only sql transaction
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``25006`` is returned for a statement that would change the database in a
-``READ ONLY`` transaction (see :doc:`set-transaction`).
+``25006`` occurs for a statement that changes the database in a ``READ ONLY``
+transaction (see :doc:`set-transaction`).
 
-It's also returned for a statement that would change a database file that was
-changed by a newer version of vsql, in a way that this version cannot safely
-change it. The file can still be read. See *Compatibility* in
+It also occurs for a statement that changes a database file, if a newer
+version of vsql changed the file. This version cannot safely change it. You can still read the file. See *Compatibility* in
 :doc:`file-format`.
 
 **Examples**
@@ -1112,59 +1138,74 @@ The changes made by referential actions would conflict with each other.
 ``27000`` triggered data change violation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``27000`` is returned when the referential actions (such as ``ON DELETE SET
-NULL``) of a statement would change a column of a row to two different values,
-or both change and delete a row. See :doc:`create-table`.
+``27000`` occurs when the referential actions (such as ``ON DELETE SET
+NULL``) of a statement change a column of a row to two different values. It
+also occurs when they change and delete the same row. See :doc:`create-table`.
 
 Class ``28``: Invalid Authorization Specification
 -------------------------------------------------
 
-The user given for a connection isn't valid.
+The user given for a connection is not valid.
 
 ``28000`` invalid authorization specification
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``28000`` is returned when the ``USER`` of :doc:`connect` isn't an
+``28000`` is returned when the ``USER`` of :doc:`connect` is not an
 identifier.
 
 Class ``2B``: Dependent Privilege Descriptors Still Exist
 ---------------------------------------------------------
 
-An object can't be dropped because other objects still depend on it. vsql
+An object cannot be dropped because other objects still depend on it. vsql
 uses the PostgreSQL code ``2BP01`` for this.
 
 ``2BP01`` dependent objects still exist
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``2BP01`` occurs if trying to drop a schema with ``RESTRICT`` and there are
-still objects that exist in the schema, a table or constraint that's
-referenced by a ``FOREIGN KEY``, a column that's in an index, or a character
-set or translation that's used (see :doc:`drop-character-set` and
-:doc:`drop-translation`). It also occurs when :doc:`drop-collation` with
-``RESTRICT`` drops a collation that a view or a ``CHECK`` constraint uses.
+``2BP01`` occurs when a statement without ``CASCADE`` tries to drop one of these:
+
+- A schema that still has objects in it.
+- A table or constraint that a ``FOREIGN KEY`` references.
+- A column that is in an index.
+- A character set or translation that is in use (see
+  :doc:`drop-character-set` and :doc:`drop-translation`).
+- A collation that a view or a ``CHECK`` constraint uses (see
+  :doc:`drop-collation`).
 
 Class ``2C``: Invalid Character Set Name
 ----------------------------------------
 
-The name of a character set isn't valid.
+The name of a character set is not valid.
 
 ``2C000`` invalid character set name
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``2C000`` is returned by :doc:`set-names` for anything other than ``UTF8``, and
-by a ``CHARACTER SET`` clause (a data type, the default character set of a
-schema, a module or a host variable) or the introducer of a literal
-(``_UTF8'abc'``) for a name that is not ``UTF8``, ``SQL_CHARACTER``,
-``SQL_TEXT``, ``SQL_IDENTIFIER`` or a character set that ``CREATE CHARACTER
-SET`` created. :doc:`create-collation` and the ``FOR`` of :doc:`set-collation`
-return it for a name that is not ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
-``SQL_IDENTIFIER``. :doc:`drop-character-set` returns it for the character set
-of ``SET NAMES``.
+.. list-table::
+  :header-rows: 1
+
+  * - Statement
+    - Returns ``2C000`` for
+
+  * - :doc:`set-names`
+    - A name other than ``UTF8``.
+
+  * - A ``CHARACTER SET`` clause (of a data type, the default character set of
+      a schema, a module or a host variable), or the introducer of a literal
+      (``_UTF8'abc'``)
+    - A name that is not ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT``,
+      ``SQL_IDENTIFIER``, or a character set from ``CREATE CHARACTER SET``.
+
+  * - :doc:`create-collation`, and the ``FOR`` of :doc:`set-collation`
+    - A name that is not ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
+      ``SQL_IDENTIFIER``.
+
+  * - :doc:`drop-character-set`
+    - The character set of ``SET NAMES``.
 
 Class ``2H``: Invalid Collation Name
 ------------------------------------
 
-The name of a collation isn't valid.
+The name of a collation is not valid.
 
 ``2H000`` invalid collation name
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1175,25 +1216,25 @@ of a collation.
 Class ``2E``: Invalid Connection Name
 -------------------------------------
 
-The name of a connection isn't valid.
+The name of a connection is not valid.
 
 ``2E000`` invalid connection name
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``2E000`` is returned when the name of a connection in :doc:`connect` isn't
+``2E000`` is returned when the name of a connection in :doc:`connect` is not
 an identifier.
 
 Class ``34``: Invalid Cursor Name
 ---------------------------------
 
-A cursor name doesn't refer to a cursor that can be used for the statement.
+A cursor name does not refer to a cursor that can be used for the statement.
 
 ``34000`` invalid cursor name
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``34000`` occurs if a cursor hasn't been declared with the name, or a positioned
-``DELETE`` or ``UPDATE`` uses a cursor that isn't updatable (see
-:doc:`cursors`).
+``34000`` occurs if there is no declared cursor with the name. It also occurs
+if a positioned ``DELETE`` or ``UPDATE`` uses a cursor that is not updatable
+(see :doc:`cursors`).
 
 **Examples**
 
@@ -1205,30 +1246,31 @@ A cursor name doesn't refer to a cursor that can be used for the statement.
 Class ``35``: Invalid Condition Number
 --------------------------------------
 
-The number of diagnostic conditions isn't valid.
+The number of diagnostic conditions is not valid.
 
 ``35000`` invalid condition number
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``35000`` is returned when the ``DIAGNOSTICS SIZE`` of :doc:`set-transaction`
-or :doc:`start-transaction` is less than 1, or when the condition number of a
-diagnostics function (see :doc:`functions-diagnostics`) is less than 1.
+``35000`` occurs when the ``DIAGNOSTICS SIZE`` of :doc:`set-transaction` or
+:doc:`start-transaction` is less than 1. It also occurs when the condition
+number of a diagnostics function (see :doc:`functions-diagnostics`) is less
+than 1.
 
 Class ``3B``: Savepoint Exception
 ---------------------------------
 
-A savepoint couldn't be used.
+A savepoint could not be used.
 
 ``3B001`` savepoint exception: invalid specification
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``3B001`` is returned when :doc:`savepoint` uses the name of a savepoint that
-doesn't exist in the current transaction.
+does not exist in the current transaction.
 
 Class ``3D``: Invalid Catalog Name
 ----------------------------------
 
-A catalog name doesn't refer to a catalog of the connection.
+A catalog name does not refer to a catalog of the connection.
 
 ``3D000`` invalid catalog name
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1245,7 +1287,7 @@ A catalog name doesn't refer to a catalog of the connection.
 Class ``3F``: Invalid Schema Name
 ---------------------------------
 
-A schema name doesn't refer to a schema that exists.
+A schema name does not refer to a schema that exists.
 
 ``3F000`` invalid schema name
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1268,18 +1310,19 @@ The only exception is when the rollback also fails (see ``40V01``).
 ``40001`` serialization failure
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``40001`` occurs if concurrent transactions attempt to change (or delete) the
-same row. If allowed, this would lead to an inconsistency. It's possible that
-this also might be a deadlock in some situations. However, the deadlock is
-always avoided because the current transaction that receives this error will be
-rolled back.
+``40001`` occurs if concurrent transactions try to change (or delete) the same
+row. If vsql permitted this, the data would not be consistent. In some
+conditions, this can also be a deadlock. But vsql always prevents the deadlock,
+because it rolls back the transaction that gets this error.
 
-It also occurs when a ``SERIALIZABLE`` transaction (including a statement on
-its own) waited too long for another connection's transaction to finish, when a
-``READ COMMITTED`` or ``REPEATABLE READ`` transaction commits changes while
-another connection has a ``SERIALIZABLE`` transaction, or when a
-``REPEATABLE READ`` transaction changes something that another transaction has
-changed since it started. See *Isolation Levels* in :doc:`transactions`.
+It also occurs when:
+
+- A ``SERIALIZABLE`` transaction (also a statement on its own) waited too long
+  for the transaction of a different connection to finish.
+- A ``READ COMMITTED`` or ``REPEATABLE READ`` transaction commits changes
+  while a different connection has a ``SERIALIZABLE`` transaction.
+- A ``REPEATABLE READ`` transaction changes something that a different
+  transaction changed after it started. See *Isolation Levels* in :doc:`transactions`.
 
 A client that receives this error should retry the transaction. See
 :doc:`transactions`.
@@ -1288,7 +1331,7 @@ A client that receives this error should retry the transaction. See
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A deferred constraint (see :ref:`create-table:Deferrable Constraints`)
-isn't satisfied at the ``COMMIT``. The whole transaction is rolled back.
+is not satisfied at the ``COMMIT``. The whole transaction is rolled back.
 
 **Examples**
 
@@ -1304,27 +1347,28 @@ isn't satisfied at the ``COMMIT``. The whole transaction is rolled back.
 ``40V01`` transaction rollback
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An error other than a constraint that isn't satisfied (such as an I/O error)
+An error other than a constraint that is not satisfied (such as an I/O error)
 prevented a ``COMMIT``. The whole transaction is rolled back, and the message
 has the original error.
 
-If it couldn't be rolled back either, the error is the one that prevented that
-instead, the message says that the transaction is still active, and the
-``COMMIT`` can be tried again.
+If vsql also cannot roll it back, the error is the one that prevented the
+rollback. The message says that the transaction is still active. You can try
+the ``COMMIT`` again.
 
 Class ``42``: Syntax Error or Access Rule Violation
 ---------------------------------------------------
 
-The statement isn't valid SQL, refers to something that doesn't exist, or
-isn't allowed. Most of these are found before the statement runs. Codes that end in ``P`` and a number are the same as PostgreSQL, since
+The statement is not valid SQL, refers to something that does not exist, or
+is not permitted. vsql finds most of these errors before the statement runs.
+The codes that end in ``P`` and a number are the same as PostgreSQL, because
 the standard has no code for them.
 
 ``42501`` insufficient privilege
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The ``INFORMATION_SCHEMA`` (see :doc:`information-schema`) can't be changed.
-Nor can a file of ``-fs-read-only``, and a file of ``-fs-write-only`` can't be
-read (see :doc:`functions-file`).
+You cannot change the ``INFORMATION_SCHEMA`` (see :doc:`information-schema`),
+or a file of ``-fs-read-only``. You cannot read a file of ``-fs-write-only``
+(see :doc:`functions-file`).
 
 **Examples**
 
@@ -1336,12 +1380,15 @@ read (see :doc:`functions-file`).
 ``42601`` syntax error
 ^^^^^^^^^^^^^^^^^^^^^^
 
-When a statement can't be parsed, the error says which token wasn't expected,
-where it is (the line and column, which start at 1) and the text around it on
-that line. It also lists what was expected, if there are only a few. For some
-common mistakes there is a hint after it, such as a reserved word that's used as
-a name (see :doc:`keywords`), a missing or extra comma, or the syntax of another
-database (such as ``AUTO_INCREMENT``, ``SERIAL`` or ``SELECT TOP``).
+When vsql cannot parse a statement, the error tells which token was not
+expected. It also gives its location (the line and column, which start at 1)
+and the text near it on that line. It also shows the expected tokens, if there
+are only a few (see :ref:`contributing:Syntax Errors`).
+
+For some frequent mistakes, a hint follows the error. Examples are a reserved
+word as a name (see :doc:`keywords`), a missing or extra comma, or the syntax
+of a different database (such as ``AUTO_INCREMENT``, ``SERIAL`` or
+``SELECT TOP``).
 
 **Examples**
 
@@ -1365,7 +1412,7 @@ database (such as ``AUTO_INCREMENT``, ``SERIAL`` or ``SELECT TOP``).
 ^^^^^^^^^^^^^^^^^^^^^^
 
 An identifier given to the API, such as the name in the prototype of a custom
-function, can't be parsed.
+function, cannot be parsed.
 
 ``42702`` ambiguous column
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1450,9 +1497,9 @@ see :ref:`language-v:Custom Functions`.
 ``42830`` invalid foreign key
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The columns that a ``FOREIGN KEY`` references aren't the ``PRIMARY KEY`` or a
-``UNIQUE`` constraint of the referenced table, or there's a different number of
-them.
+The columns that a ``FOREIGN KEY`` references are not the ``PRIMARY KEY`` or a
+``UNIQUE`` constraint of the referenced table. Or the number of columns is
+different.
 
 **Examples**
 
@@ -1471,12 +1518,12 @@ them.
 .. code-block:: sql
 
   VALUES CAST(123 AS BOOLEAN);
-  -- error 42846: cannot coerce SMALLINT to BOOLEAN
+  -- error 42846: cannot coerce INTEGER to BOOLEAN
 
   CREATE TABLE foo (b BOOLEAN);
   INSERT INTO foo (b) VALUES (123);
   -- msg: CREATE TABLE 1
-  -- error 42846: cannot coerce SMALLINT to BOOLEAN
+  -- error 42846: cannot coerce INTEGER to BOOLEAN
 
   VALUES CAST(DATE '2020-01-01' AS INT);
   -- error 42846: cannot coerce DATE to INTEGER
@@ -1494,12 +1541,12 @@ There is no function or operator with that name for the types of its arguments.
   -- error 42883: function does not exist: ABS(CHARACTER(5))
 
   VALUES 123 || 'bar';
-  -- error 42883: operator does not exist: SMALLINT || CHARACTER
+  -- error 42883: operator does not exist: INTEGER || CHARACTER
 
 ``428C9`` generated always
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A generated column, or an identity column that's ``GENERATED ALWAYS``, can only
+A generated column, or an identity column that is ``GENERATED ALWAYS``, can only
 be assigned ``DEFAULT``, see :doc:`create-table`.
 
 **Examples**
@@ -1524,6 +1571,10 @@ be assigned ``DEFAULT``, see :doc:`create-table`.
 ``42P02`` parameter does not exist
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+A statement of a program (such as ``Connection.query`` in V) has a dynamic
+parameter (``?``) that has no value (see :doc:`prepared-statements`). In
+:doc:`cli`, a statement cannot have a dynamic parameter (``42601``).
+
 **Examples**
 
 .. code-block:: sql
@@ -1542,8 +1593,11 @@ A cursor has already been declared with the name (see :doc:`declare-cursor`).
 
 .. code-block:: sql
 
+  CREATE TABLE products (x INT);
   DECLARE c CURSOR FOR SELECT * FROM products;
   DECLARE c CURSOR FOR SELECT * FROM products;
+  -- msg: CREATE TABLE 1
+  -- msg: DECLARE CURSOR
   -- error 42P03: duplicate cursor: C
 
 ``42P04`` catalog already exists
@@ -1600,7 +1654,7 @@ Class ``44``: With Check Option Violation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 An ``INSERT`` or ``UPDATE`` through a view ``WITH CHECK OPTION`` made a row that
-can't be seen through the view (see :doc:`create-view`). The view is the table
+cannot be seen through the view (see :doc:`create-view`). The view is the table
 of the condition (for ``GET DIAGNOSTICS``).
 
 **Examples**
@@ -1636,7 +1690,7 @@ Class ``54``: Program Limit Exceeded
 ------------------------------------
 
 The statement went beyond a limit of vsql (see :doc:`limitations`). This
-class, and the classes after it, aren't in the SQL standard. They're the same as
+class, and the classes after it, are not in the SQL standard. They are the same as
 PostgreSQL.
 
 ``54000`` program limit exceeded
@@ -1657,7 +1711,7 @@ in half a page.
 ``ConnectionOptions.page_size`` must be more than 16 and at most 65535 bytes
 when a database is created.
 
-JSON text can't have arrays and objects that are nested more than 1000 deep:
+JSON text cannot have arrays and objects that are nested more than 1000 deep:
 
 .. code-block:: sql
 
@@ -1667,7 +1721,7 @@ JSON text can't have arrays and objects that are nested more than 1000 deep:
 Class ``55``: Object Not In Prerequisite State
 ----------------------------------------------
 
-An object wasn't in a state that allowed the statement to run.
+An object was not in a state that lets the statement run.
 
 ``55000`` object not in prerequisite state
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1696,7 +1750,7 @@ Class ``57``: Operator Intervention
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
 The statement was stopped by ``Connection.cancel()`` from another thread. Like
-any other exception, the statement has no effect, and the transaction it's in
+any other exception, the statement has no effect, and the transaction it is in
 continues. libvsql raises ``HY008`` (operation canceled) instead, see
 ``SQLCancel``.
 
@@ -1716,7 +1770,7 @@ no effect, except for a change that a file function already made (see
 ``58P01`` undefined file
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-A file function used a path that doesn't exist, or that isn't allowed (see
+A file function used a path that does not exist, or that is not permitted (see
 :doc:`functions-file`).
 
 **Examples**
@@ -1740,4 +1794,4 @@ Something that should never happen, which is a bug in vsql. Please
 ``XX001`` data corrupted
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-The file is not a vsql database, or something in it isn't valid.
+The file is not a vsql database, or something in it is not valid.

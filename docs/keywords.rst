@@ -1,8 +1,10 @@
+.. vernacular: checked
+
 Keywords
 ========
 
-A reserved word can't be used as the name of an entity (such as a table or a
-column), unless it's quoted. The reserved words are those of SQL:2023 (ISO/IEC
+You cannot use a reserved word as the name of an entity (such as a table or a
+column), unless it is quoted. The reserved words are those of SQL:2023 (ISO/IEC
 9075-2:2023, 5.2). For example, ``ORDER`` is a reserved word:
 
 .. code-block:: sql
@@ -13,15 +15,31 @@ column), unless it's quoted. The reserved words are those of SQL:2023 (ISO/IEC
    CREATE TABLE "ORDER" (x INT);
    -- msg: CREATE TABLE 1
 
-A quoted name keeps its case, so ``"ORDER"`` is the same name as an unquoted
-``order`` would be, but ``"order"`` is a different one.
+A quoted name keeps its case. Thus, ``"ORDER"`` is the same name as an unquoted
+``order``, but ``"order"`` is a different name.
 
-A non-reserved word, such as ``NAME``, has a meaning in some statements, but can
-still be used as a name without quotes. The extension key words are those of
-vsql's extensions (see :doc:`sql-flagging`), such as ``INDEX`` and ``LIMIT``, and
-can also be used as a name without quotes.
+There are three types of key words:
 
-A name can have up to 128 characters, quoted or not. Longer names are a
+.. list-table::
+  :header-rows: 1
+
+  * - Type
+    - Example
+    - Use as a name without quotes
+
+  * - Reserved word
+    - ``ORDER``
+    - No
+
+  * - Non-reserved word (it has a meaning in some statements)
+    - ``NAME``
+    - Yes
+
+  * - Extension key word (from a vsql extension, see :doc:`sql-flagging`)
+    - ``INDEX``, ``LIMIT``
+    - Yes
+
+A name can have up to 128 characters, quoted or not. A longer name causes a
 ``42601`` error.
 
 See :doc:`identifiers` for the rules of regular and quoted names.

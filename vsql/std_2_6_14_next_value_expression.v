@@ -20,7 +20,7 @@ fn (e NextValueExpression) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42601('NEXT VALUE FOR cannot be used in ${c.clause.next_value_place()}')
 	}
 
-	name := c.conn.resolve_catalog_identifier(e.name)!
+	name := c.conn.temporary_object(`Q`, e.name) or { c.conn.resolve_catalog_identifier(e.name)! }
 	mut catalog := c.conn.catalog_for(name)
 
 	// The value depends on how many times (and in which order) vsql evaluates a

@@ -162,6 +162,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 	is_temporary, name := match stmt {
 		TableDefinition { stmt.is_temporary, stmt.table_name }
 		ViewDefinition { stmt.is_temporary, stmt.table_name }
+		SequenceGeneratorDefinition { stmt.is_temporary, stmt.name }
 		else { false, Identifier{} }
 	}
 

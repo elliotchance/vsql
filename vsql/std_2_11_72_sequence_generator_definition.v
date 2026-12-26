@@ -49,6 +49,7 @@ struct SequenceGeneratorDefinition {
 	name          Identifier
 	options       []SequenceGeneratorOption
 	if_not_exists bool // V106-01, an existing sequence is not an error
+	is_temporary  bool // V106-02, see v103_temporary_objects.v
 }
 
 fn (stmt SequenceGeneratorDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -67,12 +68,11 @@ fn (stmt SequenceGeneratorDefinition) execute(mut conn Connection, _ map[string]
 // create creates the sequence and returns true, or false if it already exists
 // with IF NOT EXISTS. The caller must have the write connection open.
 fn (stmt SequenceGeneratorDefinition) create(mut conn Connection) !bool {
-	sequence_name := conn.resolve_schema_identifier(stmt.name)!
-	check_writable_schema(sequence_name)!
+	sequence_name := conn.new_object_name(stmt.name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(sequence_name)
 
 	// ISO/IEC 9075-2:2023, 11.72, <sequence generator definition>, Syntax Rules, 3
-	if _ := catalog.storage.sequence(sequence_name) {
+	if conn.has_object(`Q`, sequence_name)! && !catalog.storage.is_sequence_dropped(sequence_name)! {
 		// The sequence does not change (also its current value), and vsql
 		// does not compare it with these options. vsql also does not check the
 		// options.
@@ -80,8 +80,9 @@ fn (stmt SequenceGeneratorDefinition) create(mut conn Connection) !bool {
 			return false
 		}
 
-		return sqlstate_42p07('sequence', sequence_name.str()) // duplicate sequence
+		return duplicate_object(`Q`, sequence_name.str())
 	}
+	conn.check_name_of_other_connections([`Q`], sequence_name)!
 
 	check_sequence_options(stmt.options)!
 	sequence := stmt.sequence(sequence_name)
@@ -243,6 +244,10 @@ fn (stmt SequenceGeneratorDefinition) explain(mut _ Connection, _ map[string]Val
 // flagged with T176. IF NOT EXISTS is not in the standard (V106-01).
 fn (mut p Parser) sequence_generator_definition() !SequenceGeneratorDefinition {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_sequence)
+	}
 	p.expect(token_sequence)!
 	if_not_exists := p.if_not_exists()!
 	if if_not_exists {
@@ -266,6 +271,7 @@ fn (mut p Parser) sequence_generator_definition() !SequenceGeneratorDefinition {
 		name:          name
 		options:       options
 		if_not_exists: if_not_exists
+		is_temporary:  is_temporary
 	}
 }
 

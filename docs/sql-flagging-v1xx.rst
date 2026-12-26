@@ -69,6 +69,9 @@ for how the language is flagged.
    * - ``V106-01``
      - ``CREATE SEQUENCE IF NOT EXISTS`` (see :doc:`create-sequence`).
 
+   * - ``V106-02``
+     - ``CREATE TEMPORARY SEQUENCE`` (see :doc:`create-sequence`).
+
    * - ``V107``
      - ``DROP SEQUENCE``.
 
@@ -329,6 +332,14 @@ also skip it when the sequence already exists.
    .. code-block:: sql
 
       CREATE SEQUENCE IF NOT EXISTS order_numbers;
+
+2. Without Feature V106-02, "``CREATE TEMPORARY SEQUENCE``", conforming SQL
+   language shall not contain a ``<sequence generator definition>`` that
+   contains ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY SEQUENCE line_numbers;
 
 V107: DROP SEQUENCE
 -------------------

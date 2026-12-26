@@ -123,6 +123,17 @@ fn (conn &Connection) temporary_relation(name Identifier) ?Identifier {
 	return view_name
 }
 
+// temporary_object is the full name of the temporary object that a name finds, if
+// there is one. The kind is one that named_object_key has.
+fn (conn &Connection) temporary_object(kind u8, name Identifier) ?Identifier {
+	catalog := conn.temporary_catalog(name)?
+	object_name := conn.resolve_identifier(name).as_temporary()
+	key := named_object_key(kind, object_name)
+	objects := catalog.storage.read_visible_objects(key, key) or { return none }
+
+	return if objects.len > 0 { object_name } else { none }
+}
+
 // resolve_qualifier is the full name of the table that qualifies a column
 // reference. The table can be one that the statement creates, such as for a
 // CHECK. Thus, it must be in tables, but not in the catalog.
@@ -176,6 +187,28 @@ fn (mut conn Connection) has_index(name Identifier) !bool {
 	for full_name in [name.as_permanent(), name.as_temporary()] {
 		mut catalog := conn.catalogs[full_name.catalog_name] or { continue }
 		if name.storage_id() in catalog.storage.all_indexes()! {
+			return true
+		}
+	}
+
+	return false
+}
+
+// named_object_key is the key of an object in a file, for the kinds of objects
+// that have the kind and the name in the key.
+fn named_object_key(kind u8, name Identifier) []u8 {
+	mut key := [kind]
+	key << name.storage_id().bytes()
+
+	return key
+}
+
+// has_object is has_table for a kind that named_object_key has.
+fn (conn &Connection) has_object(kind u8, name Identifier) !bool {
+	key := named_object_key(kind, name)
+	for full_name in [name.as_permanent(), name.as_temporary()] {
+		catalog := conn.catalogs[full_name.catalog_name] or { continue }
+		if catalog.storage.read_visible_objects(key, key)!.len > 0 {
 			return true
 		}
 	}

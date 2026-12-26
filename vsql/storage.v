@@ -1126,6 +1126,9 @@ fn (mut f Storage) create_sequence(sequence Sequence) ! {
 	obj2 := new_page_object('V${sequence.name.storage_id()}'.bytes(), f.transaction_id, 0,
 		sequence.value_bytes())
 	f.btree.add(obj2)!
+	// Thus, publish_temporary_names finds the change. The Schema Version does not
+	// change, because no other connection keeps the sequences.
+	f.schema_loads++
 }
 
 fn (mut f Storage) sequence(name Identifier) !Sequence {
@@ -1237,6 +1240,17 @@ fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
 // sequence (see current_object).
 fn (mut f Storage) sequence_value_object(storage_id string) !PageObject {
 	return f.current_object('V${storage_id}'.bytes(), 'value for sequence ${storage_id}')
+}
+
+// is_sequence_dropped is true if a REPEATABLE READ transaction continues to see a
+// sequence that a different transaction dropped. create_sequence then returns a
+// SQLSTATE 40001, because the name is not a duplicate.
+fn (mut f Storage) is_sequence_dropped(name Identifier) !bool {
+	key := sequence_object_key(name)
+	value_key := 'V${name.storage_id()}'.bytes()
+
+	return f.snapshot_isolation && f.read_visible_objects(key, key)!.len > 0
+		&& f.read_current_objects(value_key, value_key)!.len == 0
 }
 
 // current_object returns the version of the value of a sequence (or of an
@@ -1424,6 +1438,7 @@ fn (mut f Storage) delete_sequence(name Identifier, tid u64) ! {
 	f.btree.expire(sequence_object_key(name), tid, f.transaction_id)!
 	f.expire_object_properties(sequence_object_key(name), tid)!
 	f.btree.expire(value_obj.key, value_obj.tid, f.transaction_id)!
+	f.schema_loads++
 }
 
 fn (mut f Storage) delete_row(table_name string, mut row Row) ! {
@@ -1576,6 +1591,14 @@ fn (mut f Storage) check_concurrent_name(kind u8, name Identifier) ! {
 	// Only a different transaction can write a concurrent object. If there is
 	// no such transaction, do not read the objects.
 	if !f.may_have_concurrent_writes() {
+		return
+	}
+
+	if kind !in [`T`, `W`, `N`] {
+		key := named_object_key(kind, name)
+		if f.has_concurrent_objects(key, key)! {
+			return sqlstate_40001('avoiding concurrent write on ${name}')
+		}
 		return
 	}
 

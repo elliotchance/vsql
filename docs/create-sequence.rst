@@ -11,7 +11,7 @@ Syntax
 
 .. code-block:: text
 
-  CREATE SEQUENCE [ IF NOT EXISTS ] <sequence_name> [ <option> ... ]
+  CREATE [ TEMPORARY ] SEQUENCE [ IF NOT EXISTS ] <sequence_name> [ <option> ... ]
 
 A sequence can have a minimum and a maximum value. It can also cycle (start
 again) between them.
@@ -39,6 +39,29 @@ error.
 
 ``IF NOT EXISTS`` is a vsql extension, not standard SQL. The SQL flagger flags
 it with ``V106-01`` (see :doc:`sql-flagging`).
+
+Temporary Sequences
+-------------------
+
+``CREATE TEMPORARY SEQUENCE`` creates a sequence that only this connection can
+use. vsql drops the sequence when the connection closes, and does not write it to
+a file.
+
+.. code-block:: sql
+
+  CREATE TABLE lines (id INTEGER, line VARCHAR(100));
+  CREATE TEMPORARY SEQUENCE line_numbers;
+  INSERT INTO lines VALUES (NEXT VALUE FOR line_numbers, 'Hello');
+  SELECT id FROM lines;
+  -- ID: 1
+
+The sequence is in a schema, the same as a different sequence. The schema cannot
+have a permanent sequence with the same name (``42P07``). No connection can create
+one while the temporary sequence exists (see
+:ref:`catalogs-and-schemas:Temporary Objects`).
+
+``CREATE TEMPORARY SEQUENCE`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V106-02`` (see :doc:`sql-flagging`).
 
 Options
 -------

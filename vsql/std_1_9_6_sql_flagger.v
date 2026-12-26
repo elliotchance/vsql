@@ -154,6 +154,7 @@ import arrays
 //
 // V106: CREATE SEQUENCE.
 // - V106-01: CREATE SEQUENCE IF NOT EXISTS.
+// - V106-02: CREATE TEMPORARY SEQUENCE.
 //
 // V107: DROP SEQUENCE.
 // - V107-01: DROP SEQUENCE without a <drop behavior> (it is RESTRICT).
@@ -594,6 +595,7 @@ const vsql_drop_table_if_exists = 'V104-02'
 const vsql_drop_column_behavior = 'V105-01'
 const vsql_drop_constraint_behavior = 'V105-02'
 const vsql_create_sequence_if_not_exists = 'V106-01'
+const vsql_create_temporary_sequence = 'V106-02'
 const vsql_drop_sequence_behavior = 'V107-01'
 const vsql_drop_sequence_if_exists = 'V107-02'
 const vsql_declare_cursor = 'V108-01'

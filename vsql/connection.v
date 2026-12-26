@@ -2042,7 +2042,7 @@ fn (mut conn Connection) resolve_schema_identifier(identifier Identifier) !Ident
 	ident := conn.resolve_catalog_identifier(identifier)!
 
 	if ident.schema_name !in conn.catalog_for(ident).storage.schemas
-		&& ident.schema_name !in system_schema_names {
+		&& ident.schema_name !in system_schema_names && !conn.is_temporary_schema(ident) {
 		return sqlstate_3f000(ident.schema_name) // schema does not exist
 	}
 

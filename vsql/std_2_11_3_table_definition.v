@@ -152,8 +152,7 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	}
 	conn.check_name_of_other_connections([`T`, `W`], table_name)!
 
-	schema_storage := conn.catalog_for(table_name.as_permanent()).storage
-	typed := stmt.with_schema_character_set(schema_storage.schemas[table_name.schema_name].character_set)
+	typed := stmt.with_schema_character_set(conn.schema_character_set(table_name))
 	definition := TableDefinition{
 		...typed
 		table_elements: conn.with_domain_types(typed.table_elements, table_name.catalog_name)!

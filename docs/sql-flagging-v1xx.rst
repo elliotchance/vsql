@@ -21,6 +21,9 @@ for how the language is flagged.
    * - ``V101-01``
      - ``CREATE SCHEMA IF NOT EXISTS`` (see :doc:`create-schema`).
 
+   * - ``V101-02``
+     - ``CREATE TEMPORARY SCHEMA`` (see :doc:`create-schema`).
+
    * - ``V102``
      - ``DROP SCHEMA``.
 
@@ -197,7 +200,8 @@ V101: CREATE SCHEMA
 -------------------
 
 The ``CREATE SCHEMA`` of the standard always creates the schema. vsql can also
-skip it when the schema already exists.
+skip it when the schema already exists, or create a schema for only one
+connection.
 
 **Conformance Rules**
 
@@ -208,6 +212,13 @@ skip it when the schema already exists.
    .. code-block:: sql
 
       CREATE SCHEMA IF NOT EXISTS shop;
+
+2. Without Feature V101-02, "``CREATE TEMPORARY SCHEMA``", conforming SQL language
+   shall not contain a ``<schema definition>`` that contains ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY SCHEMA tmp;
 
 V102: DROP SCHEMA
 -----------------

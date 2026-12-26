@@ -17,6 +17,8 @@ pub struct Schema {
 	// character_set is the default character set of the schema (DEFAULT
 	// CHARACTER SET), as Type.character_set has it. An empty name is UTF8.
 	character_set string
+	// is_temporary is true for the schema of a CREATE TEMPORARY SCHEMA.
+	is_temporary bool
 pub:
 	// name is the name of the schema, which is case-sensitive.
 	name string
@@ -33,11 +35,12 @@ fn (s Schema) bytes() []u8 {
 // sql is the CREATE SCHEMA statement of the schema, without the semicolon.
 // The DEFAULT CHARACTER SET is there only if it is not UTF8.
 fn (s Schema) sql() string {
+	create := if s.is_temporary { 'CREATE TEMPORARY SCHEMA' } else { 'CREATE SCHEMA' }
 	if s.character_set == '' {
-		return 'CREATE SCHEMA ${delimit_identifier(s.name)}'
+		return '${create} ${delimit_identifier(s.name)}'
 	}
 
-	return 'CREATE SCHEMA ${delimit_identifier(s.name)} DEFAULT CHARACTER SET ${s.character_set}'
+	return '${create} ${delimit_identifier(s.name)} DEFAULT CHARACTER SET ${s.character_set}'
 }
 
 fn new_schema_from_bytes(data []u8, tid u64) !Schema {
@@ -47,6 +50,7 @@ fn new_schema_from_bytes(data []u8, tid u64) !Schema {
 			tid:           tid
 			name:          stmt.schema_name.schema_name
 			character_set: stmt.character_set
+			is_temporary:  stmt.is_temporary
 		}
 	}
 

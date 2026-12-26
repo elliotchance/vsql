@@ -100,6 +100,7 @@ A connection can have temporary objects. These statements create them:
 - ``CREATE TEMPORARY DOMAIN`` (see :doc:`domains`).
 - ``CREATE TEMPORARY COLLATION`` (see :doc:`create-collation`).
 - ``CREATE TEMPORARY CHARACTER SET`` (see :doc:`create-character-set`).
+- ``CREATE TEMPORARY SCHEMA`` (see :doc:`create-schema`).
 
 A temporary object is in a schema, the same as a permanent object. Without a schema
 in its name, it is in the current schema. But only the connection that created it
@@ -132,7 +133,8 @@ can find it, and vsql drops it when the connection closes.
 **Use names for temporary objects that no permanent object will have**, such as
 ``tmp_basket``. If not, a connection that stays open with a temporary ``basket``
 prevents a ``CREATE TABLE basket`` on every other connection. You can also put the
-temporary objects in a schema that has no permanent objects.
+temporary objects in a temporary schema (see :ref:`create-schema:Temporary
+Schemas`), which cannot have permanent objects.
 
 Queries Across Catalogs
 -----------------------

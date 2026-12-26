@@ -22,6 +22,9 @@ module vsql
 // the same as every other catalog. Thus, a ROLLBACK also undoes the changes to
 // the temporary objects.
 //
+// A temporary schema (CREATE TEMPORARY SCHEMA, V101-02) is only in the catalog of
+// the temporary objects. Thus, all of its objects are temporary.
+//
 // GLOBAL TEMPORARY and LOCAL TEMPORARY of the standard (F531) are different. The
 // definition of the table is in the schema for all connections, and only the
 // rows are temporary. vsql does not support them.
@@ -155,16 +158,51 @@ fn (mut conn Connection) new_object_name(name Identifier, is_temporary bool) !Id
 	resolved := conn.resolve_schema_identifier(name)!
 	check_writable_schema(resolved)!
 	if !is_temporary {
+		if conn.is_temporary_schema(resolved) {
+			return sqlstate_42601('an object in a temporary schema must be TEMPORARY: ${resolved}')
+		}
+
 		return resolved
 	}
 
 	new_name := resolved.as_temporary()
 	mut catalog := conn.catalog_for(new_name)
 	if new_name.schema_name !in catalog.storage.schemas {
-		catalog.storage.create_schema(new_name.schema_name, '')!
+		catalog.storage.create_schema(new_name.schema_name, '', false)!
 	}
 
 	return new_name
+}
+
+// is_temporary_schema is true if the schema of a name with a catalog is a
+// temporary schema. The other schemas in the catalog of the temporary objects are
+// only copies (see new_object_name). The definition of a permanent object does not
+// find a temporary schema.
+fn (conn &Connection) is_temporary_schema(name Identifier) bool {
+	catalog := conn.temporary_catalog(name) or { return false }
+
+	return catalog.storage.schemas[name.schema_name].is_temporary
+}
+
+// create_temporary_schema creates the schema of CREATE TEMPORARY SCHEMA. The
+// caller already looked for a schema that this connection can see.
+fn (mut conn Connection) create_temporary_schema(name Identifier, character_set string) ! {
+	mut permanent := conn.catalog_for(name)
+	key := schema_object_key(name.schema_name)
+	if permanent.storage.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on schema ${name.schema_name}')
+	}
+
+	mut catalog := conn.catalog_for(name.as_temporary())
+	catalog.storage.create_schema(name.schema_name, character_set, true)!
+}
+
+// schema_character_set is the character set of the schema of a table or domain,
+// which can be temporary.
+fn (mut conn Connection) schema_character_set(name Identifier) string {
+	full_name := if conn.is_temporary_schema(name) { name } else { name.as_permanent() }
+
+	return conn.catalog_for(full_name).storage.schemas[name.schema_name].character_set
 }
 
 // has_table is true if a schema has a table or view with the name, which can be
@@ -266,10 +304,9 @@ fn (mut conn Connection) check_name_of_other_connections(kinds []u8, name Identi
 
 // temporary_view is the view of the temporary objects that adds rows to a view of
 // the INFORMATION_SCHEMA, or to VSQL.OBJECT_PROPERTIES. Thus, these views have the
-// temporary objects of the connection. SCHEMATA does not need it, because the
-// catalog of the temporary objects has only copies of the schemas.
+// temporary objects of the connection.
 fn (conn &Connection) temporary_view(name Identifier) ?VirtualTable {
-	if (name.schema_name != information_schema_name || name.entity_name in ['SCHEMATA', 'SCHEMATA_S'])
+	if name.schema_name != information_schema_name
 		&& !(name.schema_name == vsql_schema_name && name.entity_name == 'OBJECT_PROPERTIES') {
 		return none
 	}

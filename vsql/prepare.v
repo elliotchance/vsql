@@ -190,6 +190,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 		DomainDefinition { stmt.is_temporary, stmt.name }
 		CollationDefinition { stmt.is_temporary, stmt.name }
 		CharacterSetDefinition { stmt.is_temporary, stmt.name }
+		SchemaDefinition { stmt.is_temporary, stmt.schema_name }
 		else { false, Identifier{} }
 	}
 

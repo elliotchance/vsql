@@ -133,6 +133,7 @@ import arrays
 //
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
+// - V101-02: CREATE TEMPORARY SCHEMA.
 //
 // V102: DROP SCHEMA.
 // - V102-01: DROP SCHEMA IF EXISTS.
@@ -595,6 +596,7 @@ const vsql_comment_on_translation = 'V020-10'
 const vsql_show_extensions = 'V021-01'
 const vsql_set_extensions = 'V022-01'
 const vsql_create_schema_if_not_exists = 'V101-01'
+const vsql_create_temporary_schema = 'V101-02'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'
 const vsql_create_table_as_query = 'V103-02'

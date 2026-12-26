@@ -20,13 +20,15 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		conn.release_write_connection()
 	}
 
-	mut catalog := conn.catalog_for(conn.resolve_catalog_identifier(stmt.schema_name)!)
+	identifier := conn.resolve_catalog_identifier(stmt.schema_name)!
+	mut catalog := conn.catalog_for(identifier)
 	schema_name := stmt.schema_name.schema_name
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 3
 	check_writable_schema(stmt.schema_name)!
 
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 2
-	if schema_name !in catalog.storage.schemas {
+	is_permanent := schema_name in catalog.storage.schemas
+	if !is_permanent && !conn.is_temporary_schema(identifier) {
 		if stmt.if_exists {
 			return new_result_msg('DROP SCHEMA 0', elapsed_parse, t.elapsed())
 		}
@@ -34,7 +36,9 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		return sqlstate_3f000(schema_name) // schema does not exist
 	}
 
-	catalog.temporary_names.check_schema(schema_name)!
+	if is_permanent {
+		catalog.temporary_names.check_schema(schema_name)!
+	}
 
 	// The connection can have temporary objects in the schema. Only they can
 	// depend on the permanent objects, so they are first.
@@ -44,7 +48,9 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 			parts << conn.schema_objects(mut temporary, schema_name)!
 		}
 	}
-	parts << conn.schema_objects(mut catalog, schema_name)!
+	if is_permanent {
+		parts << conn.schema_objects(mut catalog, schema_name)!
+	}
 
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d, 4.g, 4.i, 4.l and 4.n
 	if stmt.behavior == 'RESTRICT' && parts.any(!it.is_empty()) {

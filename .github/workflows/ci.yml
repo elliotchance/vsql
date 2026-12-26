@@ -292,7 +292,7 @@ jobs:
       # opening the run. It's kept short (no commas or separators) so GitHub
       # doesn't cut it off:
       # - The features are the mandatory and optional features of every part
-      #   that are fully supported, from docs/sql-compliance.rst.
+      #   that are fully supported, from docs/compliance_counts.py.
       # - The rules are the rows of the standard index that are implemented,
       #   deviates or impl-defined (see "Verify standard index"), and are left
       #   out if it failed.
@@ -310,17 +310,7 @@ jobs:
         run: |
           summary=$(grep -m1 '^SQL tests: ' "$RUNNER_TEMP/test.log" || true)
           if [ -z "$summary" ]; then exit 0; fi
-          # Each part in the table of docs/sql-compliance.rst has a row with
-          # its mandatory and optional features, such as "128 of 163" (or
-          # "None"), which are added up.
-          read -r mandatory mandatory_total optional optional_total < <(awk '
-            /^   \* - :doc:/ { row = 1; next }
-            row { row++ }
-            row == 3 && /^     - [0-9]+ of [0-9]+$/ { m += $2; mt += $4 }
-            row == 4 && /^     - [0-9]+ of [0-9]+$/ { o += $2; ot += $4 }
-            END { print m + 0, mt + 0, o + 0, ot + 0 }
-          ' docs/sql-compliance.rst)
-          description="$mandatory/$mandatory_total mandatory $optional/$optional_total optional"
+          description=$(python3 docs/compliance_counts.py)
           rules=$(grep -m1 '^Standard index: ' "$RUNNER_TEMP/standard-index.log" 2>/dev/null || true)
           if [ -n "$rules" ]; then
             read -r covered total < <(echo "$rules" | sed -E 's/^Standard index: ([0-9]+) of ([0-9]+) rules.*$/\1 \2/')

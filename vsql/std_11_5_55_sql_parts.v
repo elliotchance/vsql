@@ -11,8 +11,8 @@ module vsql
 // names. To support a part, vsql must support all of its mandatory features
 // (ISO/IEC 9075-1:2023, 9.3, Conformance to parts). Thus, vsql supports a part
 // that has a docs/sql-compliance-9075-*.rst page when the page says that vsql
-// supports all of its mandatory features. The COMMENTS have the count from
-// that sentence. vsql does not support a part without a page, and that part
+// supports all of its mandatory features. The COMMENTS have the count of
+// them. vsql does not support a part without a page, and that part
 // has no comments.
 
 // SqlPart is a part of the standard, which is a row of
@@ -41,13 +41,15 @@ const sql_parts = [
 
 // mandatory_features_supported returns the number of mandatory features that a
 // compliance page says vsql supports, and the number of mandatory features. It
-// reads them from the "vsql supports N of the M mandatory features" sentence.
-// It returns 0 and 0 if the page does not have this sentence.
+// counts the rows of the table in the "Mandatory Features" section. The docs
+// count them in the same way (see docs/compliance_counts.py).
 fn mandatory_features_supported(rst string) (int, int) {
-	// It is the first sentence like this on the page.
-	words := rst.all_after('**vsql supports ').fields()
+	// The section ends at the underline of the next heading. The name of that
+	// heading is not a row, so it does not change the count.
+	heading := 'Mandatory Features\n------------------\n'
+	features := parse_sql_features(rst.replace('\r\n', '\n').all_after(heading).all_before('\n---'))
 
-	return (words[0] or { '' }).int(), (words[3] or { '' }).int()
+	return features.filter(it.is_supported).len, features.len
 }
 
 // all_mandatory_features_supported is true if a compliance page says that all

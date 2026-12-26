@@ -24,7 +24,8 @@ Mandatory Features
 ------------------
 
 As of the latest version (or at least the version of this documentation)
-**vsql supports 13 of the 15 mandatory features** of ISO/IEC 9075-11:2006.
+vsql supports :features:`11 mandatory` mandatory features of
+ISO/IEC 9075-11:2006.
 
 .. list-table:: Table 2 — Feature taxonomy and definition for mandatory features
    :header-rows: 1

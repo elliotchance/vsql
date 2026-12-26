@@ -30,7 +30,8 @@ Mandatory Features
 ------------------
 
 As of the latest version (or at least the version of this documentation)
-**vsql supports 0 of the 1 mandatory features** of ISO/IEC 9075-3:2003.
+vsql supports :features:`3 mandatory` mandatory features of
+ISO/IEC 9075-3:2003.
 
 .. list-table:: Table 52 — Feature taxonomy and definition for mandatory features
    :header-rows: 1

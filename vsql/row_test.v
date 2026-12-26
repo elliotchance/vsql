@@ -53,3 +53,11 @@ fn test_row_with_more_columns_than_table() ! {
 	assert read.get_int('A')! == 123
 	assert read.data.len() == 1
 }
+
+// A NULL does not set InternalValue, so the functions must not read it.
+fn test_value_of_null() {
+	numeric := new_null_value(.is_numeric).numeric_value()
+	assert numeric == Numeric{}
+	assert new_null_value(.is_date).time_value() == Time{}
+	assert new_null_value(.is_decfloat).decfloat_value() == DecFloat{}
+}

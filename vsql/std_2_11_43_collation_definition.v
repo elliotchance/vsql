@@ -19,6 +19,9 @@ struct CollationDefinition {
 	// pad is "NO PAD", "PAD SPACE" or empty when the collation has the
 	// <pad characteristic> of from.
 	pad string
+	// is_temporary is a CREATE TEMPORARY COLLATION (V125-01), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 // A CollationObject is a collation of a schema. collation has its number and
@@ -85,16 +88,20 @@ fn (stmt CollationDefinition) execute(mut conn Connection, _ map[string]Value, e
 // create adds the collation to its schema, which is the current schema when
 // the name has no schema (such as in a CREATE SCHEMA, see create_elements).
 fn (stmt CollationDefinition) create(mut conn Connection) ! {
-	name := conn.resolve_schema_identifier(stmt.name)!
 	// ISO/IEC 9075-2:2023, 11.43, <collation definition>, Syntax Rules, 3
-	check_writable_schema(name)!
+	name := conn.new_object_name(stmt.name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)
-	if name.storage_id() in catalog.storage.collations {
-		return sqlstate_42710('collation', name.str())
+	if conn.has_object(`O`, name)! {
+		return duplicate_object(`O`, name.str())
 	}
+	conn.check_name_of_other_connections([`O`], name)!
 
 	// ISO/IEC 9075-2:2023, 11.43, <collation definition>, Syntax Rules, 4
-	from := catalog.storage.resolve_collation(stmt.from)!
+	from := if stmt.is_temporary {
+		conn.resolve_collation(stmt.from)!
+	} else {
+		catalog.storage.resolve_collation(stmt.from)!
+	}
 	catalog.storage.create_collation(CollationObject{
 		name:      Identifier{
 			schema_name: name.schema_name
@@ -116,6 +123,10 @@ fn (stmt CollationDefinition) explain(mut _ Connection, _ map[string]Value, _ ti
 // unless it has a schema (see collation_name).
 fn (mut p Parser) collation_definition() !CollationDefinition {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_collation)
+	}
 	p.expect(token_collation)!
 	name := new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	p.expect(token_for)!
@@ -134,13 +145,14 @@ fn (mut p Parser) collation_definition() !CollationDefinition {
 	p.flag('F690')
 
 	return CollationDefinition{
-		name: name
-		from: if from.schema_name == 'INFORMATION_SCHEMA' {
+		name:         name
+		from:         if from.schema_name == 'INFORMATION_SCHEMA' {
 			builtin_collation(from)!
 		} else {
 			new_collation(from, collation_unresolved)
 		}
-		pad:  pad
+		pad:          pad
+		is_temporary: is_temporary
 	}
 }
 

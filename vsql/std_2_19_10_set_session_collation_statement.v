@@ -72,7 +72,7 @@ fn (mut conn Connection) session_collation_named(value string) !Collation {
 		return builtin_collation(name) or { return sqlstate_2h000(value) }
 	}
 
-	return conn.catalog().storage.resolve_collation(new_collation(name, collation_unresolved)) or {
+	return conn.resolve_collation(new_collation(name, collation_unresolved)) or {
 		return sqlstate_2h000(value)
 	}
 }

@@ -11,7 +11,7 @@ Syntax
 
 .. code-block:: text
 
-  CREATE COLLATION <collation_name>
+  CREATE [ TEMPORARY ] COLLATION <collation_name>
     FOR <character_set_name>
     FROM <existing_collation_name>
     [ NO PAD | PAD SPACE ]
@@ -51,6 +51,31 @@ The first collation of a database file increases its Write Version to 9 (see
 :doc:`file-format`). An older version of vsql can still read the file.
 
 You cannot use ``CREATE COLLATION`` with :doc:`explain`.
+
+Temporary Collations
+--------------------
+
+``CREATE TEMPORARY COLLATION`` creates a collation that only this connection can
+use. vsql drops the collation when the connection closes, and does not write it
+to a file.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY COLLATION ci FOR utf8 FROM ucs_basic_ci NO PAD;
+  VALUES 'Bob' COLLATE public.ci = 'BOB';
+  -- COL1: TRUE
+
+- The collation is in a schema, the same as a different collation. Thus, a
+  ``COLLATE`` must have the name of the schema. The schema cannot have a permanent
+  collation with the same name (``42710``). No connection can create one while the
+  temporary collation exists (see :ref:`catalogs-and-schemas:Temporary Objects`).
+- A column of a temporary table can use the collation, and so can the definition
+  of a temporary table or view. The definition of a permanent object cannot
+  (``42704``).
+- A column of a temporary table cannot use a permanent collation (``42704``).
+
+``CREATE TEMPORARY COLLATION`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V125-01`` (see :doc:`sql-flagging`).
 
 Errors
 ------

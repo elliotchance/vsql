@@ -149,6 +149,9 @@ fn (stmt CommentStatement) execute(mut conn Connection, _ map[string]Value, elap
 		'INDEX' {
 			conn.resolve_index_identifier(stmt.name)!
 		}
+		'CHARACTER SET' {
+			conn.temporary_object(`H`, stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
+		}
 		'COLLATION' {
 			conn.temporary_object(`O`, stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
 		}

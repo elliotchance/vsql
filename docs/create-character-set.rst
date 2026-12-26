@@ -11,7 +11,7 @@ Syntax
 
 .. code-block:: text
 
-  CREATE CHARACTER SET <character_set_name> [ AS ] GET <character_set_name>
+  CREATE [ TEMPORARY ] CHARACTER SET <character_set_name> [ AS ] GET <character_set_name>
 
 A character set is a set of characters (its repertoire) and their encoding
 (its form of use). The predefined character sets are in the
@@ -58,6 +58,33 @@ A ``CREATE CHARACTER SET`` can also be an element of a ``CREATE SCHEMA`` (see
 :doc:`create-schema`).
 
 The ``COLLATE`` clause of the SQL standard is not supported.
+
+Temporary Character Sets
+------------------------
+
+``CREATE TEMPORARY CHARACTER SET`` creates a character set that only this
+connection can use. vsql drops the character set when the connection closes, and
+does not write it to a file.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY CHARACTER SET latin GET utf8;
+  VALUES CAST('abc' AS VARCHAR(10) CHARACTER SET public.latin);
+  -- msg: CREATE CHARACTER SET 1
+  -- COL1: abc
+
+- The character set is in a schema, the same as a different character set. Thus, a
+  statement that uses it must have the name of the schema. The schema cannot have a
+  permanent character set with the same name (``42710``). No connection can create
+  one while the temporary character set exists (see
+  :ref:`catalogs-and-schemas:Temporary Objects`).
+- A query and the definition of a temporary object can use the character set. The
+  definition of a permanent object cannot (``2C000``).
+- A ``DROP CHARACTER SET`` of a permanent character set does not look for temporary
+  objects.
+
+``CREATE TEMPORARY CHARACTER SET`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V126-01`` (see :doc:`sql-flagging`).
 
 Errors
 ------

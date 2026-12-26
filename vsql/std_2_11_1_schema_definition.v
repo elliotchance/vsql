@@ -96,7 +96,7 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 			element.create(mut conn)!
 		}
 	}
-	conn.check_character_sets(stmt.character_sets)!
+	conn.check_character_sets(stmt.character_sets, true)!
 	for element in stmt.elements {
 		if element is TransliterationDefinition {
 			// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 1

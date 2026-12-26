@@ -161,6 +161,9 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		table_name)!
 	definition.check_limits(table_name)!
 	mut table := definition.table(table_name, 0)!
+	if !stmt.is_temporary {
+		conn.check_no_temporary_character_set(table)!
+	}
 	mut other_names := conn.schema_constraint_names(table_name)
 	other_names << reserved_names
 	table.name_constraints(other_names, conn.schema_index_names(table_name)!)!

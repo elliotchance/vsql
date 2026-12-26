@@ -157,6 +157,28 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	return result.with_waits(c.end_statement_clock(started_clock))
 }
 
+// creates_saved_object is true for a statement that has the definition of a
+// permanent object. It is only for a statement that can have the name of a
+// character set (see Connection.check_character_sets).
+fn (p PreparedStmt) creates_saved_object() bool {
+	stmt := p.stmt
+
+	return match stmt {
+		AlterTableStatement {
+			p.c.temporary_table(stmt.table_name) == none
+		}
+		TransliterationDefinition {
+			true
+		}
+		CharacterSetDefinition, DomainDefinition, SchemaFunction, TableDefinition, ViewDefinition {
+			p.new_temporary_object() == none
+		}
+		else {
+			false
+		}
+	}
+}
+
 // new_temporary_object is the name of the object of a CREATE TEMPORARY.
 fn (p PreparedStmt) new_temporary_object() ?Identifier {
 	stmt := p.stmt
@@ -167,6 +189,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 		SchemaFunction { stmt.is_temporary, stmt.name }
 		DomainDefinition { stmt.is_temporary, stmt.name }
 		CollationDefinition { stmt.is_temporary, stmt.name }
+		CharacterSetDefinition { stmt.is_temporary, stmt.name }
 		else { false, Identifier{} }
 	}
 
@@ -652,7 +675,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	// A CREATE SCHEMA checks the character sets after it creates its own (see
 	// SchemaDefinition.create_elements).
 	if p.character_sets.len > 0 && p.stmt !is SchemaDefinition {
-		p.c.check_character_sets(p.character_sets)!
+		p.c.check_character_sets(p.character_sets, p.creates_saved_object())!
 	}
 
 	stmt := p.stmt

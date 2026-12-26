@@ -174,6 +174,9 @@ fn (mut f Storage) delete_character_set(character_set CharacterSet) ! {
 struct CharacterSetDefinition {
 	name   Identifier
 	source CharacterSetName
+	// is_temporary is a CREATE TEMPORARY CHARACTER SET (V126-01), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 fn (stmt CharacterSetDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -196,14 +199,14 @@ fn (stmt CharacterSetDefinition) create(mut conn Connection) ! {
 	// INFORMATION_SCHEMA.
 	//
 	// ISO/IEC 9075-2:2023, 10.5, <character set specification>, Syntax Rules, 6
-	name := conn.resolve_schema_identifier(stmt.name)!
-	check_writable_schema(name)!
+	name := conn.new_object_name(stmt.name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)
 
 	// ISO/IEC 9075-2:2023, 11.41, <character set definition>, Syntax Rules, 2
-	if _ := catalog.storage.character_set(name) {
-		return sqlstate_42710('character set', name.str())
+	if conn.has_object(`H`, name)! {
+		return duplicate_object(`H`, name.str())
 	}
+	conn.check_name_of_other_connections([`H`], name)!
 
 	// The new character set is a copy of the source (General Rule 3). There
 	// are no privileges (#732), so everyone has USAGE on the source.
@@ -236,6 +239,10 @@ fn (stmt CharacterSetDefinition) explain(mut _ Connection, _ map[string]Value, _
 // ISO/IEC 9075-2:2023, 11.41, <character set definition>, Conformance Rules, 1
 fn (mut p Parser) character_set_definition() !CharacterSetDefinition {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_character_set)
+	}
 	p.expect(token_character)!
 	p.expect(token_set)!
 	name := p.schema_character_set_name()!
@@ -249,8 +256,9 @@ fn (mut p Parser) character_set_definition() !CharacterSetDefinition {
 	p.flag('F461')
 
 	return CharacterSetDefinition{
-		name:   name
-		source: p.character_set_specification()!
+		name:         name
+		source:       p.character_set_specification()!
+		is_temporary: is_temporary
 	}
 }
 

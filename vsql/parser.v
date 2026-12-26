@@ -492,6 +492,9 @@ fn (mut p Parser) create_statement() !Stmt {
 			if p.peek_at(2) == token_collation {
 				return Stmt(p.collation_definition()!)
 			}
+			if p.peek_at(2) == token_character {
+				return Stmt(p.character_set_definition()!)
+			}
 			return Stmt(p.table_definition()!)
 		}
 		token_view, token_recursive {

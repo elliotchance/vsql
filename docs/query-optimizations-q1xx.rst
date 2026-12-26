@@ -485,8 +485,8 @@ time for each set of values of its arguments.
 
 1. The function is one that you created with ``DETERMINISTIC`` (see
    :doc:`create-function`). This includes a function of the V API or
-   ``VSQLCreateFunction``. vsql can't check that such a function is really
-   deterministic. If it isn't, a row can get the result of an earlier row.
+   ``VSQLCreateFunction``. vsql cannot check that such a function is really
+   deterministic. If it is not, a row can get the result of an earlier row.
 2. vsql calculates the function the first time for each set of values of its
    arguments, and keeps the result. A call with the same values then uses that
    result. A ``NULL`` is a value here. Two values are the same only when they
@@ -495,21 +495,21 @@ time for each set of values of its arguments.
 3. All of the calls of the function in a statement use the same results. Thus,
    ``SELECT twice(x), twice(x) + 1`` calculates the function one time for each
    row.
-4. A result that adds a warning isn't kept, so each row adds the warning. An
-   error isn't kept.
+4. vsql does not keep a result that adds a warning, so each row adds the
+   warning. It also does not keep an error.
 5. Each statement calculates the function again. A statement keeps at most
    10,000 results for each function, and at most 1,000,000 octets of arguments
    and results. After that, a new set of values calculates the function, but
-   vsql doesn't keep the result.
-6. If less than 1 of each 8 of the first 1,000 calls of a function found a
-   result, vsql doesn't keep the results of that function for the remaining
-   part of the statement. Most of the rows then have different values, and to
-   look for a result is only more work.
+   vsql does not keep the result.
+6. vsql counts how many of the first 1,000 calls of a function found a result.
+   If it is less than 1 of each 8, vsql does not keep more results of that
+   function in the statement. Most of the rows then have different values, and
+   to look for a result is only more work.
 7. A call with constant arguments is a constant expression (Q101-08), which
-   doesn't use this optimization.
+   does not use this optimization.
 8. The code is on the ``FILTER`` step of a ``WHERE`` clause that has the
    function. A function in the other parts of a query also uses this
-   optimization, but those steps don't show the code.
+   optimization, but those steps do not show the code.
 9. When Q104-01 is off, the function is calculated for each row. See
    :doc:`set-optimizations`.
 

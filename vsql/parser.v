@@ -38,6 +38,9 @@ mut:
 	// INFORMATION_SCHEMA in the statement (see
 	// Connection.check_character_sets).
 	character_sets []CharacterSetName
+	// cast_domains are the names of the domains that are the type of a CAST in
+	// the statement (see cast_uses_domain).
+	cast_domains []Identifier
 	// sort_key_parts and sort_key_starts find what each <sort key> contains (see
 	// flag_sort_key).
 	sort_key_parts  []SortKeyPart
@@ -478,6 +481,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_character {
 			return Stmt(p.character_set_definition()!)
 		}
+		token_domain {
+			return Stmt(p.domain_definition()!)
+		}
 		token_collation {
 			return Stmt(p.collation_definition()!)
 		}
@@ -528,6 +534,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_character {
 			return p.drop_character_set_statement()!
+		}
+		token_domain {
+			return p.drop_domain_statement()!
 		}
 		token_collation {
 			return p.drop_collation_statement()!

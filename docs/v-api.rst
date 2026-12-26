@@ -988,6 +988,30 @@ DirectOptions
       like query. The standard does not have autocommit, which is the same as
       false.
 
+Domain
+~~~~~~
+
+.. vtype:: pub struct Domain
+
+   .. code-block:: v
+
+      pub struct Domain {
+      pub:
+      	name Identifier
+      	typ Type
+      	// ... private fields
+      }
+
+   A DOMAIN definition, which is the domain descriptor.
+
+   .. vfield:: Domain.name Identifier
+
+      name is the name of the domain, with the schema.
+
+   .. vfield:: Domain.typ Type
+
+      typ is the data type of the domain.
+
 DumpCompat
 ~~~~~~~~~~
 

@@ -21,6 +21,7 @@ Syntax
       <create_table>
     | <create_view>
     | <create_sequence>
+    | <create_domain>
     | <create_character_set>
     | <create_collation>
     | <create_translation>

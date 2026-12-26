@@ -97,6 +97,9 @@ mut:
 	// collations are the collations of the schemas, by their storage_id (see
 	// CollationObject).
 	collations map[string]CollationObject
+	// domains are the domains of the schemas, by their storage_id (see
+	// Domain).
+	domains map[string]Domain
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -203,6 +206,7 @@ mut:
 	lazy              &LazySchema = &LazySchema{}
 	schemas           map[string]Schema
 	collations        map[string]CollationObject
+	domains           map[string]Domain
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -272,6 +276,7 @@ fn (mut f Storage) save_schema() {
 		f.snapshot.lazy = f.lazy.clone()
 		f.snapshot.schemas = f.schemas.clone()
 		f.snapshot.collations = f.collations.clone()
+		f.snapshot.domains = f.domains.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -542,6 +547,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.lazy = f.snapshot.lazy.clone()
 		f.schemas = f.snapshot.schemas.clone()
 		f.collations = f.snapshot.collations.clone()
+		f.domains = f.snapshot.domains.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -725,12 +731,26 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
+	// The domains are read first, because a table definition can use one.
+	f.domains = map[string]Domain{}
+	iter = f.btree.new_range_iterator('D'.bytes(), 'E'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			domain := new_domain_from_bytes(object.value, object.tid)!
+			f.domains[domain.name.storage_id()] = domain
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
 	f.tables = map[string]Table{}
 	iter = f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
 	for {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {
-			table := f.resolve_table_collations(new_table_from_bytes(object.key, object.value,
+			table := f.resolve_column_types(new_table_from_bytes(object.key, object.value,
 				object.tid, catalog_name)!)!
 			f.tables[table.name.storage_id()] = table
 		}
@@ -965,7 +985,7 @@ fn (mut f Storage) create_table(definition Table) ! {
 
 	f.header.table_id++
 	table := Table{
-		...f.resolve_table_collations(definition)!
+		...f.resolve_column_types(definition)!
 		tid: f.transaction_id
 		id:  f.header.table_id
 	}
@@ -1029,7 +1049,7 @@ fn (mut f Storage) update_table(definition Table) ! {
 	f.check_concurrent_referenced_tables(definition, old.foreign_keys)!
 
 	table := Table{
-		...f.resolve_table_collations(definition)!
+		...f.resolve_column_types(definition)!
 		tid: f.transaction_id
 	}
 	f.use_data_types(table)
@@ -1134,6 +1154,48 @@ fn (mut f Storage) sequences() ![]Sequence {
 	}
 
 	return sequences
+}
+
+fn (mut f Storage) create_domain(domain Domain) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A domain that a different active transaction created or dropped is not
+	// visible (see check_concurrent_name).
+	key := 'D${domain.name.storage_id()}'.bytes()
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on domain ${domain.name}')
+	}
+
+	// An older version of vsql cannot read a table that uses a domain.
+	if f.header.read_version < domains_file_format_version {
+		f.header.read_version = domains_file_format_version
+	}
+	if f.header.write_version < domains_file_format_version {
+		f.header.write_version = domains_file_format_version
+	}
+
+	f.save_schema()
+	f.btree.add(new_page_object(key, f.transaction_id, 0, domain.bytes()))!
+	f.domains[domain.name.storage_id()] = Domain{
+		...domain
+		tid: f.transaction_id
+	}
+	f.schema_changed()!
+}
+
+fn (mut f Storage) delete_domain(domain Domain) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	f.save_schema()
+	f.btree.expire('D${domain.name.storage_id()}'.bytes(), domain.tid, f.transaction_id)!
+	f.domains.delete(domain.name.storage_id())
+	f.schema_changed()!
 }
 
 fn (mut f Storage) sequence_next_value(name Identifier) !i64 {

@@ -84,7 +84,8 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 
 	new_column := Column{
 		...column
-		typ: Type{
+		domain_name: Identifier{}
+		typ:         Type{
 			...data_type
 			not_null: column.typ.not_null
 		}

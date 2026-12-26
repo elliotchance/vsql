@@ -134,14 +134,19 @@ fn eval_collate(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 	}
 }
 
-// resolve_table_collations is the table with the collations of its columns
-// found in the catalog (see resolve_collation).
-fn (f &Storage) resolve_table_collations(table Table) !Table {
+// resolve_column_types is the table with the domains and the collations of its
+// columns found in the catalog (see resolve_collation).
+fn (f &Storage) resolve_column_types(table Table) !Table {
 	mut columns := []Column{cap: table.columns.len}
 	for column in table.columns {
+		typ := if column.domain_name.entity_name == '' {
+			column.typ
+		} else {
+			f.domains[column.domain_name.storage_id()].typ
+		}
 		columns << Column{
 			...column
-			typ: f.resolve_type(column.typ)!
+			typ: f.resolve_type(typ)!
 		}
 	}
 

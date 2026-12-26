@@ -37,7 +37,7 @@
 11.2/SR/4.b              n/a          - - temporary tables (F531)
 11.2/SR/4.c              n/a          - - temporary tables (F531)
 11.2/SR/4.d              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_33_drop_view_statement.sql
-11.2/SR/4.e              n/a          - - domains (F251)
+11.2/SR/4.e              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_34_domain_definition.sql
 11.2/SR/4.f              n/a          - - assertions (F521)
 11.2/SR/4.g              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.2/SR/4.h              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_44_drop_collation_statement.sql
@@ -54,9 +54,9 @@
 11.2/GR/2                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_2_drop_schema.sql
 11.2/GR/2.a              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_2_drop_schema.sql
 11.2/GR/2.b              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_2_drop_schema.sql
-11.2/GR/3                n/a          - - domains (F251)
-11.2/GR/3.a              n/a          - - domains (F251)
-11.2/GR/3.b              n/a          - - domains (F251)
+11.2/GR/3                implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_34_domain_definition.sql
+11.2/GR/3.a              definition   - -
+11.2/GR/3.b              implemented  vsql/std_2_11_2_drop_schema_statement.v tests/std_2_11_34_domain_definition.sql
 11.2/GR/4                n/a          - - assertions (F521)
 11.2/GR/4.a              n/a          - - assertions (F521)
 11.2/GR/4.b              n/a          - - assertions (F521)
@@ -278,9 +278,9 @@
 11.4/SR/6.b              n/a          - - system-versioned tables (T180)
 11.4/SR/6.c              n/a          - - system-versioned tables (T180)
 11.4/SR/6.d              n/a          - - system-versioned tables (T180)
-11.4/SR/7                n/a          - - domains (F251)
-11.4/SR/8                n/a          - - domains (F251)
-11.4/SR/9                n/a          - - domains (F251)
+11.4/SR/7                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_domain_data_type.sql
+11.4/SR/8                implemented  vsql/std_2_4_14_domains.v tests/std_2_6_1_domain_data_type.sql
+11.4/SR/9                n/a          - - a domain has no constraints (F251)
 11.4/SR/10               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/10.a             definition   - -
 11.4/SR/10.b             definition   - -
@@ -290,11 +290,11 @@
 11.4/SR/10.f             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/11               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/12               container    - -
-11.4/SR/12.a             n/a          - - domains (F251)
+11.4/SR/12.a             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_6_1_domain_data_type.sql
 11.4/SR/12.b             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_column_collation.sql
 11.4/SR/13               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/13.a             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
-11.4/SR/13.b             n/a          - - domains (F251)
+11.4/SR/13.b             implemented  vsql/std_2_4_14_domains.v tests/std_2_6_1_domain_data_type.sql
 11.4/SR/13.c             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/14               n/a          - - system-versioned tables (T180)
 11.4/SR/15               container    - -
@@ -312,8 +312,8 @@
 11.4/SR/17.b             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/SR/17.c             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/SR/17.d             implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_9_check_constraint.sql
-11.4/SR/18               n/a          - - domains (F251)
-11.4/AR/1                n/a          - - domains (F251)
+11.4/SR/18               implemented  vsql/std_2_4_14_domains.v tests/std_2_6_1_domain_data_type.sql
+11.4/AR/1                n/a          - - privileges (E081, #732)
 11.4/GR/1                definition   - -
 11.4/GR/2                implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/3                implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
@@ -322,7 +322,7 @@
 11.4/GR/5.a              implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/5.b              container    - -
 11.4/GR/5.b.i            implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
-11.4/GR/5.b.ii           n/a          - - domains (F251)
+11.4/GR/5.b.ii           implemented  vsql/std_2_11_4_column_definition.v tests/std_2_6_1_domain_data_type.sql
 11.4/GR/5.c              implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/5.d              implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/5.e              implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
@@ -341,12 +341,12 @@
 11.4/GR/5.l              implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/5.l.i            implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/5.l.ii           implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
-11.4/GR/6                n/a          - - domains (F251)
-11.4/GR/6.a              n/a          - - domains (F251)
-11.4/GR/6.b              n/a          - - domains (F251)
-11.4/GR/6.c              n/a          - - domains (F251)
-11.4/GR/6.d              n/a          - - domains (F251)
-11.4/GR/6.e              n/a          - - domains (F251)
+11.4/GR/6                n/a          - - a domain has no constraints (F251)
+11.4/GR/6.a              n/a          - - a domain has no constraints (F251)
+11.4/GR/6.b              n/a          - - a domain has no constraints (F251)
+11.4/GR/6.c              n/a          - - a domain has no constraints (F251)
+11.4/GR/6.d              n/a          - - a domain has no constraints (F251)
+11.4/GR/6.e              n/a          - - a domain has no constraints (F251)
 11.4/CR/1                implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_column_collation.sql
 11.4/CR/2                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
 11.4/CR/3                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
@@ -389,7 +389,7 @@
 11.5/GR/3                implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
 11.5/GR/3.a              implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
 11.5/GR/3.b              implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
-11.5/GR/3.c              n/a          - - domains (F251)
+11.5/GR/3.c              n/a          - - a domain has no default (F251)
 11.5/GR/3.d              implemented  vsql/std_2_11_32_updatable_views.v tests/std_2_11_32_updatable_views.sql
 11.5/GR/3.e              implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
 11.5/GR/4                n/a          - - the COLUMN_DEFAULT of the INFORMATION_SCHEMA is long enough for any default
@@ -1291,32 +1291,32 @@
 11.33/GR/5               implemented  vsql/std_2_11_33_drop_view_statement.v tests/std_2_11_33_drop_view_statement.sql
 11.33/CR/1               implemented  vsql/std_2_11_33_drop_view_statement.v tests/v119_01_drop_view_behavior.sql
 # 11.34, <domain definition>
-11.34                    n/a          - - domains (F251)
-11.34/SR/1               n/a          - - domains (F251)
-11.34/SR/2               n/a          - - domains (F251)
-11.34/SR/3               n/a          - - domains (F251)
-11.34/SR/4               n/a          - - domains (F251)
-11.34/SR/5               n/a          - - domains (F251)
-11.34/SR/6               n/a          - - domains (F251)
-11.34/SR/7               n/a          - - domains (F251)
-11.34/SR/8               n/a          - - domains (F251)
-11.34/SR/8.a             n/a          - - domains (F251)
-11.34/SR/8.b             n/a          - - domains (F251)
-11.34/SR/8.c             n/a          - - domains (F251)
-11.34/SR/8.d             n/a          - - domains (F251)
-11.34/AR/1               n/a          - - domains (F251)
-11.34/GR/1               n/a          - - domains (F251)
-11.34/GR/2               n/a          - - domains (F251)
-11.34/GR/3               n/a          - - domains (F251)
-11.34/GR/4               n/a          - - domains (F251)
-11.34/GR/5               n/a          - - domains (F251)
-11.34/GR/5.a             n/a          - - domains (F251)
-11.34/GR/5.b             n/a          - - domains (F251)
-11.34/GR/5.c             n/a          - - domains (F251)
-11.34/GR/5.d             n/a          - - domains (F251)
-11.34/GR/5.e             n/a          - - domains (F251)
-11.34/CR/1               n/a          - - domains (F251)
-11.34/CR/2               n/a          - - domains (F251)
+11.34                    partial      vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql no <default clause>, <domain constraint> or <collate clause> after the type
+11.34/SR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/SR/2               n/a          - - a domain has no constraints (F251)
+11.34/SR/3               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/SR/4               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/SR/5               n/a          - - a <collate clause> is only part of the type
+11.34/SR/6               n/a          - - a domain has no constraints (F251)
+11.34/SR/7               n/a          - - a <collate clause> is only part of the type
+11.34/SR/8               n/a          - - a domain has no constraints (F251)
+11.34/SR/8.a             n/a          - - a domain has no constraints (F251)
+11.34/SR/8.b             n/a          - - a domain has no constraints (F251)
+11.34/SR/8.c             n/a          - - a domain has no constraints (F251)
+11.34/SR/8.d             n/a          - - a domain has no constraints (F251)
+11.34/AR/1               n/a          - - privileges (E081, #732)
+11.34/GR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/GR/2               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/GR/3               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/GR/4               n/a          - - privileges (E081, #732)
+11.34/GR/5               n/a          - - a domain has no constraints (F251)
+11.34/GR/5.a             n/a          - - a domain has no constraints (F251)
+11.34/GR/5.b             n/a          - - a domain has no constraints (F251)
+11.34/GR/5.c             n/a          - - a domain has no constraints (F251)
+11.34/GR/5.d             n/a          - - a domain has no constraints (F251)
+11.34/GR/5.e             n/a          - - a domain has no constraints (F251)
+11.34/CR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
+11.34/CR/2               n/a          - - a <collate clause> is only part of the type
 # 11.35, <alter domain statement>
 11.35                    n/a          - - ALTER DOMAIN (F711)
 11.35/SR/1               n/a          - - ALTER DOMAIN (F711)
@@ -1355,27 +1355,27 @@
 11.39/CR/1               n/a          - - ALTER DOMAIN (F711)
 11.39/CR/2               n/a          - - ALTER DOMAIN (F711)
 # 11.40, <drop domain statement>
-11.40                    n/a          - - domains (F251)
-11.40/SR/1               n/a          - - domains (F251)
-11.40/SR/2               n/a          - - domains (F251)
-11.40/SR/2.a             n/a          - - domains (F251)
-11.40/SR/2.b             n/a          - - domains (F251)
-11.40/SR/2.c             n/a          - - domains (F251)
-11.40/SR/2.d             n/a          - - domains (F251)
-11.40/SR/3               n/a          - - domains (F251)
-11.40/AR/1               n/a          - - domains (F251)
-11.40/GR/1               n/a          - - domains (F251)
-11.40/GR/1.a             n/a          - - domains (F251)
-11.40/GR/1.b             n/a          - - domains (F251)
-11.40/GR/1.b.i           n/a          - - domains (F251)
-11.40/GR/1.b.ii          n/a          - - domains (F251)
-11.40/GR/1.b.iii         n/a          - - domains (F251)
-11.40/GR/1.b.iii.1       n/a          - - domains (F251)
-11.40/GR/1.b.iii.2       n/a          - - domains (F251)
-11.40/GR/1.b.iii.3       n/a          - - domains (F251)
-11.40/GR/2               n/a          - - domains (F251)
-11.40/GR/3               n/a          - - domains (F251)
-11.40/CR/1               n/a          - - domains (F251)
+11.40                    implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/SR/1               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/SR/2               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/SR/2.a             implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/SR/2.b             implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/SR/2.c             implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/SR/2.d             implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/SR/3               n/a          - - privileges (E081, #732)
+11.40/AR/1               n/a          - - privileges (E081, #732)
+11.40/GR/1               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/GR/1.a             definition   - -
+11.40/GR/1.b             implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/GR/1.b.i           implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/GR/1.b.ii          n/a          - - a domain has no default (F251)
+11.40/GR/1.b.iii         n/a          - - a domain has no constraints (F251)
+11.40/GR/1.b.iii.1       n/a          - - a domain has no constraints (F251)
+11.40/GR/1.b.iii.2       n/a          - - a domain has no constraints (F251)
+11.40/GR/1.b.iii.3       n/a          - - a domain has no constraints (F251)
+11.40/GR/2               n/a          - - privileges (E081, #732)
+11.40/GR/3               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
+11.40/CR/1               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 # 11.41, <character set definition>
 11.41                    partial      vsql/std_2_11_41_character_set_definition.v tests/std_2_11_41_character_set_definition.sql no <collate clause> (F690)
 11.41/SR/1               implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_41_character_set_definition.sql
@@ -1397,7 +1397,7 @@
 11.42/SR/3               implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
 11.42/SR/4               container    - -
 11.42/SR/4.a             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql
-11.42/SR/4.b             n/a          - - domains (F251)
+11.42/SR/4.b             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_34_domain_definition.sql
 11.42/SR/4.c             n/a          - - user-defined types (S023)
 11.42/SR/4.d             n/a          - - a field of a row type has no CHARACTER SET in vsql
 11.42/SR/4.e             implemented  vsql/std_2_11_42_drop_character_set_statement.v tests/std_2_11_42_drop_character_set_statement.sql

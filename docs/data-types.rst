@@ -20,6 +20,9 @@ they are stored, written as literals, compared and cast:
 Any type can be the type of a column (see :doc:`create-table`) or the target of
 a ``CAST``. Any column can be ``NULL`` unless it is declared ``NOT NULL``.
 
+``CREATE DOMAIN`` gives a name to a data type. A column or a ``CAST`` can then
+use that name (see :doc:`domains`).
+
 Predefined Types
 ----------------
 

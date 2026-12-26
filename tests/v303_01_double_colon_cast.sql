@@ -37,9 +37,10 @@ SELECT x::INT + 1 AS y, t.x::INT AS z, COUNT(*)::SMALLINT AS n FROM t GROUP BY x
 VALUES 'a'::INT;
 -- error 22018: invalid character value for cast
 
+/* extensions V303-01 */
 VALUES 1::NOPE;
 VALUES 1::;
--- error 42601: syntax error: unexpected identifier at line 1, column 11 near "VALUES 1::NOPE"
+-- error 42704: no such data type: NOPE
 -- error 42601: syntax error: unexpected end of statement at line 1, column 11 near "VALUES 1::"
 
 -- # A single colon is still a colon.

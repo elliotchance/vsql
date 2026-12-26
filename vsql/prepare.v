@@ -581,6 +581,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	all_params := p.with_parameters(params)!
 	p.c.subquery_results = map[voidptr]SubqueryResult{}
 	p.c.outer_results = map[voidptr]OuterResults{}
+	p.c.function_results = map[string]&FunctionResults{}
 	p.c.statement_number++
 
 	// A statement that is not in an SQL-transaction starts its own

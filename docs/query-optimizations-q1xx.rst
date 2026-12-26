@@ -7,7 +7,7 @@ Q1XX: Rewrites
    :local:
    :depth: 1
 
-The optimizations of expressions and subqueries. See
+The optimizations of expressions, subqueries and functions. See
 :doc:`query-optimizations` for the codes, and for the tables of the examples.
 
 .. list-table::
@@ -77,6 +77,13 @@ The optimizations of expressions and subqueries. See
    * - ``Q103-06``
      - A subquery that compares a column of a ``WITH`` query with an outer
        reference finds the rows in a hash table of the result.
+
+   * - ``Q104``
+     - Functions.
+
+   * - ``Q104-01``
+     - A ``DETERMINISTIC`` function that you created is calculated one time for
+       each set of values of its arguments.
 
 Q101: Constant Expressions
 --------------------------
@@ -469,3 +476,48 @@ outer reference finds the rows in a hash table of the result.
    -- STEP: 3 DESCRIPTION: Use the rows of step 2 as A OPTIMIZATIONS: NULL
    -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where (SELECT COUNT(*) FROM (SELECT ID, T_ID FROM U) AS B WHERE B.T_ID = A.T_ID) > 1 OPTIMIZATIONS: Q103-05, Q103-06
    -- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL
+
+Q104: Functions
+---------------
+
+**Q104-01**: A ``DETERMINISTIC`` function that you created is calculated one
+time for each set of values of its arguments.
+
+1. The function is one that you created with ``DETERMINISTIC`` (see
+   :doc:`create-function`). This includes a function of the V API or
+   ``VSQLCreateFunction``. vsql can't check that such a function is really
+   deterministic. If it isn't, a row can get the result of an earlier row.
+2. vsql calculates the function the first time for each set of values of its
+   arguments, and keeps the result. A call with the same values then uses that
+   result. A ``NULL`` is a value here. Two values are the same only when they
+   have the same data type and the same text. For example, ``'a'`` and ``'A'``
+   are different values, also when a collation makes them equal.
+3. All of the calls of the function in a statement use the same results. Thus,
+   ``SELECT twice(x), twice(x) + 1`` calculates the function one time for each
+   row.
+4. A result that adds a warning isn't kept, so each row adds the warning. An
+   error isn't kept.
+5. Each statement calculates the function again. A statement keeps at most
+   10,000 results for each function, and at most 1,000,000 octets of arguments
+   and results. After that, a new set of values calculates the function, but
+   vsql doesn't keep the result.
+6. If less than 1 of each 8 of the first 1,000 calls of a function found a
+   result, vsql doesn't keep the results of that function for the remaining
+   part of the statement. Most of the rows then have different values, and to
+   look for a result is only more work.
+7. A call with constant arguments is a constant expression (Q101-08), which
+   doesn't use this optimization.
+8. The code is on the ``FILTER`` step of a ``WHERE`` clause that has the
+   function. A function in the other parts of a query also uses this
+   optimization, but those steps don't show the code.
+9. When Q104-01 is off, the function is calculated for each row. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   CREATE FUNCTION twice(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN n * 2;
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE twice(x) = 20');
+   -- msg: CREATE FUNCTION 1
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where TWICE(X) = 20 OPTIMIZATIONS: Q104-01
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL

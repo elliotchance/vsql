@@ -503,7 +503,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = TWICE(10) OPTIMIZATIONS: Q101-01
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = TWICE(10) OPTIMIZATIONS: Q101-01, Q104-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-08 also calculates a DETERMINISTIC function of create_function one
@@ -531,7 +531,7 @@ SELECT step, description, optimizations FROM vsql.last_explain;
 -- msg: SET OPTIMIZATIONS 1
 -- ID: 1
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + NULLS(1, 2) OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where X = 10 + NULLS(1, 2) OPTIMIZATIONS: Q104-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
 -- # Q101-08 is the code for each data type of the result. An error of the
@@ -548,6 +548,6 @@ SELECT id FROM t WHERE x = bad(0);
 -- msg: CREATE TABLE 1
 -- ID: 2
 -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
--- STEP: 2 DESCRIPTION: Keep the rows of step 1 where TAG(Y) = '<b>' OPTIMIZATIONS: Q101-08
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where TAG(Y) = '<b>' OPTIMIZATIONS: Q101-08, Q104-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 -- error 22012: division by zero

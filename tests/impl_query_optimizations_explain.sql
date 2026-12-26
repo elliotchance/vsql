@@ -119,6 +119,14 @@ SELECT step, description, optimizations FROM EXPLAIN('WITH m AS (SELECT id, t_id
 -- STEP: 4 DESCRIPTION: Keep the rows of step 3 where (SELECT COUNT(*) FROM (SELECT ID, T_ID FROM U) AS B WHERE B.T_ID = A.T_ID) > 1 OPTIMIZATIONS: Q103-05, Q103-06
 -- STEP: 5 DESCRIPTION: Calculate ID from step 4 OPTIMIZATIONS: NULL
 
+-- # Q104-01: TWICE is calculated one time for each value of X.
+CREATE FUNCTION twice(n INT) RETURNS INT CONTAINS SQL DETERMINISTIC RETURN n * 2;
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE twice(x) = 20');
+-- msg: CREATE FUNCTION 1
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where TWICE(X) = 20 OPTIMIZATIONS: Q104-01
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
 -- # Q201-01 and Q203-01: Only the row with ID 2 is read, and the condition
 -- # isn't checked again.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id = 2');

@@ -27,7 +27,7 @@ A code is ``QXXX-YY``, in the same form as the Feature IDs of the SQL flagger
 (see :doc:`sql-flagging`). ``QXXX`` is a group of optimizations, and ``YY`` is
 one of them. The first digit is the part of the planner:
 
-- ``Q1XX``: Rewrites of expressions and subqueries (see :doc:`query-optimizations-q1xx`).
+- ``Q1XX``: Rewrites of expressions, subqueries and functions (see :doc:`query-optimizations-q1xx`).
 - ``Q2XX``: Access paths, which are how vsql reads the rows of a table (see
   :doc:`query-optimizations-q2xx`).
 - ``Q3XX``: Joins (see :doc:`query-optimizations-q3xx`).

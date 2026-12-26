@@ -299,14 +299,17 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 
 	return operand_collation(BoundExpr{
 		...bound_expr(op, return_type, compiled_args, RoutineData{
-			func:        &Func{ ...found_func }
-			func_name:   func_name
-			arg_types:   arg_types
-			is_fold:     is_fold
-			is_text:     is_text
-			is_exact:    is_exact
-			is_external: is_external
-			return_type: return_type
+			func:          &Func{ ...found_func }
+			func_name:     func_name
+			arg_types:     arg_types
+			is_fold:       is_fold
+			is_text:       is_text
+			is_exact:      is_exact
+			is_external:   is_external
+			return_type:   return_type
+			// See FunctionResults.
+			keeps_results: is_external && found_func.is_deterministic
+				&& c.conn.optimization_enabled(optimization_function_results)
 		}, eval_routine)
 		// UPPER and LOWER can add a warning. fold adds it again for each row.
 		// vsql trusts the DETERMINISTIC of a function that create_function
@@ -375,6 +378,79 @@ struct RoutineData {
 	// evaluates for the arguments, not func.
 	body         ?&BoundExpr
 	sql_function ?&SqlFunction
+	// keeps_results is true for a DETERMINISTIC function that is not built-in,
+	// when vsql keeps its results for the statement (see FunctionResults).
+	keeps_results bool
+}
+
+// FunctionResults are the results of a DETERMINISTIC function that is not
+// built-in, in the statement that executes now, by the values of its arguments
+// (optimization Q104-01). A call with the same values uses the result, so vsql
+// does not calculate the function again. All of the calls of the function in
+// the statement use the same results (see BoundExpr.op).
+//
+// vsql trusts the DETERMINISTIC of a function that create_function registered.
+struct FunctionResults {
+mut:
+	results  map[string]Value
+	octets   int
+	calls    int
+	hits     int
+	disabled bool
+}
+
+// vsql keeps at most max_function_results results for each function, and at
+// most max_function_result_octets octets of arguments and results. It
+// calculates the function for different arguments after that, but it does not
+// keep the result.
+const max_function_results = 10000
+const max_function_result_octets = 1000000
+
+// vsql counts the first function_results_trial calls of a function. If less
+// than 1 of each function_results_min_ratio of them found a result, vsql does
+// not keep its results for the remaining part of the statement. Then most of
+// the rows have different arguments, and a search for each row is only more
+// work.
+const function_results_trial = 1000
+const function_results_min_ratio = 8
+
+// function_result_key is the text that identifies the values of the arguments
+// of a function. Each value has its type and its exact text, so that two
+// calls with the same key always have the same result. NULL is a value here.
+fn function_result_key(args []Value) string {
+	mut key := []string{cap: args.len}
+	for arg in args {
+		text := '${arg.typ} ${arg.is_null} ${arg.str()}'
+		key << '${text.len}:${text}'
+	}
+
+	return key.join('')
+}
+
+// find returns the result that r has for key, or none.
+fn (mut r FunctionResults) find(key string) ?Value {
+	r.calls++
+	if value := r.results[key] {
+		r.hits++
+		return value
+	}
+	if r.calls == function_results_trial && r.hits * function_results_min_ratio < r.calls {
+		r.disabled = true
+		r.results = map[string]Value{}
+	}
+
+	return none
+}
+
+// keep adds the result for key, if r is not full.
+fn (mut r FunctionResults) keep(key string, result Value) {
+	octets := key.len + result.str().len
+	if r.disabled || r.results.len >= max_function_results
+		|| r.octets + octets > max_function_result_octets {
+		return
+	}
+	r.results[key] = result
+	r.octets += octets
 }
 
 fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -424,6 +500,36 @@ fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 		}
 	}
 
+	if !d.keeps_results {
+		return call_routine(mut conn, d, args)
+	}
+
+	// A result that added a warning is not kept, because each row must add the
+	// warning again.
+	mut results := conn.function_results[e.op] or {
+		created := &FunctionResults{}
+		conn.function_results[e.op] = created
+		created
+	}
+	if results.disabled {
+		return call_routine(mut conn, d, args)
+	}
+	key := function_result_key(args)
+	if result := results.find(key) {
+		return result
+	}
+	warning_count := conn.warning_count
+	result := call_routine(mut conn, d, args)!
+	if conn.warning_count == warning_count {
+		results.keep(key, result)
+	}
+
+	return result
+}
+
+// call_routine returns the result of the function of d for args, which are the
+// values of its parameters (see eval_routine).
+fn call_routine(mut conn Connection, d &RoutineData, args []Value) !Value {
 	// The result of an SQL function is the value of its body, for a row that
 	// has the arguments. vsql assigns it to the type of the result.
 	//

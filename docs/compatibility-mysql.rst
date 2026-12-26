@@ -2338,10 +2338,10 @@ Converts a value to another type.
   -- COL1: 12
 
 The names of some types are different: ``SIGNED`` is ``BIGINT``, ``CHAR(N)``
-is ``VARCHAR(N)``, ``DATETIME`` is ``TIMESTAMP``, ``DOUBLE`` is
-``DOUBLE PRECISION`` and ``FLOAT`` is ``REAL``. There's no ``UNSIGNED``,
-``BINARY``, ``JSON`` or ``YEAR``. A decimal cast to an integer drops the
-fraction (``CAST(12.5 AS BIGINT)`` is 12), where MySQL rounds it to 13.
+is ``VARCHAR(N)``, ``DOUBLE`` is ``DOUBLE PRECISION`` and ``FLOAT`` is
+``REAL``. There's no ``UNSIGNED``, ``BINARY``, ``JSON`` or ``YEAR``. A decimal
+cast to an integer drops the fraction (``CAST(12.5 AS BIGINT)`` is 12), where
+MySQL rounds it to 13.
 
 CONVERT
 ^^^^^^^

@@ -715,6 +715,7 @@ const token_operator_right_bracket = 703
 const token_occurrence = 704
 const token_bool = 705
 const token_sample = 706
+const token_datetime = 707
 
 // token_labels are the names of the tokens, by their number. A key word is its
 // own name, in upper case (see keyword_token).
@@ -1426,6 +1427,7 @@ const token_labels = [
 	'OCCURRENCE',
 	'BOOL',
 	'SAMPLE',
+	'DATETIME',
 ]
 
 // non_reserved_word_names are the key words that are a <non-reserved word>, so
@@ -1487,6 +1489,7 @@ const non_reserved_word_names = [
 	'CONTINUE',
 	'CURSOR_NAME',
 	'DATA',
+	'DATETIME',
 	'DATETIME_INTERVAL_CODE',
 	'DATETIME_INTERVAL_PRECISION',
 	'DEFAULTS',
@@ -1657,6 +1660,7 @@ const non_reserved_word_names = [
 	'ROUTINE_SCHEMA',
 	'ROW_COUNT',
 	'SAMPLE',
+	'DATETIME',
 	'SCALAR',
 	'SCALE',
 	'SCHEMA',

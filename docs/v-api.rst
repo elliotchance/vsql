@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 .. scripts/generate-v-client-library-docs.vsh makes this file. Do not edit
 .. it.
 

@@ -5,13 +5,13 @@
 [![Docs](https://readthedocs.org/projects/vsql/badge/?version=latest)](https://vsql.readthedocs.io/)
 [![Discord](https://img.shields.io/badge/Discord-%23vsql-5865F2?logo=discord&logoColor=white)](https://discord.com/channels/592103645835821068/1168743197619531856)
 
-**vsql is an embedded SQL database that follows the SQL standard.** A whole
-database lives in a single file (or in memory), with real transactions, strict
-types and standard SQL. Embed it in your program from [V](https://vsql.readthedocs.io/en/latest/language-v.html),
+**vsql is an embedded SQL database that follows the SQL standard.** A full
+database is in one file (or in memory), with real transactions, strict types
+and standard SQL. Embed it in your program from [V](https://vsql.readthedocs.io/en/latest/language-v.html),
 [C](https://vsql.readthedocs.io/en/latest/language-c.html), [Go](https://github.com/elliotchance/vsql-go), [Python](https://github.com/elliotchance/vsql-python),
-[Java](https://github.com/elliotchance/vsql-java), [Rust](https://github.com/elliotchance/vsql-rust), [Node.js](https://github.com/elliotchance/vsql-node) or [Swift](https://github.com/elliotchance/vsql-swift),
-connect to it with any [PostgreSQL client](https://vsql.readthedocs.io/en/latest/server.html), or browse it in
-your browser. It's a single binary written in pure V, with nothing else to install.
+[Java](https://github.com/elliotchance/vsql-java), [Rust](https://github.com/elliotchance/vsql-rust), [Node.js](https://github.com/elliotchance/vsql-node) or [Swift](https://github.com/elliotchance/vsql-swift).
+Connect to it with any [PostgreSQL client](https://vsql.readthedocs.io/en/latest/server.html), or look at it in
+your browser. It is one binary written in pure V, with nothing else to install.
 
 ```text
 $ vsql cli shop.vsql
@@ -36,7 +36,7 @@ Why vsql?
   database's dialect, so your queries, your skills and your schema carry over
   to other databases. Errors have the standard SQLSTATE codes, and the
   [compliance tables](https://vsql.readthedocs.io/en/latest/sql-compliance.html)
-  list exactly what's supported.
+  list exactly what is supported.
 - **A complete SQL database.** Joins, subqueries, aggregates, indexes,
   `PRIMARY KEY`, `UNIQUE`, `FOREIGN KEY` and `CHECK` constraints, sequences
   and identity columns, cursors, `ALTER TABLE`, and the standard
@@ -49,7 +49,7 @@ Why vsql?
 - **One file, no server.** Copy, back up or email a database like any other
   file, or use `:memory:` for one that only lives in memory.
 - **Every way you need it.** A library for
-  [seven languages](#use-it-from-your-language), a CLI, a
+  [ten languages](#use-it-from-your-language), a CLI, a
   [PostgreSQL-compatible server](https://vsql.readthedocs.io/en/latest/server.html),
   and a [browser app](#vsql-app) for exploring your data.
 
@@ -58,7 +58,7 @@ vsql or SQLite?
 
 SQLite is a great database, and vsql is just as easy to use: one file, no
 server and no setup. The difference is that vsql behaves like a "real" SQL
-database, so you won't find problems for the first time in production:
+database. Thus, you will not find problems for the first time in production:
 
 | | vsql | SQLite |
 |---|---|---|
@@ -66,7 +66,7 @@ database, so you won't find problems for the first time in production:
 | **Exact numbers** | [`NUMERIC` and `DECIMAL`](https://vsql.readthedocs.io/en/latest/numbers.html) are exact, so money adds up to the cent. | Fractions are stored as floating point. |
 | **Dates and times** | [`DATE`, `TIME` and `TIMESTAMP`](https://vsql.readthedocs.io/en/latest/dates-times.html), with or without a time zone. | Stored as text or numbers. |
 | **SQL dialect** | The [SQL standard](https://vsql.readthedocs.io/en/latest/sql-compliance.html), the same as PostgreSQL and most other databases follow. | SQLite's own dialect. |
-| **Many connections** | Many connections, in the same process or in different processes, can use a file at once. A transaction only locks the file while each of its statements runs ([MVCC](https://vsql.readthedocs.io/en/latest/mvcc.html)), so readers and writers don't hold each other up. | A write transaction locks the whole file until it ends, so other connections are blocked or fail with "database is locked". |
+| **Many connections** | Many connections, in the same process or in different processes, can use a file at once. A transaction only locks the file while each of its statements runs ([MVCC](https://vsql.readthedocs.io/en/latest/mvcc.html)), so readers and writers do not hold each other up. | A write transaction locks the whole file until it ends, so other connections are blocked or fail with "database is locked". |
 | **Transactions** | All four standard [isolation levels](https://vsql.readthedocs.io/en/latest/transactions.html#isolation-levels), with `SERIALIZABLE` by default. | Only serializable. |
 | **Changing tables** | [`ALTER TABLE`](https://vsql.readthedocs.io/en/latest/alter-table.html) adds and drops columns and constraints, and changes defaults. | Many changes need the table to be rebuilt. |
 | **Errors** | Standard [SQLSTATE](https://vsql.readthedocs.io/en/latest/sqlstate.html) codes, such as `23505` for a duplicate key. | SQLite's own result codes. |
@@ -76,7 +76,7 @@ That makes vsql a good fit for:
 
 - **Testing applications that use PostgreSQL (or another SQL database) in
   production.** Get the speed and simplicity of an embedded database in your
-  tests, without the surprises of a database that accepts things yours won't.
+  tests, without the surprises of a database that accepts things yours will not.
 - **Applications with many connections**, such as a web server with a
   connection pool, or several processes and background workers that share one
   database file.
@@ -84,17 +84,17 @@ That makes vsql a good fit for:
   money, stock levels or bookings.
 - **Learning and teaching SQL**, since everything you learn works elsewhere.
 
-**Performance on disk is on par with SQLite.** With a database file of 100,000
-accounts on an Apple M-series Mac, vsql runs about 1,350 TPC-B transactions per
-second, and inserts about 9,000 rows per second while it sets the file up. Run
+**Performance on disk is on par with SQLite.** On an Apple M-series Mac, with a
+database file of 100,000 accounts, vsql runs about 1,350 TPC-B transactions per
+second. It inserts about 9,000 rows per second while it sets up the file. Run
 `vsql bench` to measure it on your own machine (see
 [Benchmark](https://vsql.readthedocs.io/en/latest/benchmark.html)).
 
-**It's very well tested.** Thousands of SQL test cases cover every part of
-the language, and every line of the database has to be covered by a test
-before a change is merged. The tests run on Linux, macOS and Windows (x86-64
-and ARM64) for every change, along with tests of the CLI, the server, the
-library for each language, crash recovery and the browser app (see
+**It is very well tested.** Thousands of SQL test cases cover every part of
+the language. Before a change is merged, a test must cover every line of the
+database. The tests run on Linux, macOS and Windows (x86-64 and ARM64) for
+every change. There are also tests of the CLI, the server, the library for
+each language, crash recovery and the browser app (see
 [Testing](https://vsql.readthedocs.io/en/latest/testing.html)).
 
 Try It
@@ -126,7 +126,7 @@ docker run -it --mount type=bind,source="$(pwd)",target=/db elliotchance/vsql cl
 vsql cli shop.vsql
 ```
 
-This creates `shop.vsql` if it doesn't exist. Type `exit` to leave. You can also
+This creates `shop.vsql` if it does not exist. Type `exit` to leave. You can also
 load a file of SQL statements with `vsql in shop.vsql < schema.sql`, and dump a
 database as SQL with `vsql out shop.vsql`.
 
@@ -195,8 +195,8 @@ setting of your system. See the
 Use It From Your Language
 -------------------------
 
-vsql is embedded in your program, so there's no server to run. Each library
-includes the whole database, so there's nothing else to install:
+vsql is embedded in your program, so there is no server to run. Each library
+includes the full database, so there is nothing else to install:
 
 | Language | Library | Interface |
 |---|---|---|
@@ -237,7 +237,7 @@ fn main() {
 }
 ```
 
-There's also a driver for V's ORM:
+There is also a driver for V's ORM:
 
 ```v
 import elliotchance.vsql.vorm

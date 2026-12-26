@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Q4XX: Aggregation and Sorting
 =============================
 

@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Embedded SQL: C/C++
 ===================
 

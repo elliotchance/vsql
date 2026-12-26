@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 V7XX: Data Types
 ================
 

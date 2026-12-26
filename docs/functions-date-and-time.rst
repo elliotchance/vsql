@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Date and Time Functions
 =======================
 

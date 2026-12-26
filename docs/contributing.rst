@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Contributing
 ============
 
@@ -62,8 +60,8 @@ vernacular reports two types of problem:
 ``libvsql/utest.h`` is not checked, because it is a copy of
 `utest.h <https://github.com/sheredom/utest.h>`_.
 
-The pages of the documentation are also checked, but only the pages that have
-``.. vernacular: checked`` as their first line (see `Writing Documentation`_).
+The pages of the documentation and ``README.md`` are also checked (see
+`Writing Documentation`_).
 
 Building Faster
 ^^^^^^^^^^^^^^^
@@ -205,9 +203,8 @@ Writing Documentation
 ^^^^^^^^^^^^^^^^^^^^^
 
 The documentation is in Simplified Technical English, the same as the comments
-of the code (see `Comments`_). The pages change to it one section at a time.
-When a page is examined, it gets ``.. vernacular: checked`` as its first line,
-and then ``make check-vernacular`` checks it. To examine a page:
+of the code (see `Comments`_). ``make check-vernacular`` checks all of the
+pages. When you write or change a page:
 
 #. Make sure that it is correct. Compare each statement with the code, and run
    each example with a ``vsql`` that you built from ``main``. If the page is
@@ -215,7 +212,7 @@ and then ``make check-vernacular`` checks it. To examine a page:
 #. Make the structure clear. Use a table where it is better than a list (see
    below). Do not write the same thing on two pages: write it on one page, and
    put a link to it on the other.
-#. Correct the problems that vernacular finds, and add the marker.
+#. Correct the problems that vernacular finds.
 
 Use a table when the items of a list each have the same set of properties, such
 as:

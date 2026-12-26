@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Locking and Read-Only Databases
 ===============================
 

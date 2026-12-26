@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 V2XX: Queries
 =============
 

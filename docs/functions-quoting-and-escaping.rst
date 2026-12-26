@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Quoting and Escaping Functions
 ==============================
 

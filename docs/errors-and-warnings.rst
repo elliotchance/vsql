@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Errors and Warnings
 ===================
 

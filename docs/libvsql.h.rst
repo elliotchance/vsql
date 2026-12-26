@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 .. scripts/generate-libvsql-docs.vsh makes this file from
 .. libvsql/libvsql.h. Do not edit it.
 

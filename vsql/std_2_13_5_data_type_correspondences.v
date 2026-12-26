@@ -81,6 +81,9 @@ fn (mut t ModuleTokens) host_parameter_type_body(name string) !HostParameterType
 			}
 			if word == 'NATIONAL' && !t.accept('CHARACTER') {
 				t.expect('CHAR')!
+				if t.accept('LARGE') {
+					return sqlstate_42601('host parameter :${name}: NATIONAL CHAR LARGE OBJECT must be NATIONAL CHARACTER LARGE OBJECT')
+				}
 			}
 
 			return HostParameterType{

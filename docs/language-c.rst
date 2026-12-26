@@ -124,6 +124,9 @@ connections. They are C functions (or any language that calls C). They use the
 same routines as the rest of the program (see
 :ref:`libvsql.h:Custom functions` and :ref:`libvsql.h:Virtual tables`).
 
+:ref:`libvsql.h:Extensions` has more detail about how to use extensions: a full
+example, how to build an extension into vsql, and a description of each macro.
+
 An extension is compiled into the program, into the library that the program
 uses, or into the ``vsql`` command. Thus, it is loaded when the program starts.
 There is nothing to install in the database and nothing to call. Each

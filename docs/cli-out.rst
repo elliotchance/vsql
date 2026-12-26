@@ -27,8 +27,8 @@ The ``in`` command (see :doc:`cli-in`) can load the output into a new
 database. Thus, you can use it as a backup:
 
 - All names have quotes, thus they keep their case.
-- The collations of a schema (see :doc:`create-collation`) come before its
-  sequences and tables.
+- The collations of a schema (see :doc:`create-collation`) and the domains (see
+  :doc:`domains`) come before its sequences and tables.
 - Each sequence gets the same next value again.
 - ``out`` creates the indexes of a table (see :doc:`create-index`) after its
   rows. Thus, ``in`` builds each index one time.
@@ -274,7 +274,7 @@ quotes around the patterns, thus your shell does not expand them:
 
    $ vsql out -include 'sales.*' -exclude '*.tmp_*' mydatabase.vsql
 
-The patterns select collations, sequences, tables (with their rows), foreign
+The patterns select collations, domains, sequences, tables (with their rows), foreign
 keys and views, by the name of each object. Other constraints and identity
 columns are part of their table. An index is part of its table, thus the
 patterns match the name of the table. ``out`` includes a schema if it includes

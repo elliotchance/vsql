@@ -29,6 +29,14 @@ pub:
 	typ Type
 }
 
+// str returns the CREATE DOMAIN definition (with the semicolon at the end)
+// like::
+//
+//   CREATE DOMAIN "PUBLIC"."EMAIL" AS CHARACTER VARYING(100);
+pub fn (d Domain) str() string {
+	return d.bytes().bytestr() + ';'
+}
+
 // bytes is how the file has the domain, which is the CREATE DOMAIN statement
 // without the semicolon.
 fn (d Domain) bytes() []u8 {

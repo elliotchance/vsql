@@ -66,6 +66,8 @@ function or table.
 
 If there is no domain with that name, the error is ``42704``.
 
+``vsql out`` writes the domains before the tables (see :doc:`cli-out`).
+
 Limitations
 -----------
 
@@ -74,8 +76,6 @@ Limitations
 - There is no ``ALTER DOMAIN``.
 - ``ALTER TABLE ... ALTER COLUMN ... SET DATA TYPE`` cannot use a domain.
 - The parameters and the result of a function cannot use a domain.
-- ``vsql out`` does not write the domains. Thus, ``vsql in`` cannot load the
-  output of a database that uses a domain (see :doc:`cli-out`).
 - The ``INFORMATION_SCHEMA`` does not have the domains.
 
 See Also

@@ -138,8 +138,11 @@ struct DumpSchema {
 	// collations are by name. They come before the tables, which can use
 	// them.
 	collations []CollationObject
-	sequences  []Sequence
-	tables     []Table
+	// domains are by name. The output has the domains of all of the schemas
+	// before the tables, which can use them.
+	domains   []Domain
+	sequences []Sequence
+	tables    []Table
 	// indexes are the indexes of the tables, by table name and then index name.
 	// They do not include the index of a UNIQUE constraint or of a DEFERRABLE
 	// PRIMARY KEY, because the CREATE TABLE makes it (see
@@ -218,6 +221,7 @@ fn (s DumpSchema) matches(pattern DumpPattern) bool {
 // names is the name of each object.
 fn (s DumpSchema) names() []string {
 	mut names := s.collations.map(it.name.entity_name)
+	names << s.domains.map(it.name.entity_name)
 	names << s.sequences.map(it.name.entity_name)
 	for table in s.tables {
 		names << table.name.entity_name
@@ -274,6 +278,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		collations.sort_with_compare(fn (a &CollationObject, b &CollationObject) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
+		mut domains := catalog.storage.domains.values().filter(it.name.schema_name == schema.name)
+		domains.sort_with_compare(fn (a &Domain, b &Domain) int {
+			return a.name.entity_name.compare(b.name.entity_name)
+		})
 		mut sequences := catalog.sequences(schema.name)!
 		sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
 			return a.name.entity_name.compare(b.name.entity_name)
@@ -298,7 +306,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
 		functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
-		objects << DumpSchema{schema, collations, sequences, tables, indexes, views, functions}
+		objects << DumpSchema{schema, collations, domains, sequences, tables, indexes, views, functions}
 	}
 
 	for pattern in options.include {
@@ -360,17 +368,22 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			}
 		}
 	}
-	if functions_first {
+	// A table can use a domain of a schema that comes after it, so if there are
+	// domains, all of the schemas also come first.
+	schemas_first := functions_first || objects.any(it.domains.len > 0)
+	if schemas_first {
 		for object in objects {
 			write_schema(mut w, catalog.storage, object, selection, options)!
 		}
+	}
+	if functions_first {
 		write_functions(mut w, catalog.storage, functions, options)!
 		write_line(mut w, '')!
 	}
 
 	for i, object in objects {
 		schema := object.schema
-		if !functions_first {
+		if !schemas_first {
 			write_schema(mut w, catalog.storage, object, selection, options)!
 		}
 
@@ -434,6 +447,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				definition := options.output_definition(without_catalog_qualifiers(Table{
 					...table
 					name:         options.output_name(table.name)
+					columns:      table.columns.map(options.output_column(it, selection))
 					foreign_keys: dump_table.foreign_keys.map(options.output_foreign_key(it))
 				}.str())!, table.name)!
 				write_line(mut w, with_sql_comments(definition, table, comments) + '\n')!
@@ -567,6 +581,31 @@ fn write_schema(mut w io.Writer, storage &Storage, object DumpSchema, selection 
 			write_line(mut w, '${collation.bytes().bytestr()};\n')!
 			write_object_comment(mut w, 'COLLATION', options.output_name(collation.name).storage_sql(),
 				comment)!
+		}
+	}
+
+	for domain in object.domains.filter(selection.selected(schema.name, it.name.entity_name)) {
+		if !options.data_only {
+			write_line(mut w, '${Domain{
+				...domain
+				name: options.output_name(domain.name)
+			}}\n')!
+		}
+	}
+}
+
+// output_column is a column as the output has it. If the output does not have
+// the domain of the column, the column has the type of the domain.
+fn (o DumpOptions) output_column(column Column, selection DumpFilter) Column {
+	name := column.domain_name
+
+	return Column{
+		...column
+		domain_name: if name.entity_name != ''
+			&& selection.selected(name.schema_name, name.entity_name) {
+			o.output_name(name)
+		} else {
+			Identifier{}
 		}
 	}
 }

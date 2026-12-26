@@ -1012,6 +1012,13 @@ Domain
 
       typ is the data type of the domain.
 
+   .. vfunc:: pub fn (d Domain) str() string
+
+      str returns the CREATE DOMAIN definition (with the semicolon at the end)
+      like::
+
+        CREATE DOMAIN "PUBLIC"."EMAIL" AS CHARACTER VARYING(100);
+
 DumpCompat
 ~~~~~~~~~~
 

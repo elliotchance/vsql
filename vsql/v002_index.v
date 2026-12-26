@@ -769,13 +769,14 @@ fn (stmt CreateIndexStatement) create(mut conn Connection) !(bool, bool, time.Du
 		schema_name:  table_name.schema_name
 		entity_name:  stmt.index_name.entity_name
 	}
-	if name.storage_id() in catalog.storage.all_indexes()! {
+	if conn.has_index(name)! {
 		if stmt.if_not_exists {
 			return true, false, 0
 		}
 
 		return sqlstate_42p07('index', name.str()) // duplicate index
 	}
+	conn.check_name_of_other_connections([`N`], name)!
 
 	mut seen := map[string]bool{}
 	for column in stmt.columns {
@@ -810,6 +811,19 @@ fn (stmt CreateIndexStatement) explain(mut _ Connection, _ map[string]Value, _ t
 	return sqlstate_42601('Cannot EXPLAIN CREATE INDEX')
 }
 
+// resolve_index_identifier is the full name of an index, which can be an index of
+// a temporary table. The index can be one that does not exist.
+fn (mut conn Connection) resolve_index_identifier(name Identifier) !Identifier {
+	resolved := conn.resolve_schema_identifier(name)!
+	if temporary := conn.temporary_catalog(resolved) {
+		if resolved.storage_id() in temporary.storage.all_indexes()! {
+			return resolved.as_temporary()
+		}
+	}
+
+	return resolved
+}
+
 // DROP INDEX [IF EXISTS] [schema.]name
 struct DropIndexStatement {
 	index_name Identifier
@@ -825,7 +839,7 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 	}
 
 	// An index cannot be in a schema that does not exist.
-	name := conn.resolve_schema_identifier(stmt.index_name) or {
+	name := conn.resolve_index_identifier(stmt.index_name) or {
 		if stmt.if_exists && err is SQLState3F000 {
 			return new_result_msg('DROP INDEX 0', elapsed_parse, t.elapsed())
 		}

@@ -91,6 +91,44 @@ schema. ``CURRENT_CATALOG`` and ``CURRENT_SCHEMA`` return them:
 ``SET SCHEMA`` can change both at once, such as ``SET SCHEMA
 '"archive".public'``.
 
+Temporary Objects
+-----------------
+
+A connection can have temporary objects, such as the table of
+``CREATE TEMPORARY TABLE`` (see :doc:`create-table`). A temporary object is in a
+schema, the same as a permanent object. Without a schema in its name, it is in the
+current schema. But only the connection that created it can find it, and vsql
+drops it when the connection closes.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY TABLE basket (id INT);
+  INSERT INTO public.basket VALUES (1);
+
+  SELECT * FROM basket;
+  -- ID: 1
+
+  CREATE TABLE basket (id INT);
+  -- error 42P07: duplicate table: ":memory:".PUBLIC.BASKET
+
+- A schema cannot have a permanent object and a temporary object with the same
+  name (such as ``42P07``). Thus, a temporary object never hides a different object.
+- Each connection has its own temporary objects. Two connections can each have a
+  temporary object with the same name.
+- A connection cannot create a permanent object while a different connection has a
+  temporary object with that name in the schema (such as ``42P07``).
+- A connection cannot drop a schema while a different connection has temporary
+  objects in it (``2BP01``), also with ``CASCADE``.
+- The definition of a permanent view or function does not find temporary objects,
+  because other connections can use the view or function.
+- The :doc:`information-schema` has the temporary objects of the connection, but
+  not those of other connections.
+
+**Use names for temporary objects that no permanent object will have**, such as
+``tmp_basket``. If not, a connection that stays open with a temporary ``basket``
+prevents a ``CREATE TABLE basket`` on every other connection. You can also put the
+temporary objects in a schema that has no permanent objects.
+
 Queries Across Catalogs
 -----------------------
 

@@ -12,9 +12,9 @@ Syntax
 
 .. code-block:: text
 
-  CREATE TABLE [ IF NOT EXISTS ] <table_name> ( <element> , ... )
+  CREATE [ TEMPORARY ] TABLE [ IF NOT EXISTS ] <table_name> ( <element> , ... )
 
-  CREATE TABLE [ IF NOT EXISTS ] <table_name> [ ( <column_name> , ... ) ]
+  CREATE [ TEMPORARY ] TABLE [ IF NOT EXISTS ] <table_name> [ ( <column_name> , ... ) ]
     AS ( <query> ) WITH [ NO ] DATA
 
   <element> ::= <column_name> <data_type> [ DEFAULT <default> | <identity> | <generated> ]
@@ -94,6 +94,43 @@ not in the output of ``vsql out`` (see :doc:`cli`) or in the
   CREATE TABLE IF NOT EXISTS products (price FLOAT);
   -- msg: CREATE TABLE 1
   -- msg: CREATE TABLE 0
+
+CREATE TEMPORARY TABLE
+----------------------
+
+``CREATE TEMPORARY TABLE`` creates a table that only this connection can use.
+vsql drops the table when the connection closes.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY TABLE tmp_songs (title VARCHAR(100));
+  INSERT INTO tmp_songs VALUES ('Yesterday');
+
+  SELECT * FROM tmp_songs;
+  -- TITLE: Yesterday
+
+- The table is in a schema, the same as a different table. The schema cannot have
+  a permanent table or view with the same name (``42P07``). No connection can
+  create one while the temporary table exists. Thus, use a name that no permanent
+  table will have (see :ref:`catalogs-and-schemas:Temporary Objects`).
+- The table and its rows are always in memory, also when the database is a file.
+  vsql does not write them to a file. Thus, all of the rows must fit in the
+  memory of the computer.
+- Transactions include the table. A ``ROLLBACK`` undoes the changes to its rows,
+  and also the ``CREATE TEMPORARY TABLE``. A ``COMMIT`` keeps the rows.
+- A ``READ ONLY`` transaction cannot create or change the table.
+- The table can have constraints, indexes, an identity column and generated
+  columns. A ``FOREIGN KEY`` cannot be between a temporary table and a permanent
+  table (``0A000``).
+- A permanent view or function cannot use the table, because other connections can
+  use the view or function.
+- ``vsql out`` does not include the table.
+
+``CREATE TEMPORARY TABLE`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V103-04`` (see :doc:`sql-flagging`). The standard has
+``GLOBAL TEMPORARY`` and ``LOCAL TEMPORARY``, which vsql does not support. For
+these, the definition of the table is in the schema for all connections, and
+only the rows are temporary.
 
 CREATE TABLE AS
 ---------------
@@ -748,7 +785,8 @@ Errors
 
   * - ``42P07``
     - A table with the same name is in the schema (without
-      ``IF NOT EXISTS``).
+      ``IF NOT EXISTS``). Or, a different connection has a temporary table with
+      the name of a new permanent table.
 
 Examples
 --------

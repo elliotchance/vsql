@@ -32,6 +32,9 @@ struct TableDefinition {
 	// is_virtual is a CREATE VIRTUAL TABLE (V005-01), which can only register a
 	// virtual table (see Connection.create_virtual_table).
 	is_virtual bool
+	// is_temporary is a CREATE TEMPORARY TABLE (V103-04), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 // AsSubqueryClause is an <as subquery clause>. It defines the columns of the
@@ -135,12 +138,9 @@ fn (stmt TableDefinition) create(mut conn Connection) !bool {
 // returned table has them. Thus, the caller can add them when the tables that
 // they reference exist (see SchemaDefinition.create_elements).
 fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys bool, reserved_names []string) !(bool, Table) {
-	mut table_name := conn.resolve_schema_identifier(stmt.table_name)!
-	check_writable_schema(table_name)!
+	mut table_name := conn.new_object_name(stmt.table_name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(table_name)
-	if table_name.storage_id() in catalog.storage.tables
-		|| catalog.storage.is_view(table_name.storage_id())!
-		|| table_name.storage_id() in catalog.virtual_tables {
+	if conn.has_table(table_name)! {
 		// The table does not change, and vsql does not compare it with this
 		// definition. vsql also does not check the definition.
 		if stmt.if_not_exists {
@@ -150,8 +150,10 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 7
 		return sqlstate_42p07_table(table_name) // duplicate table
 	}
+	conn.check_name_of_other_connections([`T`, `W`], table_name)!
 
-	typed := stmt.with_schema_character_set(catalog.storage.schemas[table_name.schema_name].character_set)
+	schema_storage := conn.catalog_for(table_name.as_permanent()).storage
+	typed := stmt.with_schema_character_set(schema_storage.schemas[table_name.schema_name].character_set)
 	definition := TableDefinition{
 		...typed
 		table_elements: conn.with_domain_types(typed.table_elements, table_name.catalog_name)!
@@ -159,9 +161,9 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 		table_name)!
 	definition.check_limits(table_name)!
 	mut table := definition.table(table_name, 0)!
-	mut other_names := catalog.storage.schema_constraint_names(table_name)
+	mut other_names := conn.schema_constraint_names(table_name)
 	other_names << reserved_names
-	table.name_constraints(other_names, catalog.storage.schema_index_names(table_name)!)!
+	table.name_constraints(other_names, conn.schema_index_names(table_name)!)!
 	resolve_generated_columns(mut conn, mut table, 0)!
 	if !defer_foreign_keys {
 		resolve_foreign_keys(mut conn, mut table)!
@@ -733,6 +735,10 @@ fn (stmt TableDefinition) explain(mut _ Connection, _ map[string]Value, _ time.D
 // query (T172). IF NOT EXISTS is not in the standard (V103-01).
 fn (mut p Parser) table_definition() !TableDefinition {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_table)
+	}
 	p.expect(token_table)!
 	if_not_exists := p.if_not_exists()!
 	if if_not_exists {
@@ -747,6 +753,7 @@ fn (mut p Parser) table_definition() !TableDefinition {
 			table_name:    table_name
 			if_not_exists: if_not_exists
 			as_subquery:   as_subquery
+			is_temporary:  is_temporary
 		}
 	}
 
@@ -764,6 +771,7 @@ fn (mut p Parser) table_definition() !TableDefinition {
 		table_name:     table_name
 		if_not_exists:  if_not_exists
 		table_elements: elements
+		is_temporary:   is_temporary
 	}
 }
 

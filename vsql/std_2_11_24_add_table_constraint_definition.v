@@ -33,7 +33,7 @@ fn (d AddTableConstraintDefinition) execute(mut conn Connection, mut catalog Cat
 		...definition.table(table.name, table.tid)!
 		id: table.id
 	}
-	new_table.name_constraints(catalog.storage.schema_constraint_names(table.name), catalog.storage.schema_index_names(table.name)!)!
+	new_table.name_constraints(conn.schema_constraint_names(table.name), conn.schema_index_names(table.name)!)!
 	resolve_foreign_keys(mut conn, mut new_table)!
 	check_new_check_constraints(mut conn, new_table, table.check_constraints.len)!
 

@@ -48,6 +48,13 @@ mut:
 	file os.File
 }
 
+// new_session_lock is a SessionLock that does not have the lock yet.
+fn new_session_lock(path string) SessionLock {
+	return SessionLock{
+		path: path
+	}
+}
+
 fn session_lock(path string) !SessionLock {
 	mut l := SessionLock{
 		path: path

@@ -43,6 +43,13 @@ different extension:
     - Lock files. vsql creates them the first time that a ``SERIALIZABLE``
       transaction keeps its changes in memory until it ends.
 
+  * - ``mydb.vsql.temporary.<id>`` and ``mydb.vsql.temporary.<id>.lock``
+    - The names of the temporary objects of a connection, and a lock file (see
+      :ref:`catalogs-and-schemas:Temporary Objects`). The ``<id>`` is different
+      for each connection, and starts with the ID of its process. The connection
+      deletes the files when it closes. If its process stopped, the next
+      connection that needs the names deletes them.
+
 The lock files are always empty, and vsql uses them only for locks. You can
 delete them when no connections to the database are open.
 

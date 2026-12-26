@@ -45,6 +45,9 @@ mut:
 	// canceled, vsql stops the wait for a lock (see
 	// IsolationLock.acquire_cancelable).
 	cancel_state &stdatomic.AtomicVal[u32] = unsafe { nil }
+	// temporary_names tells the other connections to the file the names of the
+	// temporary objects of this connection.
+	temporary_names TemporaryNames
 }
 
 // A Connection lets you query a database file, and get information about it.
@@ -331,6 +334,10 @@ mut:
 	// statement_number increases for each statement that runs, see
 	// DecorrelatedExists.
 	statement_number u64
+	// in_saved_definition is true while vsql uses the definition of a permanent
+	// object, such as a view. Its names do not find temporary objects (see
+	// temporary_catalog).
+	in_saved_definition bool
 	// plan_cache keeps the plans of queries, see PlanCache.
 	plan_cache PlanCache
 	// disabled_optimizations are the codes of the query optimizations that are
@@ -679,6 +686,7 @@ pub fn (mut conn Connection) close() {
 	conn.plan_cache.lifetime.dispose() or {}
 	for _, mut catalog in conn.catalogs {
 		if catalog.path != ':memory:' {
+			catalog.temporary_names.close()
 			catalog.storage.isolation.close()
 			catalog.storage.deferral.close()
 
@@ -741,6 +749,7 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 	catalog.storage.catalog = catalog
 
 	if path != ':memory:' {
+		catalog.temporary_names.database_path = path
 		catalog.storage.session = session or { session_lock(session_path(path))! }
 		catalog.storage.cache_size = options.cache_size
 		catalog.storage.isolation = IsolationLock{
@@ -1089,7 +1098,18 @@ fn (mut conn Connection) finish_write(success bool) ! {
 
 	mut first_err := ?IError(none)
 	if success {
-		commit_catalogs(mut catalogs) or { first_err = err }
+		// The other connections must know the names before this connection
+		// unlocks the files.
+		if catalogs.len > 0 {
+			conn.publish_temporary_names() or { first_err = err }
+		}
+		if first_err == none {
+			commit_catalogs(mut catalogs) or { first_err = err }
+		} else {
+			for mut catalog in catalogs {
+				catalog.storage.discard_statement(catalog.path) or {}
+			}
+		}
 	} else {
 		for mut catalog in catalogs {
 			catalog.storage.discard_statement(catalog.path) or {
@@ -1842,6 +1862,7 @@ fn (mut conn Connection) create_flagged_virtual_table(create_table string, data 
 	mut catalog := conn.catalog_for(table_name)
 	id := table_name.storage_id()
 	exists := id in catalog.storage.tables || id in catalog.virtual_tables
+		|| conn.temporary_table(table_name) != none
 	conn.release_read_connection()
 	if exists {
 		return sqlstate_42p07_table(table_name) // duplicate table
@@ -1998,7 +2019,8 @@ fn (conn Connection) resolve_identifier(identifier Identifier) Identifier {
 fn (conn Connection) resolve_catalog_identifier(identifier Identifier) !Identifier {
 	ident := conn.resolve_identifier(identifier)
 
-	if ident.catalog_name !in conn.catalogs {
+	if ident.catalog_name !in conn.catalogs
+		|| (conn.in_saved_definition && ident.is_temporary()) {
 		return sqlstate_3d000(ident.catalog_name) // catalog does not exist
 	}
 
@@ -2021,6 +2043,9 @@ fn (mut conn Connection) resolve_schema_identifier(identifier Identifier) !Ident
 // canonical (fully qualified) form of the provided identifier or an error.
 fn (mut conn Connection) resolve_table_identifier(identifier Identifier, allow_virtual bool) !Identifier {
 	ident := conn.resolve_schema_identifier(identifier)!
+	if temporary := conn.temporary_table(ident) {
+		return temporary
+	}
 	id := ident.storage_id()
 	mut catalog := conn.catalogs[ident.catalog_name] or {
 		return sqlstate_3d000(ident.catalog_name)

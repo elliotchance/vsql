@@ -1109,7 +1109,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			if allow_virtual && table_name_id in catalog.virtual_tables {
 				// The condition above shows that the table is there.
 				virtual_table := unsafe { catalog.virtual_tables[table_name_id] }
-				plan.operations << VirtualTableOperation{table_name_id, virtual_table, conn, StepStats{}}
+				plan.operations << VirtualTableOperation{table_name_id, virtual_table, conn.temporary_view(table_name), conn, StepStats{}}
 				table = virtual_table.table()
 				conn.flag_information_schema_view(table_name)
 				if conn.flagging {

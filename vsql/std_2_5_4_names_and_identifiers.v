@@ -68,6 +68,7 @@ fn new_identifier1(s string) !Identifier {
 			}
 		}
 		2 {
+			check_catalog_name(parts[0])!
 			check_schema_name(parts[1])!
 			return Identifier{
 				catalog_name: parts[0]
@@ -97,6 +98,7 @@ fn new_identifier2(s string) !Identifier {
 			}
 		}
 		3 {
+			check_catalog_name(parts[0])!
 			check_schema_name(parts[1])!
 			return Identifier{
 				catalog_name: parts[0]
@@ -154,6 +156,7 @@ fn new_identifier3(s string) !Identifier {
 			}
 		}
 		4 {
+			check_catalog_name(parts[0])!
 			check_schema_name(parts[1])!
 			return Identifier{
 				catalog_name:    parts[0]
@@ -169,6 +172,14 @@ fn new_identifier3(s string) !Identifier {
 			// ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 5
 			return sqlstate_42601('invalid column reference: ${parts.map(requote_identifier(it)).join('.')}')
 		}
+	}
+}
+
+// check_catalog_name returns an error for the name of a catalog of temporary
+// objects, because SQL cannot refer to it (see v103_temporary_objects.v).
+fn check_catalog_name(name string) ! {
+	if is_temporary_catalog(name) {
+		return sqlstate_3d000(name)
 	}
 }
 
@@ -609,10 +620,8 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 		qualifier := if c.stored_definition {
 			c.context
 		} else {
-			c.conn.resolve_identifier(Identifier{
-				catalog_name: e.catalog_name
-				schema_name:  e.schema_name
-				entity_name:  e.entity_name
+			c.conn.resolve_qualifier(e, {
+				c.context.id(): &Table{}
 			})
 		}
 		if qualifier.catalog_name != c.context.catalog_name
@@ -631,16 +640,21 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 		}
 	}
 
+	qualified := if e.entity_name != '' && c.context.entity_name == '' {
+		c.conn.resolve_qualifier(e, c.tables)
+	} else {
+		e
+	}
 	mut ident := c.conn.resolve_identifier(Identifier{
 		catalog_name:    if c.context.catalog_name != '' {
 			c.context.catalog_name
 		} else {
-			e.catalog_name
+			qualified.catalog_name
 		}
 		schema_name:     if c.context.schema_name != '' {
 			c.context.schema_name
 		} else {
-			e.schema_name
+			qualified.schema_name
 		}
 		entity_name:     if c.context.entity_name != '' {
 			c.context.entity_name
@@ -724,11 +738,7 @@ fn (e Identifier) qualifying_table(c &Compiler) Identifier {
 		return Identifier{}
 	}
 
-	qualifier := c.conn.resolve_identifier(Identifier{
-		catalog_name: e.catalog_name
-		schema_name:  e.schema_name
-		entity_name:  e.entity_name
-	})
+	qualifier := c.conn.resolve_qualifier(e, c.tables)
 	for _, table in c.tables {
 		if table.name.schema_name == qualifier.schema_name
 			&& table.name.entity_name == qualifier.entity_name {
@@ -799,10 +809,8 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 		return e.schema_name == '' && e.catalog_name == '' && table.name.id() == e.entity_name
 	}
 
-	qualifier := conn.resolve_identifier(Identifier{
-		catalog_name: e.catalog_name
-		schema_name:  e.schema_name
-		entity_name:  e.entity_name
+	qualifier := conn.resolve_qualifier(e, {
+		table.name.id(): &Table{}
 	})
 
 	return table.name.schema_name == qualifier.schema_name
@@ -999,7 +1007,7 @@ pub fn (e Identifier) str() string {
 	mut parts := []string{}
 
 	if e.catalog_name != '' {
-		parts << requote_identifier(e.catalog_name)
+		parts << requote_identifier(permanent_catalog_name(e.catalog_name))
 	}
 
 	if e.schema_name != '' {

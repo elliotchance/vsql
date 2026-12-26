@@ -51,6 +51,11 @@ object in a different schema uses one of them, the error is ``2BP01`` (see
 a table in a different schema calls one of the functions in a ``CHECK``
 constraint or a generated column.
 
+The temporary objects of the connection are also objects of the schema. If a
+different connection has temporary objects in the schema, the error is ``2BP01``,
+also with ``CASCADE``. That connection must drop them or close first (see
+:ref:`catalogs-and-schemas:Temporary Objects`).
+
 With ``IF EXISTS``, a schema that does not exist does not cause an error.
 Nothing changes, and the result is ``DROP SCHEMA 0``. A catalog that does not
 exist is still an error. If the schema exists, the statement is the same as
@@ -72,7 +77,8 @@ Errors
   * - ``2BP01``
     - With ``RESTRICT``, the schema is not empty. With ``CASCADE``, an object in
       a different schema uses a translation or character set of the schema. Or, a
-      table in a different schema calls a function of the schema.
+      table in a different schema calls a function of the schema. Or, a different
+      connection has temporary objects in the schema.
 
   * - ``3D000``
     - The catalog does not exist.

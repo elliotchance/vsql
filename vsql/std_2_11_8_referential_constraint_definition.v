@@ -123,20 +123,24 @@ fn (k ForeignKey) violation(t Table) IError {
 // resolve_foreign_keys finds the table and columns that each FOREIGN KEY of a
 // new definition of table references, and checks them. The referenced table
 // can be the table itself, and must be a base table. It must be in the same
-// catalog, because each catalog is a separate file.
+// catalog, because each catalog is a separate file. A temporary table can only
+// reference a temporary table, and a permanent table cannot reference it.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 5, 6 and 15
 fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 	for i, key in table.foreign_keys {
 		mut name := conn.resolve_identifier(key.referenced_table)
-		if name.catalog_name != table.name.catalog_name {
+		if permanent_catalog_name(name.catalog_name) != permanent_catalog_name(table.name.catalog_name) {
 			return sqlstate_0a000('FOREIGN KEY cannot reference a table in another catalog: ${name}')
 		}
 
 		referenced := if name.storage_id() == table.name.storage_id() {
 			table
 		} else {
-			name = conn.resolve_table_identifier(name, false)!
+			name = conn.resolve_table_identifier(name.as_permanent(), false)!
+			if name.is_temporary() != table.name.is_temporary() {
+				return sqlstate_0a000('FOREIGN KEY cannot be between a temporary table and a permanent table: ${name}')
+			}
 			conn.catalog_for(name).storage.table(name.storage_id())
 		}
 

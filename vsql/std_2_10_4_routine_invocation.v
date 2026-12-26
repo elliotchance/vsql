@@ -357,7 +357,7 @@ fn (mut c Compiler) enter_definition_schema() (string, string) {
 	schema := c.conn.current_schema
 	if c.clause in [.check_condition, .check_constraint, .retrospective_comparand,
 		.generation_expression] {
-		c.conn.current_catalog = c.context.catalog_name
+		c.conn.current_catalog = permanent_catalog_name(c.context.catalog_name)
 		c.conn.current_schema = c.context.schema_name
 	}
 

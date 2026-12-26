@@ -1,8 +1,7 @@
 module vsql
 
-// No property is a character string yet, and only a newer version of vsql
-// writes a tag that this version does not know. Thus, the SQL tests cannot
-// reach them.
+// Only a newer version of vsql writes a tag that this version does not know.
+// Thus, the SQL tests cannot reach it.
 fn test_object_property_value() {
 	bytes := object_property_bytes(new_varchar_value('caf\u00e9'))
 	assert bytes == [u8(1), `c`, `a`, `f`, 0xc3, 0xa9]

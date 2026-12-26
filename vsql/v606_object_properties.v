@@ -16,6 +16,9 @@ module vsql
 const property_created = 'CREATED'
 const property_last_altered = 'LAST_ALTERED'
 
+// property_comment is the comment of the object (see CommentStatement).
+const property_comment = 'COMMENT'
+
 // An ObjectPropertyValueType is a type that the value of a property can have.
 struct ObjectPropertyValueType {
 	// tag is the first octet of the value in the file. It must never change,
@@ -48,10 +51,21 @@ struct ObjectPropertyType {
 }
 
 // object_property_types are the rows of VSQL.OBJECT_PROPERTY_TYPES. This is
-// the documentation of the properties, so each new property must be here.
+// the documentation of the properties, so each new property must be here. The
+// order of the types of objects is the same as in VSQL.OBJECT_PROPERTIES.
 const object_property_types = [
+	ObjectPropertyType{'TABLE', property_comment, .is_varchar, true, 'The comment of the table, which COMMENT sets.'},
+	ObjectPropertyType{'COLUMN', property_comment, .is_varchar, true, 'The comment of the column, which COMMENT sets.'},
+	ObjectPropertyType{'CHARACTER SET', property_comment, .is_varchar, true, 'The comment of the character set, which COMMENT sets.'},
+	ObjectPropertyType{'COLLATION', property_comment, .is_varchar, true, 'The comment of the collation, which COMMENT sets.'},
+	ObjectPropertyType{'FUNCTION', property_comment, .is_varchar, true, 'The comment of the function, which COMMENT sets.'},
 	ObjectPropertyType{'FUNCTION', property_created, .is_timestamp_with_time_zone, false, 'The CURRENT_TIMESTAMP of the CREATE FUNCTION that created the function.'},
 	ObjectPropertyType{'FUNCTION', property_last_altered, .is_timestamp_with_time_zone, false, 'The CURRENT_TIMESTAMP of the CREATE OR REPLACE FUNCTION that last changed the function, or CREATED if none did.'},
+	ObjectPropertyType{'INDEX', property_comment, .is_varchar, true, 'The comment of the index, which COMMENT sets.'},
+	ObjectPropertyType{'SCHEMA', property_comment, .is_varchar, true, 'The comment of the schema, which COMMENT sets.'},
+	ObjectPropertyType{'SEQUENCE', property_comment, .is_varchar, true, 'The comment of the sequence, which COMMENT sets.'},
+	ObjectPropertyType{'TRANSLATION', property_comment, .is_varchar, true, 'The comment of the translation, which COMMENT sets.'},
+	ObjectPropertyType{'VIEW', property_comment, .is_varchar, true, 'The comment of the view, which COMMENT sets.'},
 ]
 
 // object_property_value_type returns the ObjectPropertyValueType of a type.
@@ -92,6 +106,29 @@ fn object_property_value(bytes []u8) ?Value {
 	}
 }
 
+// column_property is the name of the property of a column. A column is not an
+// object of its own in the file, so its properties are with the properties of
+// its table. The name of the column is before the name of the property, such as
+// "X".COMMENT. No property of the table itself starts with a double quote.
+fn column_property(column_name string, property string) string {
+	return '${delimit_identifier(column_name)}.${property}'
+}
+
+// schema_object_key, sequence_object_key and collation_object_key are the keys
+// of the objects that have the definitions of a schema, a sequence and a
+// collation.
+fn schema_object_key(name string) []u8 {
+	return 'S${name}'.bytes()
+}
+
+fn sequence_object_key(name Identifier) []u8 {
+	return 'Q${name.storage_id()}'.bytes()
+}
+
+fn collation_object_key(name Identifier) []u8 {
+	return 'O${name.storage_id()}'.bytes()
+}
+
 // object_property_prefix is the start of the key of each Property Object of
 // the object with the key owner_key (such as a Function Object) and the TID.
 // An older version of vsql does not expire the properties when it drops the
@@ -117,7 +154,7 @@ fn object_property_key(owner_key []u8, tid u64, name string) []u8 {
 }
 
 // object_property_range is the range of the keys of the properties of an
-// object. The name of a property is ASCII, so it is before the octet 0xff.
+// object. The name of a property is UTF-8, which never has the octet 0xff.
 fn object_property_range(owner_key []u8, tid u64) ([]u8, []u8) {
 	start := object_property_prefix(owner_key, tid)
 	mut end := start.clone()
@@ -163,10 +200,147 @@ fn (mut f Storage) expire_object_properties(owner_key []u8, tid u64) ! {
 	}
 }
 
+// expire_column_properties expires the properties of a column that the current
+// transaction drops from the table.
+fn (mut f Storage) expire_column_properties(table Table, column_name string) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	start := object_property_key(table_object_key(table.id), table.tid, column_property(column_name,
+		''))
+	mut end := start.clone()
+	end << u8(0xff)
+	for object in f.read_current_objects(start, end)! {
+		f.btree.expire(object.key, object.tid, f.transaction_id)!
+	}
+}
+
+// move_object_properties keeps the properties of an object when the current
+// transaction replaces the version of the object, such as with ALTER TABLE.
+// old_tid is the TID of the old version. The key of a property has the TID of
+// the object, so each property gets a new key. The value stays as it is in the
+// file, because it can have a type that this version does not know. The caller
+// has the isolation.
+fn (mut f Storage) move_object_properties(owner_key []u8, old_tid u64) ! {
+	if old_tid == f.transaction_id {
+		return
+	}
+
+	start, end := object_property_range(owner_key, old_tid)
+	if f.has_concurrent_objects(start, end)! {
+		return sqlstate_40001('avoiding concurrent write on object property')
+	}
+	for object in f.read_current_objects(start, end)! {
+		f.btree.expire(object.key, object.tid, f.transaction_id)!
+		f.btree.add(new_page_object(object_property_key(owner_key, f.transaction_id,
+			object.key[start.len..].bytestr()), f.transaction_id, 0, object.value))!
+	}
+}
+
+// set_object_property replaces the value of one property of an object that
+// already exists. The property is a character string. An empty value removes
+// the property. Like a row, a ROLLBACK undoes the change.
+fn (mut f Storage) set_object_property(owner_key []u8, tid u64, name string, value string) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// Two transactions cannot change the same property at the same time. Also,
+	// a different transaction cannot replace the object at the same time,
+	// because the property would stay with the old version of the object.
+	key := object_property_key(owner_key, tid, name)
+	if f.has_concurrent_objects(key, key)! || f.has_concurrent_objects(owner_key, owner_key)! {
+		return sqlstate_40001('avoiding concurrent write on object property')
+	}
+
+	for object in f.read_current_objects(key, key)! {
+		f.btree.expire(object.key, object.tid, f.transaction_id)!
+	}
+	if value != '' {
+		f.btree.add(new_page_object(key, f.transaction_id, 0, object_property_bytes(new_varchar_value(value))))!
+	}
+}
+
+// PropertyOwner is an object that can have properties.
+struct PropertyOwner {
+	// object_type is the OBJECT_TYPE of VSQL.OBJECT_PROPERTIES.
+	object_type string
+	// name is the name of the object as SQL (see storage_sql).
+	name string
+	key  []u8
+	tid  u64
+}
+
+// object_owners are the objects in the file that can have properties, except
+// for the tables. They are ordered by the kind of object and then by name.
+fn (f &Storage) object_owners(catalog_name string) ![]PropertyOwner {
+	mut owners := []PropertyOwner{}
+	for object in f.read_visible_objects('H'.bytes(), 'I'.bytes())! {
+		name := new_character_set_from_bytes(object.value, object.tid)!.name
+		owners << PropertyOwner{'CHARACTER SET', name.storage_sql(), object.key, object.tid}
+	}
+	for _, collation in f.collations {
+		owners << PropertyOwner{'COLLATION', collation.name.storage_sql(), collation_object_key(collation.name), collation.tid}
+	}
+	for function in f.all_sql_functions(catalog_name)! {
+		owners << PropertyOwner{'FUNCTION', function.name.storage_sql(), sql_function_object_key(function.name), function.tid}
+	}
+	for _, index in f.all_indexes()! {
+		owners << PropertyOwner{'INDEX', index.name.storage_sql(), index_object_key(index.table_id,
+			index.id), index.tid}
+	}
+	for _, schema in f.schemas {
+		owners << PropertyOwner{'SCHEMA', delimit_identifier(schema.name), schema_object_key(schema.name), schema.tid}
+	}
+	for object in f.read_visible_objects('Q'.bytes(), 'R'.bytes())! {
+		name := new_sequence_from_bytes(object.value, Sequence{}.value_bytes(), object.tid)!.name
+		owners << PropertyOwner{'SEQUENCE', name.storage_sql(), object.key, object.tid}
+	}
+	for object in f.read_visible_objects('U'.bytes(), 'V'.bytes())! {
+		name := new_translation_from_bytes(object.value, object.tid)!.name
+		owners << PropertyOwner{'TRANSLATION', name.storage_sql(), object.key, object.tid}
+	}
+	for _, view in f.all_views()! {
+		owners << PropertyOwner{'VIEW', view.name.storage_sql(), view_object_key(view.name), view.tid}
+	}
+	owners.sort_with_compare(fn (a &PropertyOwner, b &PropertyOwner) int {
+		if a.object_type != b.object_type {
+			return if a.object_type < b.object_type { -1 } else { 1 }
+		}
+
+		return if a.name < b.name { -1 } else { 1 }
+	})
+
+	return owners
+}
+
+// all_object_properties returns the properties of all of the objects, by the
+// start of their keys (see object_property_prefix) and then by name.
+fn (f &Storage) all_object_properties() !map[string]map[string]Value {
+	mut all := map[string]map[string]Value{}
+	for object in f.read_visible_objects('E'.bytes(), 'F'.bytes())! {
+		mut key := new_bytes(object.key[1..])
+		prefix_len := 1 + 2 + int(key.read_u16()) + 8
+		if value := object_property_value(object.value) {
+			// V needs unsafe to add to a map of a map when the values have
+			// pointers.
+			unsafe {
+				all[object.key[..prefix_len].bytestr()][object.key[prefix_len..].bytestr()] = value
+			}
+		}
+	}
+
+	return all
+}
+
 // created_properties are the properties of an object that the statement
 // creates or replaces now. old are the properties of the object that it
 // replaces (empty if there is none). A replace keeps the time that the object
-// was created, if the file has it. Thus, only LAST_ALTERED changes.
+// was created, if the file has it, and the other properties, such as COMMENT.
+// Thus, only LAST_ALTERED changes.
 //
 // The time is the CURRENT_TIMESTAMP of the statement, in the time zone of the
 // SQL-session.
@@ -175,6 +349,7 @@ fn (conn &Connection) created_properties(old map[string]Value) map[string]Value 
 	now := timestamp_value(conn.statement_timestamp.add_seconds(int(zone) * 60), 6, zone)
 
 	return {
+		...old
 		property_created:      old[property_created] or { now }
 		property_last_altered: now
 	}
@@ -198,12 +373,17 @@ fn routine_time_value(properties map[string]Value, name string) Value {
 //
 // OBJECT_PROPERTIES has each property of each object of the catalog:
 //
-// - OBJECT_TYPE is the kind of object, such as FUNCTION.
+// - OBJECT_TYPE is the kind of object, such as FUNCTION. It is COLUMN for a
+//   property of a column (see column_property).
 // - OBJECT_NAME is the name of the object without the catalog, with each part
 //   in double quotes, such as "PUBLIC"."ADD_TWO".
 // - PROPERTY_NAME is the name of the property.
 // - There is one column for each type (see object_property_value_types). Only
 //   the column of the type of the property is not NULL.
+//
+// The tables are first, ordered by name. Each table has the properties of the
+// table, and then of its columns in the order of the columns. The other objects
+// are after the tables (see object_owners).
 //
 // OBJECT_PROPERTY_TYPES has the DATA_TYPE of each property, and VALUE_COLUMN is
 // the column of OBJECT_PROPERTIES that has its value. IS_DUMPED is whether a
@@ -218,23 +398,26 @@ fn register_object_properties_views(mut catalog CatalogConnection) ! {
 		${value_columns}
 	)',
 		vsql_object_properties, fn [c] (mut t VirtualTable) ! {
-			for function in c.storage.all_sql_functions(c.catalog_name)! {
-				name := '${delimit_identifier(function.name.schema_name)}.${delimit_identifier(function.name.entity_name)}'
-				mut properties := function.properties.keys()
-				properties.sort()
-				for property in properties {
-					value := function.properties[property] or { continue }
-					mut row := [new_varchar_value('FUNCTION'), new_varchar_value(name),
-						new_varchar_value(property)]
-					for value_type in object_property_value_types {
-						row << if value.typ.typ == value_type.typ {
-							value
-						} else {
-							new_null_value(value_type.typ)
-						}
-					}
-					t.next_values(row)
+			all := c.storage.all_object_properties()!
+			mut table_names := c.storage.tables.keys()
+			table_names.sort()
+			for table_name in table_names {
+				table := c.storage.table(table_name)
+				prefix := object_property_prefix(table_object_key(table.id), table.tid).bytestr()
+				properties := (all[prefix] or { continue }).clone()
+				name := table.name.storage_sql()
+				next_object_properties(mut t, 'TABLE', name, properties, '')
+				for column in table.columns {
+					column_name := column.name.sub_entity_name
+					next_object_properties(mut t, 'COLUMN', '${name}.${delimit_identifier(column_name)}',
+						properties, column_property(column_name, ''))
 				}
+			}
+			for owner in c.storage.object_owners(c.catalog_name)! {
+				properties := (all[object_property_prefix(owner.key, owner.tid).bytestr()] or {
+					continue
+				}).clone()
+				next_object_properties(mut t, owner.object_type, owner.name, properties, '')
 			}
 			t.done()
 		})!
@@ -257,4 +440,29 @@ fn register_object_properties_views(mut catalog CatalogConnection) ! {
 			}
 			t.done()
 		})!
+}
+
+// next_object_properties adds a row to VSQL.OBJECT_PROPERTIES for each of the
+// properties with a name that starts with column (see column_property), by
+// name. column is empty for the properties of the object itself.
+fn next_object_properties(mut t VirtualTable, object_type string, name string, properties map[string]Value, column string) {
+	mut keys := properties.keys().filter(if column == '' {
+		!it.starts_with('"')
+	} else {
+		it.starts_with(column)
+	})
+	keys.sort()
+	for key in keys {
+		value := properties[key] or { continue }
+		mut row := [new_varchar_value(object_type), new_varchar_value(name),
+			new_varchar_value(key[column.len..])]
+		for value_type in object_property_value_types {
+			row << if value.typ.typ == value_type.typ {
+				value
+			} else {
+				new_null_value(value_type.typ)
+			}
+		}
+		t.next_values(row)
+	}
 }

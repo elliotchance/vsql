@@ -677,6 +677,7 @@ fn test_command_function() {
 		'CREATE SCHEMA s':                       'CREATE SCHEMA 64'
 		'CREATE SEQUENCE s':                     'CREATE SEQUENCE 133'
 		'CREATE INDEX i ON t (x)':               'CREATE INDEX -3'
+		'COMMENT ON TABLE t IS NULL':            'COMMENT -10'
 		'DROP INDEX i':                          'DROP INDEX -4'
 		"SET CATALOG 'c'":                       'SET CATALOG 66'
 		'SET CONSTRAINTS ALL DEFERRED':          'SET CONSTRAINT 68'

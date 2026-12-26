@@ -184,6 +184,7 @@ fn (mut f Storage) delete_translation(translation Translation) ! {
 	}
 
 	f.btree.expire(translation_key(translation.name), translation.tid, f.transaction_id)!
+	f.expire_object_properties(translation_key(translation.name), translation.tid)!
 	f.schema_changed()!
 }
 

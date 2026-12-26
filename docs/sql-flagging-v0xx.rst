@@ -197,6 +197,39 @@ A statement that isn't in the standard, such as ``EXPLAIN``. See
    * - ``V019-01``
      - ``SHOW COSTS`` (see :doc:`show-costs`).
 
+   * - ``V020``
+     - ``COMMENT``.
+
+   * - ``V020-01``
+     - ``COMMENT ON TABLE`` (see :doc:`comment`).
+
+   * - ``V020-02``
+     - ``COMMENT ON COLUMN`` (see :doc:`comment`).
+
+   * - ``V020-03``
+     - ``COMMENT ON VIEW`` (see :doc:`comment`).
+
+   * - ``V020-04``
+     - ``COMMENT ON INDEX`` (see :doc:`comment`).
+
+   * - ``V020-05``
+     - ``COMMENT ON SCHEMA`` (see :doc:`comment`).
+
+   * - ``V020-06``
+     - ``COMMENT ON SEQUENCE`` (see :doc:`comment`).
+
+   * - ``V020-07``
+     - ``COMMENT ON FUNCTION`` (see :doc:`comment`).
+
+   * - ``V020-08``
+     - ``COMMENT ON CHARACTER SET`` (see :doc:`comment`).
+
+   * - ``V020-09``
+     - ``COMMENT ON COLLATION`` (see :doc:`comment`).
+
+   * - ``V020-10``
+     - ``COMMENT ON TRANSLATION`` (see :doc:`comment`).
+
 V001: EXPLAIN
 -------------
 
@@ -721,3 +754,81 @@ V019.
       SHOW COSTS;
 
    ``VSQL.COSTS`` (V604-01) has the same weights.
+
+V020: COMMENT
+-------------
+
+``COMMENT`` sets or removes the comment of an object, such as a table, a
+column or a view (see :doc:`comment`).
+
+**Conformance Rules**
+
+1. Without Feature V020-01, "``COMMENT ON TABLE``", conforming SQL language
+   shall not contain ``COMMENT ON TABLE``.
+
+   .. code-block:: sql
+
+      COMMENT ON TABLE products IS 'The products that we sell';
+
+2. Without Feature V020-02, "``COMMENT ON COLUMN``", conforming SQL language
+   shall not contain ``COMMENT ON COLUMN``.
+
+   .. code-block:: sql
+
+      COMMENT ON COLUMN products.name IS 'The name on the label';
+
+3. Without Feature V020-03, "``COMMENT ON VIEW``", conforming SQL language
+   shall not contain ``COMMENT ON VIEW``.
+
+   .. code-block:: sql
+
+      COMMENT ON VIEW names IS 'The names of the products';
+
+4. Without Feature V020-04, "``COMMENT ON INDEX``", conforming SQL language
+   shall not contain ``COMMENT ON INDEX``.
+
+   .. code-block:: sql
+
+      COMMENT ON INDEX products_name IS 'To find a product by its name';
+
+5. Without Feature V020-05, "``COMMENT ON SCHEMA``", conforming SQL language
+   shall not contain ``COMMENT ON SCHEMA``.
+
+   .. code-block:: sql
+
+      COMMENT ON SCHEMA warehouse IS 'The stock of each warehouse';
+
+6. Without Feature V020-06, "``COMMENT ON SEQUENCE``", conforming SQL language
+   shall not contain ``COMMENT ON SEQUENCE``.
+
+   .. code-block:: sql
+
+      COMMENT ON SEQUENCE order_numbers IS 'The number of the next order';
+
+7. Without Feature V020-07, "``COMMENT ON FUNCTION``", conforming SQL language
+   shall not contain ``COMMENT ON FUNCTION``.
+
+   .. code-block:: sql
+
+      COMMENT ON FUNCTION with_tax IS 'The price with the tax';
+
+8. Without Feature V020-08, "``COMMENT ON CHARACTER SET``", conforming SQL
+   language shall not contain ``COMMENT ON CHARACTER SET``.
+
+   .. code-block:: sql
+
+      COMMENT ON CHARACTER SET latin IS 'The text from the old system';
+
+9. Without Feature V020-09, "``COMMENT ON COLLATION``", conforming SQL language
+   shall not contain ``COMMENT ON COLLATION``.
+
+   .. code-block:: sql
+
+      COMMENT ON COLLATION names_ci IS 'Names, without the case';
+
+10. Without Feature V020-10, "``COMMENT ON TRANSLATION``", conforming SQL
+    language shall not contain ``COMMENT ON TRANSLATION``.
+
+    .. code-block:: sql
+
+       COMMENT ON TRANSLATION upper_latin IS 'To the text of the old system';

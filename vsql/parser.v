@@ -309,7 +309,12 @@ fn (mut p Parser) start() !Stmt {
 			p.disconnect_statement()!
 		}
 		else {
-			return unhandled()
+			// COMMENT is not a key word.
+			if p.pos < p.tokens.len && p.tokens[p.pos].is_word(p.text, 'COMMENT') {
+				p.comment_statement()!
+			} else {
+				return unhandled()
+			}
 		}
 	}
 	// The statement must end here, so a token that is left over is the error.

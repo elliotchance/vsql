@@ -206,7 +206,9 @@ fn (mut f Storage) delete_collation(collation CollationObject) ! {
 		f.end_isolation()
 	}
 
-	f.btree.expire('O${collation.name.storage_id()}'.bytes(), collation.tid, f.transaction_id)!
+	key := collation_object_key(collation.name)
+	f.btree.expire(key, collation.tid, f.transaction_id)!
+	f.expire_object_properties(key, collation.tid)!
 
 	f.save_schema()
 	f.collations.delete(collation.name.storage_id())

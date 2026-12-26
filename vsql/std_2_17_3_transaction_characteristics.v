@@ -319,6 +319,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		AlterTableStatement { 'ALTER TABLE' }
 		CharacterSetDefinition { 'CREATE CHARACTER SET' }
 		CollationDefinition { 'CREATE COLLATION' }
+		CommentStatement { 'COMMENT' }
 		CreateIndexStatement { 'CREATE INDEX' }
 		DeleteStatementPositioned, DeleteStatementSearched { 'DELETE' }
 		DropCharacterSetStatement { 'DROP CHARACTER SET' }

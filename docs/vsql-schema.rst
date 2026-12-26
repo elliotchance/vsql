@@ -55,8 +55,10 @@ Object Properties
 -----------------
 
 A property is a value of an object that is not in the definition of the
-object, such as when a function was created. The file keeps the properties (see
-:doc:`file-format`). ``IS_DUMPED`` shows if a dump also has the property.
+object, such as its comment. The file keeps the
+properties (see :doc:`file-format`). ``IS_DUMPED`` shows if a dump also has the
+property. A dump has the comments as ``COMMENT`` statements (see
+:doc:`comment`).
 
 ``OBJECT_PROPERTY_TYPES`` describes each property that this version of vsql
 has:
@@ -103,7 +105,9 @@ columns are ``NULL``:
     - Description
 
   * - ``OBJECT_TYPE``
-    - The type of the object, such as ``FUNCTION``.
+    - The type of the object: ``TABLE``, ``COLUMN``, ``VIEW``, ``INDEX``,
+      ``SCHEMA``, ``SEQUENCE``, ``FUNCTION``, ``CHARACTER SET``, ``COLLATION`` or
+      ``TRANSLATION``.
 
   * - ``OBJECT_NAME``
     - The name of the object without the catalog. Each part is in double

@@ -8,27 +8,31 @@ module libvsql
 // A base table is a 'TABLE' and a view of the INFORMATION_SCHEMA is a 'SYSTEM
 // TABLE'. vsql does not have other views. INFORMATION_SCHEMA.TABLES does not
 // describe the virtual tables that the V API registers, so Tables does not
-// return them. There are no temporary tables (General Rules, 7.c.iii), and
-// REMARKS is the null value (General Rules, 7.d), which is
-// implementation-defined.
+// return them. There are no temporary tables (General Rules, 7.c.iii).
+//
+// REMARKS is implementation-defined (General Rules, 7.d). It is the comment of
+// the table (see VSQL.OBJECT_PROPERTIES), or the null value. A comment that is longer
+// than 254 characters is truncated.
 
 // tables_query is TABLES_QUERY (General Rules 5 to 7).
-const tables_query = "(SELECT
+const tables_query = '(SELECT
 		CAST(TABLE_CATALOG AS VARCHAR(128)) AS TABLE_CAT,
 		CAST(TABLE_SCHEMA AS VARCHAR(128)) AS TABLE_SCHEM,
 		CAST(TABLE_NAME AS VARCHAR(128)) AS TABLE_NAME,
 		CAST(CASE
-			WHEN TABLE_TYPE = 'BASE TABLE' THEN 'TABLE'
-			WHEN TABLE_SCHEMA = 'INFORMATION_SCHEMA' THEN 'SYSTEM TABLE'
+			WHEN TABLE_TYPE = \'BASE TABLE\' THEN \'TABLE\'
+			WHEN TABLE_SCHEMA = \'INFORMATION_SCHEMA\' THEN \'SYSTEM TABLE\'
 			ELSE TABLE_TYPE
 		END AS VARCHAR(254)) AS TABLE_TYPE,
-		CAST(NULL AS VARCHAR(254)) AS REMARKS,
+		CAST((SELECT SUBSTRING(P.CHARACTER_VALUE FROM 1 FOR 254) FROM VSQL.OBJECT_PROPERTIES AS P
+			WHERE P.PROPERTY_NAME = \'COMMENT\' AND P.OBJECT_TYPE = \'TABLE\' AND P.OBJECT_NAME = \'"\' || REPLACE(T.TABLE_SCHEMA, \'"\', \'""\')
+			|| \'"."\' || REPLACE(T.TABLE_NAME, \'"\', \'""\') || \'"\') AS VARCHAR(254)) AS REMARKS,
 		CAST(SELF_REFERENCING_COLUMN_NAME AS VARCHAR(128)) AS SELF_REF_COLUMN,
 		CAST(REFERENCE_GENERATION AS VARCHAR(254)) AS REF_GENERATION,
 		CAST(USER_DEFINED_TYPE_CATALOG AS VARCHAR(128)) AS UDT_CAT,
 		CAST(USER_DEFINED_TYPE_SCHEMA AS VARCHAR(128)) AS UDT_SCHEM,
 		CAST(USER_DEFINED_TYPE_NAME AS VARCHAR(128)) AS UDT_NAME
-	FROM INFORMATION_SCHEMA.TABLES) AS TABLES_QUERY"
+	FROM INFORMATION_SCHEMA.TABLES AS T) AS TABLES_QUERY'
 
 @[export: 'SQLTables']
 fn sql_tables(statement_handle SQLInteger, catalog_name &char, name_length1 i16, schema_name &char, name_length2 i16, table_name &char, name_length3 i16, table_type &char, name_length4 i16) i16 {

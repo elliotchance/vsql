@@ -164,6 +164,7 @@ fn (mut f Storage) delete_character_set(character_set CharacterSet) ! {
 	}
 
 	f.btree.expire(character_set_key(character_set.name), character_set.tid, f.transaction_id)!
+	f.expire_object_properties(character_set_key(character_set.name), character_set.tid)!
 	f.schema_changed()!
 }
 

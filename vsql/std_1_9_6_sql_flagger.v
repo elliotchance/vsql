@@ -113,6 +113,18 @@ import arrays
 // V019: SHOW COSTS.
 // - V019-01: SHOW COSTS.
 //
+// V020: COMMENT.
+// - V020-01: COMMENT ON TABLE.
+// - V020-02: COMMENT ON COLUMN.
+// - V020-03: COMMENT ON VIEW.
+// - V020-04: COMMENT ON INDEX.
+// - V020-05: COMMENT ON SCHEMA.
+// - V020-06: COMMENT ON SEQUENCE.
+// - V020-07: COMMENT ON FUNCTION.
+// - V020-08: COMMENT ON CHARACTER SET.
+// - V020-09: COMMENT ON COLLATION.
+// - V020-10: COMMENT ON TRANSLATION.
+//
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
 //
@@ -545,6 +557,16 @@ const vsql_show_optimizations = 'V016-01'
 const vsql_set_optimizations = 'V017-01'
 const vsql_set_costs = 'V018-01'
 const vsql_show_costs = 'V019-01'
+const vsql_comment_on_table = 'V020-01'
+const vsql_comment_on_column = 'V020-02'
+const vsql_comment_on_view = 'V020-03'
+const vsql_comment_on_index = 'V020-04'
+const vsql_comment_on_schema = 'V020-05'
+const vsql_comment_on_sequence = 'V020-06'
+const vsql_comment_on_function = 'V020-07'
+const vsql_comment_on_character_set = 'V020-08'
+const vsql_comment_on_collation = 'V020-09'
+const vsql_comment_on_translation = 'V020-10'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'

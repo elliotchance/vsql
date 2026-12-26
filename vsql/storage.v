@@ -1036,6 +1036,7 @@ fn (mut f Storage) update_table(definition Table) ! {
 	f.use_character_sets(table.bytes().bytestr())!
 	f.btree.update(new_page_object(table_object_key(table.id), f.transaction_id, 0,
 		table.bytes()))!
+	f.move_object_properties(table_object_key(table.id), old.tid)!
 
 	f.save_schema()
 	f.tables[table.name.storage_id()] = table
@@ -1193,10 +1194,11 @@ fn (mut f Storage) update_sequence(old_sequence Sequence, new_sequence Sequence)
 	}
 
 	mut canonical_name := new_sequence.name.storage_id()
-	definition_key := 'Q${canonical_name}'.bytes()
+	definition_key := sequence_object_key(new_sequence.name)
 
 	new_obj := new_page_object(definition_key, f.transaction_id, 0, new_sequence.definition_bytes())
 	f.btree.update(new_obj)!
+	f.move_object_properties(definition_key, old_sequence.tid)!
 
 	// A new value (such as from RESTART) is a new version, so a ROLLBACK
 	// undoes it.
@@ -1311,6 +1313,7 @@ fn (mut f Storage) delete_table(table_name string, tid u64) ! {
 		f.delete_identity(table_id)!
 	}
 	f.delete_statistics(table_id)!
+	f.expire_object_properties(table_object_key(table_id), tid)!
 
 	// vsql expires the rows like a DELETE, so it removes them when the
 	// transaction ends.
@@ -1333,7 +1336,8 @@ fn (mut f Storage) delete_schema(schema_name string, tid u64) ! {
 		f.end_isolation()
 	}
 
-	f.btree.expire('S${schema_name}'.bytes(), tid, f.transaction_id)!
+	f.btree.expire(schema_object_key(schema_name), tid, f.transaction_id)!
+	f.expire_object_properties(schema_object_key(schema_name), tid)!
 
 	f.save_schema()
 	f.schemas.delete(schema_name)
@@ -1347,7 +1351,8 @@ fn (mut f Storage) delete_sequence(name Identifier, tid u64) ! {
 	}
 
 	value_obj := f.sequence_value_object(name.storage_id())!
-	f.btree.expire('Q${name.storage_id()}'.bytes(), tid, f.transaction_id)!
+	f.btree.expire(sequence_object_key(name), tid, f.transaction_id)!
+	f.expire_object_properties(sequence_object_key(name), tid)!
 	f.btree.expire(value_obj.key, value_obj.tid, f.transaction_id)!
 }
 

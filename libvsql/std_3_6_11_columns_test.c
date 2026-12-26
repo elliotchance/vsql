@@ -37,6 +37,20 @@ UTEST_F(db, 6_11_columns) {
 }
 
 /* The names are patterns. */
+/* REMARKS is the comment of the column (see COMMENT), or NULL. */
+UTEST_F(db, 6_11_columns_remarks) {
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT, y INT)"),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "COMMENT ON COLUMN t.y IS 'Why'"),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "COMMENT ON TABLE t IS 'Table'"),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLColumns(utest_fixture->stmt, NULL, 0, NULL, 0, (SQLCHAR *)"T",
+                       SQL_NTS, NULL, 0),
+            SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 12), "NULL,Why");
+}
+
 UTEST_F(db, 6_11_columns_pattern) {
   ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (a_b INT, axb INT)"),
             SQL_SUCCESS);

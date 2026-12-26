@@ -68,6 +68,7 @@ fn new_cursor_specification(query QueryExpression, updatability UpdatabilityClau
 // visible through the cursor, and vsql does not disallow a change.
 //
 // ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 4
+// ISO/IEC 9075-2:2023, 14.10, <truncate table statement>, General Rules, 4 and 6
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 4
 // ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 4
 struct Cursor {

@@ -100,4 +100,5 @@ See Also
 - :doc:`cursors`
 - :doc:`declare-cursor`
 - :doc:`insert`
+- :doc:`truncate-table`
 - :doc:`update`

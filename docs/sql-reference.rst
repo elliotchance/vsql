@@ -89,6 +89,7 @@ the page of a related statement:
    show-tables.rst
    show-views.rst
    start-transaction.rst
+   truncate-table.rst
    update.rst
    vacuum.rst
    values.rst

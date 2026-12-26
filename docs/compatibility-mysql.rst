@@ -1,3 +1,5 @@
+.. vernacular: checked
+
 MySQL Functions
 ===============
 
@@ -5,19 +7,19 @@ MySQL Functions
    :local:
    :depth: 1
 
-How to write the functions you know from MySQL 8.4 (LTS) in vsql. Every
-built-in function of MySQL is here, in the same categories as the MySQL
-reference manual, and each one can be linked to by its name, such as
+This page tells how to write the functions of MySQL 8.4 (LTS) in vsql. It has
+every built-in function of MySQL, in the same categories as the MySQL
+reference manual. You can link to each function by its name, such as
 ``compatibility-mysql.html#ifnull``. Operators, such as ``DIV``, ``LIKE`` and
-``->>``, aren't listed. Functions that have no equivalent in vsql are listed
-too, so you can tell that they haven't been missed.
+``->>``, are not on the page. The functions that have no equivalent in vsql
+are on the page too, so you know that they are not missing.
 
 Moving from MySQL
 -----------------
 
-Each function shows the MySQL call with the names of its arguments, and below
-it the same statement in vsql with each argument as a comment where its value
-goes. An example follows, with its result in vsql:
+Each function shows the MySQL call with the names of its arguments. Below it
+is the same statement in vsql, with each argument as a comment where its value
+goes. Then an example shows its result in vsql:
 
 .. code-block:: sql
 
@@ -28,47 +30,76 @@ goes. An example follows, with its result in vsql:
   -- COL1: none
 
 When an optional argument changes the statement, each form has its own
-statement and example. MySQL gives the same result for each example, apart
-from how it's shown (see the notes after an example when it's more than that).
+statement and example. MySQL gives the same result for each example, but it
+can show it differently. When there is a different result, the text after the
+example tells you.
 
-There are a few other differences to watch for:
+These are the other differences:
 
-- vsql doesn't convert between text and numbers by itself, so ``'1' + 2`` is
-  an error rather than 3. Use ``CAST('1' AS INTEGER) + 2``. The same goes for
-  dates: ``'2024-03-15'`` is text, so write ``DATE '2024-03-15'`` or
-  ``CAST('2024-03-15' AS DATE)``.
-- Dividing two integers gives an integer, so ``7 / 2`` is 3 rather than 3.5000
-  (it's MySQL's ``7 DIV 2``). Write ``7 / 2.0`` or ``7 / 2e0`` to keep the
-  fraction.
-- A ``DOUBLE PRECISION`` result is shown with 12 significant digits and an
-  exponent, so ``SQRT(2)`` is ``1.414213562373e0`` where MySQL shows
-  ``1.4142135623730951``.
-- Text is in single quotes (``'Apple'``). Double quotes are always for names
-  of tables and columns, as with the ``ANSI_QUOTES`` mode of MySQL. Names that
-  aren't quoted are upper case, which is why the results show ``COL1`` and
-  ``NAME``.
-- ``||`` joins text, as with the ``PIPES_AS_CONCAT`` mode of MySQL, rather
-  than being ``OR``.
-- Comparing text is case sensitive, so ``'abc' = 'ABC'`` is ``FALSE`` (in
-  MySQL it's 1 with the default collation). Compare ``UPPER()`` of both sides
-  to ignore the case.
-- ``TRUE`` and ``FALSE`` are a ``BOOLEAN``, not the numbers 1 and 0, and a
-  comparison such as ``ISNULL()`` gives a ``BOOLEAN``. Use
-  ``CASE WHEN ... THEN 1 ELSE 0 END`` for a number.
-- A bare ``NULL`` has no type, so it often has to be cast, such as
-  ``CAST(NULL AS VARCHAR(10))``. Most functions return ``NULL`` when an
-  argument is ``NULL``, as in MySQL.
-- Where MySQL returns ``NULL`` (with a warning) for an argument that's out of
-  range, vsql returns an error: dividing by zero is a ``22012`` error, and
-  ``SQRT(-1)`` and ``LN(0)`` are errors too. Text that isn't a number, such as
-  ``CAST('abc' AS INTEGER)``, is a ``22018`` error rather than 0 (see
-  :doc:`sqlstate`).
-- There's no ``INTERVAL`` or date arithmetic, so many of the date and time
-  functions have no equivalent. ``EXTRACT`` takes a part of a date or time,
-  such as its year or day of the week, and ``MAKE_TIME`` builds a time from its
-  parts.
-- vsql has no window functions (``OVER``). A subquery for each row gives the
-  same result for many of them (see `Window Functions`_).
+.. list-table::
+  :header-rows: 1
+
+  * - MySQL
+    - vsql
+
+  * - Text and numbers change into each other automatically, so ``'1' + 2``
+      is 3.
+    - ``'1' + 2`` is an error. Use ``CAST('1' AS INTEGER) + 2``.
+
+  * - ``'2024-03-15'`` can be a date.
+    - ``'2024-03-15'`` is text. Write ``DATE '2024-03-15'`` or
+      ``CAST('2024-03-15' AS DATE)``.
+
+  * - ``7 / 2`` is 3.5000.
+    - ``7 / 2`` is 3, the same as ``7 DIV 2``. Write ``7 / 2.0`` or
+      ``7 / 2e0`` to keep the fraction.
+
+  * - ``SQRT(2)`` is ``1.4142135623730951``.
+    - ``SQRT(2)`` is ``1.414213562373e0``. A ``DOUBLE PRECISION`` shows 12
+      significant digits and an exponent.
+
+  * - Double quotes can be around text.
+    - Double quotes are always around the names of tables and columns, the
+      same as the ``ANSI_QUOTES`` mode of MySQL. Text is in single quotes
+      (``'Apple'``).
+
+  * - Names keep their case.
+    - Names without quotes are upper case. Thus, the results show ``COL1``
+      and ``NAME``.
+
+  * - ``||`` is ``OR``.
+    - ``||`` joins text, the same as the ``PIPES_AS_CONCAT`` mode of MySQL.
+
+  * - ``'abc' = 'ABC'`` is 1 with the default collation.
+    - ``'abc' = 'ABC'`` is ``FALSE``. Compare ``UPPER()`` of the two sides to
+      ignore the case.
+
+  * - ``TRUE``, ``FALSE`` and a comparison such as ``ISNULL()`` are the
+      numbers 1 and 0.
+    - They are a ``BOOLEAN``. Use ``CASE WHEN ... THEN 1 ELSE 0 END`` for a
+      number.
+
+  * - ``NULL`` can be anywhere.
+    - A ``NULL`` without a type must often have a cast, such as
+      ``CAST(NULL AS VARCHAR(10))``. Most functions return ``NULL`` when an
+      argument is ``NULL``, the same as MySQL.
+
+  * - An argument out of range gives ``NULL`` and a warning.
+    - An argument out of range is an error. Division by zero is a ``22012``
+      error, and ``SQRT(-1)`` and ``LN(0)`` are errors too (see
+      :doc:`sqlstate`).
+
+  * - ``CAST('abc' AS SIGNED)`` is 0.
+    - ``CAST('abc' AS INTEGER)`` is a ``22018`` error.
+
+  * - There are window functions (``OVER``).
+    - There are no window functions. For many of them, a subquery for each
+      row gives the same result (see `Window Functions`_).
+
+For date and time arithmetic, add or subtract an ``INTERVAL``, such as
+``DATE '2024-03-15' + INTERVAL '1' DAY`` (see `DATE_ADD`_). ``EXTRACT`` gets
+a part of a date or time, such as its year or day of the week. ``MAKE_DATE``
+and ``MAKE_TIME`` make a value from its parts.
 
 Example Tables
 --------------
@@ -81,7 +112,7 @@ The examples that need a table use this one, which is the same as on
   CREATE TABLE products (sku VARCHAR(10), name VARCHAR(20), price DECIMAL(10, 2), qty INTEGER);
   INSERT INTO products VALUES ('A1', 'Apple', 1.50, 10), ('B2', 'Banana', 0.25, 40), ('C3', 'Cherry', 4.00, 5), ('D4', 'Date', 3.00, NULL);
 
-It's the same in MySQL.
+It is the same in MySQL.
 
 Comparison Functions
 --------------------
@@ -89,7 +120,7 @@ Comparison Functions
 COALESCE
 ^^^^^^^^
 
-Returns the first of its arguments that isn't ``NULL``.
+Returns the first of its arguments that is not ``NULL``.
 
 .. code-block:: sql
 
@@ -166,7 +197,7 @@ Flow Control Functions
 IF
 ^^^
 
-Returns one of two values, depending on whether a condition is true.
+Returns one of two values. The condition selects the value.
 
 .. code-block:: sql
 
@@ -312,13 +343,18 @@ Rounds a number up to a whole number.
 CONV
 ^^^^
 
-.. code-block:: text
-
-  CONV(N, from_base, to_base)
-
 Converts a number written in one base, from 2 to 36, into another base.
 
-No equivalent.
+.. code-block:: sql
+
+  -- CONV(N, from_base, to_base)
+  VALUES INTEGER_TO_BASE(BASE_TO_INTEGER(/*N*/, /*from_base*/), /*to_base*/);
+  -- CONV('a', 16, 2)
+  VALUES INTEGER_TO_BASE(BASE_TO_INTEGER('a', 16), 2);
+  -- COL1: 1010
+
+``N`` is a string. A negative number keeps its sign. MySQL changes it to an
+unsigned 64-bit number. See :doc:`functions-number-base`.
 
 COS
 ^^^
@@ -541,7 +577,7 @@ Returns a random number from 0 up to, but not including, 1.
   VALUES RANDOM() < 1;
   -- COL1: TRUE
 
-There's no seed, so ``RAND(N)`` has no equivalent.
+There is no seed, so ``RAND(N)`` has no equivalent.
 
 ROUND
 ^^^^^
@@ -619,7 +655,7 @@ Returns the tangent of an angle in radians.
 TRUNCATE
 ^^^^^^^^
 
-Cuts a number down to a number of decimal places, without rounding.
+Cuts a number down to a number of decimal places. It does not round the number.
 
 .. code-block:: sql
 
@@ -635,35 +671,55 @@ Date and Time Functions
 ADDDATE
 ^^^^^^^
 
-.. code-block:: text
-
-  ADDDATE(date, INTERVAL expr unit)
-
 Adds an interval, or a number of days, to a date.
 
-No equivalent.
+.. code-block:: sql
+
+  -- ADDDATE(date, INTERVAL expr unit)
+  VALUES /*date*/ + INTERVAL '/*expr*/' /*unit*/;
+  -- ADDDATE('2008-01-02', INTERVAL 31 DAY)
+  VALUES DATE '2008-01-02' + INTERVAL '31' DAY;
+  -- COL1: 2008-02-02
+
+  -- ADDDATE(date, days)
+  VALUES /*date*/ + /*days*/ * INTERVAL '1' DAY;
+  -- ADDDATE('2008-01-02', 31)
+  VALUES DATE '2008-01-02' + 31 * INTERVAL '1' DAY;
+  -- COL1: 2008-02-02
+
+See `DATE_ADD`_.
 
 ADDTIME
 ^^^^^^^
 
-.. code-block:: text
-
-  ADDTIME(expr1, expr2)
-
 Adds a time to a time or to a date and time.
 
-No equivalent.
+.. code-block:: sql
+
+  -- ADDTIME(expr1, expr2)
+  VALUES /*expr1*/ + (/*expr2*/ - TIME '00:00:00');
+  -- ADDTIME('2007-12-31 12:00:00', '12:00:00')
+  VALUES TIMESTAMP '2007-12-31 12:00:00' + (TIME '12:00:00' - TIME '00:00:00');
+  -- COL1: 2008-01-01T00:00:00
+
+The subtraction makes the time into an interval. An interval literal is the
+same, such as ``INTERVAL '12:00:00' HOUR TO SECOND``.
 
 CONVERT_TZ
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  CONVERT_TZ(dt, from_tz, to_tz)
-
 Converts a date and time from one time zone to another.
 
-No equivalent.
+.. code-block:: sql
+
+  -- CONVERT_TZ(dt, from_tz, to_tz)
+  VALUES CAST(CAST(/*dt*/ || /*from_tz*/ AS TIMESTAMP(0) WITH TIME ZONE) AT TIME ZONE INTERVAL /*to_tz*/ HOUR TO MINUTE AS TIMESTAMP(0));
+  -- CONVERT_TZ('2004-01-01 12:00:00', '+00:00', '+10:00')
+  VALUES CAST(CAST('2004-01-01 12:00:00' || '+00:00' AS TIMESTAMP(0) WITH TIME ZONE) AT TIME ZONE INTERVAL '+10:00' HOUR TO MINUTE AS TIMESTAMP(0));
+  -- COL1: 2004-01-01T22:00:00
+
+A time zone is an offset, such as ``'+10:00'``. vsql has no named time zones,
+such as ``'MET'``.
 
 CURDATE
 ^^^^^^^
@@ -709,7 +765,7 @@ Returns the current time.
   -- COL1: TRUE
 
 vsql's ``CURRENT_TIME`` includes the time zone, so ``LOCALTIME`` is the one
-that's the same as MySQL's.
+that is the same as MySQL's.
 
 CURRENT_TIMESTAMP
 ^^^^^^^^^^^^^^^^^
@@ -725,8 +781,8 @@ Returns the current date and time.
   -- COL1: TRUE
 
 vsql's ``CURRENT_TIMESTAMP`` includes the time zone, so ``LOCALTIMESTAMP`` is
-the one that's the same as MySQL's. The ``(0)`` leaves out the fractions of a
-second, as MySQL does unless it's given a precision.
+the one that is the same as MySQL's. The ``(0)`` leaves out the fractions of a
+second, as MySQL does unless it is given a precision.
 
 CURTIME
 ^^^^^^^
@@ -773,13 +829,27 @@ The cast to ``DATE`` leaves out the time, as MySQL does.
 DATE_ADD
 ^^^^^^^^
 
-.. code-block:: text
-
-  DATE_ADD(date, INTERVAL expr unit)
-
 Adds an interval to a date or a date and time.
 
-No equivalent.
+.. code-block:: sql
+
+  -- DATE_ADD(date, INTERVAL expr unit)
+  VALUES /*date*/ + INTERVAL '/*expr*/' /*unit*/;
+  -- DATE_ADD('2007-12-31 23:59:59', INTERVAL 1 SECOND)
+  VALUES TIMESTAMP '2007-12-31 23:59:59' + INTERVAL '1' SECOND;
+  -- COL1: 2008-01-01T00:00:00.000000
+
+The value of an interval literal is a string. For a number in a column,
+multiply an interval, such as ``qty * INTERVAL '1' DAY``. See
+:doc:`dates-times`.
+
+The units are ``YEAR``, ``MONTH``, ``DAY``, ``HOUR``, ``MINUTE`` and
+``SECOND``. A unit of two parts, such as ``DAY_SECOND``, is ``DAY TO SECOND``,
+such as ``INTERVAL '1 01:01:01' DAY TO SECOND``. ``WEEK`` is 7 days, and
+``QUARTER`` is 3 months.
+
+A day that is not in the month, such as February 30, is an error. MySQL uses
+the last day of the month.
 
 DATE_FORMAT
 ^^^^^^^^^^^
@@ -794,20 +864,50 @@ Formats a date as text, following a pattern of format specifiers.
   VALUES CAST(TIMESTAMP '2024-03-15 10:30:00' AS VARCHAR(16) FORMAT 'YYYY-MM-DD HH24:MI');
   -- COL1: 2024-03-15 10:30
 
-To round a date down to the start of a month (``DATE_FORMAT(d, '%Y-%m-01')``) or another unit, use ``DATE_TRUNC('month', d)``, which keeps the type of the value.
+To round a date down to the start of a month (``DATE_FORMAT(d, '%Y-%m-01')``)
+or a different unit, use ``DATE_TRUNC('month', d)``. It keeps the type of the
+value.
 
-The format is the SQL standard's ``FORMAT`` (see :doc:`dates-times`), where ``%Y`` is ``YYYY``, ``%y`` is ``YY``, ``%m`` is ``MM``, ``%d`` is ``DD``, ``%j`` is ``DDD``, ``%H`` is ``HH24``, ``%h`` is ``HH12``, ``%i`` is ``MI``, ``%s`` is ``SS``, ``%f`` is ``FF6`` and ``%p`` is ``A.M.``. There are no names of months or days.
+The format is the ``FORMAT`` of the SQL standard (see :doc:`dates-times`). These
+are the format specifiers of MySQL in it:
+
+.. list-table::
+  :header-rows: 1
+
+  * - MySQL
+    - vsql
+
+  * - ``%Y``, ``%y``
+    - ``YYYY``, ``YY``
+
+  * - ``%m``, ``%d``, ``%j``
+    - ``MM``, ``DD``, ``DDD``
+
+  * - ``%H``, ``%h``
+    - ``HH24``, ``HH12``
+
+  * - ``%i``, ``%s``, ``%f``
+    - ``MI``, ``SS``, ``FF6``
+
+  * - ``%p``
+    - ``A.M.``
+
+There are no names of months or days.
 
 DATE_SUB
 ^^^^^^^^
 
-.. code-block:: text
-
-  DATE_SUB(date, INTERVAL expr unit)
-
 Subtracts an interval from a date or a date and time.
 
-No equivalent.
+.. code-block:: sql
+
+  -- DATE_SUB(date, INTERVAL expr unit)
+  VALUES /*date*/ - INTERVAL '/*expr*/' /*unit*/;
+  -- DATE_SUB('2008-01-02', INTERVAL 31 DAY)
+  VALUES DATE '2008-01-02' - INTERVAL '31' DAY;
+  -- COL1: 2007-12-02
+
+See `DATE_ADD`_.
 
 DAY
 ^^^
@@ -891,7 +991,7 @@ The value must be a ``DATE``, ``TIME`` or ``TIMESTAMP``, not text, and it must
 have the part: a ``DATE`` has no ``HOUR``. Some units differ:
 
 - ``WEEK`` in MySQL counts weeks that start on a Sunday, as `WEEK`_ does. In
-  vsql it's the ISO 8601 week, as `WEEKOFYEAR`_ is.
+  vsql it is the ISO 8601 week, as `WEEKOFYEAR`_ is.
 - ``SECOND`` keeps the fraction of a second in vsql, MySQL leaves it out.
   ``MICROSECOND`` is written as in `MICROSECOND`_.
 - The units made of two parts, such as ``YEAR_MONTH`` or ``DAY_SECOND``, have
@@ -900,13 +1000,17 @@ have the part: a ``DATE`` has no ``HOUR``. Some units differ:
 FROM_DAYS
 ^^^^^^^^^
 
-.. code-block:: text
-
-  FROM_DAYS(N)
-
 Returns the date that is a number of days after year 0.
 
-No equivalent.
+.. code-block:: sql
+
+  -- FROM_DAYS(N)
+  VALUES DATE '1970-01-01' + (/*N*/ - 719528) * INTERVAL '1' DAY;
+  -- FROM_DAYS(730669)
+  VALUES DATE '1970-01-01' + (730669 - 719528) * INTERVAL '1' DAY;
+  -- COL1: 2000-07-03
+
+See `TO_DAYS`_ for 719528.
 
 FROM_UNIXTIME
 ^^^^^^^^^^^^^
@@ -927,8 +1031,8 @@ Converts a number of seconds since 1970-01-01 00:00:00 UTC into a date and time.
 
 The result is a ``TIMESTAMP WITH TIME ZONE`` at UTC, rather than in the time
 zone of the session (use ``AT LOCAL`` for that). A negative number is before
-1970, rather than NULL. The format argument has no equivalent, but the result
-can be formatted with ``CAST(... AS VARCHAR(30) FORMAT ...)``.
+1970, not NULL. The format argument has no equivalent, but
+``CAST(... AS VARCHAR(30) FORMAT ...)`` can format the result.
 
 GET_FORMAT
 ^^^^^^^^^^
@@ -954,7 +1058,7 @@ Returns the hour of a time.
   VALUES EXTRACT(HOUR FROM TIME '10:05:03');
   -- COL1: 10
 
-A MySQL ``TIME`` can be more than 24 hours, a vsql one can't.
+A MySQL ``TIME`` can be more than 24 hours, a vsql one cannot.
 
 LAST_DAY
 ^^^^^^^^
@@ -973,7 +1077,7 @@ Returns the last day of the month of a date.
   VALUES LAST_DAY(DATE '2003-02-05');
   -- COL1: 2003-02-28
 
-A string that isn't a valid date is an error, rather than NULL.
+A string that is not a valid date is an error, rather than NULL.
 
 LOCALTIME
 ^^^^^^^^^
@@ -1007,13 +1111,15 @@ Returns the current date and time.
 MAKEDATE
 ^^^^^^^^
 
-.. code-block:: text
-
-  MAKEDATE(year, dayofyear)
-
 Builds a date from a year and a day of the year.
 
-No equivalent.
+.. code-block:: sql
+
+  -- MAKEDATE(year, dayofyear)
+  VALUES MAKE_DATE(/*year*/, 1, 1) + (/*dayofyear*/ - 1) * INTERVAL '1' DAY;
+  -- MAKEDATE(2011, 32)
+  VALUES MAKE_DATE(2011, 1, 1) + (32 - 1) * INTERVAL '1' DAY;
+  -- COL1: 2011-02-01
 
 MAKETIME
 ^^^^^^^^
@@ -1028,9 +1134,9 @@ Builds a time from an hour, a minute and a second.
   VALUES MAKE_TIME(12, 15, 30);
   -- COL1: 12:15:30.000000
 
-The result is a ``TIME(6)``, so it always has 6 decimal places of seconds;
-cast it to ``TIME(0)`` to leave them out. The hour must be from 0 to 23, and a
-minute or second out of range is an error, rather than ``NULL`` in MySQL.
+The result is a ``TIME(6)``, so it always has 6 decimal places of seconds.
+Cast it to ``TIME(0)`` to remove them. The hour must be from 0 to 23. A minute
+or second out of range is an error, where MySQL returns ``NULL``.
 
 MICROSECOND
 ^^^^^^^^^^^
@@ -1096,7 +1202,7 @@ Returns the current date and time.
   -- COL1: TRUE
 
 vsql's ``NOW()`` is a different function: it includes the time zone and it
-reads the clock each time it's called (see `SYSDATE`_). ``LOCALTIMESTAMP`` is
+reads the clock each time it is called (see `SYSDATE`_). ``LOCALTIMESTAMP`` is
 the time the statement started, as MySQL's ``NOW()`` is. For ``NOW(fsp)``,
 write ``LOCALTIMESTAMP(fsp)``.
 
@@ -1115,7 +1221,7 @@ Adds a number of months to a period written as a number ``YYYYMM``.
   -- COL1: 202402
 
 This counts the months since year 0, adds ``N`` and turns them back into
-``YYYYMM``. MySQL also takes a two-digit year (``YYMM``), which this doesn't.
+``YYYYMM``. MySQL also takes a two-digit year (``YYMM``), which this does not.
 
 PERIOD_DIFF
 ^^^^^^^^^^^
@@ -1187,29 +1293,44 @@ Reads a date, a time or both from text, following a pattern of format specifiers
   VALUES CAST('15/03/2024 10:30' AS TIMESTAMP(0) FORMAT 'DD/MM/YYYY HH24:MI');
   -- COL1: 2024-03-15T10:30:00
 
-The type (``DATE``, ``TIME`` or ``TIMESTAMP``) is part of the cast, rather than depending on the format. The format is the SQL standard's ``FORMAT`` (see :doc:`dates-times`), where ``%Y`` is ``YYYY``, ``%y`` is ``YY``, ``%m`` is ``MM``, ``%d`` is ``DD``, ``%j`` is ``DDD``, ``%H`` is ``HH24``, ``%h`` is ``HH12``, ``%i`` is ``MI``, ``%s`` is ``SS``, ``%f`` is ``FF6`` and ``%p`` is ``A.M.``. There are no names of months or days.
+The type (``DATE``, ``TIME`` or ``TIMESTAMP``) is part of the cast. It does not
+come from the format. See `DATE_FORMAT`_ for the format.
 
 SUBDATE
 ^^^^^^^
 
-.. code-block:: text
-
-  SUBDATE(date, INTERVAL expr unit)
-
 Subtracts an interval, or a number of days, from a date.
 
-No equivalent.
+.. code-block:: sql
+
+  -- SUBDATE(date, INTERVAL expr unit)
+  VALUES /*date*/ - INTERVAL '/*expr*/' /*unit*/;
+  -- SUBDATE('2008-01-02', INTERVAL 31 DAY)
+  VALUES DATE '2008-01-02' - INTERVAL '31' DAY;
+  -- COL1: 2007-12-02
+
+  -- SUBDATE(date, days)
+  VALUES /*date*/ - /*days*/ * INTERVAL '1' DAY;
+  -- SUBDATE('2008-01-02', 31)
+  VALUES DATE '2008-01-02' - 31 * INTERVAL '1' DAY;
+  -- COL1: 2007-12-02
+
+See `DATE_ADD`_.
 
 SUBTIME
 ^^^^^^^
 
-.. code-block:: text
-
-  SUBTIME(expr1, expr2)
-
 Subtracts a time from a time or from a date and time.
 
-No equivalent.
+.. code-block:: sql
+
+  -- SUBTIME(expr1, expr2)
+  VALUES /*expr1*/ - (/*expr2*/ - TIME '00:00:00');
+  -- SUBTIME('2008-01-01 00:00:00', '12:00:00')
+  VALUES TIMESTAMP '2008-01-01 00:00:00' - (TIME '12:00:00' - TIME '00:00:00');
+  -- COL1: 2007-12-31T12:00:00
+
+See `ADDTIME`_.
 
 SYSDATE
 ^^^^^^^
@@ -1224,7 +1345,7 @@ Returns the date and time at the moment the function runs.
   VALUES CAST(NOW() AS TIMESTAMP(0)) > TIMESTAMP '2020-01-01 00:00:00';
   -- COL1: TRUE
 
-vsql's ``NOW()`` reads the clock each time it's called, like MySQL's
+vsql's ``NOW()`` reads the clock each time it is called, like MySQL's
 ``SYSDATE()``, but it includes the time zone, which the cast leaves out.
 
 TIME
@@ -1243,13 +1364,18 @@ Returns the time part of a date and time.
 TIMEDIFF
 ^^^^^^^^
 
-.. code-block:: text
-
-  TIMEDIFF(expr1, expr2)
-
 Returns the time between two times, or two dates and times.
 
-No equivalent.
+.. code-block:: sql
+
+  -- TIMEDIFF(expr1, expr2)
+  VALUES (/*expr1*/ - /*expr2*/) HOUR(3) TO SECOND(0);
+  -- TIMEDIFF('2008-12-31 23:59:59', '2008-12-30 01:01:01')
+  VALUES (TIMESTAMP '2008-12-31 23:59:59' - TIMESTAMP '2008-12-30 01:01:01') HOUR(3) TO SECOND(0);
+  -- COL1: 46:58:58
+
+The result is an interval. ``HOUR(3)`` lets it have up to 999 hours, and
+``SECOND(0)`` leaves out the fraction of a second.
 
 TIMESTAMP
 ^^^^^^^^^
@@ -1264,30 +1390,46 @@ Turns a date, or text, into a date and time.
   VALUES CAST(DATE '2024-03-15' AS TIMESTAMP(0));
   -- COL1: 2024-03-15T00:00:00
 
-A ``TIMESTAMP`` is shown with a ``T`` between the date and the time. There's
-no equivalent of ``TIMESTAMP(expr1, expr2)``, which adds a time to it.
+A ``TIMESTAMP`` shows a ``T`` between the date and the time. For
+``TIMESTAMP(expr1, expr2)``, which adds a time to it, see `ADDTIME`_.
 
 TIMESTAMPADD
 ^^^^^^^^^^^^
 
-.. code-block:: text
-
-  TIMESTAMPADD(unit, interval, datetime_expr)
-
 Adds a number of units, such as days or hours, to a date and time.
 
-No equivalent.
+.. code-block:: sql
+
+  -- TIMESTAMPADD(unit, interval, datetime_expr)
+  VALUES /*datetime_expr*/ + /*interval*/ * INTERVAL '1' /*unit*/;
+  -- TIMESTAMPADD(MINUTE, 1, '2003-01-02')
+  VALUES TIMESTAMP '2003-01-02 00:00:00' + 1 * INTERVAL '1' MINUTE;
+  -- COL1: 2003-01-02T00:01:00
+
+See `DATE_ADD`_ for the units.
 
 TIMESTAMPDIFF
 ^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  TIMESTAMPDIFF(unit, datetime_expr1, datetime_expr2)
-
 Counts the whole units, such as days or months, between two dates and times.
 
-No equivalent.
+.. code-block:: sql
+
+  -- TIMESTAMPDIFF(unit, datetime_expr1, datetime_expr2)
+  VALUES CAST((/*datetime_expr2*/ - /*datetime_expr1*/) /*unit*/(8) AS BIGINT);
+  -- TIMESTAMPDIFF(MINUTE, '2003-02-01', '2003-05-01 12:05:55')
+  VALUES CAST((TIMESTAMP '2003-05-01 12:05:55' - TIMESTAMP '2003-02-01 00:00:00') MINUTE(8) AS BIGINT);
+  -- COL1: 128885
+
+  -- TIMESTAMPDIFF(MONTH, datetime_expr1, datetime_expr2)
+  VALUES EXTRACT(YEAR FROM AGE(/*datetime_expr2*/, /*datetime_expr1*/)) * 12 + EXTRACT(MONTH FROM AGE(/*datetime_expr2*/, /*datetime_expr1*/));
+  -- TIMESTAMPDIFF(MONTH, '2003-02-01', '2003-05-01')
+  VALUES EXTRACT(YEAR FROM AGE(TIMESTAMP '2003-05-01 00:00:00', TIMESTAMP '2003-02-01 00:00:00')) * 12 + EXTRACT(MONTH FROM AGE(TIMESTAMP '2003-05-01 00:00:00', TIMESTAMP '2003-02-01 00:00:00'));
+  -- COL1: 3
+
+The first form is for ``DAY``, ``HOUR``, ``MINUTE`` and ``SECOND``. The
+second form is for months, and ``AGE`` gives the years and months (see
+:ref:`AGE <functions-date-and-time:AGE>`).
 
 TIME_FORMAT
 ^^^^^^^^^^^
@@ -1302,7 +1444,8 @@ Formats a time as text, following a pattern of format specifiers.
   VALUES CAST(TIME '22:23:00' AS VARCHAR(10) FORMAT 'HH12:MI A.M.');
   -- COL1: 10:23 P.M.
 
-The format is the SQL standard's ``FORMAT`` (see :doc:`dates-times`), where ``%Y`` is ``YYYY``, ``%y`` is ``YY``, ``%m`` is ``MM``, ``%d`` is ``DD``, ``%j`` is ``DDD``, ``%H`` is ``HH24``, ``%h`` is ``HH12``, ``%i`` is ``MI``, ``%s`` is ``SS``, ``%f`` is ``FF6`` and ``%p`` is ``A.M.``. There are no names of months or days. An hour over 23 can't be formatted, since a ``TIME`` is a time of day.
+See `DATE_FORMAT`_ for the format. A ``TIME`` is a time of day, so it cannot
+have an hour more than 23.
 
 TIME_TO_SEC
 ^^^^^^^^^^^
@@ -1373,42 +1516,52 @@ Returns the number of seconds since 1970-01-01 00:00:00 UTC, now or at a date an
   VALUES EXTRACT(EPOCH FROM TIMESTAMP '2024-03-05 10:20:30');
   -- COL1: 1709634030
 
-MySQL reads a date and time in the time zone of the session, but vsql takes a
-``DATE`` or ``TIMESTAMP`` to be UTC, so they're the same only when the session
-is in UTC. Give a ``TIMESTAMP WITH TIME ZONE`` for any other time zone.
+MySQL reads a date and time in the time zone of the session. vsql reads a
+``DATE`` or ``TIMESTAMP`` in UTC. Thus, they are the same only when the session
+is in UTC. For a different time zone, give a ``TIMESTAMP WITH TIME ZONE``.
 
 UTC_DATE
 ^^^^^^^^
 
-.. code-block:: text
-
-  UTC_DATE()
-
 Returns the current date in UTC.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UTC_DATE()
+  VALUES CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '+00:00' HOUR TO MINUTE AS DATE);
+  -- UTC_DATE() > '2020-01-01'
+  VALUES CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '+00:00' HOUR TO MINUTE AS DATE) > DATE '2020-01-01';
+  -- COL1: TRUE
 
 UTC_TIME
 ^^^^^^^^
 
-.. code-block:: text
-
-  UTC_TIME([fsp])
-
 Returns the current time in UTC.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UTC_TIME()
+  VALUES CAST(CURRENT_TIMESTAMP(0) AT TIME ZONE INTERVAL '+00:00' HOUR TO MINUTE AS TIME(0));
+  -- UTC_TIME() >= '00:00:00'
+  VALUES CAST(CURRENT_TIMESTAMP(0) AT TIME ZONE INTERVAL '+00:00' HOUR TO MINUTE AS TIME(0)) >= TIME '00:00:00';
+  -- COL1: TRUE
+
+For ``UTC_TIME(fsp)``, write ``CURRENT_TIMESTAMP(fsp)`` and ``TIME(fsp)``.
 
 UTC_TIMESTAMP
 ^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  UTC_TIMESTAMP([fsp])
-
 Returns the current date and time in UTC.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UTC_TIMESTAMP()
+  VALUES CAST(CURRENT_TIMESTAMP(0) AT TIME ZONE INTERVAL '+00:00' HOUR TO MINUTE AS TIMESTAMP(0));
+  -- UTC_TIMESTAMP() > '2020-01-01 00:00:00'
+  VALUES CAST(CURRENT_TIMESTAMP(0) AT TIME ZONE INTERVAL '+00:00' HOUR TO MINUTE AS TIMESTAMP(0)) > TIMESTAMP '2020-01-01 00:00:00';
+  -- COL1: TRUE
+
+For ``UTC_TIMESTAMP(fsp)``, write ``CURRENT_TIMESTAMP(fsp)`` and ``TIMESTAMP(fsp)``.
 
 WEEK
 ^^^^
@@ -1431,10 +1584,10 @@ Returns the week number of a date, counted in one of several ways.
   VALUES EXTRACT(WEEK FROM DATE '2027-01-01');
   -- COL1: 53
 
-Without a mode, MySQL uses ``default_week_format``, which is 0: weeks start on
-a Sunday, and the days before the first Sunday of the year are in week 0. That
-is what the first statement counts, from the day of the year and the day of
-the week. Mode 3 is the ISO 8601 week, which is vsql's ``WEEK``. The other
+Without a mode, MySQL uses ``default_week_format``, which is 0. In mode 0, a
+week starts on a Sunday, and the days before the first Sunday of the year are
+in week 0. The first statement counts these weeks from the day of the year and
+the day of the week. Mode 3 is the ISO 8601 week, which is vsql's ``WEEK``. The other
 modes have no equivalent.
 
 WEEKDAY
@@ -1514,18 +1667,22 @@ Returns the code of the first character of a string.
 
 ``UNICODE`` returns the code point of the character, where MySQL returns its
 first byte, so they differ for characters past 127 (``ASCII('é')`` is 195,
-``UNICODE('é')`` is 233). An empty string is ``NULL`` rather than 0.
+``UNICODE('é')`` is 233).
 
 BIN
 ^^^
 
-.. code-block:: text
-
-  BIN(N)
-
 Returns a number written in binary, as a string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- BIN(N)
+  VALUES INTEGER_TO_BASE(/*N*/, 2);
+  -- BIN(12)
+  VALUES INTEGER_TO_BASE(12, 2);
+  -- COL1: 1100
+
+See `CONV`_ for a negative number.
 
 BIT_LENGTH
 ^^^^^^^^^^
@@ -1595,16 +1752,16 @@ Joins strings together.
   VALUES CONCAT('My', 'S', 'QL');
   -- COL1: MySQL
 
-Unlike MySQL, a ``NULL`` is left out rather than making the result ``NULL``.
-Use ``||`` (``'My' || 'S' || 'QL'``) for a result that's ``NULL`` if any of
+A ``NULL`` is ignored. In MySQL, the result is ``NULL``.
+Use ``||`` (``'My' || 'S' || 'QL'``) for a result that is ``NULL`` if any of
 them is. A number must be cast to text first, such as
 ``CAST(14.3 AS VARCHAR(10))``.
 
 CONCAT_WS
 ^^^^^^^^^
 
-Joins strings together with a separator between them, skipping the ones that
-are ``NULL``.
+Joins strings together with a separator between them. It ignores the ones
+that are ``NULL``.
 
 .. code-block:: sql
 
@@ -1636,14 +1793,14 @@ EXPORT_SET
 
   EXPORT_SET(bits, on, off[, separator[, number_of_bits]])
 
-Returns a string with one word for each bit of a number, one word for the bits that are set and another for the bits that aren't.
+Returns a string with one word for each bit of a number. The word for a bit that is set is different from the word for a bit that is not set.
 
 No equivalent.
 
 FIELD
 ^^^^^
 
-Returns the position of a string in a list, or 0 if it's not there.
+Returns the position of a string in a list, or 0 if it is not there.
 
 .. code-block:: sql
 
@@ -1658,7 +1815,7 @@ Add a ``WHEN`` for each string of the list.
 FIND_IN_SET
 ^^^^^^^^^^^
 
-Returns the position of a string in a list separated by commas, or 0 if it's
+Returns the position of a string in a list separated by commas, or 0 if it is
 not there.
 
 .. code-block:: sql
@@ -1686,24 +1843,40 @@ No equivalent.
 FROM_BASE64
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  FROM_BASE64(str)
-
 Decodes a base-64 string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- FROM_BASE64(str)
+  VALUES BINARY_TO_TEXT(BASE64_TO_BINARY(/*str*/));
+  -- FROM_BASE64('YWJj')
+  VALUES BINARY_TO_TEXT(BASE64_TO_BINARY('YWJj'));
+  -- COL1: abc
+
+``BASE64_TO_BINARY`` returns the bytes, and ``BINARY_TO_TEXT`` reads them as
+UTF-8.
 
 HEX
 ^^^
 
-.. code-block:: text
-
-  HEX(str)
-
 Returns a number, or each byte of a string, written in hexadecimal.
 
-No equivalent.
+.. code-block:: sql
+
+  -- HEX(N)
+  VALUES INTEGER_TO_HEX(/*N*/);
+  -- HEX(255)
+  VALUES INTEGER_TO_HEX(255);
+  -- COL1: FF
+
+  -- HEX(str)
+  VALUES BINARY_TO_HEX(TEXT_TO_BINARY(/*str*/));
+  -- HEX('abc')
+  VALUES BINARY_TO_HEX(TEXT_TO_BINARY('abc'));
+  -- COL1: 616263
+
+For a binary string, leave out ``TEXT_TO_BINARY``. See
+:ref:`BINARY_TO_HEX <functions-encoding:BINARY_TO_HEX>`.
 
 INSERT
 ^^^^^^
@@ -1776,19 +1949,21 @@ Returns the length of a string in bytes.
   -- COL1: 6
 
 Use ``CHAR_LENGTH`` (or ``LENGTH``) for the number of characters. vsql's
-``LENGTH`` counts characters, not bytes, like ``CHAR_LENGTH``, so it can't be
-used for MySQL's ``LENGTH``.
+``LENGTH`` counts characters, not bytes, the same as ``CHAR_LENGTH``. Thus, it
+is not the same as MySQL's ``LENGTH``.
 
 LOAD_FILE
 ^^^^^^^^^
 
-.. code-block:: text
-
-  LOAD_FILE(file_name)
-
 Reads a file on the server and returns its contents.
 
-No equivalent.
+.. code-block:: sql
+
+  -- LOAD_FILE(file_name)
+  VALUES READ_FILE(/*file_name*/);
+
+The file must be UTF-8 text in a directory that vsql can read. See
+:ref:`READ_FILE <functions-file:READ_FILE>`.
 
 LOCATE
 ^^^^^^
@@ -1877,13 +2052,17 @@ Returns part of a string, from a position and for a length.
 OCT
 ^^^
 
-.. code-block:: text
-
-  OCT(N)
-
 Returns a number written in octal, as a string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- OCT(N)
+  VALUES INTEGER_TO_BASE(/*N*/, 8);
+  -- OCT(12)
+  VALUES INTEGER_TO_BASE(12, 8);
+  -- COL1: 14
+
+See `CONV`_ for a negative number.
 
 OCTET_LENGTH
 ^^^^^^^^^^^^
@@ -1931,8 +2110,8 @@ Returns the position of the first time a substring appears in a string, or 0.
 QUOTE
 ^^^^^
 
-Puts a string in single quotes, escaping the characters that need it, so it
-can be used in a statement.
+Puts a string in single quotes and escapes the characters that need it. Then
+you can use it in a statement.
 
 .. code-block:: sql
 
@@ -1942,8 +2121,8 @@ can be used in a statement.
   VALUES QUOTE('Don''t!');
   -- COL1: 'Don''t!'
 
-vsql's ``QUOTE`` makes a literal for vsql, so it doubles the quote rather than
-escaping it with a backslash, and doesn't escape backslashes or control
+vsql's ``QUOTE`` makes a literal for vsql. Thus, it doubles the quote (MySQL
+puts a backslash before it). It does not escape backslashes or control
 characters. Like MySQL, a ``NULL`` is the word ``NULL`` (without quotes). It
 also works for numbers, dates and the other types.
 
@@ -1981,7 +2160,7 @@ Tells whether a string matches a pattern.
 ``SIMILAR TO`` has to match the whole string, so put ``%`` around a pattern
 that can match anywhere. It has ``|``, ``*``, ``+``, ``?``, ``{m,n}``,
 ``()`` and ``[]`` as regular expressions do, but ``_`` and ``%`` in place of
-``.`` and ``.*``, and no ``^``, ``$`` or ``\d``. There's no ``match_type``: it's
+``.`` and ``.*``, and no ``^``, ``$`` or ``\d``. There is no ``match_type``: it is
 always case sensitive.
 
 REGEXP_REPLACE
@@ -2016,7 +2195,7 @@ Returns the part of a string that matches a pattern.
   -- COL1: 123
 
 vsql uses XQuery regular expressions rather than ICU, which are mostly the same
-for simple patterns. The result is ``NULL`` when there's no match, as in MySQL.
+for simple patterns. The result is ``NULL`` when there is no match, as in MySQL.
 vsql is case-sensitive unless the flags have ``i``, and the ``n`` match type is
 the ``s`` flag.
 
@@ -2113,7 +2292,7 @@ Returns a code for how a word sounds in English, so that words that sound alike 
   VALUES SOUNDEX('Hello');
   -- COL1: H400
 
-The code of vsql is always 4 characters, where MySQL doesn't cut a longer code,
+The code of vsql is always 4 characters, where MySQL does not cut a longer code,
 such as ``Q36324`` for ``Quadratically`` (``Q363`` in vsql). MySQL also drops
 the vowels before it joins letters with the same code, so a few names have a
 different code, such as ``Tymczak`` (``T522`` in vsql).
@@ -2134,7 +2313,7 @@ Returns a number of spaces.
 STRCMP
 ^^^^^^
 
-Compares two strings, giving -1, 0 or 1.
+Compares two strings. The result is -1, 0 or 1.
 
 .. code-block:: sql
 
@@ -2144,7 +2323,7 @@ Compares two strings, giving -1, 0 or 1.
   VALUES CASE WHEN 'text' < 'text2' THEN -1 WHEN 'text' > 'text2' THEN 1 ELSE 0 END;
   -- COL1: -1
 
-The comparison is case sensitive in vsql, so ``'a'`` and ``'A'`` aren't equal.
+The comparison is case sensitive in vsql, so ``'a'`` and ``'A'`` are not equal.
 
 SUBSTR
 ^^^^^^
@@ -2228,13 +2407,18 @@ together with the delimiter.
 TO_BASE64
 ^^^^^^^^^
 
-.. code-block:: text
-
-  TO_BASE64(str)
-
 Encodes a string as base 64.
 
-No equivalent.
+.. code-block:: sql
+
+  -- TO_BASE64(str)
+  VALUES BINARY_TO_BASE64(TEXT_TO_BINARY(/*str*/));
+  -- TO_BASE64('abc')
+  VALUES BINARY_TO_BASE64(TEXT_TO_BINARY('abc'));
+  -- COL1: YWJj
+
+For a binary string, leave out ``TEXT_TO_BINARY``. See
+:ref:`BINARY_TO_BASE64 <functions-encoding:BINARY_TO_BASE64>`.
 
 TRIM
 ^^^^
@@ -2255,7 +2439,7 @@ Removes spaces, or another string, from the start and end of a string.
   VALUES TRIM(LEADING 'x' FROM 'xxxbarxxx');
   -- COL1: barxxx
 
-In vsql, ``remstr`` must be one character (otherwise it's a ``22027`` error),
+In vsql, ``remstr`` must be one character (otherwise it is a ``22027`` error),
 where MySQL removes a longer ``remstr`` as a whole, as many times as it
 appears.
 
@@ -2275,13 +2459,19 @@ Converts a string to upper case.
 UNHEX
 ^^^^^
 
-.. code-block:: text
-
-  UNHEX(str)
-
 Turns pairs of hexadecimal digits into the bytes they stand for.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UNHEX(str)
+  VALUES BINARY_TO_TEXT(HEX_TO_BINARY(/*str*/));
+  -- UNHEX('4D7953514C')
+  VALUES BINARY_TO_TEXT(HEX_TO_BINARY('4D7953514C'));
+  -- COL1: MySQL
+
+``HEX_TO_BINARY`` returns the bytes, and ``BINARY_TO_TEXT`` reads them as
+UTF-8. A character that is not a hexadecimal digit is an error, where MySQL
+returns ``NULL``.
 
 UPPER
 ^^^^^
@@ -2339,9 +2529,10 @@ Converts a value to another type.
 
 The names of some types are different: ``SIGNED`` is ``BIGINT``, ``CHAR(N)``
 is ``VARCHAR(N)``, ``DATETIME`` is ``TIMESTAMP``, ``DOUBLE`` is
-``DOUBLE PRECISION`` and ``FLOAT`` is ``REAL``. There's no ``UNSIGNED``,
-``BINARY``, ``JSON`` or ``YEAR``. A decimal cast to an integer drops the
-fraction (``CAST(12.5 AS BIGINT)`` is 12), where MySQL rounds it to 13.
+``DOUBLE PRECISION`` and ``FLOAT`` is ``REAL``. There is no ``UNSIGNED``,
+``BINARY`` or ``YEAR``. For ``CAST(expr AS JSON)``, use ``JSON(expr)`` (see
+:doc:`json`). A decimal cast to an integer drops the fraction
+(``CAST(12.5 AS BIGINT)`` is 12), where MySQL rounds it to 13.
 
 CONVERT
 ^^^^^^^
@@ -2427,13 +2618,15 @@ No equivalent.
 COMPRESS
 ^^^^^^^^
 
-.. code-block:: text
-
-  COMPRESS(string_to_compress)
-
 Compresses a string with zlib, returning a binary string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- COMPRESS(string_to_compress)
+  VALUES COMPRESS(TEXT_TO_BINARY(/*string_to_compress*/));
+
+The bytes are not the same as in MySQL, so MySQL cannot decompress them. See
+:ref:`COMPRESS <functions-compression:COMPRESS>`.
 
 MD5
 ^^^
@@ -2459,8 +2652,8 @@ Returns a binary string of random bytes from a cryptographically secure generato
   VALUES OCTET_LENGTH(RANDOM_BINARY(16));
   -- COL1: 16
 
-MySQL's ``RANDOM_BYTES`` needs a length from 1 to 1024, and vsql's
-``RANDOM_BINARY`` allows 0 up to the maximum length of a ``BINARY VARYING``.
+MySQL's ``RANDOM_BYTES`` needs a length from 1 to 1024. vsql's
+``RANDOM_BINARY`` accepts 0 up to the maximum length of a ``BINARY VARYING``.
 
 SHA
 ^^^
@@ -2520,24 +2713,30 @@ No equivalent.
 UNCOMPRESS
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  UNCOMPRESS(string_to_uncompress)
-
 Decompresses a string compressed with COMPRESS.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UNCOMPRESS(string_to_uncompress)
+  VALUES BINARY_TO_TEXT(DECOMPRESS(/*string_to_uncompress*/));
+  -- UNCOMPRESS(COMPRESS('any string'))
+  VALUES BINARY_TO_TEXT(DECOMPRESS(COMPRESS(TEXT_TO_BINARY('any string'))));
+  -- COL1: any string
+
+Only for bytes from the ``COMPRESS`` of vsql (see `COMPRESS`_).
 
 UNCOMPRESSED_LENGTH
 ^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  UNCOMPRESSED_LENGTH(compressed_string)
-
 Returns the length that a string compressed with COMPRESS had before it was compressed.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UNCOMPRESSED_LENGTH(compressed_string)
+  VALUES OCTET_LENGTH(DECOMPRESS(/*compressed_string*/));
+  -- UNCOMPRESSED_LENGTH(COMPRESS('any string'))
+  VALUES OCTET_LENGTH(DECOMPRESS(COMPRESS(TEXT_TO_BINARY('any string'))));
+  -- COL1: 10
 
 VALIDATE_PASSWORD_STRENGTH
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2701,7 +2900,7 @@ Returns the name of the current database.
   VALUES CURRENT_SCHEMA;
   -- COL1: PUBLIC
 
-A database in MySQL is a schema in vsql, which is ``PUBLIC`` unless it's been
+A database in MySQL is a schema in vsql, which is ``PUBLIC`` unless it is been
 changed with :doc:`set-schema`. MySQL returns ``NULL`` when no database has
 been chosen.
 
@@ -2736,14 +2935,18 @@ Returns the first AUTO_INCREMENT value that the last INSERT generated.
 
   -- LAST_INSERT_ID()
   VALUES LASTVAL();
+  -- CREATE TABLE orders (id INT AUTO_INCREMENT PRIMARY KEY, sku VARCHAR(10));
+  -- INSERT INTO orders (sku) VALUES ('A1');
   -- SELECT LAST_INSERT_ID();
+  CREATE TABLE orders (id INTEGER GENERATED BY DEFAULT AS IDENTITY, sku VARCHAR(10));
+  INSERT INTO orders (sku) VALUES ('A1');
   VALUES LASTVAL();
   -- COL1: 1
 
 An ``AUTO_INCREMENT`` column is an identity column in vsql (see
 :doc:`create-table`). ``LASTVAL`` is the last value of the session (see
 :ref:`LASTVAL <functions-sequences:LASTVAL>`), which is the last row an
-``INSERT`` of many rows added, rather than the first. There's no equivalent of
+``INSERT`` of many rows added, rather than the first. There is no equivalent of
 ``LAST_INSERT_ID(expr)``.
 
 ROLES_GRAPHML
@@ -2772,7 +2975,7 @@ Returns how many rows the last statement changed.
   -- msg: UPDATE 2
   -- COL1: 2
 
-See :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`. It's 0 after a query,
+See :ref:`ROW_COUNT <functions-diagnostics:ROW_COUNT>`. It is 0 after a query,
 where MySQL has -1.
 
 SCHEMA
@@ -2832,7 +3035,8 @@ VERSION
 
 Returns the version of the MySQL server.
 
-No equivalent.
+No equivalent. ``BUILD_VERSION()`` returns the version of vsql (see
+:ref:`BUILD_VERSION <functions-build:BUILD_VERSION>`).
 
 VERSION_WITH_UPDATE
 ^^^^^^^^^^^^^^^^^^^
@@ -2921,7 +3125,7 @@ MBRDisjoint
 
   MBRDisjoint(g1, g2)
 
-Tells whether the bounding rectangles of two geometries don't meet.
+Tells whether the bounding rectangles of two geometries do not meet.
 
 No equivalent.
 
@@ -3185,7 +3389,7 @@ ST_Difference
 
   ST_Difference(g1, g2)
 
-Returns the part of one geometry that isn't in another.
+Returns the part of one geometry that is not in another.
 
 No equivalent.
 
@@ -3988,7 +4192,7 @@ ST_SymDifference
 
   ST_SymDifference(g1, g2)
 
-Returns the parts of two geometries that aren't in both.
+Returns the parts of two geometries that are not in both.
 
 No equivalent.
 
@@ -4032,7 +4236,7 @@ ST_Validate
 
   ST_Validate(g)
 
-Returns a geometry if it's valid, or NULL.
+Returns a geometry if it is valid, or NULL.
 
 No equivalent.
 
@@ -4072,16 +4276,27 @@ No equivalent.
 JSON Functions
 --------------
 
+vsql has a ``JSON`` type and the SQL/JSON functions of the SQL standard (see
+:doc:`json` and :doc:`functions-json`). A path in vsql starts with ``lax`` or
+``strict``, such as ``'lax $.a'`` for the MySQL path ``'$.a'``. The SQL/JSON
+functions take a JSON text or a ``JSON`` value. There are no functions that
+change a JSON value, such as ``JSON_SET``.
+
 JSON_ARRAY
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_ARRAY([val[, val] ...])
-
 Builds a JSON array from values.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_ARRAY([val[, val] ...])
+  VALUES JSON_ARRAY(/*val*/, ... NULL ON NULL);
+  -- JSON_ARRAY(1, 'abc', NULL, TRUE)
+  VALUES JSON_ARRAY(1, 'abc', CAST(NULL AS INTEGER), TRUE NULL ON NULL);
+  -- COL1: [1,"abc",null,true]
+
+Without ``NULL ON NULL``, ``JSON_ARRAY`` leaves out a ``NULL``. See
+:ref:`JSON_ARRAY <functions-json:JSON_ARRAY>`.
 
 JSON_ARRAY_APPEND
 ^^^^^^^^^^^^^^^^^
@@ -4119,13 +4334,19 @@ No equivalent.
 JSON_CONTAINS_PATH
 ^^^^^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_CONTAINS_PATH(json_doc, one_or_all, path[, path] ...)
-
 Tells whether a JSON document has data at one, or all, of some paths.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_CONTAINS_PATH(json_doc, 'one', path)
+  VALUES JSON_EXISTS(/*json_doc*/, 'lax /*path*/');
+  -- JSON_CONTAINS_PATH('{"a": 1, "b": {"c": 2}}', 'one', '$.b.c')
+  VALUES JSON_EXISTS('{"a": 1, "b": {"c": 2}}', 'lax $.b.c');
+  -- COL1: TRUE
+
+For more than one path, join a ``JSON_EXISTS`` for each path with ``OR``
+(for ``'one'``) or ``AND`` (for ``'all'``). See
+:ref:`JSON_EXISTS <functions-json:JSON_EXISTS>`.
 
 JSON_DEPTH
 ^^^^^^^^^^
@@ -4141,13 +4362,20 @@ No equivalent.
 JSON_EXTRACT
 ^^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_EXTRACT(json_doc, path[, path] ...)
-
 Returns the data at paths of a JSON document.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_EXTRACT(json_doc, path)
+  VALUES JSON_QUERY(/*json_doc*/, 'lax /*path*/');
+  -- JSON_EXTRACT('{"id": 14, "name": "Aztalan"}', '$.name')
+  VALUES JSON_QUERY('{"id": 14, "name": "Aztalan"}', 'lax $.name');
+  -- COL1: "Aztalan"
+
+With more than one path, MySQL returns an array. For that, use one
+``JSON_QUERY`` for each path in a ``JSON_ARRAY``. ``JSON_VALUE`` returns a
+scalar without its quotes (see `JSON_VALUE`_). See
+:ref:`JSON_QUERY <functions-json:JSON_QUERY>`.
 
 JSON_INSERT
 ^^^^^^^^^^^
@@ -4156,31 +4384,48 @@ JSON_INSERT
 
   JSON_INSERT(json_doc, path, val[, path, val] ...)
 
-Adds values at paths of a JSON document where there's nothing yet.
+Adds values at paths of a JSON document where there is nothing yet.
 
 No equivalent.
 
 JSON_KEYS
 ^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_KEYS(json_doc[, path])
-
 Returns the keys of a JSON object as an array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_KEYS(json_doc)
+  VALUES JSON_QUERY(/*json_doc*/, 'lax $.keyvalue().key' WITH ARRAY WRAPPER);
+  -- JSON_KEYS('{"a": 1, "b": {"c": 30}}')
+  VALUES JSON_QUERY('{"a": 1, "b": {"c": 30}}', 'lax $.keyvalue().key' WITH ARRAY WRAPPER);
+  -- COL1: ["a","b"]
+
+For a path, put it before ``.keyvalue()``, such as
+``'lax $.b.keyvalue().key'``.
 
 JSON_LENGTH
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_LENGTH(json_doc[, path])
-
 Counts the elements of a JSON array or the members of a JSON object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_LENGTH(json_doc)
+  VALUES JSON_VALUE(/*json_doc*/, 'lax $.size()' RETURNING INTEGER);
+  -- JSON_LENGTH('[1, 2, {"a": 3}]')
+  VALUES JSON_VALUE('[1, 2, {"a": 3}]', 'lax $.size()' RETURNING INTEGER);
+  -- COL1: 3
+
+  -- JSON_LENGTH(json_doc) (for an object)
+  VALUES JSON_VALUE(JSON_QUERY(/*json_doc*/, 'lax $.keyvalue()' WITH ARRAY WRAPPER), 'lax $.size()' RETURNING INTEGER);
+  -- JSON_LENGTH('{"a": 1, "b": 2}')
+  VALUES JSON_VALUE(JSON_QUERY('{"a": 1, "b": 2}', 'lax $.keyvalue()' WITH ARRAY WRAPPER), 'lax $.size()' RETURNING INTEGER);
+  -- COL1: 2
+
+For a path, put it before ``.size()`` (or ``.keyvalue()``), such as
+``'lax $.a.size()'``. ``size()`` of an object is 1, so the second form puts
+the members of the object in an array.
 
 JSON_MERGE
 ^^^^^^^^^^
@@ -4218,13 +4463,17 @@ No equivalent.
 JSON_OBJECT
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_OBJECT([key, val[, key, val] ...])
-
 Builds a JSON object from keys and values.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_OBJECT([key, val[, key, val] ...])
+  VALUES JSON_OBJECT(/*key*/ VALUE /*val*/, ...);
+  -- JSON_OBJECT('id', 87, 'name', 'carrot')
+  VALUES JSON_OBJECT('id' VALUE 87, 'name' VALUE 'carrot');
+  -- COL1: {"id":87,"name":"carrot"}
+
+See :ref:`JSON_OBJECT <functions-json:JSON_OBJECT>`.
 
 JSON_OVERLAPS
 ^^^^^^^^^^^^^
@@ -4251,13 +4500,17 @@ No equivalent.
 JSON_QUOTE
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_QUOTE(string)
-
 Puts a string in double quotes and escapes it, as a JSON string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_QUOTE(string)
+  VALUES JSON_SCALAR(/*string*/);
+  -- JSON_QUOTE('[1, 2, 3]')
+  VALUES JSON_SCALAR('[1, 2, 3]');
+  -- COL1: "[1, 2, 3]"
+
+The result is a ``JSON`` value (see :doc:`json`).
 
 JSON_REMOVE
 ^^^^^^^^^^^
@@ -4343,64 +4596,88 @@ JSON_STORAGE_SIZE
 
   JSON_STORAGE_SIZE(json_val)
 
-Returns how many bytes a JSON document takes when it's stored.
+Returns how many bytes a JSON document takes when it is stored.
 
 No equivalent.
 
 JSON_TABLE
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_TABLE(expr, path COLUMNS (column_list)) [AS] alias
-
 Turns the data of a JSON document into the rows and columns of a table.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_TABLE(expr, path COLUMNS (column_list)) AS alias
+  SELECT * FROM JSON_TABLE(/*expr*/, 'lax /*path*/' COLUMNS (/*column_list*/)) AS /*alias*/;
+  -- SELECT * FROM JSON_TABLE('[{"a": "3"}, {"a": 2}, {"b": 1}]', '$[*]' COLUMNS (a INT PATH '$.a')) AS t
+  SELECT * FROM JSON_TABLE('[{"a": "3"}, {"a": 2}, {"b": 1}]', 'lax $[*]' COLUMNS (a INTEGER PATH 'lax $.a')) AS t;
+  -- A: 3
+  -- A: 2
+  -- A: NULL
+
+Each path of a column also starts with ``lax`` or ``strict``. See
+:ref:`JSON_TABLE <functions-json:JSON_TABLE>`.
 
 JSON_TYPE
 ^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_TYPE(json_val)
-
 Returns the type of a JSON value, such as OBJECT or INTEGER.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_TYPE(json_val)
+  VALUES JSON_VALUE(/*json_val*/, 'lax $.type()');
+  -- JSON_TYPE('[1, 2]')
+  VALUES JSON_VALUE('[1, 2]', 'lax $.type()');
+  -- COL1: array
+
+The types are ``object``, ``array``, ``string``, ``number``, ``boolean`` and
+``null``. MySQL has upper case names, and ``INTEGER``, ``DOUBLE`` and
+``DECIMAL`` for a number.
 
 JSON_UNQUOTE
 ^^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_UNQUOTE(json_val)
-
 Removes the double quotes, and the escapes, of a JSON string.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_UNQUOTE(json_val)
+  VALUES JSON_VALUE(/*json_val*/, 'lax $');
+  -- JSON_UNQUOTE('"abc"')
+  VALUES JSON_VALUE('"abc"', 'lax $');
+  -- COL1: abc
 
 JSON_VALID
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_VALID(val)
-
 Tells whether a value is valid JSON.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_VALID(val)
+  VALUES /*val*/ IS JSON;
+  -- JSON_VALID('{"a": 1}')
+  VALUES '{"a": 1}' IS JSON;
+  -- COL1: TRUE
+
+The result is a ``BOOLEAN``, not 1 or 0. See :ref:`json:IS JSON`.
 
 JSON_VALUE
 ^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_VALUE(json_doc, path [RETURNING type] [on_empty] [on_error])
-
 Returns the scalar at a path of a JSON document, as a SQL type.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_VALUE(json_doc, path RETURNING type)
+  VALUES JSON_VALUE(/*json_doc*/, 'lax /*path*/' RETURNING /*type*/);
+  -- JSON_VALUE('{"item": "shoes", "price": "49.95"}', '$.price' RETURNING DECIMAL(4, 2))
+  VALUES JSON_VALUE('{"item": "shoes", "price": "49.95"}', 'lax $.price' RETURNING DECIMAL(4, 2));
+  -- COL1: 49.95
+
+``ON EMPTY`` and ``ON ERROR`` are the same. See
+:ref:`JSON_VALUE <functions-json:JSON_VALUE>`.
 
 Replication Functions
 ---------------------
@@ -4588,7 +4865,7 @@ GTID_SUBTRACT
 
   GTID_SUBTRACT(set1, set2)
 
-Returns the GTIDs of one set that aren't in another.
+Returns the GTIDs of one set that are not in another.
 
 No equivalent.
 
@@ -4631,7 +4908,7 @@ Aggregate Functions
 AVG
 ^^^
 
-Returns the average of the values that aren't ``NULL``.
+Returns the average of the values that are not ``NULL``.
 
 .. code-block:: sql
 
@@ -4641,9 +4918,8 @@ Returns the average of the values that aren't ``NULL``.
   SELECT AVG(price) FROM products;
   -- COL1: 2.1875000000000000
 
-The average of a ``DECIMAL`` keeps its number of decimal places, so it's
-rounded down to 2.18, where MySQL adds 4 decimal places (2.187500). Use
-``AVG(CAST(price AS DOUBLE PRECISION))`` for the exact average.
+The average of a ``DECIMAL`` is a ``DECIMAL`` with a minimum of 16 decimal
+places. MySQL adds 4 decimal places (2.187500).
 
 BIT_AND
 ^^^^^^^
@@ -4708,7 +4984,7 @@ an unsigned ``BIGINT``, so a negative result is a large positive number there.
 COUNT
 ^^^^^
 
-Counts the rows, or the values that aren't ``NULL``, optionally only the
+Counts the rows, or the values that are not ``NULL``, optionally only the
 distinct ones.
 
 .. code-block:: sql
@@ -4725,7 +5001,7 @@ distinct ones.
   SELECT COUNT(DISTINCT price > 2) FROM products;
   -- COL1: 2
 
-``COUNT(expr)`` counts the values that aren't ``NULL`` in the same way.
+``COUNT(expr)`` counts the values that are not ``NULL`` in the same way.
 
 GROUP_CONCAT
 ^^^^^^^^^^^^
@@ -4740,31 +5016,42 @@ Joins the values of a group into one string.
   SELECT LISTAGG(name, ', ') WITHIN GROUP (ORDER BY name) FROM products;
   -- COL1: Apple, Banana, Cherry, Date
 
-The separator is required (MySQL uses a comma when it's left out), and so is
+The separator is required (MySQL uses a comma when it is left out), and so is
 the ``WITHIN GROUP``. ``DISTINCT`` works in the same way. MySQL cuts the result
 at 1024 bytes by default (``group_concat_max_len``).
 
 JSON_ARRAYAGG
 ^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_ARRAYAGG(col_or_expr) [over_clause]
-
 Aggregates values into a JSON array.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_ARRAYAGG(col_or_expr)
+  SELECT JSON_ARRAYAGG(/*col_or_expr*/ NULL ON NULL) FROM /*table*/;
+  -- SELECT JSON_ARRAYAGG(qty) FROM products
+  SELECT JSON_ARRAYAGG(qty ORDER BY sku NULL ON NULL) FROM products;
+  -- COL1: [10,40,5,null]
+
+Without ``NULL ON NULL``, ``JSON_ARRAYAGG`` leaves out a ``NULL``. vsql can
+also sort the values with ``ORDER BY``. The ``over_clause`` has no equivalent.
+See :ref:`JSON_ARRAYAGG <functions-json:JSON_ARRAYAGG>`.
 
 JSON_OBJECTAGG
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  JSON_OBJECTAGG(key, value) [over_clause]
-
 Aggregates keys and values into a JSON object.
 
-No equivalent.
+.. code-block:: sql
+
+  -- JSON_OBJECTAGG(key, value)
+  SELECT JSON_OBJECTAGG(/*key*/ VALUE /*value*/) FROM /*table*/;
+  -- SELECT JSON_OBJECTAGG(sku, qty) FROM products
+  SELECT JSON_OBJECTAGG(sku VALUE qty) FROM products;
+  -- COL1: {"A1":10,"B2":40,"C3":5,"D4":null}
+
+The ``over_clause`` has no equivalent. See
+:ref:`JSON_OBJECTAGG <functions-json:JSON_OBJECTAGG>`.
 
 MAX
 ^^^
@@ -4847,7 +5134,7 @@ Returns the sample standard deviation.
 SUM
 ^^^
 
-Adds up the values that aren't ``NULL``.
+Adds up the values that are not ``NULL``.
 
 .. code-block:: sql
 
@@ -4871,7 +5158,7 @@ Returns the population variance.
   -- COL1: 2.04296875e0
 
 Unlike some other databases, MySQL's ``VARIANCE`` is the population variance,
-so it's ``VAR_POP`` rather than ``VAR_SAMP``.
+so it is ``VAR_POP`` rather than ``VAR_SAMP``.
 
 VAR_POP
 ^^^^^^^
@@ -5039,13 +5326,24 @@ Returns a value from a row, by its position, of the window.
 NTILE
 ^^^^^
 
-.. code-block:: text
-
-  NTILE(N) over_clause
-
 Splits the rows into a number of groups of about the same size and returns the group of the current row.
 
-No equivalent.
+.. code-block:: sql
+
+  -- NTILE(N) OVER (ORDER BY order_expr)
+  SELECT ((SELECT COUNT(*) FROM /*table*/ AS t2 WHERE t2./*order_expr*/ < t./*order_expr*/) * /*N*/ / (SELECT COUNT(*) FROM /*table*/)) + 1 FROM /*table*/ AS t;
+  -- SELECT name, NTILE(2) OVER (ORDER BY price) AS g FROM products ORDER BY price
+  SELECT name, ((SELECT COUNT(*) FROM products AS p2 WHERE p2.price < p.price) * 2
+    / (SELECT COUNT(*) FROM products)) + 1 AS g
+  FROM products AS p ORDER BY price;
+  -- NAME: Banana G: 1
+  -- NAME: Apple G: 1
+  -- NAME: Date G: 2
+  -- NAME: Cherry G: 2
+
+When the groups cannot have the same size, MySQL makes the first groups the
+larger ones. This subquery can put a larger group after a smaller one. The
+``order_expr`` must be unique.
 
 PERCENT_RANK
 ^^^^^^^^^^^^
@@ -5113,13 +5411,19 @@ Performance Schema Functions
 FORMAT_BYTES
 ^^^^^^^^^^^^
 
-.. code-block:: text
-
-  FORMAT_BYTES(count)
-
 Writes a number of bytes in a readable unit, such as 2.00 KiB.
 
-No equivalent.
+.. code-block:: sql
+
+  -- FORMAT_BYTES(count)
+  VALUES FORMAT_SIZE(/*count*/, 3, CAST(NULL AS VARCHAR(3)), 2);
+  -- FORMAT_BYTES(1536)
+  VALUES FORMAT_SIZE(1536, 3, CAST(NULL AS VARCHAR(3)), 2);
+  -- COL1: 1.5 KiB
+
+MySQL shows 1.50 KiB, with 2 decimal places. ``FORMAT_SIZE`` does not show
+the zeros at the end of a fraction. See
+:ref:`FORMAT_SIZE <functions-utility:FORMAT_SIZE>`.
 
 FORMAT_PICO_TIME
 ^^^^^^^^^^^^^^^^
@@ -5329,7 +5633,7 @@ INTERNAL_GET_COMMENT_OR_ERROR
 
   INTERNAL_GET_COMMENT_OR_ERROR(ARGS)
 
-Used by INFORMATION_SCHEMA views to show the comment of a table, or why it can't be read.
+Used by INFORMATION_SCHEMA views to show the comment of a table, or why it cannot be read.
 
 No equivalent.
 
@@ -5373,7 +5677,7 @@ INTERNAL_GET_VIEW_WARNING_OR_ERROR
 
   INTERNAL_GET_VIEW_WARNING_OR_ERROR(ARGS)
 
-Used by INFORMATION_SCHEMA views to show why a view can't be used.
+Used by INFORMATION_SCHEMA views to show why a view cannot be used.
 
 No equivalent.
 
@@ -5482,7 +5786,7 @@ Miscellaneous Functions
 ANY_VALUE
 ^^^^^^^^^
 
-Returns a value from any of the rows of a group, for a column that isn't in
+Returns a value from any of the rows of a group, for a column that is not in
 the ``GROUP BY``.
 
 .. code-block:: sql
@@ -5493,19 +5797,23 @@ the ``GROUP BY``.
   SELECT ANY_VALUE(name) FROM products WHERE sku = 'A1';
   -- COL1: Apple
 
-vsql's ``ANY_VALUE`` is an aggregate, so it's only allowed where an aggregate
-is, and it skips ``NULL`` values.
+vsql's ``ANY_VALUE`` is an aggregate. Thus, you can use it only where you can
+use an aggregate. It ignores ``NULL`` values.
 
 BIN_TO_UUID
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  BIN_TO_UUID(binary_uuid[, swap_flag])
-
 Writes a UUID stored as 16 bytes in its usual text form.
 
-No equivalent.
+.. code-block:: sql
+
+  -- BIN_TO_UUID(binary_uuid)
+  VALUES BINARY_TO_UUID(/*binary_uuid*/);
+  -- BIN_TO_UUID(UNHEX('6CCD780CBABA102695645B8C656024DB'))
+  VALUES BINARY_TO_UUID(X'6CCD780CBABA102695645B8C656024DB');
+  -- COL1: 6ccd780c-baba-1026-9564-5b8c656024db
+
+The ``swap_flag`` has no equivalent.
 
 DEFAULT
 ^^^^^^^
@@ -5557,31 +5865,39 @@ Writes the bytes of an IPv6 or IPv4 address in their usual text form.
   VALUES BINARY_TO_IP(X'FDFE0000000000005A55CAFFFEFA9089');
   -- COL1: fdfe::5a55:caff:fefa:9089
 
-Bytes that aren't 4 or 16 long are an error, rather than ``NULL``. Only an
+Bytes that are not 4 or 16 long are an error, rather than ``NULL``. Only an
 IPv4-mapped address ends with an IPv4 address, so ``::1.2.3.4`` is
 ``::102:304``.
 
 INET_ATON
 ^^^^^^^^^
 
-.. code-block:: text
-
-  INET_ATON(expr)
-
 Turns an IPv4 address into a number.
 
-No equivalent.
+.. code-block:: sql
+
+  -- INET_ATON(expr)
+  VALUES HEX_TO_INTEGER(BINARY_TO_HEX(IP_TO_BINARY(/*expr*/)));
+  -- INET_ATON('10.0.5.9')
+  VALUES HEX_TO_INTEGER(BINARY_TO_HEX(IP_TO_BINARY('10.0.5.9')));
+  -- COL1: 167773449
+
+See `INET6_ATON`_.
 
 INET_NTOA
 ^^^^^^^^^
 
-.. code-block:: text
-
-  INET_NTOA(expr)
-
 Writes an IPv4 address stored as a number in its dotted form.
 
-No equivalent.
+.. code-block:: sql
+
+  -- INET_NTOA(expr)
+  VALUES BINARY_TO_IP(HEX_TO_BINARY(LPAD(INTEGER_TO_HEX(/*expr*/), 8, '0')));
+  -- INET_NTOA(167773449)
+  VALUES BINARY_TO_IP(HEX_TO_BINARY(LPAD(INTEGER_TO_HEX(167773449), 8, '0')));
+  -- COL1: 10.0.5.9
+
+See `INET6_NTOA`_.
 
 IS_IPV4
 ^^^^^^^
@@ -5612,13 +5928,15 @@ No equivalent.
 IS_IPV4_MAPPED
 ^^^^^^^^^^^^^^
 
-.. code-block:: text
-
-  IS_IPV4_MAPPED(expr)
-
 Tells whether the bytes of an IPv6 address are an IPv4-mapped address.
 
-No equivalent.
+.. code-block:: sql
+
+  -- IS_IPV4_MAPPED(expr)
+  VALUES SUBSTRING(/*expr*/ FROM 1 FOR 12) = X'00000000000000000000FFFF';
+  -- IS_IPV4_MAPPED(INET6_ATON('::ffff:10.0.5.9'))
+  VALUES SUBSTRING(IP_TO_BINARY('::ffff:10.0.5.9') FROM 1 FOR 12) = X'00000000000000000000FFFF';
+  -- COL1: TRUE
 
 IS_IPV6
 ^^^^^^^
@@ -5659,7 +5977,7 @@ Returns a value as a column with a name.
   SELECT 14 AS myname FROM (VALUES 1) AS t (x);
   -- MYNAME: 14
 
-The name is a name, not a string, so it's written without quotes (or in double
+The name is a name, not a string, so it is written without quotes (or in double
 quotes).
 
 SLEEP
@@ -5680,13 +5998,18 @@ See :ref:`SLEEP <functions-utility:SLEEP>`. The result is ``NULL``, not 0.
 UUID
 ^^^^
 
-.. code-block:: text
-
-  UUID()
-
 Returns a new version 1 UUID, as text.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UUID()
+  VALUES GENERATE_UUID_V7();
+  -- CHAR_LENGTH(UUID())
+  VALUES CHAR_LENGTH(GENERATE_UUID_V7());
+  -- COL1: 36
+
+vsql makes a version 7 (or version 4) UUID, not a version 1 UUID. Each one
+is unique. See :doc:`functions-uuid`.
 
 UUID_SHORT
 ^^^^^^^^^^
@@ -5695,20 +6018,24 @@ UUID_SHORT
 
   UUID_SHORT()
 
-Returns a 64-bit number that's unique as long as the server ID and start time are.
+Returns a 64-bit number that is unique as long as the server ID and start time are.
 
 No equivalent.
 
 UUID_TO_BIN
 ^^^^^^^^^^^
 
-.. code-block:: text
-
-  UUID_TO_BIN(string_uuid[, swap_flag])
-
 Turns a UUID in its text form into 16 bytes.
 
-No equivalent.
+.. code-block:: sql
+
+  -- UUID_TO_BIN(string_uuid)
+  VALUES UUID_TO_BINARY(/*string_uuid*/);
+  -- UUID_TO_BIN('6ccd780c-baba-1026-9564-5b8c656024db')
+  VALUES UUID_TO_BINARY('6ccd780c-baba-1026-9564-5b8c656024db');
+  -- COL1: 6CCD780CBABA102695645B8C656024DB
+
+The ``swap_flag`` has no equivalent.
 
 VALUES
 ^^^^^^

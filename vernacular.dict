@@ -62,3 +62,6 @@ leading precision, leading precisions, leading field precision | tn
 # The column names after a correlation name, such as "t AS x (a, b)"
 # (<derived column list>).
 derived column list, derived column lists | tn
+
+# The name of the MySQL function LOCATE, which is a section title.
+LOCATE | tn | files: /docs/compatibility-mysql.rst

@@ -8,7 +8,7 @@ fn can_edit_lines() bool {
 	return false
 }
 
-fn (mut t Terminal) read_line(prompt string) !string {
+fn (mut t Terminal) read_line(prompt string, color bool, before string) !string {
 	return error('not a terminal')
 }
 

@@ -127,6 +127,14 @@ SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE twi
 -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where TWICE(X) = 20 OPTIMIZATIONS: Q104-01
 -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
 
+-- # Q104-02: HALF has no DETERMINISTIC, but its body is deterministic.
+CREATE FUNCTION half(n INT) RETURNS INT CONTAINS SQL RETURN n / 2;
+SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE half(x) = 10');
+-- msg: CREATE FUNCTION 1
+-- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+-- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HALF(X) = 10 OPTIMIZATIONS: Q104-01, Q104-02
+-- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
 -- # Q201-01 and Q203-01: Only the row with ID 2 is read, and the condition
 -- # isn't checked again.
 SELECT step, description, optimizations FROM EXPLAIN('SELECT x FROM t WHERE id = 2');

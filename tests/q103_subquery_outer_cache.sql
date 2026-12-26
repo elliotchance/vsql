@@ -95,7 +95,7 @@ SELECT step, optimizations, actual_rows_read FROM vsql.last_explain;
 -- STEP: 3 OPTIMIZATIONS: NULL ACTUAL_ROWS_READ: 0
 
 -- # A function that is not deterministic is also evaluated for each row.
-CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x;
+CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL NOT DETERMINISTIC RETURN x;
 SELECT id FROM t WHERE x > (SELECT COUNT(*) FROM u WHERE u.t_id = f(t.x));
 SELECT step, optimizations, actual_rows_read FROM vsql.last_explain;
 -- msg: CREATE FUNCTION 1

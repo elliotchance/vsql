@@ -381,6 +381,9 @@ struct RoutineData {
 	// keeps_results is true for a DETERMINISTIC function that is not built-in,
 	// when vsql keeps its results for the statement (see FunctionResults).
 	keeps_results bool
+	// is_implicit is true for an SQL function that vsql treats as
+	// DETERMINISTIC, because its body is (see SqlFunction.compile_implicit).
+	is_implicit bool
 }
 
 // FunctionResults are the results of a DETERMINISTIC function that is not

@@ -85,6 +85,10 @@ The optimizations of expressions, subqueries and functions. See
      - A ``DETERMINISTIC`` function that you created is calculated one time for
        each set of values of its arguments.
 
+   * - ``Q104-02``
+     - An SQL function without ``DETERMINISTIC`` or ``NOT DETERMINISTIC`` is
+       optimized as ``DETERMINISTIC`` when its body is deterministic.
+
 Q101: Constant Expressions
 --------------------------
 
@@ -520,4 +524,38 @@ time for each set of values of its arguments.
    -- msg: CREATE FUNCTION 1
    -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
    -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where TWICE(X) = 20 OPTIMIZATIONS: Q104-01
+   -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL
+
+**Q104-02**: An SQL function without ``DETERMINISTIC`` or ``NOT DETERMINISTIC``
+is optimized as ``DETERMINISTIC`` when its body is deterministic.
+
+1. ``NOT DETERMINISTIC`` is the default of ``CREATE FUNCTION``, so most
+   functions do not say that they are deterministic. vsql checks the body of
+   such a function in the same way as for ``DETERMINISTIC``. The body cannot
+   have a source of non-determinism, such as ``CURRENT_TIMESTAMP``,
+   ``RANDOM()`` or a function that is not deterministic (see
+   :doc:`create-function`).
+2. If the body is deterministic, the optimizations of a ``DETERMINISTIC``
+   function (Q101-08 and Q104-01) apply to the function. Two calls with the
+   same arguments are also the same expression.
+3. The body can call a function that this optimization also applies to.
+4. The function is still ``NOT DETERMINISTIC``. Thus, a ``CHECK`` constraint,
+   a generated column, a view with ``CHECK OPTION`` and a ``DETERMINISTIC``
+   function cannot call it, and ``IS_DETERMINISTIC`` is ``NO``.
+5. A function with an explicit ``NOT DETERMINISTIC`` does not use this
+   optimization, also when its body is deterministic.
+6. It is not for a function of the V API or ``VSQLCreateFunction``, because
+   vsql cannot check those.
+7. The code is on the ``FILTER`` step of a ``WHERE`` clause that calls the
+   function. A call that vsql calculated one time shows only Q101-08.
+8. When Q104-02 is off, the function is calculated for each row. See
+   :doc:`set-optimizations`.
+
+.. code-block:: sql
+
+   CREATE FUNCTION half(n INT) RETURNS INT CONTAINS SQL RETURN n / 2;
+   SELECT step, description, optimizations FROM EXPLAIN('SELECT id FROM t WHERE half(x) = 10');
+   -- msg: CREATE FUNCTION 1
+   -- STEP: 1 DESCRIPTION: Read all of T OPTIMIZATIONS: NULL
+   -- STEP: 2 DESCRIPTION: Keep the rows of step 1 where HALF(X) = 10 OPTIMIZATIONS: Q104-01, Q104-02
    -- STEP: 3 DESCRIPTION: Calculate ID from step 2 OPTIMIZATIONS: NULL

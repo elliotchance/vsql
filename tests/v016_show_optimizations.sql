@@ -24,6 +24,7 @@ SHOW OPTIMIZATIONS;
 -- CODE: Q103-06 DESCRIPTION: A subquery that compares a column of a WITH query with an outer reference finds the rows in a hash table of the result. IS_ENABLED: YES
 -- CODE: Q104 DESCRIPTION: Functions. IS_ENABLED: NULL
 -- CODE: Q104-01 DESCRIPTION: A DETERMINISTIC function that you created is calculated one time for each set of values of its arguments. IS_ENABLED: YES
+-- CODE: Q104-02 DESCRIPTION: An SQL function without DETERMINISTIC or NOT DETERMINISTIC is optimized as DETERMINISTIC when its body is deterministic. IS_ENABLED: YES
 -- CODE: Q201 DESCRIPTION: Primary key. IS_ENABLED: NULL
 -- CODE: Q201-01 DESCRIPTION: Read only the rows in a range of the PRIMARY KEY. IS_ENABLED: YES
 -- CODE: Q202 DESCRIPTION: Index. IS_ENABLED: NULL

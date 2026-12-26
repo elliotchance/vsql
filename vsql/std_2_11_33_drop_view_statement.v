@@ -25,7 +25,9 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 		conn.release_write_connection()
 	}
 
-	name := conn.resolve_schema_identifier(stmt.table_name)!
+	name := conn.temporary_relation(stmt.table_name) or {
+		conn.resolve_schema_identifier(stmt.table_name)!
+	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 

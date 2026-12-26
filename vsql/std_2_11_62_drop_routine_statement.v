@@ -139,8 +139,8 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		for view in views {
 			id := view.name.storage_id()
 			usage := view_usages[id] or { continue }
-			if id !in used && (usage.tables.any(it.storage_id() in used)
-				|| usage.columns.any(it.storage_id() in columns)
+			if id !in used && (usage.tables.any(it.catalog_name == catalog.catalog_name && it.storage_id() in used)
+				|| usage.columns.any(it.catalog_name == catalog.catalog_name && it.storage_id() in columns)
 				|| usage.routines.any(it.storage_id() in used_routines)) {
 				used << id
 				dependent_views << view

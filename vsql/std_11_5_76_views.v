@@ -119,6 +119,7 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
 				for column in usage.columns {
 					t.next_values(view_usage_row(c.catalog_name, view, [
+						column.catalog_name,
 						column.schema_name,
 						column.entity_name,
 						column.sub_entity_name,
@@ -141,6 +142,7 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
 				for routine in usage.routines {
 					t.next_values(view_usage_row(c.catalog_name, view, [
+						c.catalog_name,
 						routine.schema_name,
 						routine.entity_name,
 					]))
@@ -162,6 +164,7 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 				usage := t.conn.view_usage_of(c.catalog_name, view) or { continue }
 				for table in usage.tables {
 					t.next_values(view_usage_row(c.catalog_name, view, [
+						table.catalog_name,
 						table.schema_name,
 						table.entity_name,
 					]))
@@ -171,11 +174,11 @@ fn (mut catalog CatalogConnection) register_view_usage_views() ! {
 		})!
 }
 
-// view_usage_row is a row of one of the usage views: the view, then the catalog
-// and the rest of the name of what it uses.
+// view_usage_row is a row of one of the usage views: the view, then the name of
+// what it uses.
 fn view_usage_row(catalog_name string, view View, used []string) []Value {
 	mut row := [new_varchar_value(catalog_name), new_varchar_value(view.name.schema_name),
-		new_varchar_value(view.name.entity_name), new_varchar_value(catalog_name)]
+		new_varchar_value(view.name.entity_name)]
 	row << used.map(new_varchar_value(it))
 
 	return row
@@ -225,10 +228,11 @@ struct ViewUsageCorrelation {
 
 fn (mut u ViewUsage) add_table(name Identifier) {
 	table := Identifier{
-		schema_name: name.schema_name
-		entity_name: name.entity_name
+		catalog_name: name.catalog_name
+		schema_name:  name.schema_name
+		entity_name:  name.entity_name
 	}
-	if !u.tables.any(it.storage_id() == table.storage_id()) {
+	if table !in u.tables {
 		u.tables << table
 		u.tables.sort_with_compare(compare_view_usage)
 	}
@@ -249,16 +253,19 @@ fn (mut u ViewUsage) add_column(table_name Identifier, column_name string) {
 		table = correlation.table
 		name = correlation.columns[correlation.names.index(column_name)] or { return }
 	}
-	if !u.tables.any(it.schema_name == table.schema_name && it.entity_name == table.entity_name) {
+	if !u.tables.any(it.catalog_name == table.catalog_name && it.schema_name == table.schema_name
+		&& it.entity_name == table.entity_name)
+	{
 		return
 	}
 
 	column := Identifier{
+		catalog_name:    table.catalog_name
 		schema_name:     table.schema_name
 		entity_name:     table.entity_name
 		sub_entity_name: name
 	}
-	if !u.columns.any(it.storage_id() == column.storage_id()) {
+	if column !in u.columns {
 		u.columns << column
 		u.columns.sort_with_compare(compare_view_usage)
 	}
@@ -276,7 +283,8 @@ fn (mut u ViewUsage) add_routine(schema_name string, specific_name string) {
 }
 
 fn compare_view_usage(a &Identifier, b &Identifier) int {
-	for pair in [[a.schema_name, b.schema_name], [a.entity_name, b.entity_name]] {
+	for pair in [[a.catalog_name, b.catalog_name], [a.schema_name, b.schema_name],
+		[a.entity_name, b.entity_name]] {
 		if pair[0] != pair[1] {
 			return pair[0].compare(pair[1])
 		}

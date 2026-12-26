@@ -56,6 +56,9 @@ fn (mut catalog CatalogConnection) temporary_name_lines() ![]string {
 	for _, table in catalog.storage.tables {
 		lines << temporary_name_line(`T`, table.name)
 	}
+	for _, view in catalog.storage.all_views()! {
+		lines << temporary_name_line(`W`, view.name)
+	}
 	for _, index in catalog.storage.all_indexes()! {
 		lines << temporary_name_line(`N`, Identifier{
 			schema_name: index.table_name.schema_name

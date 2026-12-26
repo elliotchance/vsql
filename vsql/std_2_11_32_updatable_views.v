@@ -67,7 +67,18 @@ fn (mut conn Connection) updatable_view(view View, catalog_name string, params m
 	mut checked_views := if view.check_option != '' { [name] } else { []Identifier{} }
 	checked_views << updatable.checked_views
 
-	return UpdatableView{view, updatable.table, updatable.columns, checked_views}
+	// The columns of a temporary view have the catalog in their names, see
+	// create_view_plan.
+	target := if is_temporary_catalog(catalog_name) {
+		View{
+			...view
+			name: name
+		}
+	} else {
+		view
+	}
+
+	return UpdatableView{target, updatable.table, updatable.columns, checked_views}
 }
 
 // updatable_query returns the leaf underlying table of query, and the column of
@@ -197,9 +208,9 @@ fn (mut conn Connection) view_target(name Identifier, params map[string]Value) !
 // resolve_target_identifier is the full name of the table or view that an
 // INSERT, UPDATE or DELETE changes.
 fn (mut conn Connection) resolve_target_identifier(name Identifier) !Identifier {
-	if _, catalog_name := conn.find_view(name) {
+	if view, catalog_name := conn.find_view(name) {
 		return Identifier{
-			...conn.resolve_schema_identifier(name)!
+			...view.name
 			catalog_name: catalog_name
 		}
 	}

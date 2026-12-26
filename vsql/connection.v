@@ -1865,7 +1865,7 @@ fn (mut conn Connection) create_flagged_virtual_table(create_table string, data 
 	mut catalog := conn.catalog_for(table_name)
 	id := table_name.storage_id()
 	exists := id in catalog.storage.tables || id in catalog.virtual_tables
-		|| conn.temporary_table(table_name) != none
+		|| conn.temporary_relation(table_name) != none
 	conn.release_read_connection()
 	if exists {
 		return sqlstate_42p07_table(table_name) // duplicate table
@@ -2045,9 +2045,8 @@ fn (mut conn Connection) resolve_schema_identifier(identifier Identifier) !Ident
 // resolve_table_identifier returns a new identifer that would represent the
 // canonical (fully qualified) form of the provided identifier or an error.
 fn (mut conn Connection) resolve_table_identifier(identifier Identifier, allow_virtual bool) !Identifier {
-	ident := conn.resolve_schema_identifier(identifier)!
-	if temporary := conn.temporary_table(ident) {
-		return temporary
+	ident := conn.temporary_relation(identifier) or {
+		conn.resolve_schema_identifier(identifier)!
 	}
 	id := ident.storage_id()
 	mut catalog := conn.catalogs[ident.catalog_name] or {

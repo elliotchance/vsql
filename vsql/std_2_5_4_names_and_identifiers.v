@@ -673,11 +673,17 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 		entity_name: ident.entity_name
 	}.storage_id()
 	// A view is a table only in the FROM clause (see create_view_plan), and
-	// its columns do not have the catalog in their names.
+	// its columns do not have the catalog in their names. The columns of a
+	// temporary view have it.
 	if catalog.storage.is_view(table_id)! {
 		if table := c.tables[Identifier{
-			schema_name: ident.schema_name
-			entity_name: ident.entity_name
+			catalog_name: if ident.is_temporary() {
+				ident.catalog_name
+			} else {
+				''
+			}
+			schema_name:  ident.schema_name
+			entity_name:  ident.entity_name
 		}.id()]
 		{
 			if column := table.column(ident.sub_entity_name) {

@@ -145,10 +145,16 @@ fn (stmt CommentStatement) execute(mut conn Connection, _ map[string]Value, elap
 		return new_result_msg('COMMENT', elapsed_parse, t.elapsed())
 	}
 
-	name := if stmt.object_type == 'INDEX' {
-		conn.resolve_index_identifier(stmt.name)!
-	} else {
-		conn.resolve_schema_identifier(stmt.name)!
+	name := match stmt.object_type {
+		'INDEX' {
+			conn.resolve_index_identifier(stmt.name)!
+		}
+		'VIEW' {
+			conn.temporary_relation(stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
+		}
+		else {
+			conn.resolve_schema_identifier(stmt.name)!
+		}
 	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)

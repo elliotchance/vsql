@@ -108,6 +108,21 @@ fn (conn &Connection) temporary_table(name Identifier) ?Identifier {
 	return table_name
 }
 
+// temporary_relation is the full name of the temporary table or view that a name
+// finds, if there is one.
+fn (conn &Connection) temporary_relation(name Identifier) ?Identifier {
+	if table_name := conn.temporary_table(name) {
+		return table_name
+	}
+	catalog := conn.temporary_catalog(name)?
+	view_name := conn.resolve_identifier(name).as_temporary()
+	if !(catalog.storage.is_view(view_name.storage_id()) or { false }) {
+		return none
+	}
+
+	return view_name
+}
+
 // resolve_qualifier is the full name of the table that qualifies a column
 // reference. The table can be one that the statement creates, such as for a
 // CHECK. Thus, it must be in tables, but not in the catalog.

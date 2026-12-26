@@ -200,8 +200,8 @@ fn (stmt ShowCreateStatement) execute(mut conn Connection, _ map[string]Value, e
 // definition is the SQL that creates the object again.
 fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 	mut name := conn.resolve_schema_identifier(stmt.name)!
-	if stmt.kind !in [.sequence, .view] {
-		name = conn.temporary_table(name) or { name }
+	if stmt.kind != .sequence {
+		name = conn.temporary_relation(name) or { name }
 	}
 	id := name.storage_id()
 	mut catalog := conn.catalog_for(name)
@@ -218,7 +218,13 @@ fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 				return sqlstate_42p01('view', name.str()) // view does not exist
 			}
 
-			return view.bytes().bytestr() + ';'
+			definition := view.bytes().bytestr() + ';'
+
+			return if name.is_temporary() {
+				'CREATE TEMPORARY VIEW' + definition.trim_string_left('CREATE VIEW')
+			} else {
+				definition
+			}
 		}
 		else {
 			table := catalog.storage.tables[id] or {

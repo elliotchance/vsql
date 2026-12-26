@@ -197,6 +197,9 @@ import arrays
 // V122: CREATE FUNCTION.
 // - V122-01: CREATE OR REPLACE FUNCTION.
 //
+// V123: CREATE VIEW.
+// - V123-01: CREATE TEMPORARY VIEW.
+//
 // V201: FROM.
 // - V201-01: SELECT without a FROM clause.
 // - V201-02: A derived table without a correlation name.
@@ -604,6 +607,7 @@ const vsql_prepare_literal = 'V117-01'
 const vsql_execute_immediate_literal = 'V118-01'
 const vsql_drop_view_behavior = 'V119-01'
 const vsql_create_or_replace_function = 'V122-01'
+const vsql_create_temporary_view = 'V123-01'
 const vsql_select_without_from = 'V201-01'
 const vsql_derived_table_without_name = 'V201-02'
 const vsql_sort_key_without_column = 'V202-01'

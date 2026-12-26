@@ -1045,7 +1045,10 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 		Identifier {
 			if view, catalog_name := conn.find_view(from_clause.body) {
 				if !isnil(conn.view_usage) {
-					conn.view_usage.add_table(view.name)
+					conn.view_usage.add_table(Identifier{
+						...view.name
+						catalog_name: catalog_name
+					})
 				}
 				return create_view_plan(body, from_clause, view, params, mut conn, catalog_name,
 					filter, push)
@@ -1408,6 +1411,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, corr
 		// a view gets a name like a table (see create_view_plan).
 		columns << Column{
 			name:           Identifier{
+				catalog_name:    table_name.catalog_name
 				schema_name:     table_name.schema_name
 				entity_name:     if table_name.entity_name != '' {
 					table_name.entity_name

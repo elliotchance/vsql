@@ -770,7 +770,7 @@ fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 
 // new_scan_iterator is new_range_iterator, but if reverse is true, the iterator
 // returns the objects from max to min (see PageIterator.prev).
-fn (p Btree) new_scan_iterator(min []u8, max []u8, reverse bool) PageIterator {
+fn (p &Btree) new_scan_iterator(min []u8, max []u8, reverse bool) PageIterator {
 	return PageIterator{
 		btree:   p
 		min:     min
@@ -782,7 +782,7 @@ fn (p Btree) new_scan_iterator(min []u8, max []u8, reverse bool) PageIterator {
 
 // new_peek_iterator is new_range_iterator for a caller that uses each object
 // only until it changes the B-tree (see PageIterator.peek).
-fn (p Btree) new_peek_iterator(min []u8, max []u8) PageIterator {
+fn (p &Btree) new_peek_iterator(min []u8, max []u8) PageIterator {
 	return PageIterator{
 		btree:   p
 		min:     min

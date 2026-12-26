@@ -146,8 +146,11 @@ fn eval_cast(mut conn Connection, e &BoundExpr, data Row, params map[string]Valu
 	d := e.data as CastData
 	value := e.args[0].eval(mut conn, data, params)!
 	result := cast_specification(mut conn, value, d.target)!
-	if !result.is_null {
-		check_character_set_characters(d.target.character_set, result.str())!
+	// Only SQL_CHARACTER limits the characters, so vsql does not make the text
+	// of the value for the other character sets.
+	if !result.is_null && d.target.character_set == sql_character_set_name {
+		text := result.str()
+		check_character_set_characters(d.target.character_set, text)!
 	}
 
 	return result
@@ -168,7 +171,7 @@ fn (e CastSpecification) compile_template(mut c Compiler, template DatetimeTempl
 
 	mut compiled_expr := e.expr.compile(mut c)!
 	if e.target.uses_time() {
-		compiled_expr = c.with_type(compiled_expr, Type{
+		c.set_type(mut compiled_expr, Type{
 			typ:  .is_varchar
 			size: max_character_length
 		})

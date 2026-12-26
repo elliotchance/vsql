@@ -566,7 +566,7 @@ fn (mut f Storage) constraint_index(t Table, constraint UniqueConstraint) !Index
 // the rows of t to find the rows that reference a row (see
 // scan_referencing_rows). vsql does this only when a referenced row is
 // deleted, or when its key changes.
-fn (f Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
+fn (f &Storage) foreign_key_index(t Table, key ForeignKey) ?Index {
 	mut columns := key.columns.clone()
 	columns.sort()
 	// Without the index (if vsql cannot read it), vsql reads all of the rows.

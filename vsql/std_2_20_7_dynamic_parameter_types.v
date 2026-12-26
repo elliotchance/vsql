@@ -171,7 +171,8 @@ fn describe_session_name(mut conn Connection, params map[string]Value, value Val
 		conn:   conn
 		params: params
 	}
-	c.with_type(value.compile(mut c)!, character_type(untyped_parameter_type))
+	mut compiled := value.compile(mut c)!
+	c.set_type(mut compiled, character_type(untyped_parameter_type))
 }
 
 // describe_values gives the type of its column to each dynamic parameter that
@@ -335,7 +336,8 @@ fn (mut c Compiler) with_type(r BoundExpr, typ Type) BoundExpr {
 // set_type is with_type for r in place.
 fn (mut c Compiler) set_type(mut r BoundExpr, typ Type) {
 	if c.is_untyped(r) {
-		r = parameter_result('', c.set_parameter_type(r.untyped_parameter, typ))
+		new_typ := c.set_parameter_type(r.untyped_parameter, typ)
+		r = parameter_result('', new_typ)
 	}
 }
 

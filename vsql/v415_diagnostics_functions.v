@@ -316,7 +316,8 @@ fn func_returned_sqlstate(ctx FunctionContext, args []Value) !Value {
 		return new_null_value(.is_varchar)
 	}
 
-	return new_varchar_value(sqlstate_from_int(ctx.conn.diagnostics.conditions[n - 1].code()))
+	text := sqlstate_from_int(ctx.conn.diagnostics.conditions[n - 1].code())
+	return new_varchar_value(text)
 }
 
 // MESSAGE_TEXT([n]) CHARACTER VARYING

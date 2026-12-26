@@ -181,11 +181,11 @@ struct CurrentCollationSpecification {
 	expr ValueExpression
 }
 
-fn (e &CurrentCollationSpecification) pstr(params map[string]Value) string {
+fn (e CurrentCollationSpecification) pstr(params map[string]Value) string {
 	return 'COLLATION FOR (${e.expr.pstr(params)})'
 }
 
-fn (e &CurrentCollationSpecification) compile(mut c Compiler) !BoundExpr {
+fn (e CurrentCollationSpecification) compile(mut c Compiler) !BoundExpr {
 	compiled := e.expr.compile(mut c)!
 	if !compiled.typ.typ.is_string() {
 		return sqlstate_42804('COLLATION FOR needs a character string', 'CHARACTER VARYING',
@@ -261,7 +261,7 @@ fn (mut p Parser) unsigned_literal() !Value {
 		}
 		token_literal_string {
 			p.pos++
-			return new_character_value(p.tokens[p.pos - 1].str.clone())
+			return new_character_value(p.tokens[p.pos - 1].str)
 		}
 		token_literal_binary {
 			p.flag('T021')

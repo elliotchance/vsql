@@ -47,10 +47,11 @@ fn date_trunc_type(mut c Compiler, field BoundExpr, source Type) !Type {
 		return sqlstate_42601("the field of DATE_TRUNC must be a constant that isn't NULL")
 	}
 
-	name := value.string_value().to_upper()
+	text := value.string_value()
+	name := text.to_upper()
 	index := date_trunc_fields.index(name)
 	if index < 0 {
-		return sqlstate_42601('DATE_TRUNC has no field ${value.string_value()}')
+		return sqlstate_42601('DATE_TRUNC has no field ${text}')
 	}
 
 	if source.typ == .is_date && index < date_trunc_hour + 1 {

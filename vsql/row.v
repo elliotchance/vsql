@@ -725,7 +725,7 @@ fn write_key_float(mut buf Bytes, value f64, size int) {
 //
 // For a negative number, each byte after the sign is inverted, so a larger
 // magnitude sorts first.
-fn write_key_numeric(mut buf Bytes, value Numeric) {
+fn write_key_numeric(mut buf Bytes, value &Numeric) {
 	if value.is_zero() {
 		buf.write_u8(1)
 		return
@@ -743,7 +743,7 @@ fn write_key_numeric(mut buf Bytes, value Numeric) {
 	// normalize_denominator) has the same key as it has with "places" equal to
 	// the scale.
 	places := 2 * int(value.typ.scale) + 3
-	magnitude := value.numerator.abs() * big.integer_from_int(10).pow(u32(places)) / value.denominator
+	magnitude := value.numerator.abs() * pow10(places) / value.denominator
 	mut s := magnitude.str()
 	if s.len <= places {
 		s = '0'.repeat(places + 1 - s.len) + s
@@ -755,10 +755,11 @@ fn write_key_numeric(mut buf Bytes, value Numeric) {
 
 	// For a number less than 1, the exponent is zero or negative: 0 for 0.5,
 	// and -1 for 0.05. Each zero after the decimal point decreases it by one.
+	significant := fraction_digits.trim_left('0')
 	exponent := if integer_digits != '' {
 		integer_digits.len
 	} else {
-		fraction_digits.trim_left('0').len - fraction_digits.len
+		significant.len - fraction_digits.len
 	}
 
 	write_key_digits(mut buf, is_negative, digits, exponent)
@@ -784,7 +785,7 @@ fn write_key_digits(mut buf Bytes, is_negative bool, digits string, exponent int
 // write_key_decfloat writes a DECFLOAT in a PRIMARY KEY, the same way as a
 // NUMERIC (see write_key_numeric), so that values that are equal (such as 1.5
 // and 1.50) have the same key.
-fn write_key_decfloat(mut buf Bytes, value DecFloat) {
+fn write_key_decfloat(mut buf Bytes, value &DecFloat) {
 	coefficient := value.coefficient.abs().str()
 	digits := coefficient.trim_right('0')
 	if digits == '' {

@@ -586,7 +586,11 @@ fn function_dump_order(functions []SqlFunction) []SqlFunction {
 fn selected_views(objects []DumpSchema, selection DumpFilter) []View {
 	mut views := []View{}
 	for object in objects {
-		views << object.views.filter(selection.selected(object.schema.name, it.name.entity_name))
+		for view in object.views {
+			if selection.selected(object.schema.name, view.name.entity_name) {
+				views << view
+			}
+		}
 	}
 
 	return view_dump_order(views)
@@ -663,7 +667,8 @@ fn write_indexes(mut w io.Writer, indexes []Index, options DumpOptions) !bool {
 }
 
 fn write_line(mut w io.Writer, line string) ! {
-	w.write('${line}\n'.bytes())!
+	bytes := '${line}\n'.bytes()
+	w.write(bytes)!
 }
 
 // dump_literal returns v as an SQL literal that gives the same value when the

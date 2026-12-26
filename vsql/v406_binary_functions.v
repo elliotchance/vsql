@@ -285,7 +285,8 @@ fn gunzip_octets(octets string, to Type) !string {
 	mut out := GunzipOutput{
 		limit: to.size
 	}
-	gzip.decompress_with_callback(octets.bytes(), gunzip_chunk, &out) or {
+	compressed := octets.bytes()
+	gzip.decompress_with_callback(compressed, gunzip_chunk, &out) or {
 		return sqlstate_22023('DECOMPRESS of octets that are not gzip')
 	}
 

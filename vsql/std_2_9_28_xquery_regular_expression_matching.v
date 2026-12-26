@@ -261,13 +261,15 @@ fn (p XqueryParser) next_is_digit() bool {
 
 // expression is a <regExp>: one or more branches, separated by "|".
 fn (mut p XqueryParser) expression() !XqueryNode {
-	mut branches := [p.branch()!]
+	first := p.branch()!
+	if !p.next_is(`|`) {
+		return first
+	}
+
+	mut branches := [first]
 	for p.next_is(`|`) {
 		p.pos++
 		branches << p.branch()!
-	}
-	if branches.len == 1 {
-		return branches[0]
 	}
 
 	return XqueryNode{

@@ -478,8 +478,9 @@ fn (mut f Storage) delete_view(view View) ! {
 	f.btree.expire(view_object_key(view.name), view.tid, f.transaction_id)!
 
 	f.save_schema()
-	f.lazy.views.delete(view.name.storage_id())
-	f.lazy.view_ids[view.name.storage_id()] = true
+	storage_id := view.name.storage_id()
+	f.lazy.views.delete(storage_id)
+	f.lazy.view_ids[storage_id] = true
 	f.schema_changed()!
 }
 

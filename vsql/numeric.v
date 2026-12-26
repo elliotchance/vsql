@@ -130,8 +130,8 @@ fn new_numeric_from_string(x string) Numeric {
 	return new_numeric(typ, numerator, denominator)
 }
 
-fn (n Numeric) bytes() []u8 {
-	mut buf := new_bytes([]u8{})
+fn (n &Numeric) bytes() []u8 {
+	mut buf := new_empty_bytes()
 	mut flags := u8(0)
 	if n.is_zero() {
 		flags |= numeric_is_zero
@@ -204,7 +204,7 @@ fn (n Numeric) str() string {
 	return s.trim_right('.')
 }
 
-fn (n Numeric) neg() Numeric {
+fn (n &Numeric) neg() Numeric {
 	return new_numeric(n.typ, big.zero_int - n.numerator, n.denominator)
 }
 
@@ -234,13 +234,13 @@ fn (n Numeric) subtract(n2 Numeric) Numeric {
 	return x.normalize_denominator(typ)
 }
 
-fn (n Numeric) multiply(n2 Numeric) Numeric {
+fn (n &Numeric) multiply(n2 &Numeric) Numeric {
 	typ := exact_arithmetic_type(n.typ, n2.typ, '*')
 	x := new_numeric(typ, n.numerator * n2.numerator, n.denominator * n2.denominator)
 	return x.normalize_denominator(typ)
 }
 
-fn (n Numeric) divide(n2 Numeric) !Numeric {
+fn (n &Numeric) divide(n2 &Numeric) !Numeric {
 	if n2.is_zero() {
 		return sqlstate_22012() // division by zero
 	}

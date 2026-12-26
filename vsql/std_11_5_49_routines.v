@@ -271,8 +271,8 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // TO_SQL_SPECIFIC_SCHEMA
 		null_varchar, // TO_SQL_SPECIFIC_NAME
 		yes_or_no(as_locator), // AS_LOCATOR
-		routine_time_value({}, property_created), // CREATED
-		routine_time_value({}, property_last_altered), // LAST_ALTERED
+		new_null_value(.is_timestamp_with_time_zone), // CREATED
+		new_null_value(.is_timestamp_with_time_zone), // LAST_ALTERED
 		null_varchar, // NEW_SAVEPOINT_LEVEL
 		yes_or_no(false), // IS_UDT_DEPENDENT
 	]

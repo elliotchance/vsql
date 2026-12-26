@@ -65,7 +65,9 @@ fn values_aggregation_query(conn &Connection) int {
 		return -1
 	}
 
-	return conn.subquery_scopes.last().aggregation_query or { conn.subquery_scopes.len - 1 }
+	return conn.subquery_scopes[conn.subquery_scopes.len - 1].aggregation_query or {
+		conn.subquery_scopes.len - 1
+	}
 }
 
 // new_values_operation compiles the rows of a VALUES. It must return a pointer,

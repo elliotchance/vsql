@@ -1265,7 +1265,7 @@ fn boolean_predicand_of(e BooleanValueExpression) ?BooleanPredicand {
 	if test.value != none || test.inverse {
 		return none
 	}
-	primary := *test.expr
+	primary := *e.term.factor.expr
 	if primary is BooleanPredicand {
 		return BooleanPredicand(primary)
 	}

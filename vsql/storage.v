@@ -1065,7 +1065,8 @@ fn (mut f Storage) create_schema(schema_name string, character_set string) ! {
 		f.use_schema_character_set()
 	}
 
-	obj := new_page_object(key, f.transaction_id, 0, schema.bytes())
+	value := schema.bytes()
+	obj := new_page_object(key, f.transaction_id, 0, value)
 	f.btree.add(obj)!
 
 	f.save_schema()

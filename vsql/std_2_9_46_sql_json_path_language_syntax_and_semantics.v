@@ -312,7 +312,7 @@ fn (mut p JsonPathParser) accessor() !JsonPathNode {
 }
 
 // next_is is true if the token after the next token is the punctuator c.
-fn (p JsonPathParser) next_is(c string) bool {
+fn (p &JsonPathParser) next_is(c string) bool {
 	next := p.tokens[p.pos + 1] or { return false }
 	return next.kind == .punctuator && next.text == c
 }

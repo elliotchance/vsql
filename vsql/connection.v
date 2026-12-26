@@ -526,7 +526,8 @@ fn session_path(path string) string {
 // the file name up to the first period, without the folder, such as ``foo`` for
 // ``/data/foo.vsql``.
 pub fn catalog_name_from_path(path string) string {
-	return os.base(path).split('.')[0]
+	base := os.base(path)
+	return base.all_before('.')
 }
 
 // open_connection starts an SQL-session. At the start, its SQL-session

@@ -138,7 +138,8 @@ struct JsonApiInput {
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 3, 4.a, 7 and 8
 // ISO/IEC 9075-2:2023, 9.46, Syntax Rules, 8
 fn (e JsonApiCommonSyntax) compile(mut c Compiler, name string) !CompiledJsonApiCommonSyntax {
-	context := c.with_type(e.context.compile(mut c)!, json_type)
+	mut context := e.context.compile(mut c)!
+	c.set_type(mut context, json_type)
 	c.check_json_input(context, e.format, 'in ${name}')!
 
 	mut args := []BoundExpr{}

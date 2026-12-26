@@ -250,10 +250,10 @@ fn register_object_properties_views(mut catalog CatalogConnection) ! {
 		vsql_object_property_types, fn (mut t VirtualTable) ! {
 			for property in object_property_types {
 				value_type := object_property_value_type(property.typ)
-				t.next_values([new_varchar_value(property.object_type),
-					new_varchar_value(property.name), new_varchar_value(value_type.sql),
-					new_varchar_value(value_type.column), yes_or_no(property.is_dumped),
-					new_varchar_value(property.description)])
+				row := [new_varchar_value(property.object_type), new_varchar_value(property.name),
+					new_varchar_value(value_type.sql), new_varchar_value(value_type.column),
+					yes_or_no(property.is_dumped), new_varchar_value(property.description)]
+				t.next_values(row)
 			}
 			t.done()
 		})!

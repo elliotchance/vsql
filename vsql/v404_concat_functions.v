@@ -18,22 +18,26 @@ module vsql
 // which they do not use.
 fn register_concat_funcs(mut conn Connection) ! {
 	varchar := Type{ typ: SQLType.is_varchar }
-	for name, features in {
-		'CONCAT':    [vsql_concat]
-		'CONCAT_WS': [vsql_concat_ws]
-	} {
-		conn.register_func(Func{
-			name:                 name
-			arg_types:            if name == 'CONCAT_WS' { [varchar] } else { []Type{} }
-			func:                 if name == 'CONCAT_WS' { func_concat_ws } else { func_concat }
-			return_type:          varchar
-			called_on_null_input: true
-			is_deterministic:     true
-			features:             features
-			arg_names:            if name == 'CONCAT_WS' { ['SEPARATOR'] } else { []string{} }
-			is_variadic:          true
-		})!
-	}
+	conn.register_func(Func{
+		name:                 'CONCAT'
+		func:                 func_concat
+		return_type:          varchar
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_concat]
+		is_variadic:          true
+	})!
+	conn.register_func(Func{
+		name:                 'CONCAT_WS'
+		arg_types:            [varchar]
+		func:                 func_concat_ws
+		return_type:          varchar
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_concat_ws]
+		arg_names:            ['SEPARATOR']
+		is_variadic:          true
+	})!
 }
 
 fn is_concat_function(name string) bool {

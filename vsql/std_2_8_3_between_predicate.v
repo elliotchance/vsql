@@ -175,9 +175,11 @@ fn (mut p Parser) between_predicate_part_2(left RowValueConstructorPredicand) !B
 	} else if p.accept(token_asymmetric) {
 		p.flag('T461')
 	}
-	low := p.row_value_predicand(p.operand()!)!
+	low_operand := p.operand()!
+	low := p.row_value_predicand(low_operand)!
 	p.expect(token_and)!
-	high := p.row_value_predicand(p.operand()!)!
+	high_operand := p.operand()!
+	high := p.row_value_predicand(high_operand)!
 
 	return BetweenPredicate{
 		not:       not

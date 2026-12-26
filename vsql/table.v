@@ -87,10 +87,7 @@ pub fn (c Column) str() string {
 	// custom_id (see new_expr_operation). The custom_id is not part of its
 	// name.
 	name := if c.name.custom_id != '' && c.name.sub_entity_name != '' {
-		Identifier{
-			...c.name
-			custom_id: ''
-		}.str()
+		c.name.column_str()
 	} else {
 		c.name.str()
 	}

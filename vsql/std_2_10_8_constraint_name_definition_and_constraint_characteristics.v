@@ -119,7 +119,8 @@ fn (mut f Storage) set_constraint_mode(t Table, name string, characteristics Con
 		return sqlstate_42601('constraint ${name} is not DEFERRABLE')
 	}
 
-	f.constraint_modes[constraint_key(t, name)] = is_deferred
+	key := constraint_key(t, name)
+	f.constraint_modes[key] = is_deferred
 }
 
 // set_all_constraint_modes sets the constraint mode of every deferrable

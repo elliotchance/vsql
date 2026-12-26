@@ -271,6 +271,9 @@ fn (mut p Parser) predefined_type() !Type {
 		}
 		token_national, token_nchar, token_nclob {
 			p.flag('F421')
+			// NATIONAL CHAR LARGE OBJECT is not in the standard, but NATIONAL
+			// CHARACTER LARGE OBJECT and NCHAR LARGE OBJECT are.
+			is_national_char := token == token_national && p.peek() == token_char
 			if token == token_national {
 				if p.peek() !in [token_character, token_char] {
 					return unhandled()
@@ -283,7 +286,7 @@ fn (mut p Parser) predefined_type() !Type {
 			if p.accept(token_varying) {
 				return p.varying_type('CHARACTER VARYING', '')!
 			}
-			if p.accept(token_large) {
+			if !is_national_char && p.accept(token_large) {
 				p.expect(token_object)!
 				return p.large_object_type('CHARACTER LARGE OBJECT', true)!
 			}

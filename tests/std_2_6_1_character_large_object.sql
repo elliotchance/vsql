@@ -89,3 +89,10 @@ SELECT * FROM t;
 -- msg: CREATE TABLE 1
 -- msg: INSERT 1
 -- A: a (CHARACTER LARGE OBJECT) B: b (CHARACTER(1)) C: c (CHARACTER LARGE OBJECT(4)) D: d (CHARACTER LARGE OBJECT)
+
+-- # NATIONAL CHAR LARGE OBJECT is not a spelling of the standard.
+CREATE TABLE t (a NATIONAL CHAR LARGE OBJECT);
+-- error 42601: syntax error: unexpected LARGE at line 1, column 33 near "a NATIONAL CHAR LARGE OBJECT"
+
+VALUES CAST('a' AS NATIONAL CHAR LARGE OBJECT(4));
+-- error 42601: syntax error: unexpected LARGE at line 1, column 34 near "AS NATIONAL CHAR LARGE OBJECT"

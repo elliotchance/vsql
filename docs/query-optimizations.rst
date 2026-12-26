@@ -1,11 +1,13 @@
+.. vernacular: checked
+
 Query Optimizations
 ===================
 
 Each optimization that vsql can apply to a query has a code, such as ``Q301-01``
-for a hash join. The ``OPTIMIZATIONS`` column of the ``EXPLAIN()`` table
-function and of ``VSQL.LAST_EXPLAIN`` (see :doc:`explain`) has the codes of each
-step of the plan, so you can see what vsql did without reading the whole plan.
-The ``EXPLAIN`` statement doesn't show this column. A code is also a stable name
+for a hash join. The ``OPTIMIZATIONS`` column has the codes of each step of the
+plan. The ``EXPLAIN()`` table function and ``VSQL.LAST_EXPLAIN`` (see
+:doc:`explain`) have this column. Thus, you can see what vsql did, and you do not
+have to read the full plan. The ``EXPLAIN`` statement does not show this column. A code is also a stable name
 for an optimization in an issue, a release note or a test.
 
 .. code-block:: sql
@@ -40,9 +42,9 @@ the rules of its code change only in a way that has the same purpose. A code is
 never used again for a different optimization. When vsql no longer does an
 optimization, its code stays in these docs, marked as retired.
 
-Each code is described by its rules: what vsql does, and exactly when. A rule
+The rules of a code describe it: what vsql does, and exactly when. A rule
 also says when the optimization changes something that you can see, other than
-the plan and the time (such as an error that doesn't occur).
+the plan and the time (such as an error that does not occur).
 
 Steps
 -----
@@ -52,8 +54,8 @@ A code is on the step that the optimization made, or that it changed:
 - When an optimization makes a step do its work differently, the code is on
   that step. For example, a read of a range of the ``PRIMARY KEY`` (Q201-01).
 - When an optimization removes a step, the code is on the step that does its
-  work. For example, there's no sort when the rows are read in the order of a
-  key (Q401-01), so the code is on the step that reads them.
+  work. For example, vsql does not sort the rows when it reads them in the
+  order of a key (Q401-01). Thus, the code is on the step that reads them.
 - When an optimization adds a step, the code is on that step. For example, a
   filter of the rows of a table before a join (Q303-01).
 - When an optimization makes more than one step, the code is on each of them.
@@ -63,19 +65,19 @@ A step can have more than one code, and most steps have none. The codes of a
 step are sorted, and separated by ``,``. ``OPTIMIZATIONS`` is ``NULL`` for a
 step without a code.
 
-``EXPLAIN()`` doesn't run the statement, so a code is on a step
+``EXPLAIN()`` does not run the statement, so a code is on a step
 when the plan has that optimization. ``VSQL.LAST_EXPLAIN`` (see
-:ref:`explain:After a Statement Runs`) is the plan that ran, so it also has
+:ref:`explain:After a Statement Runs`) is the plan that ran. Thus, it also has
 the codes that depend on how the statement ran, such as a plan that vsql kept
 (Q501-01).
 
 Turning Optimizations Off
 -------------------------
 
-``SET OPTIMIZATIONS DISABLE`` turns off optimizations for the connection, and
-``SET OPTIMIZATIONS ENABLE`` turns them on again (see
-:doc:`set-optimizations`). The rules of each code say what vsql does when it's
-off.
+``SET OPTIMIZATIONS DISABLE`` stops optimizations for the connection, and
+``SET OPTIMIZATIONS ENABLE`` starts them again (see
+:doc:`set-optimizations`). The rules of each code say what vsql does when the
+optimization is off.
 
 .. code-block:: sql
 
@@ -91,7 +93,7 @@ Tests
 
 A test that only needs to check that vsql used an optimization can read
 ``VSQL.LAST_EXPLAIN`` after the statement, instead of the whole plan. Thus, the
-test doesn't change when a different part of the plan changes:
+test does not change when a different part of the plan changes:
 
 .. code-block:: sql
 

@@ -130,9 +130,9 @@ Most functions return ``NULL`` when an argument is ``NULL``. Aggregates do not
 use ``NULL`` values, and give a ``01003`` warning when they find one.
 
 vsql has no arrays, and no ``uuid``, geometric, network, range or text search
-types. It has no window functions (``OVER``). The only functions that return a
-set of rows are ``GENERATE_SERIES`` and ``JSON_TABLE``. Thus, most functions
-for these things have no equivalent.
+types. ``ROW_NUMBER`` is its only window function (``OVER``). The only functions
+that return a set of rows are ``GENERATE_SERIES`` and ``JSON_TABLE``. Thus, most
+functions for these things have no equivalent.
 
 vsql has a ``JSON`` type (see :doc:`json`), which is like ``jsonb``.
 ``interval`` and ``bytea`` have equivalent types (``INTERVAL``, and ``BINARY
@@ -5778,8 +5778,8 @@ No equivalent.
 Window Functions
 ----------------
 
-vsql has no window functions (``OVER``). A subquery on the same table can
-often give the same value for each row, as below. ``rank``, ``dense_rank``,
+``row_number`` is the only window function (``OVER``). A subquery on the
+same table can often give the same value for each row, as below. ``rank``, ``dense_rank``,
 ``percent_rank`` and ``cume_dist`` are in `Aggregate Functions`_.
 
 first_value
@@ -5884,15 +5884,16 @@ Returns the number of the current row in its partition, counting from 1.
 .. code-block:: sql
 
   -- row_number() → bigint
-  SELECT /*columns*/, (SELECT COUNT(*) FROM /*table*/ q WHERE q./*sort*/ <= p./*sort*/) FROM /*table*/ p;
+  SELECT /*columns*/, ROW_NUMBER() OVER (ORDER BY /*sort*/) FROM /*table*/;
   -- SELECT name, row_number() OVER (ORDER BY price) FROM products
-  SELECT name, (SELECT COUNT(*) FROM products q WHERE q.price <= p.price) FROM products p ORDER BY price;
+  SELECT name, ROW_NUMBER() OVER (ORDER BY price) FROM products ORDER BY price;
   -- NAME: Banana COL2: 1
   -- NAME: Apple COL2: 2
   -- NAME: Date COL2: 3
   -- NAME: Cherry COL2: 4
 
-This works when the sort column has no ties (each tie would get the same number).
+The result is an ``INTEGER``. ``PARTITION BY`` can only have columns. There is no
+``WINDOW`` clause, so the window cannot have a name.
 
 Merge Support Functions
 -----------------------

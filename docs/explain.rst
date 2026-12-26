@@ -190,6 +190,9 @@ The operators are:
   * - ``HASH_AGGREGATE``
     - Puts the rows into groups with a hash table, then sorts the groups.
 
+  * - ``WINDOW``
+    - Calculates the window functions.
+
   * - ``DISTINCT``
     - Removes the duplicate rows.
 

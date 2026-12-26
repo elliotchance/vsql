@@ -66,3 +66,4 @@ The functions are in these categories:
    functions-units.rst
    functions-utility.rst
    functions-uuid.rst
+   functions-window.rst

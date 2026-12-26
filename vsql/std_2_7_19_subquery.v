@@ -246,6 +246,11 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		return sqlstate_42601('a subquery cannot be used in an aggregate function')
 	}
 
+	// ISO/IEC 9075-2:2023, 9.23, Evaluation and transformation of <window function>, Syntax Rules, 3
+	if c.in_window {
+		return sqlstate_42601('a subquery cannot be used in a window function')
+	}
+
 	// The columns of the tables of the subquery that it collects are not
 	// columns of the queries that contain it. They are in subquery_columns
 	// (see used_columns). Its outer references are columns of a query that

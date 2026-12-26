@@ -72,4 +72,19 @@ fn test_connection_hooks() ! {
 	}
 	assert cli_dbcs.len == dbcs
 	state.result = 0
+
+	// Each connection loads the dynamic extensions of load_extensions_on_open
+	// after the static extensions. If one does not load, the connection is
+	// not established.
+	load_extensions_on_open(['does-not-exist.so'])
+	calls := state.calls
+	if _ := vsql.open(':memory:') {
+		assert false
+	} else {
+		assert err is CLIError
+		assert err.msg().starts_with('cannot load the extension does-not-exist.so: ')
+	}
+	assert state.calls == calls + 1
+	assert cli_dbcs.len == dbcs
+	cli_extension_paths.clear()
 }

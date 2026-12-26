@@ -153,6 +153,30 @@ ifeq ($(shell uname),Linux)
 LIBVSQL_DL = -ldl
 endif
 
+# LIBVSQL_EXTENSION builds a C file as a shared library with a dynamic
+# extension (see VSQLLoadExtension in libvsql.h), in a folder that has libvsql.
+# The extension gets the routines from the program that loads it. But on
+# Windows it must link against the DLL.
+ifeq ($(OS),Windows_NT)
+LIBVSQL_EXTENSION_OPTIONS = -shared
+LIBVSQL_EXTENSION_SUFFIX = .dll
+LIBVSQL_EXTENSION_LINK = -L$(2) -lvsql
+else ifeq ($(shell uname),Darwin)
+LIBVSQL_EXTENSION_OPTIONS = -shared -fPIC -undefined dynamic_lookup
+LIBVSQL_EXTENSION_SUFFIX = .dylib
+else
+LIBVSQL_EXTENSION_OPTIONS = -shared -fPIC
+LIBVSQL_EXTENSION_SUFFIX = .so
+endif
+LIBVSQL_EXTENSION = $(LIBVSQL_CC) $(LIBVSQL_EXTENSION_OPTIONS) $(1) $(LIBVSQL_EXTENSION_LINK) -o $(2)/$(basename $(notdir $(1)))$(LIBVSQL_EXTENSION_SUFFIX)
+
+# LIBVSQL_TEST_EXTENSIONS builds the dynamic extensions of
+# libvsql/extension_dynamic_test.c in a folder.
+define LIBVSQL_TEST_EXTENSIONS
+	$(call LIBVSQL_EXTENSION,libvsql/greeting.c,$(1))
+	$(call LIBVSQL_EXTENSION,libvsql/failing_extension.c,$(1))
+endef
+
 libvsql: $(LIBVSQL)
 
 $(LIBVSQL): amalgamation/stamp
@@ -574,7 +598,8 @@ ifeq ($(LIBVSQL_COVERAGE_SKIP),)
 ifeq ($(shell uname),Darwin)
 	install_name_tool -id @rpath/libvsql.dylib $(LIBVSQL_COVERAGE)
 endif
-	$(LIBVSQL_CC) libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
+	$(call LIBVSQL_TEST_EXTENSIONS,bin/coverage)
+	$(LIBVSQL_CC) -DEXTENSION_DIR='"bin/coverage"' libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-test
 	GITHUB_REF= bin/coverage/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) $(LIBVSQL_COVERAGE_LINK) -o bin/coverage/libvsql-first-call
 	bin/coverage/libvsql-first-call
@@ -592,7 +617,8 @@ libvsql-coverage-uncovered:
 	$(call coverage_uncovered,coverage/libvsql.lcov,libvsql-coverage)
 
 libvsql-c-test: $(LIBVSQL)
-	$(LIBVSQL_CC) libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
+	$(call LIBVSQL_TEST_EXTENSIONS,bin)
+	$(LIBVSQL_CC) -DEXTENSION_DIR='"bin"' libvsql/test.c $(LIBVSQL_TESTS) $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-test
 	bin/libvsql-test
 	$(LIBVSQL_CC) libvsql/first_call.c $(LIBVSQL_PTHREAD) -Lbin -lvsql $(LIBVSQL_RPATH) -o bin/libvsql-first-call
 	i=0; while [ $$i -lt 20 ]; do bin/libvsql-first-call || exit 1; i=$$((i+1)); done

@@ -183,6 +183,32 @@ On Windows, compile it with MinGW (``gcc``), which links against
 
    gcc main.c greeting.c -Iinclude -Lbin -lvsql -o bin/main.exe
 
+These extensions are static: they are part of the program, and each connection
+has them. The same ``greeting.c`` can also be a dynamic extension, which is a
+shared library that the program loads on a connection while it runs. The
+Makefile of the amalgamation builds it (``bin/greeting.so``, ``.dylib`` or
+``.dll``), and the ``-extension`` option of ``vsql cli`` and ``vsql server``
+loads it on each connection:
+
+.. code-block:: sh
+
+   make vsql
+   make extension EXTENSIONS=greeting.c
+   echo "VALUES hello();" | bin/vsql cli -extension bin/greeting.so :memory:
+
+A C program loads it on an established connection with ``VSQLLoadExtension``
+(see :ref:`libvsql.h:Extensions`). Only that connection has the extension:
+
+.. code-block:: c
+
+   VSQLLoadExtension(dbc, (SQLCHAR *)"bin/greeting.so", SQL_NTS);
+
+The shared library does not contain vsql. It gets the routines of ``libvsql.h``
+from the program that loads it. On Windows it links against ``libvsql.dll``, so
+only a program that uses ``libvsql.dll`` can load it, and not the ``vsql``
+command. The ``LINKAGE`` column of :doc:`show-extensions` is ``DYNAMIC`` for
+these extensions.
+
 There is no unload or cleanup, because the functions live until the connection
 closes, and the code is part of the program. The library or binary that has the
 extension is the one that decides what it can do, so there are no privileges on

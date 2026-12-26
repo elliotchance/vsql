@@ -73,6 +73,7 @@ the page of a related statement:
    set-connection.rst
    set-constraints.rst
    set-costs.rst
+   set-extensions.rst
    set-names.rst
    set-optimizations.rst
    set-schema.rst
@@ -82,6 +83,7 @@ the page of a related statement:
    show-costs.rst
    show-create.rst
    show-explain.rst
+   show-extensions.rst
    show-functions.rst
    show-optimizations.rst
    show-schemas.rst

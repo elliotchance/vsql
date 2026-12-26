@@ -43,8 +43,8 @@ transaction. Some other statements also do not start a transaction, so they do
 not use or discard the characteristics. These statements are ``EXPLAIN``,
 ``SET CATALOG``, ``SET SCHEMA``, ``SET NAMES``, ``SET TIME ZONE``,
 ``SET COLLATION``, ``SET CONSTRAINTS``, ``SET SESSION CHARACTERISTICS``,
-``SET OPTIMIZATIONS``, ``RELEASE SAVEPOINT``, ``ROLLBACK TO SAVEPOINT``,
-``CONNECT``, ``SET CONNECTION`` and ``DISCONNECT``.
+``SET OPTIMIZATIONS``, ``SET EXTENSIONS``, ``RELEASE SAVEPOINT``,
+``ROLLBACK TO SAVEPOINT``, ``CONNECT``, ``SET CONNECTION`` and ``DISCONNECT``.
 
 ``SET LOCAL TRANSACTION`` is for a transaction that is active on a different
 connection (see :doc:`connect`). It sets the access mode and the isolation

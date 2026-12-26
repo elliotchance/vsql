@@ -3253,11 +3253,16 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * or it is a shared library that the program links. Thus, the program loads
  * the extension when it starts, and the program does not call anything.
  *
- * VSQL_EXTENSION(Name) declares the entry point of an extension and registers
- * it when the program loads the extension. Name is the name of the entry
- * point, which is Name_extension_init. For example::
+ * An extension has two blocks. VSQL_EXTENSION(Name) sets the options of the
+ * extension, and VSQL_EXTENSION_ENABLE(Name) registers its objects on a
+ * connection. For example::
  *
  *   VSQL_EXTENSION(greeting) {
+ *     VSQL_EXTENSION_SET(VSQLExtensionVersion, "1.0.0");
+ *     VSQL_EXTENSION_SET(VSQLExtensionDescription, "Says hello");
+ *   }
+ *
+ *   VSQL_EXTENSION_ENABLE(greeting) {
  *     if (VSQL_CREATE_FUNCTION(...) != SQL_SUCCESS) {
  *       return 1;
  *     }
@@ -3265,15 +3270,46 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *     return 0;
  *   }
  *
- * vsql calls the entry point of each extension for each connection, after it
- * connects, with the handle of the connection. The entry point registers the
- * objects of the extension with the routines of this header, and returns 0.
- * Any other result is an error 08004, and the connection is not established.
+ * VSQL_EXTENSION runs one time, when the program loads the extension. There is
+ * no connection then, so it can only set options. Name is the name of the
+ * extension. Each option has a default, so the block can be empty:
  *
- * VSQLRegisterExtension adds the extension (a static struct VSQLExtension that
- * VSQL_EXTENSION declares) to a list in static memory. It does not allocate
- * and does not need V's runtime, because a constructor can run before vsql
- * initializes it.
+ * ================================  =======  ==================================
+ * Option                            Default  Value
+ * ================================  =======  ==================================
+ * VSQLExtensionVersion              "0.0.0"  The version, which is a semantic
+ *                                            version (such as "1.2.3")
+ * VSQLExtensionDescription          ""       What the extension does
+ * VSQLExtensionEnabledOnConnection  0        1 enables the extension on each
+ *                                            connection when it starts
+ * ================================  =======  ==================================
+ *
+ * VSQL_EXTENSION_GET(Option, Variable) puts the value of an option (or its
+ * default) into a variable. The variable is a ``const char *`` for a string and
+ * an SQLINTEGER for a number. Both blocks can use it, but only VSQL_EXTENSION
+ * can set an option::
+ *
+ *   VSQL_EXTENSION_ENABLE(greeting) {
+ *     const char *version;
+ *     VSQL_EXTENSION_GET(VSQLExtensionVersion, version);
+ *
+ *     return 0;
+ *   }
+ *
+ * The version and the description are only information. SHOW EXTENSIONS and the
+ * view VSQL.EXTENSIONS show the extensions, their options and if each one is
+ * enabled on the connection.
+ *
+ * VSQL_EXTENSION_ENABLE runs on each connection that enables the extension,
+ * with the handle of the connection (ConnectionHandle). It registers the
+ * objects of the extension with the routines of this header, and returns 0.
+ * It runs when the connection starts, if VSQLExtensionEnabledOnConnection is 1.
+ * If not, it runs when the connection uses SET EXTENSIONS ENABLE with the name of
+ * the extension.
+ *
+ * Any other result is an error. When the connection starts, it is 08004, and the
+ * connection is not established. For SET EXTENSIONS, it is 38000, and the
+ * connection does not keep the objects that the extension registered.
  *
  * An extension is just more stuff that is loaded in: vsql does not know which
  * extension provided an object. There is no ownership, no isolation, and no
@@ -3282,32 +3318,94 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * decides what it has, so there are no privileges on it.
  */
 struct VSQLExtension {
-  int (*init)(SQLINTEGER ConnectionHandle);
-  struct VSQLExtension *next;
+  const char *Name;
+  const char *Version;
+  const char *Description;
+  SQLINTEGER EnabledOnConnection;
+  int (*Enable)(const struct VSQLExtension *Extension,
+                SQLINTEGER ConnectionHandle);
+  struct VSQLExtension *Next;
 };
 
+/*
+ * VSQLRegisterExtension adds the extension (a static struct VSQLExtension that
+ * VSQL_EXTENSION declares) to a list in static memory. It does not allocate
+ * and does not need V's runtime, because a constructor can run before vsql
+ * initializes it.
+ */
 void VSQLRegisterExtension(struct VSQLExtension *Extension);
+
+/* The options of VSQL_EXTENSION_SET. */
+#define VSQLExtensionVersion             1 /* a string, "0.0.0" */
+#define VSQLExtensionDescription         2 /* a string, "" */
+#define VSQLExtensionEnabledOnConnection 3 /* 0 or 1, 0 */
+
+/*
+ * VSQLSetExtensionOption sets an option of the extension. An extension uses it
+ * with VSQL_EXTENSION_SET(Option, Value). It does not copy a string, so the
+ * string must stay valid while the program runs, such as a string literal. It
+ * returns SQL_ERROR for an option that does not exist.
+ */
+SQLRETURN VSQLSetExtensionOption(
+    struct VSQLExtension *Extension,
+    SQLINTEGER   Option,
+    SQLPOINTER   Value);
+
+/*
+ * VSQLGetExtensionOption puts the value of an option of the extension into the
+ * variable that Value points to. An extension uses it with
+ * VSQL_EXTENSION_GET(Option, Variable). The variable is a ``const char *`` for a
+ * string and an SQLINTEGER for a number. For an option that does not exist, it
+ * returns SQL_ERROR and does not change the variable.
+ */
+SQLRETURN VSQLGetExtensionOption(
+    const struct VSQLExtension *Extension,
+    SQLINTEGER   Option,
+    SQLPOINTER   Value);
+
+#define VSQL_EXTENSION_SET(Option, Value)                                      \
+  ((void)VSQLSetExtensionOption(Extension, (Option),                           \
+                                (SQLPOINTER)(intptr_t)(Value)))
+
+#define VSQL_EXTENSION_GET(Option, Variable)                                   \
+  ((void)VSQLGetExtensionOption(Extension, (Option), (SQLPOINTER)&(Variable)))
+
+#define VSQL_EXTENSION_ENABLE(Name)                                            \
+  static int Name##_extension_enable(                                          \
+      VSQL_MAYBE_UNUSED const struct VSQLExtension *Extension,                 \
+      VSQL_MAYBE_UNUSED SQLINTEGER ConnectionHandle)
+
+/* VSQL_EXTENSION_DECLARE_ has the parts of VSQL_EXTENSION that are the same for
+ * each compiler. */
+#define VSQL_EXTENSION_DECLARE_(Name)                                          \
+  static int Name##_extension_enable(const struct VSQLExtension *Extension,    \
+                                     SQLINTEGER ConnectionHandle);             \
+  static void Name##_extension_options(struct VSQLExtension *Extension);       \
+  static struct VSQLExtension Name##_extension = {                             \
+      #Name, "0.0.0", "", 0, Name##_extension_enable, 0};
 
 #if defined(_MSC_VER)
 #define VSQL_EXTENSION(Name)                                                   \
-  static int Name##_extension_init(SQLINTEGER ConnectionHandle);               \
-  static struct VSQLExtension Name##_extension = {Name##_extension_init, 0};   \
+  VSQL_EXTENSION_DECLARE_(Name)                                                \
   static void __cdecl Name##_extension_register(void) {                        \
+    Name##_extension_options(&Name##_extension);                               \
     VSQLRegisterExtension(&Name##_extension);                                  \
   }                                                                            \
   __pragma(section(".CRT$XCU", read))                                          \
       __declspec(allocate(".CRT$XCU")) static void(__cdecl *                   \
                                                Name##_extension_register_)(    \
           void) = Name##_extension_register;                                   \
-  static int Name##_extension_init(SQLINTEGER ConnectionHandle)
+  static void Name##_extension_options(                                        \
+      VSQL_MAYBE_UNUSED struct VSQLExtension *Extension)
 #else
 #define VSQL_EXTENSION(Name)                                                   \
-  static int Name##_extension_init(SQLINTEGER ConnectionHandle);               \
-  static struct VSQLExtension Name##_extension = {Name##_extension_init, 0};   \
+  VSQL_EXTENSION_DECLARE_(Name)                                                \
   static void __attribute__((constructor)) Name##_extension_register(void) {   \
+    Name##_extension_options(&Name##_extension);                               \
     VSQLRegisterExtension(&Name##_extension);                                  \
   }                                                                            \
-  static int Name##_extension_init(SQLINTEGER ConnectionHandle)
+  static void Name##_extension_options(                                        \
+      VSQL_MAYBE_UNUSED struct VSQLExtension *Extension)
 #endif
 
 /*

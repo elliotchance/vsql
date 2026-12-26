@@ -147,6 +147,10 @@ fn (mut p Parser) show_statement() !Stmt {
 		p.pos++
 		return p.show_costs()
 	}
+	if p.pos < p.tokens.len && p.tokens[p.pos].is_word(p.text, 'EXTENSIONS') {
+		p.pos++
+		return p.show_extensions()
+	}
 	if p.pos < p.tokens.len && p.tokens[p.pos].is_word(p.text, 'OPTIMIZATIONS') {
 		p.pos++
 		return p.show_optimizations()

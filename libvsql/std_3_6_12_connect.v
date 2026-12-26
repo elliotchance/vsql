@@ -84,15 +84,15 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 
 	// Extensions register their objects on each connection, like the code that
 	// is part of the program. If one fails, the connection is not established.
-	init_extensions(h) or {
-		if mut conn := dbc.conn {
+	if mut conn := dbc.conn {
+		init_extensions(h, mut conn) or {
 			db_close(mut conn)
-		}
-		dbc.conn = none
-		dbc.is_default = false
-		set_current_connection(dbc.env, 0)
+			dbc.conn = none
+			dbc.is_default = false
+			set_current_connection(dbc.env, 0)
 
-		return err
+			return err
+		}
 	}
 
 	return sql_success

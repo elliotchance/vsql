@@ -4574,11 +4574,16 @@ into the vsql command (see EXTENSIONS in the Makefile of the amalgamation),
 or it is a shared library that the program links. Thus, the program loads
 the extension when it starts, and the program does not call anything.
 
-:c:macro:`VSQL_EXTENSION`\ (Name) declares the entry point of an extension and registers
-it when the program loads the extension. Name is the name of the entry
-point, which is Name_extension_init. For example::
+An extension has two blocks. :c:macro:`VSQL_EXTENSION`\ (Name) sets the options of the
+extension, and :c:macro:`VSQL_EXTENSION_ENABLE`\ (Name) registers its objects on a
+connection. For example::
 
   VSQL_EXTENSION(greeting) {
+    VSQL_EXTENSION_SET(VSQLExtensionVersion, "1.0.0");
+    VSQL_EXTENSION_SET(VSQLExtensionDescription, "Says hello");
+  }
+
+  VSQL_EXTENSION_ENABLE(greeting) {
     if (VSQL_CREATE_FUNCTION(...) != SQL_SUCCESS) {
       return 1;
     }
@@ -4586,15 +4591,52 @@ point, which is Name_extension_init. For example::
     return 0;
   }
 
-vsql calls the entry point of each extension for each connection, after it
-connects, with the handle of the connection. The entry point registers the
-objects of the extension with the routines of this header, and returns 0.
-Any other result is an error 08004, and the connection is not established.
+:c:macro:`VSQL_EXTENSION` runs one time, when the program loads the extension. There is
+no connection then, so it can only set options. Name is the name of the
+extension. Each option has a default, so the block can be empty:
 
-:c:func:`VSQLRegisterExtension` adds the extension (a static struct :c:struct:`VSQLExtension` that
-:c:macro:`VSQL_EXTENSION` declares) to a list in static memory. It does not allocate
-and does not need V's runtime, because a constructor can run before vsql
-initializes it.
+.. list-table::
+   :widths: auto
+
+   * - Option
+     - Default
+     - Value
+   * - :c:macro:`VSQLExtensionVersion`
+     - "0.0.0"
+     - The version, which is a semantic version (such as "1.2.3")
+   * - :c:macro:`VSQLExtensionDescription`
+     - ""
+     - What the extension does
+   * - :c:macro:`VSQLExtensionEnabledOnConnection`
+     - 0
+     - 1 enables the extension on each connection when it starts
+
+:c:macro:`VSQL_EXTENSION_GET`\ (Option, Variable) puts the value of an option (or its
+default) into a variable. The variable is a ``const char *`` for a string and
+an :c:type:`SQLINTEGER` for a number. Both blocks can use it, but only :c:macro:`VSQL_EXTENSION`
+can set an option::
+
+  VSQL_EXTENSION_ENABLE(greeting) {
+    const char *version;
+    VSQL_EXTENSION_GET(VSQLExtensionVersion, version);
+
+    return 0;
+  }
+
+The version and the description are only information. SHOW EXTENSIONS and the
+view VSQL.EXTENSIONS show the extensions, their options and if each one is
+enabled on the connection.
+
+:c:macro:`VSQL_EXTENSION_ENABLE` runs on each connection that enables the extension,
+with the handle of the connection (ConnectionHandle). It registers the
+objects of the extension with the routines of this header, and returns 0.
+It runs when the connection starts, if :c:macro:`VSQLExtensionEnabledOnConnection` is 1.
+If not, it runs when the connection uses SET EXTENSIONS ENABLE with the name of
+the extension.
+
+Any other result is an error. When the connection starts, it is 08004, and the
+connection is not established. For SET EXTENSIONS, it is 38000, and the
+connection does not keep the objects that the extension registered.
 
 An extension is just more stuff that is loaded in: vsql does not know which
 extension provided an object. There is no ownership, no isolation, and no
@@ -4607,13 +4649,65 @@ decides what it has, so there are no privileges on it.
    .. code-block:: c
 
       struct VSQLExtension {
-        int (*init)(SQLINTEGER ConnectionHandle);
-        struct VSQLExtension *next;
+        const char *Name;
+        const char *Version;
+        const char *Description;
+        SQLINTEGER EnabledOnConnection;
+        int (*Enable)(const struct VSQLExtension *Extension,
+                      SQLINTEGER ConnectionHandle);
+        struct VSQLExtension *Next;
       };
 
 
-
 .. c:function:: void VSQLRegisterExtension(struct VSQLExtension *Extension)
+
+   :c:func:`VSQLRegisterExtension` adds the extension (a static struct :c:struct:`VSQLExtension` that
+   :c:macro:`VSQL_EXTENSION` declares) to a list in static memory. It does not allocate
+   and does not need V's runtime, because a constructor can run before vsql
+   initializes it.
+
+The options of :c:macro:`VSQL_EXTENSION_SET`.
+
+.. c:macro:: VSQLExtensionVersion
+
+   ``1``: a string, "0.0.0"
+
+
+.. c:macro:: VSQLExtensionDescription
+
+   ``2``: a string, ""
+
+
+.. c:macro:: VSQLExtensionEnabledOnConnection
+
+   ``3``: 0 or 1, 0
+
+
+.. c:function:: SQLRETURN VSQLSetExtensionOption(struct VSQLExtension *Extension, SQLINTEGER Option, SQLPOINTER Value)
+
+   :c:func:`VSQLSetExtensionOption` sets an option of the extension. An extension uses it
+   with :c:macro:`VSQL_EXTENSION_SET`\ (Option, Value). It does not copy a string, so the
+   string must stay valid while the program runs, such as a string literal. It
+   returns :c:macro:`SQL_ERROR` for an option that does not exist.
+
+.. c:function:: SQLRETURN VSQLGetExtensionOption(const struct VSQLExtension *Extension, SQLINTEGER Option, SQLPOINTER Value)
+
+   :c:func:`VSQLGetExtensionOption` puts the value of an option of the extension into the
+   variable that Value points to. An extension uses it with
+   :c:macro:`VSQL_EXTENSION_GET`\ (Option, Variable). The variable is a ``const char *`` for a
+   string and an :c:type:`SQLINTEGER` for a number. For an option that does not exist, it
+   returns :c:macro:`SQL_ERROR` and does not change the variable.
+
+
+.. c:macro:: VSQL_EXTENSION_SET(Option, Value)
+
+
+
+.. c:macro:: VSQL_EXTENSION_GET(Option, Variable)
+
+
+
+.. c:macro:: VSQL_EXTENSION_ENABLE(Name)
 
 
 

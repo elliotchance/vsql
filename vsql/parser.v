@@ -452,6 +452,10 @@ fn (mut p Parser) set_statement() !Stmt {
 			if p.pos + 1 < p.tokens.len && p.tokens[p.pos + 1].is_word(p.text, 'OPTIMIZATIONS') {
 				return p.set_optimizations_statement()!
 			}
+			// EXTENSIONS is not a key word.
+			if p.pos + 1 < p.tokens.len && p.tokens[p.pos + 1].is_word(p.text, 'EXTENSIONS') {
+				return p.set_extensions_statement()!
+			}
 			p.pos++
 			p.peek()
 			return unhandled()

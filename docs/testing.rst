@@ -564,8 +564,8 @@ The test has the server in it, the same as an application (see :doc:`server`).
 All of the tests share one server.
 
 A PostgreSQL client cannot use some directives. Tests with ``types``, ``flags``, ``params``, ``fault``,
-``disconnect``, ``create_catalog``, ``virtual_table``, ``external_function``,
-``out``, ``in`` or ``clock`` use the database directly. When a test uses the
+``disconnect``, ``create_catalog``, ``virtual_table``, ``extension``,
+``external_function``, ``out``, ``in`` or ``clock`` use the database directly. When a test uses the
 database directly, it also reads each value with the getters of a row (such as
 ``get_int``). These must give the same value.
 
@@ -1488,6 +1488,26 @@ A ``virtual_table`` directive registers a virtual table (see
 
 The query runs when the directive registers the virtual table. If the
 registration fails, the error is in the output.
+
+Directive: extension
+^^^^^^^^^^^^^^^^^^^^
+
+An ``extension`` directive adds an extension to the current connection (see
+:doc:`show-extensions`). It is the name of the extension and its state, and then
+optionally its version and its description. The state is ``disabled``,
+``enabled`` (on this connection only) or ``enabled_on_connection`` (on each
+connection when it starts):
+
+.. code-block:: sql
+
+   /* extension greeting enabled_on_connection 1.2.3 Says hello */
+   SHOW EXTENSIONS;
+   -- NAME: greeting VERSION: 1.2.3 DESCRIPTION: Says hello IS_ENABLED: YES IS_ENABLED_ON_CONNECTION: YES
+
+``SET EXTENSIONS`` enables the extension, and then the connection has the
+function ``NAME()`` (which returns the name) and the virtual table
+``NAME_table``. An extension with the name ``failing`` fails, one with the name
+``nested`` runs statements, and one with the name ``basic`` has no code.
 
 Directive: external_function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

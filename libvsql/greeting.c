@@ -1,7 +1,8 @@
 /*
  * greeting.c is an extension that a program compiles into itself (see
- * language-c.rst in the docs). It adds a function and a virtual table to each
- * connection with the SQL/CLI routines of libvsql.h.
+ * language-c.rst in the docs). It adds a function and a virtual table to a
+ * connection with the SQL/CLI routines of libvsql.h. It is not enabled when a
+ * connection starts, so a connection uses SET EXTENSIONS ENABLE 'greeting'.
  */
 #include "libvsql.h"
 
@@ -20,11 +21,19 @@ static VSQL_TABLE(produce) {
 }
 
 /*
- * The entry point of the extension registers its objects on each connection
- * that vsql opens. VSQL_EXTENSION also registers the entry point, so the
- * program does not call it.
+ * The options of the extension. This runs one time, when the program loads the
+ * extension. VSQL_EXTENSION also registers the extension, so the program does
+ * not call anything.
  */
 VSQL_EXTENSION(greeting) {
+  VSQL_EXTENSION_SET(VSQLExtensionVersion, "1.0.0");
+  VSQL_EXTENSION_SET(VSQLExtensionDescription,
+                     "Adds hello() and the table produce");
+}
+
+/* This registers the objects of the extension on each connection that enables
+ * it. */
+VSQL_EXTENSION_ENABLE(greeting) {
   if (VSQL_CREATE_FUNCTION(
           ConnectionHandle,
           "CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL",

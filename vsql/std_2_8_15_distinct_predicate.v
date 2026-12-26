@@ -108,5 +108,7 @@ fn (mut p Parser) distinct_predicate_part_2(left RowValueConstructorPredicand) !
 	p.expect(token_distinct)!
 	p.expect(token_from)!
 
-	return DistinctPredicate{left, p.row_value_predicand(p.operand()!)!, not}
+	right_operand := p.operand()!
+	right := p.row_value_predicand(right_operand)!
+	return DistinctPredicate{left, right, not}
 }

@@ -151,8 +151,10 @@ fn (mut p Parser) overlaps_predicate_part_2(left RowValueConstructorPredicand) !
 	p.expect(token_overlaps)!
 	p.flag('F053')
 
+	right_operand := p.operand()!
+	right := p.row_value_predicand(right_operand)!
 	return OverlapsPredicate{
 		left:  left
-		right: p.row_value_predicand(p.operand()!)!
+		right: right
 	}
 }

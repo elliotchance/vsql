@@ -26,7 +26,8 @@ fn (e JsonNameAndValue) pstr(params map[string]Value) string {
 // place is where they are, for the error. A dynamic parameter in a name is a
 // character string.
 fn (e JsonNameAndValue) compile(mut c Compiler, place string) !(BoundExpr, CompiledJsonInput) {
-	name := c.with_type(e.name.compile(mut c)!, json_value_type)
+	mut name := e.name.compile(mut c)!
+	c.set_type(mut name, json_value_type)
 	if !name.null_parameter && !name.typ.typ.is_string() {
 		return sqlstate_42804(place, 'character string', name.typ.str())
 	}

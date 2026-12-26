@@ -99,10 +99,12 @@ fn func_octet_length(_ FunctionContext, args []Value) !Value {
 fn func_upper(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	if s.is_pure_ascii() {
-		return new_varchar_value(s.to_upper_ascii())
+		text := s.to_upper_ascii()
+		return new_varchar_value(text)
 	}
 
-	return new_varchar_value(fold_normalize(s, replace_case_mappings(s, upper_case_mappings)))
+	text := fold_normalize(s, replace_case_mappings(s, upper_case_mappings))
+	return new_varchar_value(text)
 }
 
 // LOWER(CHARACTER VARYING) CHARACTER VARYING
@@ -111,10 +113,12 @@ fn func_upper(_ FunctionContext, args []Value) !Value {
 fn func_lower(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	if s.is_pure_ascii() {
-		return new_varchar_value(s.to_lower_ascii())
+		text := s.to_lower_ascii()
+		return new_varchar_value(text)
 	}
 
-	return new_varchar_value(fold_normalize(s, replace_case_mappings(s, lower_case_mappings)))
+	text := fold_normalize(s, replace_case_mappings(s, lower_case_mappings))
+	return new_varchar_value(text)
 }
 
 // fold_normalize returns the result of a fold of s. If s is in NFC, the

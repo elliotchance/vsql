@@ -82,18 +82,23 @@ struct CollateExpression {
 	collation Collation
 }
 
-fn (e &CollateExpression) pstr(params map[string]Value) string {
+fn (e CollateExpression) pstr(params map[string]Value) string {
 	return '${e.expr.pstr(params)} COLLATE ${e.collation}'
 }
 
-fn (e &CollateExpression) compile(mut c Compiler) !BoundExpr {
+fn (e CollateExpression) compile(mut c Compiler) !BoundExpr {
 	compiled := e.expr.compile(mut c)!
 	if !compiled.typ.typ.is_string() {
 		return sqlstate_42804('COLLATE needs a character string', 'CHARACTER VARYING',
 			compiled.typ.str())
 	}
 
-	return with_collation(compiled, c.conn.catalog().storage.resolve_collation(e.collation)!)
+	collation := c.conn.catalog().storage.resolve_collation(e.collation)!
+	if compiled.typ.collation == collation {
+		return compiled
+	}
+
+	return with_collation(compiled, collation)
 }
 
 // with_collation is the expression e with a different collation (and collation

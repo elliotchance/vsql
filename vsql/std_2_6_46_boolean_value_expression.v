@@ -445,8 +445,11 @@ fn (mut p Parser) boolean_primary(first ?Operand) !BooleanPrimary {
 		}
 	}
 	if p.at_predicate() {
-		return BooleanPrimary(p.predicate_part_2(p.row_value_predicand(operand)!, true)!)
+		left := p.row_value_predicand(operand)!
+		predicate := p.predicate_part_2(left, true)!
+		return BooleanPrimary(predicate)
 	}
 
-	return BooleanPrimary(boolean_predicand(operand)!)
+	predicand := boolean_predicand(operand)!
+	return BooleanPrimary(predicand)
 }

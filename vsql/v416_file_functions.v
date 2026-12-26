@@ -539,7 +539,7 @@ fn (o &ReadDirOperation) columns() Columns {
 		Type{ typ: SQLType.is_bigint },
 		Type{ typ: SQLType.is_timestamp_with_time_zone },
 	]
-	mut columns := Columns([]Column{})
+	mut columns := Columns([]Column{cap: read_dir_columns.len})
 	for i, name in read_dir_columns {
 		columns << Column{
 			name: Identifier{

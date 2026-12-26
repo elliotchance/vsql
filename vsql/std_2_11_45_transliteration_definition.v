@@ -42,7 +42,8 @@ fn builtin_transliteration_func(name string) Func {
 // func_nfc is the NFC transliteration. Its result is in Unicode Normalization
 // Form C.
 fn func_nfc(_ FunctionContext, args []Value) !Value {
-	return new_varchar_value(normalize_nfc(args[0].string_value()))
+	text := normalize_nfc(args[0].string_value())
+	return new_varchar_value(text)
 }
 
 // A Translation is the descriptor of a transliteration. Its name and character

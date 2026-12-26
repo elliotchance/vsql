@@ -324,7 +324,8 @@ fn (mut p Parser) contextually_typed_row_value_constructor() !ContextuallyTypedR
 		return p.contextually_typed_row_value_constructor_expression(p.common_or_boolean_from(p.operand_after_primary(primary)!)!)
 	}
 
-	return p.contextually_typed_row_value_constructor_expression(p.common_or_boolean_value_expression()!)
+	expression := p.common_or_boolean_value_expression()!
+	return p.contextually_typed_row_value_constructor_expression(expression)
 }
 
 // at_contextually_typed_value_specification reports whether the next token is

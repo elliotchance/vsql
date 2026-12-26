@@ -706,7 +706,9 @@ fn func_chr(_ FunctionContext, args []Value) !Value {
 //
 // The Unicode code point of the first character, or 0 for an empty string.
 fn func_unicode(_ FunctionContext, args []Value) !Value {
-	for r in args[0].string_value().runes_iterator() {
+	s := args[0].string_value()
+	if s.len > 0 {
+		r, _ := decode_rune_at(s, 0)
 		return new_integer_value(int(r))
 	}
 

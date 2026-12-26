@@ -143,7 +143,8 @@ fn eval_like_prefix(mut conn Connection, e &BoundExpr, data Row, params map[stri
 		prefix << c.ch
 	}
 	if binary {
-		return new_binary_string_value(pattern.typ.typ, prefix.map(u8(it)).bytestr())
+		octets := prefix.map(u8(it))
+		return new_binary_string_value(pattern.typ.typ, octets.bytestr())
 	}
 
 	return new_varchar_value(prefix.string())

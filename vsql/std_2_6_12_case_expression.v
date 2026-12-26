@@ -439,7 +439,12 @@ fn (e CaseWhenOperand) compile_typed(mut c Compiler) ![][]BoundExpr {
 fn subquery_row_type(mut c Compiler, subquery Subquery) ![]BoundExpr {
 	plan := subquery.plan(mut c)!
 
-	return plan.plan.columns().map(parameter_result('', it.typ))
+	columns := plan.plan.columns()
+	mut fields := []BoundExpr{cap: columns.len}
+	for i in 0 .. columns.len {
+		fields << parameter_result('', columns[i].typ)
+	}
+	return fields
 }
 
 // check_overlaps_when_operands checks that all of the <when operand>s are an
@@ -644,7 +649,8 @@ fn (mut p Parser) when_operand() !CaseWhenOperand {
 		}
 	}
 
-	value := p.row_value_predicand(p.operand()!)!
+	parsed := p.operand()!
+	value := p.row_value_predicand(parsed)!
 	if value is ExplicitRowValueConstructor {
 		p.flag('F262')
 	}

@@ -2154,7 +2154,7 @@ fn (o Plan) stops_early() bool {
 // first operation is off (see stops_early). That is Q204-01 for the read of a
 // table, and Q304-01 for a join. The plan must have an operation.
 fn (o Plan) stop_enabled() bool {
-	first := o.operations[0]
+	first := &o.operations[0]
 	conn := first.connection()
 	return if first is JoinOperation {
 		conn.optimization_enabled(optimization_join_stops_early)

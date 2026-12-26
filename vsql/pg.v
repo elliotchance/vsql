@@ -576,7 +576,8 @@ fn register_pg_functions(mut db Connection, database string) ! {
 		return new_varchar_value(datname)
 	}, vsql_pg_current_database}
 	for prototype, func in functions {
-		db.register_flagged_function(prototype, func.func, [func.feature]) or {
+		features := [func.feature]
+		db.register_flagged_function(prototype, func.func, features) or {
 			if err !is SQLState42723 {
 				return err
 			}

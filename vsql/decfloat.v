@@ -171,7 +171,7 @@ fn (d DecFloat) exact_str() string {
 // bytes is a DECFLOAT as vsql writes it in a row. It is the exponent as an
 // i16, and then the coefficient (with a sign) as a string with a 1 byte
 // length.
-fn (d DecFloat) bytes() []u8 {
+fn (d &DecFloat) bytes() []u8 {
 	mut buf := new_empty_bytes()
 	buf.write_i16(i16(d.exponent))
 	s := d.coefficient.str()
@@ -274,7 +274,7 @@ fn (a DecFloat) add(b DecFloat, p int) !DecFloat {
 	return round_decfloat(x + y, e, false, p)
 }
 
-fn (a DecFloat) subtract(b DecFloat, p int) !DecFloat {
+fn (a &DecFloat) subtract(b &DecFloat, p int) !DecFloat {
 	return a.add(b.neg(), p)
 }
 
@@ -287,7 +287,7 @@ fn (a DecFloat) multiply(b DecFloat, p int) !DecFloat {
 // divide is a / b rounded to p digits. Like in IEEE 754, an exact quotient has
 // the exponent of a minus the exponent of b if possible. Thus 6 / 2 is 3, and
 // 1 / 4 is 0.25. A quotient that is not exact has p digits.
-fn (a DecFloat) divide(b DecFloat, p int) !DecFloat {
+fn (a &DecFloat) divide(b &DecFloat, p int) !DecFloat {
 	if b.is_zero() {
 		return sqlstate_22012() // division by zero
 	}

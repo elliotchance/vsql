@@ -216,7 +216,7 @@ fn (mut f Storage) cost_weights() !CatalogCosts {
 
 // set_cost_weight replaces a weight of the catalog (its Cost Object) in the
 // current transaction.
-fn (mut f Storage) set_cost_weight(weight CostWeight) ! {
+fn (mut f Storage) set_cost_weight(weight &CostWeight) ! {
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -228,7 +228,9 @@ fn (mut f Storage) set_cost_weight(weight CostWeight) ! {
 	if f.has_concurrent_objects(key, key)! {
 		return sqlstate_40001('avoiding concurrent write on cost ${weight.name}')
 	}
-	f.btree.update(new_page_object(key, f.transaction_id, 0, weight.bytes()))!
+	value := weight.bytes()
+	object := new_page_object(key, f.transaction_id, 0, value)
+	f.btree.update(object)!
 }
 
 // set_costs_statement is SET COSTS, which is flagged with V018-01.

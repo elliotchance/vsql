@@ -151,7 +151,7 @@ fn (mut l WalLog) position(page_size int) ?WalPosition {
 // - The log already has a synced frame for the page.
 // - The page number is equal to or more than the number of pages at the last
 //   sync. The file never becomes smaller, so this is a new page.
-fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
+fn (l WalLog) can_skip_sync(prepared &WalPrepared) bool {
 	if !l.knows(prepared) {
 		return false
 	}
@@ -167,12 +167,12 @@ fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
 
 // knows returns true if the data that this connection has about the log is
 // for the log of the statement.
-fn (l WalLog) knows(prepared WalPrepared) bool {
+fn (l WalLog) knows(prepared &WalPrepared) bool {
 	return l.known && !prepared.new_log && prepared.salt == l.salt && prepared.tail >= l.tail
 }
 
 // finished records a statement that wal_finish added to the log.
-fn (mut l WalLog) finished(prepared WalPrepared) {
+fn (mut l WalLog) finished(prepared &WalPrepared) {
 	if !l.knows(prepared) {
 		l.known = false
 		l.synced_pages.clear()
@@ -461,10 +461,10 @@ fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]u8, header_bytes []u8, total_pages int) ! {
 	fault_point('checkpoint')!
 
-	for page_number, data in pages {
+	for page_number, _ in pages {
 		crash_point()
 		file.seek(i64(header_size) + i64(page_size) * page_number, .start)!
-		file.write(data)!
+		file.write(pages[page_number])!
 	}
 
 	crash_point()

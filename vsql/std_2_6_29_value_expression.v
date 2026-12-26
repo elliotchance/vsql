@@ -98,7 +98,8 @@ fn (mut p Parser) common_or_boolean_value_expression() !ValueExpression {
 		return ValueExpression(p.boolean_value_expression()!)
 	}
 
-	return p.common_or_boolean_from(p.operand()!)!
+	operand := p.operand()!
+	return p.common_or_boolean_from(operand)!
 }
 
 // common_or_boolean_from is a common_or_boolean_value_expression after the
@@ -223,8 +224,9 @@ fn (mut p Parser) operand_after_primary(primary ValueExpressionPrimary) !Operand
 	e := p.cast_suffixes(primary)!
 	match p.peek() {
 		token_year, token_month, token_day, token_hour, token_minute, token_second {
+			interval := p.interval_qualified_primary(e)!
 			return Operand{
-				common: CommonValueExpression(p.numeric_value_expression_from(p.interval_qualified_primary(e)!)!)
+				common: CommonValueExpression(p.numeric_value_expression_from(interval)!)
 			}
 		}
 		token_at {

@@ -861,8 +861,8 @@ fn null_double_precision() Value {
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.ix
 fn eval_variance(name string, values []Value) !Value {
 	mut xs := []f64{}
-	for value in values {
-		xs << value.as_f64()!
+	for i in 0 .. values.len {
+		xs << values[i].as_f64()!
 	}
 	m := new_moments(xs, xs)
 

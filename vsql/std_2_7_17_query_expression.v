@@ -1699,7 +1699,7 @@ fn (o &RecursiveUnionOperation) connection() &Connection {
 }
 
 fn (o &RecursiveUnionOperation) str() string {
-	member := o.members[o.target]
+	member := &o.members[o.target]
 	quantifier := if member.all { 'ALL' } else { 'DISTINCT' }
 
 	return 'RECURSIVE UNION ${quantifier} (${member.columns})'

@@ -337,11 +337,12 @@ fn new_binary_string_value(typ SQLType, x string) Value {
 //
 pub fn new_numeric_value(x string) Value {
 	n := new_numeric_from_string(x)
+	normalized := n.normalize_denominator(n.typ)
 
 	return Value{
 		typ: n.typ
 		v:   InternalValue{
-			numeric_value: box_numeric(n.normalize_denominator(n.typ))
+			numeric_value: box_numeric(normalized)
 		}
 	}
 }
@@ -368,21 +369,24 @@ pub fn new_decimal_value(x string) Value {
 }
 
 fn new_numeric_value_from_numeric(n Numeric) Value {
+	normalized := n.normalize_denominator(n.typ)
+
 	return Value{
 		typ: n.typ
 		v:   InternalValue{
-			numeric_value: box_numeric(n.normalize_denominator(n.typ))
+			numeric_value: box_numeric(normalized)
 		}
 	}
 }
 
 fn new_decimal_value_from_numeric(n Numeric) Value {
 	typ := new_type('DECIMAL', n.typ.size, n.typ.scale)
+	normalized := n.normalize_denominator(n.typ)
 
 	return Value{
 		typ: typ
 		v:   InternalValue{
-			numeric_value: box_numeric(n.normalize_denominator(n.typ))
+			numeric_value: box_numeric(normalized)
 		}
 	}
 }

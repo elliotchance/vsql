@@ -645,6 +645,7 @@ A function does not accept the value of an argument, such as:
 - Field 0 of ``SPLIT_PART`` (see :doc:`functions-string`).
 - ``QUOTE_IDENT`` of an empty string (see
   :doc:`functions-quoting-and-escaping`).
+- A method of ``HASH`` that does not exist (see :doc:`functions-hash`).
 - A template of ``FORMAT`` that has an unknown specifier, or that needs more
   arguments than it has (see :doc:`functions-string`).
 - A path of a file function that contains ``..``, or that is a directory when
@@ -658,6 +659,9 @@ A function does not accept the value of an argument, such as:
 
   VALUES CHR(0);
   -- error 22023: invalid parameter value: CHR: 0 is not a valid Unicode code point
+
+  VALUES HASH('abc', 'SHA-256');
+  -- error 22023: invalid parameter value: HASH: SHA-256 is not a hash method
 
 ``22025`` invalid escape sequence
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

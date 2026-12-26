@@ -507,7 +507,9 @@ fn resolve_insert_names(stmt InsertStatement, params map[string]Value, mut conn 
 fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) ! {
 	table := conn.resolved_table(stmt.table_name)!
 	for clause in stmt.set {
-		table.column(clause.column_name)!
+		for column_name in clause.column_names {
+			table.column(column_name)!
+		}
 	}
 	mut plan := create_plan(stmt, params, mut conn)!
 
@@ -528,8 +530,11 @@ fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, m
 		context: if has_correlation { Identifier{} } else { table.name }
 	}
 	for clause in stmt.set {
-		if clause.source is ValueExpression {
-			clause.source.compile(mut c)!
+		match clause.source {
+			AssignedRow, ValueExpression {
+				clause.compile(mut c, table, clause.column_names)!
+			}
+			ContextuallyTypedValueSpecification {}
 		}
 	}
 }
@@ -990,6 +995,8 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 fn resolve_set_columns(table_name Identifier, set []SetClause, mut conn Connection) ! {
 	table := conn.resolved_table(table_name)!
 	for clause in set {
-		table.column(clause.column_name)!
+		for column_name in clause.column_names {
+			table.column(column_name)!
+		}
 	}
 }

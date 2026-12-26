@@ -1594,7 +1594,7 @@ Optional Features
    * - ❌ **T627**
      - **Window framed COUNT DISTINCT**
 
-   * - ❌ **T641**
+   * - ✅ **T641**
      - **Multiple column assignment**
 
    * - ❌ **T651**

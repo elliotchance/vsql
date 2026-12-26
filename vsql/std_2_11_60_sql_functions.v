@@ -55,7 +55,13 @@ fn (f SqlFunction) bytes() []u8 {
 // new_sql_function_from_bytes reads a Function Object, which is only ever a
 // CREATE FUNCTION with a RETURN.
 fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunction {
-	stmt := parse_definition(data)! as SchemaFunction
+	// The function keeps only the text of the RETURN, so the nodes of its value
+	// are freed.
+	boxes := unsafe { new_ast_boxes() }
+	defer {
+		free_ast_boxes(boxes)
+	}
+	stmt := parse_definition_boxes(data, boxes)! as SchemaFunction
 	body := stmt.return_statement or {
 		return error('a Function Object must be a CREATE FUNCTION with a RETURN')
 	}
@@ -138,11 +144,16 @@ fn (f SqlFunction) parameter_row(args []Value) Row {
 	return new_row(data)
 }
 
-// return_statement is the RETURN of the function.
-fn (f SqlFunction) return_statement() !ReturnStatement {
-	stmt := parse_definition(f.bytes())! as SchemaFunction
+// return_statement is the RETURN of the function. The nodes of its value on the
+// heap go into boxes (see parse_definition_boxes).
+fn (f SqlFunction) return_statement(boxes &AstBoxes) !ReturnStatement {
+	stmt := parse_definition_boxes(f.bytes(), boxes)! as SchemaFunction
 
-	return stmt.return_statement or { error('function ${f.name} has no RETURN') }
+	// A deep copy, because -autofree frees stmt.
+	if body := stmt.return_statement {
+		return own_value(body)
+	}
+	return error('function ${f.name} has no RETURN')
 }
 
 // compile compiles the body of the function, for CREATE FUNCTION and for each
@@ -174,14 +185,18 @@ fn (f SqlFunction) return_statement() !ReturnStatement {
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 23.e
 // ISO/IEC 9075-2:2023, 16.2, <return statement>, Syntax Rules, 2 and 4
 fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &ViewUsage, at_definition bool) !BoundExpr {
-	function := SqlFunction{
-		...f
-		name: Identifier{
-			...f.name
-			catalog_name: catalog_name
-		}
+	// A deep copy, because -autofree frees function, and f owns its fields.
+	// The assignment frees the name of the copy that it replaces.
+	mut function := own_value(f)
+	unsafe {
+		function.name = f.name.with_catalog_name(catalog_name)
 	}
-	body := function.return_statement()!
+	// The compiled expression has its own copy of what it needs from the nodes.
+	boxes := unsafe { new_ast_boxes() }
+	defer {
+		free_ast_boxes(boxes)
+	}
+	body := function.return_statement(boxes)!
 	table := function.parameter_table()
 
 	scope := conn.enter_view(function.name)
@@ -203,13 +218,22 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 		conn.collect_columns = collect_columns
 	}
 
+	// It shares the fields of table, which -autofree frees at the end. Thus, only
+	// the table itself is freed.
+	function_table := &Table{
+		...table
+	}
+	defer {
+		$if autofree {
+			unsafe { free(function_table) }
+		}
+	}
+	table_id := table.name.id()
 	mut c := Compiler{
 		conn:      conn
 		params:    map[string]Value{}
 		tables:    {
-			table.name.id(): &Table{
-				...table
-			}
+			table_id: function_table
 		}
 		context:   table.name
 		clause:    .routine_body
@@ -232,6 +256,7 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 
 	// ISO/IEC 9075-2:2023, 9.2, Store assignment, Syntax Rules, 3
 	check_assignable(compiled.typ, function.return_type) or {
+		drop_error(err)
 		return sqlstate_42804('in RETURN of ${function.name}', function.return_type.str(),
 			compiled.typ.str())
 	}
@@ -330,7 +355,10 @@ fn (mut conn Connection) find_sql_function_call(schema_name string, func_name st
 	if !found {
 		return SqlFunction{}, false
 	}
-	function_cost(function.func(), arg_types) or { return SqlFunction{}, false }
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	func := function.func()
+	function_cost(func, arg_types) or { return SqlFunction{}, false }
 
 	return function, true
 }
@@ -338,7 +366,7 @@ fn (mut conn Connection) find_sql_function_call(schema_name string, func_name st
 // compile_sql_function_call compiles a call of an SQL function. The arguments
 // are already compiled. vsql compiles the body of the function for each call,
 // so the body uses the functions and types that exist now.
-fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Func, function SqlFunction, args []BoundExpr, arg_types []Type) !BoundExpr {
+fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, function SqlFunction, args []BoundExpr, arg_types []Type) !BoundExpr {
 	if e.distinct || e.filter != none {
 		return sqlstate_42601('${e.function_name} is not an aggregate function')
 	}
@@ -352,36 +380,49 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 
 	body := function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
 
+	func := function.func()
+	call := &SqlFunctionCall{
+		func:     func
+		function: function
+		body:     body
+	}
+
 	// Two calls of a DETERMINISTIC function with the same arguments are the
 	// same expression (see same_expr). The op has the specific name, because
 	// two schemas can have a function with the same name.
-	op := if function.is_deterministic {
-		'FUNCTION ${function.name.catalog_name}.${function.name.schema_name}.${function.specific_name()}(${arg_types.map(it.str()).join(', ')})'
-	} else {
-		''
+	mut op := ''
+	if function.is_deterministic {
+		specific_name := function.specific_name()
+		types := types_str(arg_types, ', ')
+		op = 'FUNCTION ${function.name.catalog_name}.${function.name.schema_name}.${specific_name}(${types})'
 	}
+
+	// A local, because -autofree does not free the copy of a field in a
+	// struct literal that is an argument.
+	func_name := e.function_name.clone()
+	mut bound := bound_expr(op, function.return_type, args, RoutineData{
+		func:        &call.func
+		func_name:   func_name
+		arg_types:   arg_types
+		is_external: true
+		return_type: function.return_type
+		sql_call:    SqlFunctionCallRef{call}
+	}, eval_routine)
 
 	// A call of a DETERMINISTIC function with constant arguments is a constant
 	// expression, which vsql calculates one time (see fold and
 	// custom_function_folds).
-	return BoundExpr{
-		...bound_expr(op, function.return_type, args, RoutineData{
-			func:         &Func{
-				...found_func
-			}
-			func_name:    e.function_name
-			arg_types:    arg_types
-			is_external:  true
-			return_type:  function.return_type
-			body:         &BoundExpr{
-				...body
-			}
-			sql_function: &SqlFunction{
-				...function
-			}
-		}, eval_routine)
-		constant: function.is_deterministic && args.all(it.constant) && c.conn.custom_function_folds()
-	}.fold(mut c)
+	unsafe {
+		bound.constant = function.is_deterministic && args.all(it.constant)
+			&& c.conn.custom_function_folds()
+	}
+	// The check of fold, then fold_always, because -autofree does not free
+	// the receiver of fold (fold can return it).
+	if !c.folds_expr(bound) {
+		return bound
+	}
+
+	return bound.fold_always(mut c)
 }
 
 // custom_function_folds is true if a call of a DETERMINISTIC function that is
@@ -392,4 +433,24 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 // a function that create_function registered.
 fn (conn &Connection) custom_function_folds() bool {
 	return conn.optimization_enabled(optimization_constant_function)
+}
+
+// SqlFunctionCall is the SQL function of a call, and its compiled body. Each
+// copy of the RoutineData of the call shares it.
+@[heap]
+struct SqlFunctionCall {
+	func     Func
+	function SqlFunction
+	body     BoundExpr
+mut:
+	// refs is the number of RoutineData that share the call. Only -autofree
+	// uses it: the last one frees the call.
+	refs int
+}
+
+// SqlFunctionCallRef is the reference of a RoutineData to its SqlFunctionCall.
+// call is nil for a V function.
+struct SqlFunctionCallRef {
+mut:
+	call &SqlFunctionCall = unsafe { nil }
 }

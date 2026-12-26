@@ -35,7 +35,8 @@ fn register_binary_funcs(mut conn Connection) ! {
 		return new_varchar_value(digits)
 	}, varchar, false, true, [vsql_binary_to_hex], [], false})!
 	conn.register_func(Func{'BINARY_TO_HEX', [blob], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_clob_value(hex_digits(args[0].string_value()))
+		result_text := hex_digits(args[0].string_value())
+		return new_clob_value(result_text)
 	}, clob, false, true, [vsql_binary_to_hex], [], false})!
 	conn.register_func(Func{'HEX_TO_BINARY', [varchar], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_binary_string_value(.is_varbinary, unhex_digits(args[0].string_value())!)
@@ -63,7 +64,11 @@ fn register_binary_funcs(mut conn Connection) ! {
 	}, clob, false, true, [vsql_binary_to_text], [], false})!
 
 	conn.register_func(Func{'BINARY_TO_BASE64', [varbinary], false, fn (_ FunctionContext, args []Value) !Value {
-		text := base64.encode(args[0].string_value().bytes())
+		// Locals, because -autofree does not free a call result that is a
+		// receiver or an argument.
+		value := args[0].string_value()
+		octets := value.bytes()
+		text := base64_text(octets)
 		if text.len > max_character_length {
 			return sqlstate_22001(Type{ typ: .is_varchar, size: max_character_length })
 		}
@@ -71,7 +76,11 @@ fn register_binary_funcs(mut conn Connection) ! {
 		return new_varchar_value(text)
 	}, varchar, false, true, [vsql_binary_to_base64], [], false})!
 	conn.register_func(Func{'BINARY_TO_BASE64', [blob], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_clob_value(base64.encode(args[0].string_value().bytes()))
+		// Locals, because -autofree does not free a call result that is an argument.
+		value := args[0].string_value()
+		octets := value.bytes()
+		result_text := base64_text(octets)
+		return new_clob_value(result_text)
 	}, clob, false, true, [vsql_binary_to_base64], [], false})!
 	conn.register_func(Func{'BASE64_TO_BINARY', [varchar], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_binary_string_value(.is_varbinary, base64_octets(args[0].string_value())!)
@@ -81,24 +90,34 @@ fn register_binary_funcs(mut conn Connection) ! {
 	}, blob, false, true, [vsql_base64_to_binary], [], false})!
 
 	conn.register_func(Func{'COMPRESS', [varbinary], false, fn [longest_varbinary] (_ FunctionContext, args []Value) !Value {
-		return new_binary_string_value(.is_varbinary, gzip_octets(args[0].string_value(),
-			longest_varbinary)!)
+		// Locals, because -autofree does not free a call result that is an argument.
+		value := args[0].string_value()
+		octets := gzip_octets(value, longest_varbinary)!
+		return new_binary_string_value(.is_varbinary, octets)
 	}, longest_varbinary, false, true, [vsql_compress], [], false})!
 	conn.register_func(Func{'COMPRESS', [blob], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_binary_string_value(.is_blob, gzip_octets(args[0].string_value(), Type{
+		// Locals, because -autofree does not free a call result that is an argument.
+		value := args[0].string_value()
+		octets := gzip_octets(value, Type{
 			typ:  .is_blob
 			size: max_large_object_length
-		})!)
+		})!
+		return new_binary_string_value(.is_blob, octets)
 	}, blob, false, true, [vsql_compress], [], false})!
 	conn.register_func(Func{'DECOMPRESS', [varbinary], false, fn [longest_varbinary] (_ FunctionContext, args []Value) !Value {
-		return new_binary_string_value(.is_varbinary, gunzip_octets(args[0].string_value(),
-			longest_varbinary)!)
+		// Locals, because -autofree does not free a call result that is an argument.
+		value := args[0].string_value()
+		octets := gunzip_octets(value, longest_varbinary)!
+		return new_binary_string_value(.is_varbinary, octets)
 	}, longest_varbinary, false, true, [vsql_decompress], [], false})!
 	conn.register_func(Func{'DECOMPRESS', [blob], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_binary_string_value(.is_blob, gunzip_octets(args[0].string_value(), Type{
+		// Locals, because -autofree does not free a call result that is an argument.
+		value := args[0].string_value()
+		octets := gunzip_octets(value, Type{
 			typ:  .is_blob
 			size: max_large_object_length
-		})!)
+		})!
+		return new_binary_string_value(.is_blob, octets)
 	}, blob, false, true, [vsql_decompress], [], false})!
 }
 
@@ -191,7 +210,12 @@ fn utf8_length(s string) ?int {
 // hex_digits is two upper case hexadecimal digits for each octet, in the same
 // way that vsql shows a binary string.
 fn hex_digits(octets string) string {
-	return octets.bytes().hex().to_upper()
+	// Locals, because -autofree does not free a call result that is a receiver,
+	// an argument or an operand.
+	bytes := octets.bytes()
+	digits := bytes.hex()
+	upper := digits.to_upper()
+	return upper
 }
 
 // unhex_digits is the octets of pairs of hexadecimal digits (in upper or lower
@@ -216,6 +240,17 @@ fn hex_digit(c u8) !u8 {
 		`a`...`f` { c - `a` + 10 }
 		else { sqlstate_22018() }
 	}
+}
+
+// base64_text is octets in Base64. It has its own buffer, because -autofree does
+// not free the result of base64.encode.
+fn base64_text(octets []u8) string {
+	if octets.len == 0 {
+		return ''
+	}
+	mut buf := []u8{len: (octets.len + 2) / 3 * 4}
+	base64.encode_in_buffer(octets, buf.data)
+	return buf.bytestr()
 }
 
 // base64_octets decodes base64 (RFC 4648, with + and /). It ignores white
@@ -274,7 +309,10 @@ fn base64_sextet(c u8) !u8 {
 // gzip_octets compresses octets with gzip. The result is only a little longer
 // than the octets when they do not compress.
 fn gzip_octets(octets string, to Type) !string {
-	return fit_octets(gzip.compress(octets.bytes())!, to)
+	// Locals, because -autofree does not free a call result that is an argument.
+	uncompressed := octets.bytes()
+	compressed := gzip.compress(uncompressed)!
+	return fit_octets(compressed, to)
 }
 
 // gunzip_octets decompresses gzip, with one or more members. Octets that are
@@ -285,7 +323,8 @@ fn gunzip_octets(octets string, to Type) !string {
 	mut out := GunzipOutput{
 		limit: to.size
 	}
-	gzip.decompress_with_callback(octets.bytes(), gunzip_chunk, &out) or {
+	compressed := octets.bytes()
+	gzip.decompress_with_callback(compressed, gunzip_chunk, &out) or {
 		return sqlstate_22023('DECOMPRESS of octets that are not gzip')
 	}
 

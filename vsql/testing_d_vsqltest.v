@@ -44,7 +44,26 @@ fn set_sql_test_location(location string) {
 // sql_test_dir is the directory for the database files of the tests in this
 // process.
 fn sql_test_dir() string {
-	return os.join_path(os.temp_dir(), 'vsql-sql-test-${os.getpid()}')
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	temp := os.temp_dir()
+	name := 'vsql-sql-test-${os.getpid()}'
+	dir := os.join_path(temp, name)
+
+	return dir
+}
+
+// sql_test_page_size is the page size of sql_test_options.
+const sql_test_page_size = 256
+
+// free_sql_test_options frees the mutex of options (see sql_test_options).
+// Call it after all connections that use the options close.
+fn free_sql_test_options(options ConnectionOptions) {
+	mut mutex := options.mutex
+	mutex.destroy()
+	$if autofree {
+		unsafe { free(mutex) }
+	}
 }
 
 // sql_test_options are the connection options for all of the tests:
@@ -140,23 +159,31 @@ fn new_pg_test_client(port int, database string) !&PGTestClient {
 // startup sends a StartupMessage, and then reads the replies of the server
 // until it is ready for queries.
 fn (mut c PGTestClient) startup(database string) ! {
-	// StartupMessage: protocol 3.0, then name/value pairs.
-	mut body := []u8{}
-	body << pg_test_int32(196608)
-	for s in ['user', 'vsql', 'database', database] {
-		body << s.bytes()
-		body << 0
+	// StartupMessage: its length, protocol 3.0, then name/value pairs. The
+	// buffer has its size, so that it never grows (-autofree does not free the
+	// buffer that an array outgrows).
+	names := ['user', 'vsql', 'database', database]
+	mut size := 4 + 4 + 1
+	for i in 0 .. names.len {
+		size += names[i].len + 1
 	}
-	body << 0
-	mut startup := pg_test_int32(body.len + 4)
-	startup << body
+	mut startup := []u8{cap: size}
+	pg_test_put_int32(mut startup, size)
+	pg_test_put_int32(mut startup, 196608)
+	for i in 0 .. names.len {
+		unsafe { startup.push_many(names[i].str, names[i].len) }
+		startup << 0
+	}
+	startup << 0
 	c.conn.write(startup)!
 
 	// AuthenticationOk, ParameterStatus for each parameter, BackendKeyData, and
 	// then ReadyForQuery. An error tells that the server could not open the
 	// database.
 	for {
-		msg_type, msg := c.read_message()!
+		message := c.read_message()!
+		msg_type := message.typ
+		msg := message.body
 		match msg_type {
 			`E` {
 				return error(pg_test_fields(msg)['M'])
@@ -177,9 +204,11 @@ fn (mut c PGTestClient) startup(database string) ! {
 }
 
 fn (mut c PGTestClient) query(stmt string) !SQLTestOutput {
-	mut query := [u8(`Q`)]
-	query << pg_test_int32(stmt.len + 5)
-	query << stmt.bytes()
+	// The capacity, so that the message never grows.
+	mut query := []u8{cap: stmt.len + 6}
+	query << `Q`
+	pg_test_put_int32(mut query, stmt.len + 5)
+	unsafe { query.push_many(stmt.str, stmt.len) }
 	query << 0
 	c.conn.write(query)!
 
@@ -188,17 +217,20 @@ fn (mut c PGTestClient) query(stmt string) !SQLTestOutput {
 	mut oids := []int{}
 	mut typmods := []int{}
 	for {
-		msg_type, msg := c.read_message()!
+		message := c.read_message()!
+		msg_type := message.typ
+		msg := message.body
 		match msg_type {
 			// RowDescription: the name of each column, the table and column
 			// (6 bytes), the type oid, the type length (2 bytes), the type
 			// modifier, then the format (2 bytes).
 			`T` {
-				columns = []
-				oids = []
-				typmods = []
+				count := pg_test_read_int16(msg, 0)
+				columns = []string{cap: count}
+				oids = []int{cap: count}
+				typmods = []int{cap: count}
 				mut at := 2
-				for _ in 0 .. pg_test_read_int16(msg, 0) {
+				for _ in 0 .. count {
 					end := pg_test_string_end(msg, at)
 					columns << msg[at..end].bytestr()
 					oids << pg_test_read_int32(msg, end + 7)
@@ -215,22 +247,19 @@ fn (mut c PGTestClient) query(stmt string) !SQLTestOutput {
 				for i, column in columns {
 					len := pg_test_read_int32(msg, at)
 					at += 4
-					mut text := 'NULL'
+					raw := if len >= 0 { msg[at..at + len].bytestr() } else { 'NULL' }
 					if len >= 0 {
-						text = msg[at..at + len].bytestr()
 						at += len
 					}
-					if oids[i] == 16 {
-						text = match text {
-							't' { 'TRUE' }
-							'f' { 'FALSE' }
-							else { 'UNKNOWN' }
-						}
+					// Each string is a local, because -autofree does not free a
+					// string that the code replaces.
+					text := pg_test_value_text(raw, len >= 0, oids[i], typmods[i])
+					line = '${line}${column}: ${text} '
+					// -autofree does not free text, because pg_test_value_text is
+					// after this function (https://github.com/vlang/v/issues/33647).
+					$if autofree {
+						unsafe { text.free() }
 					}
-					if len >= 0 && oids[i] in [1083, 1114, 1184, 1266] {
-						text = pg_test_time(text, oids[i], typmods[i])
-					}
-					line += '${column}: ${text} '
 				}
 				output.rows << line.trim_space()
 			}
@@ -336,7 +365,9 @@ fn (mut c PGTestClient) sync() ![]string {
 fn (mut c PGTestClient) replies(n int) ![]string {
 	mut replies := []string{}
 	for n < 0 || replies.len < n {
-		msg_type, msg := c.read_message()!
+		message := c.read_message()!
+		msg_type := message.typ
+		msg := message.body
 		replies << match msg_type {
 			`1` {
 				'ParseComplete'
@@ -424,6 +455,30 @@ fn (mut c PGTestClient) replies(n int) ![]string {
 // - The fractional seconds have the number of digits of the precision (the
 //   type modifier).
 // - A time zone such as "+0530".
+// pg_test_value_text is the text of a value in a DataRow, as the tests expect it. It
+// is a copy.
+fn pg_test_value_text(raw string, not_null bool, oid int, typmod int) string {
+	if oid == 16 {
+		return match raw {
+			't' { 'TRUE' }
+			'f' { 'FALSE' }
+			else { 'UNKNOWN' }
+		}
+	}
+	if not_null && (oid == 1083 || oid == 1114 || oid == 1184 || oid == 1266) {
+		return pg_test_time(raw, oid, typmod)
+	}
+	return raw.clone()
+}
+
+// pg_test_time changes a TIME or TIMESTAMP from the PostgreSQL format that
+// the server sends (such as "2024-01-02 03:04:05.5+05:30") to the format of
+// the V API:
+//
+// - A "T" between the date and the time.
+// - The fractional seconds have the number of digits of the precision (the
+//   type modifier).
+// - A time zone such as "+0530".
 fn pg_test_time(text string, oid int, typmod int) string {
 	mut s := text.replace(' ', 'T')
 	mut zone := ''
@@ -487,7 +542,10 @@ fn pg_test_int16s(values []int) []u8 {
 // START TRANSACTION is BEGIN.
 fn pg_test_tag(tag string) string {
 	if tag.starts_with('INSERT 0 ') {
-		return 'INSERT ${tag[9..]}'
+		// A local, because -autofree does not free a slice in an
+		// interpolation.
+		count := tag[9..]
+		return 'INSERT ${count}'
 	}
 	if tag == 'BEGIN' {
 		return 'START TRANSACTION'
@@ -497,16 +555,30 @@ fn pg_test_tag(tag string) string {
 }
 
 fn (mut c PGTestClient) close() {
-	c.conn.write([u8(`X`), 0, 0, 0, 4]) or {}
+	// A local, because -autofree does not free an array literal that is an
+	// argument (https://github.com/vlang/v/issues/33491).
+	terminate := [u8(`X`), 0, 0, 0, 4]
+	c.conn.write(terminate) or {}
 	c.conn.close() or {}
 }
 
-// read_message returns the type and body of the next message.
-fn (mut c PGTestClient) read_message() !(u8, []u8) {
+// PGTestMessage is a message from the server.
+struct PGTestMessage {
+	typ  u8
+	body []u8
+}
+
+// read_message returns the next message. It returns a struct, because
+// -autofree does not free the values of a multiple assignment
+// (https://github.com/vlang/v/issues/33544).
+fn (mut c PGTestClient) read_message() !PGTestMessage {
 	header := c.read_exactly(5)!
 	body := c.read_exactly(pg_test_read_int32(header, 1) - 4)!
 
-	return header[0], body
+	return PGTestMessage{
+		typ:  header[0]
+		body: body
+	}
 }
 
 fn (mut c PGTestClient) read_exactly(n int) ![]u8 {
@@ -541,6 +613,19 @@ fn pg_test_string_end(b []u8, at int) int {
 	}
 
 	return end
+}
+
+// pg_test_put_int32 appends x to b. It does not make an array, because
+// -autofree does not free an array that a push appends
+// (https://github.com/vlang/v/issues/33499).
+//
+// The messages are never sliced while they grow, so b can free each buffer
+// that it outgrows.
+fn pg_test_put_int32(mut b []u8, x int) {
+	b << u8(x >> 24)
+	b << u8(x >> 16)
+	b << u8(x >> 8)
+	b << u8(x)
 }
 
 fn pg_test_int32(x int) []u8 {

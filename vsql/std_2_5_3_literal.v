@@ -15,8 +15,18 @@ fn C.strtod(&char, &&char) f64
 // of 10. Thus, the value is the closest DOUBLE PRECISION to the exact value.
 // vsql uses strtod, because strconv.atof64 does not always give the closest
 // value in all versions of V.
+//
+// strtod gets a copy, which vsql frees after the call (strtod does not keep
+// it). -autofree counts a string that is an argument of a C function as kept,
+// and then the callers do not free x
+// (https://github.com/vlang/v/issues/35735).
 fn approximate_numeric_literal_value(x string) !Value {
-	return approximate_value(C.strtod(&char(x.str), unsafe { nil }), .is_double_precision)
+	text := x.clone()
+	d := C.strtod(&char(text.str), unsafe { nil })
+	$if autofree {
+		unsafe { text.free() }
+	}
+	return approximate_value(d, .is_double_precision)
 }
 
 // signed_numeric_literal applies a sign to an unsigned numeric literal, such as
@@ -86,7 +96,11 @@ fn numeric_literal(x string) !Value {
 	}
 
 	n := big.integer_from_string(x)!
-	if n >= big.integer_from_i64(min_i64) && n <= big.integer_from_i64(max_i64) {
+	// Locals, because -autofree does not free a call result that is an
+	// operand.
+	min := big.integer_from_i64(min_i64)
+	max := big.integer_from_i64(max_i64)
+	if n >= min && n <= max {
 		return new_bigint_value(x.i64())
 	}
 
@@ -116,7 +130,11 @@ fn (mut p Parser) unsigned_numeric_literal() !Value {
 // exact_numeric_literal is an <exact numeric literal>: "1", "1.", "1.5" or ".5".
 fn (mut p Parser) exact_numeric_literal() !Value {
 	if p.accept(token_operator_period) {
-		return numeric_literal('0.' + p.unsigned_integer()!)!
+		// Locals, because -autofree does not free a concatenation that is an
+		// argument.
+		digits := p.unsigned_integer()!
+		text := '0.' + digits
+		return numeric_literal(text)!
 	}
 
 	integer := p.unsigned_integer()!
@@ -124,10 +142,18 @@ fn (mut p Parser) exact_numeric_literal() !Value {
 		return numeric_literal(integer)!
 	}
 	if p.peek() != token_literal_number {
-		return numeric_literal(integer + '.')!
+		// A local (see above).
+		text := integer + '.'
+		return numeric_literal(text)!
 	}
 
-	return numeric_literal(integer + '.' + p.unsigned_integer()!)!
+	// The fraction is a local. -autofree does not free the left operand of the
+	// concatenation when the right operand is a call that can fail.
+	fraction := p.unsigned_integer()!
+
+	// A local (see above).
+	text := integer + '.' + fraction
+	return numeric_literal(text)!
 }
 
 // unsigned_integer is the digits of an <unsigned integer>.
@@ -145,10 +171,22 @@ fn (mut p Parser) literal() !Value {
 	if p.peek() in [token_operator_plus, token_operator_minus] {
 		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		return signed_numeric_literal(sign, p.unsigned_numeric_literal()!)!
+		// A local, because -autofree does not free the result of f()! that is
+		// an argument.
+		number := p.unsigned_numeric_literal()!
+		return signed_numeric_literal(sign, number)!
 	}
 
 	return p.unsigned_literal()!
+}
+
+// character_string_text is the text of a <character string literal>. The
+// literal is a local, because -autofree does not free the result of "call()!"
+// when it calls a method of it.
+fn (mut p Parser) character_string_text() !string {
+	literal := p.character_string_literal()!
+	text := literal.string_value()
+	return text
 }
 
 // character_string_literal is a <character string literal>.
@@ -158,7 +196,7 @@ fn (mut p Parser) character_string_literal() !Value {
 	}
 	p.pos++
 
-	return new_character_value(p.tokens[p.pos - 1].str.clone())
+	return new_character_value(p.tokens[p.pos - 1].str)
 }
 
 // datetime_literal is a <datetime literal>. The time of a <time literal> or a
@@ -166,7 +204,7 @@ fn (mut p Parser) character_string_literal() !Value {
 fn (mut p Parser) datetime_literal() !Value {
 	token := p.peek()
 	p.pos++
-	value := p.character_string_literal()!.string_value()
+	value := p.character_string_text()!
 	match token {
 		token_date {
 			return new_date_value(value)!
@@ -190,7 +228,7 @@ fn (mut p Parser) interval_literal() !Value {
 		sign = if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
 	}
-	value := p.character_string_literal()!.string_value()
+	value := p.character_string_text()!
 	qualifier := p.interval_qualifier()!
 	p.flag('F052')
 

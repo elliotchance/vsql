@@ -74,16 +74,40 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4.b, 13.d.ii and 14.c
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
+// Like enter_view, vsql saves the names of the connection and puts them back
+// byte for byte.
 fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifier) ! {
-	current_catalog := conn.current_catalog
-	current_schema := conn.current_schema
-	conn.current_catalog = schema.catalog_name
-	conn.current_schema = schema.schema_name
+	mut saved_catalog := ''
+	mut saved_schema := ''
+	unsafe {
+		vmemcpy(&saved_catalog, &conn.current_catalog, int(sizeof(string)))
+		vmemcpy(&saved_schema, &conn.current_schema, int(sizeof(string)))
+	}
+	// Not assignments, because an assignment frees the old names, which were
+	// saved.
+	unsafe {
+		replace_name(&conn.current_catalog, schema.catalog_name)
+		replace_name(&conn.current_schema, schema.schema_name)
+	}
 	defer {
-		conn.current_catalog = current_catalog
-		conn.current_schema = current_schema
+		unsafe {
+			// The names that create_elements set are copies, which V does not
+			// free when vsql puts the saved names back.
+			$if autofree {
+				conn.current_catalog.free()
+				conn.current_schema.free()
+			}
+			vmemcpy(&conn.current_catalog, &saved_catalog, int(sizeof(string)))
+			vmemcpy(&conn.current_schema, &saved_schema, int(sizeof(string)))
+		}
 	}
 
+	return stmt.create_elements_in_schema(mut conn)
+}
+
+// create_elements_in_schema creates the elements of the schema. This schema is
+// the current schema (see create_elements).
+fn (stmt SchemaDefinition) create_elements_in_schema(mut conn Connection) ! {
 	// The names of the foreign keys that vsql did not add yet are reserved,
 	// so that a different table cannot use them.
 	mut reserved_names := []string{}
@@ -119,10 +143,12 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 			TableDefinition {
 				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 6
 				check_schema_element_name(conn, element.table_name)!
-				created, table := element.create_table(mut conn, true, reserved_names)!
-				if created && table.foreign_keys.len > 0 {
-					reserved_names << table.foreign_keys.map(it.name)
-					tables << table
+				result := element.create_table(mut conn, true, reserved_names)!
+				if result.created && result.table.foreign_keys.len > 0 {
+					for i in 0 .. result.table.foreign_keys.len {
+						reserved_names << result.table.foreign_keys[i].name.clone()
+					}
+					tables << result.table.clone()
 				}
 			}
 			ViewDefinition {
@@ -133,11 +159,16 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 		}
 	}
 
-	for table in tables {
+	// An index, because -autofree frees the copy of a for-in loop. The table is
+	// a copy (see Storage.table) with a copy of the keys, and not a struct
+	// update of the call. -autofree frees the result of the call after a struct
+	// update copies its fields.
+	for i in 0 .. tables.len {
+		table := unsafe { &tables[i] }
 		mut catalog := conn.catalog_for(table.name)
-		mut new_table := Table{
-			...catalog.storage.table(table.name.storage_id())
-			foreign_keys: table.foreign_keys
+		mut new_table := catalog.storage.table_named(table.name)
+		unsafe {
+			new_table.foreign_keys = table.foreign_keys.clone()
 		}
 		resolve_foreign_keys(mut conn, mut new_table)!
 		catalog.storage.update_table(new_table)!

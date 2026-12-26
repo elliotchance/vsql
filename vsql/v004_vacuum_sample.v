@@ -28,7 +28,8 @@ struct TableSample {
 // The result is "VACUUM ANALYZE pages", the number of leaf pages that it read.
 fn (stmt VacuumStatement) analyze_sample(mut conn Connection, elapsed_parse time.Duration, percent f64) !Result {
 	t := start_timer()
-	conn.last_vacuum_analyze = [][]Value{}
+	no_rows := [][]Value{}
+	conn.set_last_vacuum(no_rows, true)
 
 	run := VacuumRun{
 		stmt:  stmt
@@ -36,7 +37,11 @@ fn (stmt VacuumStatement) analyze_sample(mut conn Connection, elapsed_parse time
 	}
 	mut read := 0
 	mut samples := []TableSample{}
-	for target in stmt.targets(mut conn)! {
+	targets := stmt.targets(mut conn)!
+	defer {
+		free_vacuum_targets(targets)
+	}
+	for target in targets {
 		read += sample_target(mut conn, target, percent, run, mut samples)!
 	}
 
@@ -97,24 +102,30 @@ fn sample_table(mut btree Btree, active TransactionIDs, table Table, percent f64
 	end.write_u8(`R`)
 	end.write_u64(table.id + 1)
 
-	leaves := btree.leaf_pages(start.bytes(), end.bytes())!
+	// Locals, because -autofree does not free a call result that is an
+	// argument or a loop container.
+	first_key := start.bytes()
+	last_key := end.bytes()
+	leaves := btree.leaf_pages(first_key, last_key)!
 	positions := sample_positions(leaves.len, percent)
 	mut collector := new_statistics_collector(table)
 	for i, position in positions {
 		if run.timed_out() {
 			return none, i
 		}
-		for object in (btree.pager.read_page(leaves[position])!).objects() {
+		page := btree.pager.read_page(leaves[position])!
+		objects := page.objects()
+		for object in objects {
 			// The first and last pages can have the keys of other objects.
-			if compare_bytes(object.key, start.bytes()) >= 0
-				&& compare_bytes(object.key, end.bytes()) < 0
+			if compare_bytes(object.key, first_key) >= 0
+				&& compare_bytes(object.key, last_key) < 0
 				&& (object.xid == 0 || active.exists(object.xid)) {
 				collector.add(object)
 			}
 		}
 	}
 
-	path, _ := btree.search_page(start.bytes())!
+	path := btree.search_path(first_key)!
 	mut statistics := collector.statistics(f64(leaves.len) / f64(positions.len))
 	statistics.layout = TableLayout{
 		pages: i64(leaves.len)
@@ -168,7 +179,9 @@ fn (mut p Btree) leaf_pages(start []u8, end []u8) ![]int {
 	mut pages := []int{}
 	mut key := start.clone()
 	for key.len > 0 && compare_bytes(key, end) < 0 {
-		path, positions := p.search_page(key)!
+		mut path := []int{}
+		mut positions := []int{}
+		p.search_page(key, mut path, mut positions)!
 		if path.len < 2 {
 			// The root is the only page.
 			return [path.last()]

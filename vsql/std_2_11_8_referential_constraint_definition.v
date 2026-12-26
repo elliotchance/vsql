@@ -38,7 +38,6 @@ fn new_referential_constraint_definition(columns []Identifier, references Refere
 // The match_type is empty for MATCH SIMPLE. The update_rule and delete_rule are
 // empty for NO ACTION.
 struct ForeignKey {
-	name               string
 	columns            []string
 	referenced_table   Identifier
 	referenced_columns []string
@@ -46,6 +45,8 @@ struct ForeignKey {
 	update_rule        string // CASCADE, SET NULL, SET DEFAULT or RESTRICT
 	delete_rule        string // CASCADE, SET NULL, SET DEFAULT or RESTRICT
 	characteristics    ConstraintCharacteristics
+mut:
+	name string
 }
 
 // str returns the constraint as the file has it in the CREATE TABLE (see
@@ -56,13 +57,21 @@ fn (k ForeignKey) str() string {
 		s += ' MATCH ${k.match_type}'
 	}
 	if k.update_rule != '' {
-		s += ' ON UPDATE ${k.update_rule}'
+		s = append_string(s, ' ON UPDATE ', k.update_rule)
 	}
 	if k.delete_rule != '' {
-		s += ' ON DELETE ${k.delete_rule}'
+		s = append_string(s, ' ON DELETE ', k.delete_rule)
 	}
+	characteristics := k.characteristics.str()
 
-	return s + k.characteristics.str()
+	return '${s}${characteristics}'
+}
+
+// append_string is s with a and b after it. The caller assigns the result to
+// s ("s = append_string(s, a, b)"), and with -autofree, the assignment frees
+// the old string.
+fn append_string(s string, a string, b string) string {
+	return '${s}${a}${b}'
 }
 
 // update_action is the referential action of the ON UPDATE.
@@ -84,15 +93,25 @@ fn (k ForeignKey) delete_action() string {
 //   not have to reference a row.
 //
 // ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 18.b
+//
+// It counts in a loop, because -autofree does not free the array of a filter
+// that is in an expression.
 fn (k ForeignKey) is_referencing(row Row) bool {
-	nulls := k.columns.filter(row.data.value(it).is_null).len
+	// A count, because -autofree does not free the result of filter when it
+	// reads its len.
+	mut nulls := 0
+	for i in 0 .. k.columns.len {
+		if row.data.is_null(k.columns[i]) {
+			nulls++
+		}
+	}
 
 	return if k.match_type == '' { nulls == 0 } else { nulls < k.columns.len }
 }
 
 // has_null is true if any column of the FOREIGN KEY is NULL in row.
 fn (k ForeignKey) has_null(row Row) bool {
-	return k.columns.any(row.data.value(it).is_null)
+	return k.columns.any(row.data.is_null(it))
 }
 
 // is_partial_match is true if each column of row (a row of the referencing
@@ -103,9 +122,16 @@ fn (k ForeignKey) has_null(row Row) bool {
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 6.b.i
 fn (k ForeignKey) is_partial_match(row Row, referenced Row, types []Type, time_zone i16) bool {
-	for i, column in k.columns {
-		if !row.data.value(column).is_null && key_value(row, [column], [types[i]], time_zone) != key_value(referenced,
-			[k.referenced_columns[i]], [types[i]], time_zone) {
+	// Locals, because -autofree does not free a call result that is a part
+	// of an expression.
+	for i in 0 .. k.columns.len {
+		row_key := column_key_value(row, k.columns[i], types[i], time_zone)
+		if row_key.len == 0 {
+			continue
+		}
+		referenced_key := column_key_value(referenced, k.referenced_columns[i], types[i],
+			time_zone)
+		if row_key != referenced_key {
 			return false
 		}
 	}
@@ -125,7 +151,17 @@ fn (k ForeignKey) violation(t Table) IError {
 // can be the table itself, and must be a base table. It must be in the same
 // catalog, because each catalog is a separate file.
 //
-// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 5, 6 and 15
+// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules,
+// 5, 6 and 15 referenced_table is a copy of the table that a foreign key of
+// table references. It is always a copy. -autofree does not free an if
+// expression that is a new table in one branch and a parameter in the other.
+fn referenced_table(mut conn Connection, table Table, name Identifier, is_self_reference bool) Table {
+	if is_self_reference {
+		return table.clone()
+	}
+	return conn.catalog_for(name).storage.table_named(name)
+}
+
 fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 	for i, key in table.foreign_keys {
 		mut name := conn.resolve_identifier(key.referenced_table)
@@ -133,12 +169,11 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 			return sqlstate_0a000('FOREIGN KEY cannot reference a table in another catalog: ${name}')
 		}
 
-		referenced := if name.storage_id() == table.name.storage_id() {
-			table
-		} else {
+		is_self_reference := name.storage_id() == table.name.storage_id()
+		if !is_self_reference {
 			name = conn.resolve_table_identifier(name, false)!
-			conn.catalog_for(name).storage.table(name.storage_id())
 		}
+		referenced := referenced_table(mut conn, table, name, is_self_reference)
 
 		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 4.b
 		mut referenced_columns := key.referenced_columns.clone()
@@ -164,13 +199,16 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 		//
 		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 14
 		for column in key.columns {
-			if table.column(column)!.generated == none {
+			if table.column_ref(column)!.generated == none {
 				continue
 			}
-			action := if key.update_rule !in ['', 'RESTRICT'] {
-				'ON UPDATE ${key.update_rule}'
+			// A variable, because -autofree does not free the string of an if
+			// expression.
+			mut action := ''
+			if key.update_rule !in ['', 'RESTRICT'] {
+				action = 'ON UPDATE ${key.update_rule}'
 			} else if key.delete_rule in ['SET NULL', 'SET DEFAULT'] {
-				'ON DELETE ${key.delete_rule}'
+				action = 'ON DELETE ${key.delete_rule}'
 			} else {
 				continue
 			}
@@ -182,8 +220,8 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 		//
 		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 4.a and 9
 		for j, column in referenced_columns {
-			typ := referenced.column(column)!.typ
-			referencing_typ := table.column(key.columns[j])!.typ
+			typ := referenced.column_ref(column)!.typ
+			referencing_typ := table.column_ref(key.columns[j])!.typ
 			if !is_comparable_key_type(typ, referencing_typ) {
 				return sqlstate_42804('in FOREIGN KEY', typ.str(), referencing_typ.str())
 			}
@@ -225,8 +263,11 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 			return sqlstate_42830('there is no PRIMARY KEY or UNIQUE (${referenced_columns.map(requote_identifier(it)).join(', ')}) on ${name}')
 		}
 
+		// A struct update of the element itself, and not of key, because then
+		// -autofree frees the fields that it replaces and moves the others
+		// (https://github.com/vlang/v/issues/35793).
 		table.foreign_keys[i] = ForeignKey{
-			...key
+			...table.foreign_keys[i]
 			referenced_table:   name
 			referenced_columns: referenced_columns
 		}
@@ -317,54 +358,74 @@ fn (mut f Storage) check_foreign_keys(mut conn Connection, t Table, rows []Row) 
 	// This is the time zone of the statement. conn.now() also has the time
 	// zone, but it reads the clock again.
 	time_zone := conn.statement_time_zone
-	for key in t.foreign_keys {
-		referencing_rows := rows.filter(key.is_referencing(it))
-		if referencing_rows.len == 0 || f.defer_check(t, key.name, key.characteristics) {
+	// An index loop, and a function for each key, because V copies the element
+	// of a for-in loop. -autofree does not free the locals of a loop body that
+	// ends with continue.
+	for i in 0 .. t.foreign_keys.len {
+		f.check_foreign_key(mut conn, t, t.foreign_keys[i], rows, time_zone)!
+	}
+}
+
+// check_foreign_key is check_foreign_keys for one key of t.
+fn (mut f Storage) check_foreign_key(mut conn Connection, t Table, key ForeignKey, rows []Row, time_zone i16) ! {
+	// A loop, because -autofree does not free the result of filter() in a
+	// variable (https://github.com/vlang/v/issues/33831).
+	mut referencing_rows := []Row{}
+	for i in 0 .. rows.len {
+		if key.is_referencing(rows[i]) {
+			referencing_rows << rows[i]
+		}
+	}
+	if referencing_rows.len == 0 || f.defer_check(t, key.name, key.characteristics) {
+		return
+	}
+
+	// A row that another transaction writes is important only if no
+	// different row has the same key. Thus, the result does not depend on
+	// the order of the rows.
+	referenced := f.table_named(key.referenced_table)
+	types := foreign_key_types(t, key.columns, referenced, key.referenced_columns)!
+	has_nulls := referencing_rows.any(key.has_null(it))
+	partial_rows := if has_nulls && key.match_type == 'PARTIAL' {
+		f.read_existing_rows(referenced)!
+	} else {
+		[]Row{}
+	}
+	mut is_missing := false
+	mut is_concurrent := false
+	for row in referencing_rows {
+		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 18.b.ii and 18.b.iii
+		if key.has_null(row) {
+			is_missing = is_missing || key.match_type == 'FULL'
+				|| !partial_rows.any(key.is_partial_match(row, it, types, time_zone))
 			continue
 		}
 
-		// A row that another transaction writes is important only if no
-		// different row has the same key. Thus, the result does not depend on
-		// the order of the rows.
-		referenced := f.table(key.referenced_table.storage_id())
-		types := foreign_key_types(t, key.columns, referenced, key.referenced_columns)!
-		has_nulls := referencing_rows.any(key.has_null(it))
-		partial_rows := if has_nulls && key.match_type == 'PARTIAL' {
-			f.read_existing_rows(referenced)!
-		} else {
-			[]Row{}
+		// A row cannot reference a value that the referenced column cannot
+		// hold.
+		mut search := search_row(mut conn, row, key.columns, referenced, key.referenced_columns) or {
+			is_missing = true
+			continue
 		}
-		mut is_missing := false
-		mut is_concurrent := false
-		for row in referencing_rows {
-			// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 18.b.ii and 18.b.iii
-			if key.has_null(row) {
-				is_missing = is_missing || key.match_type == 'FULL'
-					|| !partial_rows.any(key.is_partial_match(row, it, types, time_zone))
-				continue
-			}
+		start, end := f.referenced_range(key, referenced, mut search)!
+		found, concurrent := f.find_objects(start, end)!
+		// -autofree frees only end. There is no small example of this
+		// problem yet.
+		$if autofree {
+			unsafe { start.free() }
+		}
+		if !found {
+			is_missing = true
+			is_concurrent = is_concurrent || concurrent
+		}
+	}
 
-			// A row cannot reference a value that the referenced column cannot
-			// hold.
-			search := search_row(mut conn, row, key.columns, referenced, key.referenced_columns) or {
-				is_missing = true
-				continue
-			}
-			start, end := f.referenced_range(key, referenced, search)!
-			found, concurrent := f.find_objects(start, end)!
-			if !found {
-				is_missing = true
-				is_concurrent = is_concurrent || concurrent
-			}
-		}
+	if is_concurrent {
+		return sqlstate_40001('avoiding concurrent write on individual row')
+	}
 
-		if is_concurrent {
-			return sqlstate_40001('avoiding concurrent write on individual row')
-		}
-
-		if is_missing {
-			return key.violation(t)
-		}
+	if is_missing {
+		return key.violation(t)
 	}
 }
 
@@ -377,7 +438,11 @@ fn search_row(mut conn Connection, row Row, from_columns []string, to_table Tabl
 	mut data := RowData{}
 	for i, column in to_columns {
 		typ := (to_table.column(column) or { return none }).typ
-		data.set(column, exact_cast(mut conn, row.data.value(from_columns[i]), typ) or { return none })
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		value := row.data.value(from_columns[i])
+		converted := exact_cast(mut conn, value, typ) or { return no_value[Row](err) }
+		data.set(column, converted)
 	}
 
 	return Row{
@@ -391,15 +456,23 @@ fn search_row(mut conn Connection, row Row, from_columns []string, to_table Tabl
 // rows. If not, these are keys of the entries of the index of the UNIQUE
 // constraint that has those columns (see resolve_foreign_keys and
 // constraint_index).
-fn (mut f Storage) referenced_range(key ForeignKey, referenced Table, search Row) !([]u8, []u8) {
+// search is mut, and not copied, because -autofree frees a copy of it.
+fn (mut f Storage) referenced_range(key ForeignKey, referenced Table, mut search Row) !([]u8, []u8) {
 	if is_same_columns(referenced.primary_key, key.referenced_columns) {
-		mut r := search
-		row_key := r.object_key(referenced)!
-		return row_key, row_key
+		row_key := search.object_key(referenced)!
+		// A copy, so that the caller owns two different keys (see
+		// check_foreign_keys).
+		return row_key, row_key.clone()
 	}
 
-	constraint := referenced.unique_constraints.filter(is_same_columns(it.columns, key.referenced_columns))[0]
-	index := f.constraint_index(referenced, constraint)!
+	// An index, because -autofree does not free the result of filter()
+	// (https://github.com/vlang/v/issues/33831).
+	mut c := 0
+	for c < referenced.unique_constraints.len - 1
+		&& !is_same_columns(referenced.unique_constraints[c].columns, key.referenced_columns) {
+		c++
+	}
+	index := f.constraint_index(referenced, referenced.unique_constraints[c])!
 	values := index.entry_values(referenced, search)!
 
 	return values, next_key(values)
@@ -454,8 +527,18 @@ fn (mut f Storage) read_existing_rows(t Table) ![]Row {
 		f.end_isolation()
 	}
 
-	return f.read_existing_objects(row_key_prefix(t.id), row_key_prefix(t.id + 1))!.map(new_row_from_bytes(t,
-		it.value, it.tid).for_storage())
+	// Locals and an index loop, because -autofree does not free a call result
+	// that is an argument or a receiver.
+	start := row_key_prefix(t.id)
+	end := row_key_prefix(t.id + 1)
+	objects := f.read_existing_objects(start, end)!
+	mut rows := []Row{cap: objects.len}
+	for i in 0 .. objects.len {
+		row := new_row_from_bytes(t, objects[i].value, objects[i].tid)
+		rows << row.for_storage()
+	}
+
+	return rows
 }
 
 // referencing_prefix returns the start of the keys of the index entries of a
@@ -504,8 +587,10 @@ fn (mut f Storage) scan_referencing_rows(key ForeignKey, referencing Table, type
 		}
 
 		mut decoded := new_row_from_bytes(referencing, object.value, object.tid)
-		row := f.resolve_row(mut decoded)!.for_storage()
-		if key_value(row, key.columns, types, time_zone).bytestr() !in keys {
+		f.resolve_row(mut decoded)!
+		row := decoded.for_storage()
+		text := key_text(row, key.columns, types, time_zone)
+		if text !in keys {
 			continue
 		}
 
@@ -578,7 +663,8 @@ fn (mut f Storage) check_referencing_rows(mut conn Connection, t Table, old_rows
 				}
 			}
 			for row in new_rows {
-				removed.delete(key_value(row, key.referenced_columns, types, time_zone).bytestr())
+				text := key_text(row, key.referenced_columns, types, time_zone)
+				removed.delete(text)
 			}
 			if removed.len == 0 || f.defer_check(referencing, key.name, key.characteristics) {
 				continue
@@ -667,9 +753,43 @@ mut:
 }
 
 fn changed_site_key(table Table, row Row) !string {
+	// A copy, because object_key replaces the id of the row.
 	mut r := row
+	// Locals, because -autofree does not free the call results in an
+	// interpolation.
+	table_id := table.name.storage_id()
+	key := r.object_key(table)!
+	key_text := key.bytestr()
 
-	return '${table.name.storage_id()}/${r.object_key(table)!.bytestr()}'
+	return '${table_id}/${key_text}'
+}
+
+// clone_map_value is a deep copy of m[k], or an empty map if m does not have k.
+// It is not "unsafe { m[k] }.clone()", because -autofree then frees the value in
+// m (https://github.com/vlang/v/issues/35437), or "m[k] or { ... }", because
+// -autofree frees the value of the "or".
+fn clone_map_value[T](m map[string]map[string]T, k string) map[string]T {
+	if k in m {
+		return clone_string_map(unsafe { m[k] })
+	}
+	return map[string]T{}
+}
+
+// clone_string_map is a deep copy of a map. It reads the keys, because
+// -autofree does not free the copies that a for-in loop over a map makes in a
+// generic function.
+fn clone_string_map[T](m map[string]T) map[string]T {
+	mut copy := map[string]T{}
+	mut keys := m.keys()
+	defer {
+		$if autofree {
+			unsafe { keys.free() }
+		}
+	}
+	for i in 0 .. keys.len {
+		copy[keys[i]] = own_copy(unsafe { &m[keys[i]] })
+	}
+	return copy
 }
 
 // add records the rows that a referential action deleted or replaced, where
@@ -682,9 +802,8 @@ fn (mut s ChangedSites) add(conn &Connection, table Table, changes []RowChange, 
 	for change in changes {
 		before := changed_site_key(table, change.old)!
 		before_keys << before
-		mut sites := (s.updated[before] or { map[string]Value{} }).clone()
 		if change.is_delete {
-			if sites.len > 0 {
+			if before in s.updated {
 				return sqlstate_27000('a row of ${table.name} that was updated is deleted')
 			}
 			unsafe {
@@ -693,6 +812,7 @@ fn (mut s ChangedSites) add(conn &Connection, table Table, changes []RowChange, 
 			continue
 		}
 
+		mut sites := clone_map_value(s.updated, before)
 		for column in columns {
 			value := change.new.data.value(column)
 			if previous := sites[column] {
@@ -706,6 +826,8 @@ fn (mut s ChangedSites) add(conn &Connection, table Table, changes []RowChange, 
 	}
 
 	for key in before_keys {
+		// delete does not free the value.
+		drop_map_value(mut s.updated, key)
 		s.updated.delete(key)
 	}
 	for key, sites in updated {
@@ -721,6 +843,14 @@ fn is_distinct(conn &Connection, a Value, b Value) !bool {
 	}
 
 	return compare(conn, a, b)! != .is_equal
+}
+
+// is_referenced_table is true if the key references the table with table_id
+// (see Identifier.storage_id). It is not in apply_referential_actions, which
+// is manualfree, so that -autofree frees the id.
+fn (k ForeignKey) is_referenced_table(table_id string) bool {
+	referenced_id := k.referenced_table.storage_id()
+	return referenced_id == table_id
 }
 
 // apply_referential_actions does the referential actions of the FOREIGN KEYs
@@ -745,35 +875,22 @@ fn is_distinct(conn &Connection, a Value, b Value) !bool {
 // and the number of sites is finite. Thus, the number of rounds is also
 // finite.
 //
-// ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9, 10 and 17
-// ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 12 and 13
+// ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules,
+// 9, 10 and 17 ISO/IEC 9075-2:2023, 15.18, Execution of referential actions,
+// General Rules, 12 and 13 Every list and map of the function has its own
+// copies of the rows, so -autofree frees each one. The rows are read from a map
+// into a local, and not passed as "m[k] or { ... }". -autofree can free an
+// argument that is a part of a map.
 fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, changes []RowChange) ! {
 	if changes.len == 0 {
 		return
 	}
 
 	// If no foreign key references t, there are no actions and no rows that
-	// reference the old rows. Thus, vsql checks only the new rows (as below).
-	if !f.is_referenced(t.name.storage_id()) {
-		table := f.table(t.name.storage_id())
-		mut rows := []Row{cap: changes.len}
-		if changes.len == 1 {
-			if !changes[0].is_delete {
-				rows << changes[0].new
-			}
-		} else {
-			mut written := map[string]Row{}
-			for change in changes {
-				if !change.is_delete {
-					mut row := change.new
-					written[row.object_key(t)!.bytestr()] = row
-				}
-			}
-			rows = written.values()
-		}
-		f.check_unique_indexes(table, rows)!
-		f.check_unique_constraints(table, rows)!
-		f.check_foreign_keys(mut conn, table, rows)!
+	// reference the old rows. Thus, vsql checks only the new rows.
+	t_id := t.name.storage_id()
+	if !f.is_referenced(t_id) {
+		check_changed_rows(mut conn, mut f, t, changes)!
 		return
 	}
 
@@ -785,193 +902,56 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 	// statement or an action wrote (by its object key).
 	mut old := map[string][]Row{}
 	mut written := map[string]map[string]Row{}
-	for change in changes {
-		unsafe {
-			old[t.name.storage_id()] << change.old
-		}
-		if !change.is_delete {
-			mut row := change.new
-			key := row.object_key(t)!.bytestr()
-			unsafe {
-				written[t.name.storage_id()][key] = row
-			}
+	mut t_old := []Row{cap: changes.len}
+	mut t_written := map[string]Row{}
+	for i in 0 .. changes.len {
+		t_old << changes[i].old
+		if !changes[i].is_delete {
+			// A copy, because object_key replaces the id of the row.
+			mut row := changes[i].new.clone()
+			key := row.object_key_string(t)!
+			// A copy, because -autofree moves the row to the heap if the map
+			// takes it, and does not free it there.
+			t_written[key] = row.clone()
 		}
 	}
+	old[t_id] = t_old
+	written[t_id] = t_written
 
 	// vsql sorts the tables, so it always changes the rows in the same order.
 	mut table_names := f.tables.keys()
 	table_names.sort()
 
 	mut action_changes := map[string][]RowChange{}
-	mut pending_tables := [t.name.storage_id()]
+	mut pending_tables := [t_id]
 	mut pending_changes := [changes]
 	for pending_tables.len > 0 {
-		table := f.table(pending_tables.pop())
+		pending_table := pending_tables.pop()
+		table := f.table_ref(pending_table)
 		table_changes := pending_changes.pop()
+		table_id := table.name.storage_id()
 
 		for table_name in table_names {
-			if !f.references(table_name, table.name.storage_id()) {
+			if !f.references(table_name, table_id) {
 				continue
 			}
 
-			referencing := f.table(table_name)
-			for key in referencing.foreign_keys {
-				if key.referenced_table.storage_id() != table.name.storage_id() {
+			referencing := f.table_ref(table_name)
+			// A pointer to each key, so that the loop does not copy it.
+			for i_key in 0 .. referencing.foreign_keys.len {
+				key := unsafe { &referencing.foreign_keys[i_key] }
+				if !key.is_referenced_table(table_id) {
+					continue
+				}
+				new_changes := f.referential_action(mut conn, mut sites, mut old, mut
+					written, key, referencing, table, table_name, table_changes, time_zone)!
+				if new_changes.len == 0 {
 					continue
 				}
 
-				// A referenced row has an action when a statement deletes it,
-				// or updates a referenced column that is not NULL to a
-				// different value (General Rules, 9 and 10). The actions are
-				// those changes, but not the changes that RESTRICT does not
-				// permit (restricted). For MATCH SIMPLE or FULL, keys has the
-				// old row for each deleted or updated key, and changes_by_key
-				// has the change of that row.
-				types := foreign_key_types(referencing, key.columns, table, key.referenced_columns)!
-				mut actions := []RowChange{}
-				mut restricted := []RowChange{}
-				for change in table_changes {
-					rule := if change.is_delete {
-						key.delete_rule
-					} else if is_updated(key, change, types, time_zone) {
-						key.update_rule
-					} else {
-						''
-					}
-					if rule == 'RESTRICT' {
-						restricted << change
-					} else if rule != '' {
-						actions << change
-					}
-				}
-
-				if restricted.len > 0 {
-					f.check_restrict(mut conn, key, referencing, table, types, restricted,
-						old[table_name] or { []Row{} }, time_zone)!
-				}
-				if actions.len == 0 {
-					continue
-				}
-				mut keys := map[string]Row{}
-				mut changes_by_key := map[string]RowChange{}
-				for change in actions {
-					value := key_value(change.old, key.referenced_columns, types, time_zone)
-					if value.len > 0 {
-						keys[value.bytestr()] = change.old
-						changes_by_key[value.bytestr()] = change
-					}
-				}
-
-				// An action cannot update a row that an earlier action
-				// deleted (General Rule 13). The table does not have that row,
-				// so it is not one of the matching rows below.
-				referenced_rows := if key.match_type == 'PARTIAL' {
-					f.read_existing_rows(table)!
-				} else {
-					[]Row{}
-				}
-				for m in key.referential_matches(sites.deleted[table_name] or { []Row{} }, referenced_rows,
-					actions, changes_by_key, types, time_zone) {
-					if !m.referenced.is_delete || key.delete_rule != 'CASCADE' {
-						return sqlstate_27000('a row of ${referencing.name} that was deleted is updated')
-					}
-				}
-
-				matching := key.referential_matches(if key.match_type == 'PARTIAL' {
-					f.read_existing_rows(referencing)!
-				} else {
-					f.matching_rows(mut conn, key, referencing, types, keys, time_zone)!
-				}, referenced_rows, actions, changes_by_key, types, time_zone)
-				if matching.len == 0 {
-					continue
-				}
-
-				check_constraints := new_check_constraints(mut conn, referencing)!
-				generated_columns := new_generated_columns(mut conn, referencing)!
-				mut new_changes := []RowChange{}
-				for m in matching {
-					row := m.row
-					rule := if m.referenced.is_delete { key.delete_rule } else { key.update_rule }
-					if rule == 'CASCADE' && m.referenced.is_delete {
-						new_changes << RowChange{
-							old:       row
-							is_delete: true
-						}
-						continue
-					}
-
-					mut after := Row{
-						id:   row.id
-						tid:  row.tid
-						data: row.data.clone()
-					}
-					for i in key.changed_columns(m, types, time_zone) {
-						column_name := key.columns[i]
-						column := referencing.column(column_name)!
-						new_value := match rule {
-							'CASCADE' {
-								cascaded_value(mut conn, referencing, column, m.referenced.new.data.value(key.referenced_columns[i]))!
-							}
-							'SET NULL' {
-								insert_value(mut conn, map[string]Value{}, referencing, column, ContextuallyTypedValueSpecification(NullSpecification{}))!
-							}
-							else {
-								insert_value(mut conn, map[string]Value{}, referencing, column, ContextuallyTypedValueSpecification(DefaultSpecification{}))!
-							}
-						}
-						after.data.set(column_name, new_value)
-					}
-					generated_columns.apply(mut conn, mut after)!
-					check_constraints.verify(mut conn, after)!
-					new_changes << RowChange{
-						old: row
-						new: after
-					}
-				}
-
-				sites.add(conn, referencing, new_changes, key.columns)!
-
-				// Like an UPDATE, vsql deletes a row that gets a new PRIMARY
-				// KEY, and writes it again only after it deletes all of these
-				// rows.
-				mut moved := []Row{}
-				for change in new_changes {
-					mut before := change.old
-					unsafe {
-						old[table_name] << before
-					}
-					before_key := before.object_key(referencing)!.bytestr()
-					unsafe {
-						written[table_name].delete(before_key)
-					}
-					if change.is_delete {
-						f.delete_row(table_name, mut before)!
-						continue
-					}
-
-					mut after := change.new
-					if before.object_key(referencing)! != after.object_key(referencing)! {
-						f.delete_row(table_name, mut before)!
-						moved << after
-					} else {
-						f.update_row(before, mut after, referencing)!
-						after_key := after.object_key(referencing)!.bytestr()
-						unsafe {
-							written[table_name][after_key] = after
-						}
-					}
-				}
-				for mut row in moved {
-					f.write_row(mut row, referencing)!
-					row_key := row.object_key(referencing)!.bytestr()
-					unsafe {
-						written[table_name][row_key] = row
-					}
-				}
-
-				unsafe {
-					action_changes[table_name] << new_changes
-				}
+				mut table_action_changes := action_changes[table_name] or { []RowChange{} }
+				table_action_changes << new_changes
+				action_changes[table_name] = table_action_changes
 				pending_tables << table_name
 				pending_changes << new_changes
 			}
@@ -981,23 +961,268 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 	for table_name in table_names {
 		// The checks use only the rows that changed. Each row that vsql wrote
 		// replaced an old row.
+		// Not an "or", because then -autofree does not free old.
 		if table_name !in old {
 			continue
 		}
-
-		table := f.table(table_name)
-		rows := (written[table_name] or { map[string]Row{} }).values()
+		table_old := unsafe { old[table_name] }
+		table := f.table_ref(table_name)
+		// The local variable stops a panic in V ("map method `values` should
+		// be lowered"). There is no small example of this problem yet.
+		written_rows := map_value(written, table_name) or { map[string]Row{} }
+		rows := written_rows.values()
 		f.check_unique_indexes(table, rows)!
 		f.check_unique_constraints(table, rows)!
 		f.check_foreign_keys(mut conn, table, rows)!
-		f.check_referencing_rows(mut conn, table, old[table_name] or { []Row{} }, rows, time_zone)!
+		f.check_referencing_rows(mut conn, table, table_old, rows, time_zone)!
 	}
 
 	for table_name in table_names {
-		table_changes := action_changes[table_name] or { []RowChange{} }
-		conn.note_row_changes(f.table(table_name), table_changes.map(it.old), table_changes,
-			none)!
+		// A reference, because action_changes owns the changes, and
+		// -autofree frees a copy of them.
+		no_changes := []RowChange{}
+		table_changes := if table_name in action_changes {
+			unsafe { &action_changes[table_name] }
+		} else {
+			&no_changes
+		}
+		table_rows := old_rows_of(*table_changes)
+		table := f.table(table_name)
+		conn.note_row_changes(table, table_rows, *table_changes, none)!
 	}
+}
+
+// old_rows_of is the old row of each change. It is a loop, because -autofree
+// does not free the result of a map().
+fn old_rows_of(changes []RowChange) []Row {
+	mut rows := []Row{cap: changes.len}
+	for i in 0 .. changes.len {
+		// A copy, because the caller frees the rows, and changes owns them.
+		rows << changes[i].old.clone()
+	}
+	return rows
+}
+
+// referential_action does the referential action of key (a FOREIGN KEY of
+// referencing) for the changes of the rows of the referenced table. It returns
+// the changes of the rows of referencing (see apply_referential_actions).
+//
+// A referenced row has an action when a statement deletes it, or updates a
+// referenced column that is not NULL to a different value (General Rules, 9
+// and 10). The actions are those changes, but not the changes that RESTRICT
+// does not permit (restricted). For MATCH SIMPLE or FULL, keys has the old row
+// for each deleted or updated key, and changes_by_key has the change of that
+// row.
+// referential_row is the row of a match after the referential action rule.
+fn referential_row(mut conn Connection, key &ForeignKey, m ReferentialMatch, rule string, referencing &Table, types []Type, time_zone i16, generated_columns GeneratedColumns, check_constraints CheckConstraints) !Row {
+	mut after := m.row.clone()
+	changed := key.changed_columns(m, types, time_zone)
+	for i in changed {
+		column_name := key.columns[i]
+		column := referencing.column(column_name)!
+		new_value := match rule {
+			'CASCADE' {
+				referenced_value := m.referenced.new.data.value(key.referenced_columns[i])
+				cascaded_value(mut conn, referencing, column, referenced_value)!
+			}
+			'SET NULL' {
+				insert_value(mut conn, no_params, referencing, column, ContextuallyTypedValueSpecification(NullSpecification{}))!
+			}
+			else {
+				insert_value(mut conn, no_params, referencing, column, ContextuallyTypedValueSpecification(DefaultSpecification{}))!
+			}
+		}
+		after.data.set(column_name, new_value)
+	}
+	generated_columns.apply(mut conn, mut after)!
+	check_constraints.verify(mut conn, after)!
+	return after
+}
+
+fn (mut f Storage) referential_action(mut conn Connection, mut sites ChangedSites, mut old map[string][]Row, mut written map[string]map[string]Row, key &ForeignKey, referencing &Table, table &Table, table_name string, table_changes []RowChange, time_zone i16) ![]RowChange {
+	types := foreign_key_types(referencing, key.columns, table, key.referenced_columns)!
+	mut actions := []RowChange{}
+	mut restricted := []RowChange{}
+	for ci in 0 .. table_changes.len {
+		rule := if table_changes[ci].is_delete {
+			key.delete_rule
+		} else if is_updated(*key, table_changes[ci], types, time_zone) {
+			key.update_rule
+		} else {
+			''
+		}
+		if rule == 'RESTRICT' {
+			restricted << table_changes[ci]
+		} else if rule != '' {
+			actions << table_changes[ci]
+		}
+	}
+
+	if restricted.len > 0 {
+		// A reference, because -autofree frees the value of
+		// "x := m[k] or { ... }", and old owns the rows.
+		no_rows := []Row{}
+		referencing_old := if table_name in old { unsafe { &old[table_name] } } else { &no_rows }
+		f.check_restrict(mut conn, *key, referencing, table, types, restricted, *referencing_old,
+			time_zone)!
+	}
+	if actions.len == 0 {
+		return []RowChange{}
+	}
+	mut keys := map[string]Row{}
+	mut changes_by_key := map[string]RowChange{}
+	for ai in 0 .. actions.len {
+		value := key_value(actions[ai].old, key.referenced_columns, types, time_zone)
+		if value.len > 0 {
+			value_key := value.bytestr()
+			keys[value_key] = actions[ai].old
+			changes_by_key[value_key] = actions[ai]
+		}
+	}
+
+	// An action cannot update a row that an earlier action deleted (General
+	// Rule 13). The table does not have that row, so it is not one of the
+	// matching rows below.
+	referenced_rows := if key.match_type == 'PARTIAL' {
+		f.read_existing_rows(table)!
+	} else {
+		[]Row{}
+	}
+	deleted := sites.deleted[table_name] or { []Row{} }
+	deleted_matches := key.referential_matches(deleted, referenced_rows, actions, changes_by_key,
+		types, time_zone)
+	for mi in 0 .. deleted_matches.len {
+		if !deleted_matches[mi].referenced.is_delete || key.delete_rule != 'CASCADE' {
+			return sqlstate_27000('a row of ${referencing.name} that was deleted is updated')
+		}
+	}
+
+	candidates := if key.match_type == 'PARTIAL' {
+		f.read_existing_rows(referencing)!
+	} else {
+		f.matching_rows(mut conn, *key, referencing, types, keys, time_zone)!
+	}
+	matching := key.referential_matches(candidates, referenced_rows, actions, changes_by_key,
+		types, time_zone)
+	if matching.len == 0 {
+		return []RowChange{}
+	}
+
+	check_constraints := new_check_constraints(mut conn, referencing)!
+	generated_columns := new_generated_columns(mut conn, referencing)!
+	// The list has room for a change for each match, because -autofree does
+	// not free the buffer that a list outgrows.
+	mut new_changes := []RowChange{cap: matching.len}
+	for mi in 0 .. matching.len {
+		m := matching[mi]
+		rule := if m.referenced.is_delete { key.delete_rule } else { key.update_rule }
+		if rule == 'CASCADE' && m.referenced.is_delete {
+			new_changes << RowChange{
+				old:       m.row.clone()
+				is_delete: true
+			}
+			continue
+		}
+
+		// The new row is a call result, and not a local, because -autofree
+		// copies a local into the change, and does not free the local.
+		// -autofree does not free the fields of a struct when a later field
+		// fails, so the call that can fail is first.
+		new_changes << RowChange{
+			new: referential_row(mut conn, key, m, rule, referencing, types, time_zone,
+				generated_columns, check_constraints)!
+			old: m.row.clone()
+		}
+	}
+
+	sites.add(conn, referencing, new_changes, key.columns)!
+
+	// Like an UPDATE, vsql deletes a row that gets a new PRIMARY KEY, and
+	// writes it again only after it deletes all of these rows. The rows are
+	// copies, because object_key replaces the id of a row.
+	// A copy, because -autofree frees referencing_old, and the assignment to
+	// old[table_name] frees the old rows.
+	mut referencing_old := []Row{}
+	if table_name in old {
+		// A reference, because -autofree frees the value in the map after
+		// "unsafe { m[k] }.clone()" (https://github.com/vlang/v/issues/35437).
+		rows := unsafe { &old[table_name] }
+		referencing_old = (*rows).clone()
+	}
+	mut referencing_written := clone_map_value(written, table_name)
+	mut moved := []Row{}
+	for ci in 0 .. new_changes.len {
+		mut before := new_changes[ci].old.clone()
+		referencing_old << new_changes[ci].old
+		before_key := before.object_key_string(referencing)!
+		// The assignment frees the row, because delete() of a map does not free
+		// the value.
+		if before_key in referencing_written {
+			referencing_written[before_key] = Row{}
+		}
+		referencing_written.delete(before_key)
+		if new_changes[ci].is_delete {
+			f.delete_row(table_name, mut before)!
+			continue
+		}
+
+		mut after := new_changes[ci].new.clone()
+		before_id := before.object_key(referencing)!
+		after_id := after.object_key(referencing)!
+		// Copies, because -autofree does not free a row that only one branch
+		// moves.
+		if before_id != after_id {
+			f.delete_row(table_name, mut before)!
+			moved << after.clone()
+		} else {
+			f.update_row(before, mut after, referencing)!
+			after_key := after.object_key_string(referencing)!
+			referencing_written[after_key] = after.clone()
+		}
+	}
+	for mut row in moved {
+		f.write_row(mut row, referencing)!
+		row_key := row.object_key_string(referencing)!
+		referencing_written[row_key] = row.clone()
+	}
+	old[table_name] = referencing_old
+	written[table_name] = referencing_written
+
+	return new_changes
+}
+
+// check_changed_rows checks the new row of each change that is not a delete
+// (see check_new_rows), for a table that no FOREIGN KEY references. A row can
+// change more than one time, so only its last version is checked. It is not
+// manualfree (like apply_referential_actions), so -autofree frees the copies
+// of the rows.
+fn check_changed_rows(mut conn Connection, mut f Storage, t Table, changes []RowChange) ! {
+	mut written := map[string]Row{}
+	for i in 0 .. changes.len {
+		if !changes[i].is_delete {
+			// object_key replaces the id of the row, so the row is a copy.
+			mut row := changes[i].new.clone()
+			// A local, because -autofree does not free a call result that is a
+			// receiver.
+			row_key := row.object_key(t)!
+			key := row_key.bytestr()
+			// A copy, because -autofree moves the row to the heap if the map
+			// takes it, and does not free it there.
+			written[key] = row.clone()
+		}
+	}
+	rows := written.values()
+	check_new_rows(mut conn, mut f, t, rows)!
+}
+
+// check_new_rows checks the unique indexes, the unique constraints and the
+// foreign keys of t for rows. It is not manualfree (like
+// apply_referential_actions), so -autofree frees the copy of the table.
+fn check_new_rows(mut conn Connection, mut f Storage, t Table, rows []Row) ! {
+	table := f.table_named(t.name)
+	f.check_unique_indexes(table, rows)!
+	f.check_unique_constraints(table, rows)!
+	f.check_foreign_keys(mut conn, table, rows)!
 }
 
 // check_restrict returns an error (23001) if a row of the referencing table
@@ -1021,8 +1246,11 @@ fn (mut f Storage) check_restrict(mut conn Connection, key ForeignKey, referenci
 	if key.match_type == 'PARTIAL' {
 		mut rows := old.clone()
 		rows << f.read_existing_rows(referencing)!
-		is_matched = key.is_restricted_partial(rows, referenced, f.read_existing_rows(referenced)!,
-			restricted, types, time_zone)!
+		// A local, because -autofree does not free a call result that is
+		// an argument.
+		referenced_rows := f.read_existing_rows(referenced)!
+		is_matched = key.is_restricted_partial(rows, referenced, referenced_rows, restricted,
+			types, time_zone)!
 	} else {
 		mut keys := map[string]Row{}
 		for change in restricted {
@@ -1031,9 +1259,21 @@ fn (mut f Storage) check_restrict(mut conn Connection, key ForeignKey, referenci
 				keys[value.bytestr()] = change.old
 			}
 		}
-		is_matched = keys.len > 0
-			&& (old.any(key_value(it, key.columns, types, time_zone).bytestr() in keys)
-				|| f.matching_rows(mut conn, key, referencing, types, keys, time_zone)!.len > 0)
+		// A loop and locals, because -autofree does not free a call result that
+		// is a part of an expression.
+		if keys.len > 0 {
+			for i in 0 .. old.len {
+				text := key_text(old[i], key.columns, types, time_zone)
+				if text in keys {
+					is_matched = true
+					break
+				}
+			}
+			if !is_matched {
+				matching := f.matching_rows(mut conn, key, referencing, types, keys, time_zone)!
+				is_matched = matching.len > 0
+			}
+		}
 	}
 
 	if is_matched {
@@ -1065,7 +1305,10 @@ fn (k ForeignKey) is_restricted_partial(rows []Row, referenced Table, referenced
 		mut others := []Row{}
 		for row in referenced_rows {
 			mut other := row
-			if same.len == 0 || other.object_key(referenced)! != same {
+			// A local, because -autofree does not free a call result that is
+			// a part of an expression.
+			other_key := other.object_key(referenced)!
+			if same.len == 0 || other_key != same {
 				others << row
 			}
 		}
@@ -1106,9 +1349,10 @@ fn is_updated(key ForeignKey, change RowChange, types []Type, time_zone i16) boo
 //
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 10
 fn is_updated_column(change RowChange, column string, typ Type, time_zone i16) bool {
-	old := key_value(change.old, [column], [typ], time_zone)
+	old := column_key_value(change.old, column, typ, time_zone)
+	new := column_key_value(change.new, column, typ, time_zone)
 
-	return old.len > 0 && old != key_value(change.new, [column], [typ], time_zone)
+	return old.len > 0 && old != new
 }
 
 // referential_matches returns the rows (of the referencing table) that are
@@ -1132,7 +1376,8 @@ fn (k ForeignKey) referential_matches(rows []Row, referenced []Row, actions []Ro
 	mut matches := []ReferentialMatch{}
 	for row in rows {
 		if k.match_type != 'PARTIAL' {
-			if change := changes_by_key[key_value(row, k.columns, types, time_zone).bytestr()] {
+			text := key_text(row, k.columns, types, time_zone)
+			if change := changes_by_key[text] {
 				matches << ReferentialMatch{row, change}
 			}
 			continue
@@ -1211,11 +1456,16 @@ fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencin
 		}
 		for entry in f.read_existing_objects(prefix, next_key(prefix))! {
 			mut row_key := row_key_prefix(referencing.id)
-			row_key << index.entry_row_id(referencing, entry.key)!
+			// A local, because -autofree does not free an array that is a call
+			// result and is appended.
+			row_id := index.entry_row_id(referencing, entry.key)!
+			row_key << row_id
 			for object in f.read_existing_objects(row_key, row_key)! {
 				mut decoded := new_row_from_bytes(referencing, object.value, object.tid)
-				row := f.resolve_row(mut decoded)!.for_storage()
-				if key_value(row, key.columns, types, time_zone).bytestr() in keys {
+				f.resolve_row(mut decoded)!
+				row := decoded.for_storage()
+				text := key_text(row, key.columns, types, time_zone)
+				if text in keys {
 					matching[row_key.bytestr()] = row
 				}
 			}
@@ -1285,9 +1535,18 @@ fn (mut f Storage) drop_foreign_keys_referencing(table_names []string) ! {
 		}
 
 		mut table := f.table(name)
-		keys := table.foreign_keys.filter(it.referenced_table.storage_id() !in table_names)
+		// A loop, because -autofree does not free a call result in a filter.
+		mut keys := []ForeignKey{cap: table.foreign_keys.len}
+		for key in table.foreign_keys {
+			referenced_id := key.referenced_table.storage_id()
+			if referenced_id !in table_names {
+				keys << key
+			}
+		}
 		if keys.len != table.foreign_keys.len {
-			table.foreign_keys = keys
+			// The table is a copy (see Storage.table). The assignment frees the
+			// old keys, and -autofree frees keys, so the field gets a copy.
+			table.foreign_keys = keys.clone()
 			f.update_table(table)!
 		}
 	}
@@ -1299,10 +1558,13 @@ fn (mut f Storage) drop_foreign_keys_referencing(table_names []string) ! {
 fn foreign_key_types(referencing Table, columns []string, referenced Table, referenced_columns []string) ![]Type {
 	mut types := []Type{}
 	for i, column in columns {
-		referenced_type := referenced.column(referenced_columns[i])!.typ
+		// Locals, because -autofree does not free a call result that is the
+		// receiver of a field.
+		referencing_column := referencing.column(column)!
+		referenced_column := referenced.column(referenced_columns[i])!
 		types << Type{
-			typ:       foreign_key_type(referencing.column(column)!.typ.typ, referenced_type.typ)
-			collation: referenced_type.collation
+			typ:       foreign_key_type(referencing_column.typ.typ, referenced_column.typ.typ)
+			collation: referenced_column.typ.collation
 		}
 	}
 
@@ -1311,9 +1573,11 @@ fn foreign_key_types(referencing Table, columns []string, referenced Table, refe
 
 // cascaded_value returns the new value of a referencing column for an ON UPDATE
 // CASCADE. This is the new value of the referenced column, cast to the type of
-// the referencing column. A NULL in a NOT NULL column is an error.
+// the referencing column. A NULL in a NOT NULL column is an error. It is a
+// separate function, not a branch of the match in apply_referential_actions,
+// because -autofree frees its variable in the other branches.
 fn cascaded_value(mut conn Connection, referencing Table, column Column, value Value) !Value {
-	v := cast(mut conn, 'for column ${column.name.sub_entity_name}', value, column.typ)!
+	v := cast(mut conn, value, column.typ)!
 	if column.not_null && v.is_null {
 		return sqlstate_23502(referencing, column.name.sub_entity_name)
 	}

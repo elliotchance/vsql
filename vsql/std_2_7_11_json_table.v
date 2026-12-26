@@ -263,8 +263,11 @@ fn (mut p Parser) json_table() !JsonTable {
 // INNER or OUTER, and UNION or CROSS, in either order. Each one is optional,
 // but the choices cannot be empty.
 fn (mut p Parser) json_table_default_plan_choices() ![]string {
-	mut choices := [p.json_table_default_plan_choice([token_inner, token_outer, token_union,
-		token_cross])!]
+	// A push, because -autofree does not free an array literal with an element
+	// that can return an error (https://github.com/vlang/v/issues/34160).
+	first := p.json_table_default_plan_choice([token_inner, token_outer, token_union, token_cross])!
+	mut choices := []string{cap: 2}
+	choices << first
 	if p.accept(token_operator_comma) {
 		choices << if choices[0] in ['INNER', 'OUTER'] {
 			p.json_table_default_plan_choice([token_union, token_cross])!
@@ -290,21 +293,36 @@ fn (mut p Parser) json_table_default_plan_choice(tokens []int) !string {
 // json_table_plan is a <JSON table plan>.
 fn (mut p Parser) json_table_plan() !JsonTablePlan {
 	if p.peek() == token_operator_left_paren {
-		return p.json_table_plan_sibling(p.json_table_plan_primary()!)!
+		primary := p.json_table_plan_primary()!
+		// A function that returns its parameter returns a copy, and the
+		// caller does not free the parameter. Thus, primary is returned here.
+		token := p.peek()
+		if token !in [token_union, token_cross] {
+			return primary
+		}
+		return p.json_table_plan_sibling(primary)!
 	}
 
-	name := p.column_name()!.sub_entity_name
+	name := p.column_name_part()!
+	// A local, because -autofree makes the list before the call, and does not
+	// free it when the call fails.
 	if p.accept(token_outer) {
-		return JsonTablePlan{.is_outer, name, [p.json_table_plan_primary()!]}
+		child := p.json_table_plan_primary()!
+		return JsonTablePlan{.is_outer, name, [child]}
 	}
 	if p.accept(token_inner) {
-		return JsonTablePlan{.is_inner, name, [p.json_table_plan_primary()!]}
+		child := p.json_table_plan_primary()!
+		return JsonTablePlan{.is_inner, name, [child]}
 	}
 
-	return p.json_table_plan_sibling(JsonTablePlan{
+	first := JsonTablePlan{
 		kind: .is_name
 		name: name
-	})!
+	}
+	if p.peek() !in [token_union, token_cross] {
+		return first
+	}
+	return p.json_table_plan_sibling(first)!
 }
 
 // json_table_plan_sibling is a <JSON table plan union> or a <JSON table plan
@@ -312,9 +330,6 @@ fn (mut p Parser) json_table_plan() !JsonTablePlan {
 // next. UNION and CROSS cannot be mixed without parentheses.
 fn (mut p Parser) json_table_plan_sibling(first JsonTablePlan) !JsonTablePlan {
 	token := p.peek()
-	if token !in [token_union, token_cross] {
-		return first
-	}
 	mut plans := [first]
 	for p.accept(token) {
 		plans << p.json_table_plan_primary()!
@@ -480,7 +495,7 @@ fn (mut p Parser) json_table_columns_clause() ![]JsonTableColumn {
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.e.vi, 1.f.xiii and 1.g.v
 fn (mut p Parser) json_table_path_specification() !JsonPath {
-	return parse_json_path(p.character_string_literal()!.string_value(), [])!
+	return parse_json_path(p.character_string_text()!, [])!
 }
 
 // JsonTableBehavior is the behavior of a column, before vsql knows if the
@@ -564,7 +579,10 @@ fn (mut p Parser) json_table_column_definition() !JsonTableColumn {
 		path := p.json_table_path_specification()!
 		mut name := ''
 		if p.accept(token_as) {
-			name = p.column_name()!.sub_entity_name
+			// A local, because -autofree does not free a call result whose
+			// field is read.
+			column_name := p.column_name()!
+			name = column_name.sub_entity_name.clone()
 		}
 		return JsonTableNestedColumns{path, name, p.json_table_columns_clause()!}
 	}
@@ -582,8 +600,11 @@ fn (mut p Parser) json_table_column_definition() !JsonTableColumn {
 	path := if has_path {
 		p.json_table_path_specification()!
 	} else {
-		parse_json_path('lax \$.${jsonb_node_text(json_path_string(characters), 0)}',
-			[])!
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		key := json_path_string(characters)
+		text := 'lax \$.${jsonb_node_text(key, 0)}'
+		parse_json_path(text, [])!
 	}
 	wrapper, has_wrapper := p.json_wrapper_behavior()!
 	omit_quotes, has_quotes := p.json_quotes_behavior()!
@@ -626,6 +647,10 @@ fn (mut p Parser) json_table_column_definition() !JsonTableColumn {
 	}
 	p.flag_if(format.explicit && typ.typ == .is_json, 'T851')
 
+	// Locals, because -autofree does not free the fields of a struct literal
+	// that an error in a later field stops.
+	query_on_empty := if b := on_empty { ?JsonQueryBehavior(b.query_behavior(name)!) } else { none }
+	query_on_error := if b := on_error { ?JsonQueryBehavior(b.query_behavior(name)!) } else { none }
 	return JsonTableFormattedColumn{
 		name:        name
 		typ:         typ
@@ -634,8 +659,8 @@ fn (mut p Parser) json_table_column_definition() !JsonTableColumn {
 		has_path:    has_path
 		wrapper:     if has_wrapper { ?JsonWrapper(wrapper) } else { none }
 		omit_quotes: if has_quotes { ?bool(omit_quotes) } else { none }
-		on_empty:    if b := on_empty { ?JsonQueryBehavior(b.query_behavior(name)!) } else { none }
-		on_error:    if b := on_error { ?JsonQueryBehavior(b.query_behavior(name)!) } else { none }
+		on_empty:    query_on_empty
+		on_error:    query_on_error
 	}
 }
 
@@ -666,14 +691,16 @@ struct CompiledJsonTableColumn {
 
 // JsonTableNode is a <JSON table columns clause> (the path and the columns of
 // a JSON_TABLE_PRIMITIVE), after it is compiled. path is the path of a NESTED
-// PATH (the root uses the path of the <JSON API common syntax>). children are
-// the NESTED COLUMNS, which are joined with INNER if inner is true, or OUTER.
-// indexes are the positions in the result of all of the columns of the
-// children, and their children.
+// PATH (the root uses the path of the <JSON API common syntax>). nested are
+// the NESTED COLUMNS, in the order of the text. children is how they are
+// joined with each other, and they are joined with the node with INNER if
+// inner is true, or OUTER. indexes are the positions in the result of all of
+// the columns of the nested nodes, and their nested nodes.
 struct JsonTableNode {
 	path     JsonPath
 	columns  []CompiledJsonTableColumn
 	inner    bool
+	nested   []JsonTableNode
 	children JsonTableSiblings
 	indexes  []int
 }
@@ -687,7 +714,15 @@ struct JsonTableSiblings {
 }
 
 // JsonTableJoin is an operand of JsonTableSiblings.
-type JsonTableJoin = JsonTableNode | JsonTableSiblings
+type JsonTableJoin = JsonTableNested | JsonTableSiblings
+
+// JsonTableNested is an operand of JsonTableSiblings that is one of the NESTED
+// COLUMNS. index is its position in JsonTableNode.nested. The node owns each of
+// its nested nodes, and the operands only refer to them, so that the nodes are
+// not copied.
+struct JsonTableNested {
+	index int
+}
 
 // JsonTableOperation makes the rows of a JSON_TABLE.
 struct JsonTableOperation {
@@ -718,10 +753,12 @@ fn (o &JsonTableOperation) connection() &Connection {
 // ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 20.a
 fn json_table_plan(mut plan Plan, table JsonTable, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
 	tables := conn.lateral_tables.clone()
-	conn.lateral_tables = map[string]&Table{}
+	// clear, and not a new map, because -autofree does not free the map
+	// that an assignment to a field replaces.
+	conn.lateral_tables.clear()
 	operation := new_json_table_operation(table, tables, params, mut conn)!
 
-	return add_correlation_plan(mut plan, correlation.name, Plan{
+	return add_correlation_plan(mut plan, correlation.name, &Plan{
 		operations: [PlanOperation(operation)]
 	}, correlation, params, mut conn)!
 }
@@ -738,7 +775,9 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 	}
 	common := table.common.compile(mut c, 'JSON_TABLE')!
 	on_error := table.on_error or { JsonTableErrorBehavior.is_empty }
-	mut result := []Column{}
+	// Room for every column, because -autofree does not free the buffer that
+	// a list outgrows.
+	mut result := []Column{cap: json_table_column_count(table.columns)}
 	mut plans := JsonTablePlans{
 		inner: 'INNER' in table.default_plan
 		cross: 'CROSS' in table.default_plan
@@ -778,15 +817,32 @@ fn json_table_plans(plan JsonTablePlan, mut plans map[string]JsonTablePlan) {
 	}
 }
 
+// json_table_column_count is the number of columns of a JSON_TABLE, also in
+// each NESTED COLUMNS.
+fn json_table_column_count(columns []JsonTableColumn) int {
+	mut count := 0
+	for column in columns {
+		if column is JsonTableNestedColumns {
+			count += json_table_column_count(column.columns)
+		} else {
+			count++
+		}
+	}
+	return count
+}
+
 // compile_json_table_node compiles a <JSON table columns clause> and its
 // path. path_name is its path name, and plans is how the NESTED COLUMNS are
 // joined. It adds each column to result, in the order of the text.
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i, 1.k and 1.l
 fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, columns []JsonTableColumn, on_error JsonTableErrorBehavior, plans JsonTablePlans, mut result []Column) !JsonTableNode {
-	mut compiled := []CompiledJsonTableColumn{}
-	mut children := map[string]JsonTableNode{}
-	mut operands := []JsonTableJoin{}
+	// The lists have room for every column, because -autofree does not free
+	// the buffer that a list outgrows.
+	mut compiled := []CompiledJsonTableColumn{cap: columns.len}
+	mut nested := []JsonTableNode{cap: columns.len}
+	mut nested_indexes := map[string]int{}
+	mut operands := []JsonTableJoin{cap: columns.len}
 	mut indexes := []int{}
 	for column in columns {
 		index := result.len
@@ -794,10 +850,10 @@ fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, colu
 		mut col := CompiledJsonTableColumn{}
 		match column {
 			JsonTableNestedColumns {
-				child := compile_json_table_node(mut c, column.path, column.name,
-					column.columns, on_error, plans, mut result)!
-				children[column.name] = child
-				operands << child
+				nested_indexes[column.name] = nested.len
+				operands << JsonTableNested{nested.len}
+				nested << compile_json_table_node(mut c, column.path, column.name, column.columns,
+					on_error, plans, mut result)!
 				for i in index .. result.len {
 					indexes << i
 				}
@@ -830,27 +886,28 @@ fn compile_json_table_node(mut c Compiler, path JsonPath, path_name string, colu
 	}
 
 	plan := plans.names[path_name] or {
-		return JsonTableNode{path, compiled, plans.inner, JsonTableSiblings{
+		return JsonTableNode{path, compiled, plans.inner, nested, JsonTableSiblings{
 			cross:    plans.cross
 			operands: operands
 		}, indexes}
 	}
 	if plan.kind == .is_name {
-		return JsonTableNode{path, compiled, false, JsonTableSiblings{}, indexes}
+		return JsonTableNode{path, compiled, false, nested, JsonTableSiblings{}, indexes}
 	}
 
-	return JsonTableNode{path, compiled, plan.kind == .is_inner, json_table_siblings(&plan.plans[0],
-		children), indexes}
+	return JsonTableNode{path, compiled, plan.kind == .is_inner, nested, json_table_siblings(&plan.plans[0],
+		nested_indexes), indexes}
 }
 
-// json_table_siblings are the siblings of a <JSON table plan primary>. children
-// are the compiled NESTED COLUMNS that it joins.
+// json_table_siblings are the siblings of a <JSON table plan primary>.
+// nested_indexes are the positions of the NESTED COLUMNS that it joins, by
+// their path names.
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.k.iii.4 and 1.k.iii.5
-fn json_table_siblings(plan &JsonTablePlan, children map[string]JsonTableNode) JsonTableSiblings {
+fn json_table_siblings(plan &JsonTablePlan, nested_indexes map[string]int) JsonTableSiblings {
 	if plan.kind !in [.is_union, .is_cross] {
 		return JsonTableSiblings{
-			operands: [JsonTableJoin(children[plan.name])]
+			operands: [JsonTableJoin(JsonTableNested{nested_indexes[plan.name]})]
 		}
 	}
 
@@ -858,9 +915,9 @@ fn json_table_siblings(plan &JsonTablePlan, children map[string]JsonTableNode) J
 	for i in 0 .. plan.plans.len {
 		operand := &plan.plans[i]
 		if operand.kind in [.is_union, .is_cross] {
-			operands << json_table_siblings(operand, children)
+			operands << json_table_siblings(operand, nested_indexes)
 		} else {
-			operands << children[operand.name]
+			operands << JsonTableNested{nested_indexes[operand.name]}
 		}
 	}
 	return JsonTableSiblings{
@@ -896,14 +953,19 @@ fn compile_json_table_regular_column(mut c Compiler, column JsonTableRegularColu
 		}
 	}
 
+	// Locals, because -autofree does not free the other fields of a struct
+	// literal when a field returns an error.
+	on_empty_behavior := compile_json_behavior(mut c, column.on_empty, column.typ)!
+	on_error_behavior := compile_json_behavior(mut c, column.on_error or { default_on_error },
+		column.typ)!
+
 	return CompiledJsonTableColumn{
 		kind:     .regular
 		index:    index
 		path:     column.path
 		typ:      column.typ
-		on_empty: compile_json_behavior(mut c, column.on_empty, column.typ)!
-		on_error: compile_json_behavior(mut c, column.on_error or { default_on_error },
-			column.typ)!
+		on_empty: on_empty_behavior
+		on_error: on_error_behavior
 	}
 }
 
@@ -967,16 +1029,26 @@ fn (mut o JsonTableOperation) execute(_ []Row) ![]Row {
 		if o.on_error == .is_error {
 			return err
 		}
+		drop_error(err)
 		return []Row{}
 	}
 
-	keys := o.result.map(it.name.id())
+	// A loop, and not map(), because -autofree does not free the local
+	// (https://github.com/vlang/v/issues/34325).
+	mut names := []string{cap: o.result.len}
+	for i in 0 .. o.result.len {
+		names << o.result[i].name.id()
+	}
+	keys := row_keys(names)
 	mut rows := []Row{}
-	for values in o.node_rows(o.root, items, data)! {
+	// A local, because -autofree does not free a call result that a for-in
+	// loop reads.
+	node_rows := o.node_rows(&o.root, items, data)!
+	for i in 0 .. node_rows.len {
 		rows << Row{
 			data: RowData{
 				keys:   keys
-				values: values
+				values: node_rows[i]
 			}
 		}
 	}
@@ -990,27 +1062,32 @@ fn (mut o JsonTableOperation) execute(_ []Row) ![]Row {
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.k.iii.2, 1.k.iii.3 and 1.k.iii.6
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, General Rules, 1.e.ii
-fn (mut o JsonTableOperation) node_rows(node JsonTableNode, items [][]u8, data Row) ![][]Value {
+fn (mut o JsonTableOperation) node_rows(node &JsonTableNode, items [][]u8, data Row) ![][]Value {
 	mut rows := [][]Value{}
 	for j, item in items {
-		mut row := o.result.map(Value{
-			typ:     it.typ
-			is_null: true
-		})
+		// A loop, not a map(), and copies of the row. -autofree does not free
+		// the result of a map(), or a local that only one branch moves.
+		mut row := []Value{cap: o.result.len}
+		for i in 0 .. o.result.len {
+			row << Value{
+				typ:     o.result[i].typ
+				is_null: true
+			}
+		}
 		for column in node.columns {
 			row[column.index] = o.column_value(column, j, item, data)!
 		}
 		if node.children.operands.len == 0 {
-			rows << row
+			rows << row.clone()
 			continue
 		}
 
 		// - SR 1.k.iii.2. With OUTER, a row without rows of the children has
 		// NULLs for their columns.
 		// - SR 1.k.iii.3. With INNER, it is not a row.
-		children := o.siblings_rows(node.children, item, data)!
+		children := o.siblings_rows(node, node.children, item, data)!
 		if children.len == 0 && !node.inner {
-			rows << row
+			rows << row.clone()
 		}
 		for child in children {
 			mut joined := row.clone()
@@ -1025,7 +1102,7 @@ fn (mut o JsonTableOperation) node_rows(node JsonTableNode, items [][]u8, data R
 }
 
 // siblings_rows are the rows of the siblings for the item of a row of their
-// parent. The item is the context item of each child. An error of the path of
+// parent, which has the nested nodes that they refer to. The item is the context item of each child. An error of the path of
 // a child is the same as an error of the path of the JSON_TABLE.
 //
 // With UNION, the rows are the rows of each operand, one operand after the
@@ -1035,25 +1112,31 @@ fn (mut o JsonTableOperation) node_rows(node JsonTableNode, items [][]u8, data R
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.i.viii.3, 1.k.iii.4, 1.k.iii.5 and 1.k.iii.6.B.II
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, General Rules, 1.e.ii.4
-fn (mut o JsonTableOperation) siblings_rows(siblings JsonTableSiblings, item []u8, data Row) ![][]Value {
+fn (mut o JsonTableOperation) siblings_rows(parent &JsonTableNode, siblings JsonTableSiblings, item []u8, data Row) ![][]Value {
 	mut rows := [][]Value{}
 	for i, operand in siblings.operands {
 		operand_rows := match operand {
-			JsonTableNode {
-				items := operand.path.eval(JsonPathEnv{
-					root:  item
-					conn:  o.conn
-					state: &JsonPathState{}
+			JsonTableNested {
+				child := unsafe { &parent.nested[operand.index] }
+				path_data := JsonPathData{
+					root: item
+					conn: o.conn
+				}
+				items := child.path.eval(JsonPathEnv{
+					data: &path_data
 				}) or {
 					if o.on_error == .is_error {
 						return err
 					}
+					// V never frees an error
+					// (https://github.com/vlang/v/issues/33843).
+					drop_error(err)
 					[][]u8{}
 				}
-				o.node_rows(operand, items, data)!
+				o.node_rows(child, items, data)!
 			}
 			JsonTableSiblings {
-				o.siblings_rows(operand, item, data)!
+				o.siblings_rows(parent, operand, item, data)!
 			}
 		}
 		if !siblings.cross {
@@ -1093,10 +1176,12 @@ fn (mut o JsonTableOperation) column_value(column CompiledJsonTableColumn, j int
 		return new_integer_value(j + 1)
 	}
 
+	path_data := JsonPathData{
+		root: item
+		conn: o.conn
+	}
 	env := JsonPathEnv{
-		root:  item
-		conn:  o.conn
-		state: &JsonPathState{}
+		data: &path_data
 	}
 	if column.kind == .regular {
 		seq := column.path.eval(env) or {

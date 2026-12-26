@@ -45,13 +45,20 @@ fn compile_typeof(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	// The type is known now, so the result is a constant, also if the argument
 	// is not. fold calculates it one time, and the argument is kept as an
 	// operand only for its aggregates and columns (which the planner uses).
-	return BoundExpr{
-		...bound_expr('TYPEOF ${text}', Type{
-			typ:  SQLType.is_varchar
-			size: text.len
-		}, [arg], TypeofData{arg.typ}, eval_typeof)
-		constant: true
-	}.fold(mut c)
+	// Locals and an assignment, and not a struct update of the call. -autofree
+	// does not free an argument, or a call result that is a receiver.
+	op := 'TYPEOF ${text}'
+	args := [arg]
+	mut bound := bound_expr(op, Type{
+		typ:  SQLType.is_varchar
+		size: text.len
+	}, args, TypeofData{arg.typ}, eval_typeof)
+	unsafe {
+		bound.constant = true
+	}
+	// The check of fold, then fold_always, because -autofree does not free
+	// the receiver of fold (fold can return it).
+	return if c.folds_expr(bound) { bound.fold_always(mut c) } else { bound }
 }
 
 // register_typeof_funcs registers TYPEOF, so that VSQL.FUNCTIONS shows it as a

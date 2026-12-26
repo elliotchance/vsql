@@ -47,26 +47,31 @@ fn (e JsonExistsPredicate) compile(mut c Compiler) !BoundExpr {
 	common := e.common.compile(mut c, 'JSON_EXISTS')!
 	c.check_deterministic('JSON_EXISTS')!
 
-	d := JsonExistsData{&JsonPath{ ...e.common.path }, &JsonApiVars{ ...common.vars() }, e.on_error}
+	d := JsonExistsData{common.api_data(e.common.path), e.on_error}
 
-	// JSON_EXISTS is possibly not deterministic, so op is empty.
-	return BoundExpr{
-		...bound_expr('', new_type('BOOLEAN', 0, 0), common.bound_args(), d, eval_json_exists)
-		contains_agg: common.contains_agg
+	// JSON_EXISTS is possibly not deterministic, so op is empty. A local and
+	// assignments, and not a struct update of the call. -autofree frees the
+	// result of the call after a struct update copies its fields. A local,
+	// because -autofree does not free a call result that is an argument.
+	args := common.bound_args()
+	mut bound := bound_expr('', new_type('BOOLEAN', 0, 0), args, d, eval_json_exists)
+	unsafe {
+		bound.contains_agg = common.contains_agg
 	}
+	return bound
 }
 
 // JsonExistsData is the BoundData of JSON_EXISTS. The operands are the context
 // item and the variables.
 struct JsonExistsData {
-	path     &JsonPath
-	vars     &JsonApiVars
+	api      []JsonApiData
 	on_error JsonExistsBehavior
 }
 
 fn eval_json_exists(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as JsonExistsData)
-	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], d.vars, data, params)!
+	api := &d.api[0]
+	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], api.vars, data, params)!
 
 	// - GR 1
 	if input.context.is_null {
@@ -74,12 +79,17 @@ fn eval_json_exists(mut conn Connection, e &BoundExpr, data Row, params map[stri
 	}
 
 	// - GR 2 to 4
-	seq := eval_json_path(mut conn, d.path, input) or {
+	seq := eval_json_path(mut conn, api.path, input) or {
+		if d.on_error == .is_error {
+			return err
+		}
+		// V never frees an error (https://github.com/vlang/v/issues/33843), so
+		// it is freed when it is not returned.
+		drop_error(err)
 		return match d.on_error {
 			.is_false { new_boolean_value(false) }
 			.is_true { new_boolean_value(true) }
-			.is_unknown { new_unknown_value() }
-			.is_error { err }
+			else { new_unknown_value() }
 		}
 	}
 	return new_boolean_value(seq.len > 0)

@@ -28,9 +28,10 @@ struct DropTableConstraintDefinition {
 fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog CatalogConnection, table Table) ! {
 	kind, i := table.find_constraint(d.name)!
 
-	mut new_table := Table{
-		...table
-	}
+	// A struct update ("Table{...table.clone(), columns: columns}") does not
+	// free the fields of the clone that it replaces, and neither does an
+	// assignment. Thus each replaced field is freed first. The free of a typed array also frees each element.
+	mut new_table := table.clone()
 	match kind {
 		.not_null {
 			column := table.columns[i]
@@ -41,55 +42,83 @@ fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog Ca
 				return sqlstate_42601('column ${column.name.sub_entity_name} is an identity column, so its NOT NULL cannot be dropped')
 			}
 
-			mut columns := table.columns.clone()
-			columns[i] = Column{
+			$if autofree {
+				drop_map(mut new_table.not_null_names)
+				drop_map(mut new_table.deferrable_not_nulls)
+			}
+			// -autofree does not free the element that an assignment replaces.
+			new_column := Column{
 				...column
 				not_null: false
 			}
+			$if autofree {
+				drop_column(&new_table.columns[i])
+			}
+			new_table.columns[i] = new_column
 			mut not_null_names := table.not_null_names.clone()
 			not_null_names.delete(column.name.sub_entity_name)
 			mut deferrable_not_nulls := table.deferrable_not_nulls.clone()
 			deferrable_not_nulls.delete(column.name.sub_entity_name)
-			new_table = Table{
-				...table
-				columns:              columns
-				not_null_names:       not_null_names
-				deferrable_not_nulls: deferrable_not_nulls
-			}
+			new_table.not_null_names = not_null_names
+			new_table.deferrable_not_nulls = deferrable_not_nulls
 		}
 		.primary_key {
-			new_table = Table{
-				...table
-				primary_key:                 []string{}
-				primary_key_name:            ''
-				primary_key_characteristics: ConstraintCharacteristics{}
+			$if autofree {
+				unsafe {
+					new_table.primary_key.free()
+					new_table.primary_key_name.free()
+					new_table.primary_key_characteristics.clauses.free()
+				}
 			}
+			new_table.primary_key = []string{}
+			new_table.primary_key_name = ''
+			new_table.primary_key_characteristics = ConstraintCharacteristics{}
 		}
 		.unique {
-			new_table = Table{
-				...table
-				unique_constraints: table.unique_constraints.filter(it.name != table.unique_constraints[i].name)
+			mut constraints := []UniqueConstraint{}
+			for j in 0 .. table.unique_constraints.len {
+				if table.unique_constraints[j].name != table.unique_constraints[i].name {
+					constraints << table.unique_constraints[j]
+				}
 			}
+			$if autofree {
+				unsafe { new_table.unique_constraints.free() }
+			}
+			new_table.unique_constraints = constraints
 		}
 		.foreign_key {
-			new_table = Table{
-				...table
-				foreign_keys: table.foreign_keys.filter(it.name != table.foreign_keys[i].name)
+			mut keys := []ForeignKey{}
+			for j in 0 .. table.foreign_keys.len {
+				if table.foreign_keys[j].name != table.foreign_keys[i].name {
+					keys << table.foreign_keys[j]
+				}
 			}
+			$if autofree {
+				unsafe { new_table.foreign_keys.free() }
+			}
+			new_table.foreign_keys = keys
 		}
 		.check {
-			new_table = Table{
-				...table
-				check_constraints: table.check_constraints.filter(it.name.entity_name != table.check_constraints[i].name.entity_name)
+			mut checks := []CheckConstraintDefinition{}
+			for j in 0 .. table.check_constraints.len {
+				if table.check_constraints[j].name.entity_name != table.check_constraints[i].name.entity_name {
+					checks << table.check_constraints[j]
+				}
 			}
+			$if autofree {
+				unsafe { new_table.check_constraints.free() }
+			}
+			new_table.check_constraints = checks
 		}
 	}
 
 	if kind in [.primary_key, .unique] {
+		// A copy, because -autofree frees unique_columns, and table owns the
+		// columns.
 		unique_columns := if kind == .primary_key {
-			table.primary_key
+			table.primary_key.clone()
 		} else {
-			table.unique_constraints[i].columns
+			table.unique_constraints[i].columns.clone()
 		}
 		new_table = catalog.storage.drop_dependent_foreign_keys(table, new_table, unique_columns,
 			d.behavior, d.name.entity_name)!
@@ -117,12 +146,14 @@ fn (mut f Storage) drop_dependent_foreign_keys(table Table, new_table Table, uni
 	}
 
 	// vsql sorts the tables, so it always changes them in the same order.
-	mut result := new_table
+	// Each table is a copy, because -autofree frees result and referencing,
+	// and the caller owns new_table.
+	mut result := new_table.clone()
 	mut names := f.tables.keys()
 	names.sort()
 	for table_name in names {
 		mut referencing := if table_name == table.name.storage_id() {
-			new_table
+			new_table.clone()
 		} else {
 			f.table(table_name)
 		}
@@ -134,9 +165,11 @@ fn (mut f Storage) drop_dependent_foreign_keys(table Table, new_table Table, uni
 			return sqlstate_2bp01('constraint ${requote_identifier(name)} on ${table.name}')
 		}
 
-		referencing.foreign_keys = keys
+		// The assignment frees the old keys, and -autofree frees keys, so the
+		// field gets a copy.
+		referencing.foreign_keys = keys.clone()
 		if table_name == table.name.storage_id() {
-			result = referencing
+			result = referencing.clone()
 		} else {
 			f.update_table(referencing)!
 		}

@@ -33,7 +33,10 @@ fn (e NullPredicate) compile(mut c Compiler) !BoundExpr {
 	}
 
 	not := if e.not { 'NOT ' } else { '' }
-	return bound_expr('IS ${not}NULL', new_type('BOOLEAN', 0, 0), compiled, NullData{e.not},
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'IS ${not}NULL'
+	return bound_expr(bound_op, new_type('BOOLEAN', 0, 0), compiled, NullData{e.not},
 		eval_null_predicate)
 }
 
@@ -49,7 +52,10 @@ fn eval_null_predicate(mut conn Connection, e &BoundExpr, data Row, params map[s
 	// (Table 16, <null predicate> semantics).
 	mut nulls := 0
 	for i in 0 .. e.args.len {
-		if e.args[i].eval(mut conn, data, params)!.is_null {
+		// A local, because -autofree does not free a call result that has a
+		// field read.
+		v := e.args[i].eval(mut conn, data, params)!
+		if v.is_null {
 			nulls++
 		}
 	}

@@ -312,7 +312,7 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 			}
 		}
 		if generated := col.generated {
-			expr := generated.expr.pstr(map[string]Value{})
+			expr := generated.expr.pstr(no_params)
 			if sql_text := c.expression_sql(expr, columns) {
 				clauses += ' GENERATED ALWAYS AS (${sql_text}) STORED'
 			} else {
@@ -328,7 +328,7 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 				if col.typ.typ in [.is_decimal, .is_numeric] {
 					column_type = 'BIGINT'
 				}
-				clauses += ' ${*identity}'
+				clauses += ' ${identity}'
 			} else if c == .mysql {
 				clauses += ' AUTO_INCREMENT'
 			} else {
@@ -368,7 +368,7 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 	}
 
 	for i, constraint in table.check_constraints {
-		expr := constraint.search_condition.pstr(map[string]Value{})
+		expr := constraint.search_condition.pstr(no_params)
 		if sql_text := c.expression_sql(expr, columns) {
 			elements << '${compat_constraint_name(constraint.name.entity_name, constraint_name(table, 'CHECK', i))}CHECK (${sql_text})'
 		} else {
@@ -473,10 +473,8 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 
 	for object in objects {
 		schema := object.schema
-		names := object.names()
 		if c != .sqlite3 && !options.data_only && !options.no_schema && schema.name != 'PUBLIC'
-			&& (names.any(selection.selected(schema.name, it))
-				|| (names.len == 0 && selection.empty_schema_selected(schema.name))) {
+			&& object.selected(selection) {
 			write_line(mut w, 'CREATE SCHEMA ${compat_name(schema.name)};\n')!
 		}
 
@@ -523,7 +521,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 					[]ForeignKey{}
 				}
 				definition := c.create_table_sql(Table{
-					...table
+					...table.clone()
 					name: options.output_name(table.name)
 				}, keys.map(options.output_foreign_key(it))).join('\n')
 				write_line(mut w, options.output_compat_definition(definition, table.name))!
@@ -536,12 +534,12 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 						column_names << col.name.sub_entity_name
 					}
 				}
-				columns := column_names.map(compat_name(it)).join(', ')
+				columns := join_strings(column_names.map(compat_name(it)), ', ')
 
 				identity_column := table.identity_column()
 				mut overriding := ''
 				if column := identity_column {
-					if c == .postgresql && (column.identity or { &IdentityColumn{} }).always {
+					if c == .postgresql && (column.identity or { IdentityColumn{} }).always {
 						overriding = ' OVERRIDING SYSTEM VALUE'
 					}
 				}
@@ -555,12 +553,10 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 				}
 
 				if column := identity_column {
-					sequence := catalog.identity_sequence(table)!
-					next_value := (sequence.next() or { sequence }).current_value
-					if c.is_kept_identity(table, column)
-						&& (!sequence.unused || next_value != sequence.start_value) {
+					next_value, has_moved := catalog.identity_position(table)!
+					if c.is_kept_identity(table, column) && has_moved {
 						write_line(mut w, c.identity_restart_sql(Table{
-							...table
+							...table.clone()
 							name: options.output_name(table.name)
 						}, column, next_value).join('\n'))!
 					}
@@ -570,7 +566,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 			if !options.data_only {
 				for index in object.table_indexes(table) {
 					write_line(mut w, c.create_index_sql(Table{
-						...table
+						...table.clone()
 						name: options.output_name(table.name)
 					}, index))!
 				}

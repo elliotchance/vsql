@@ -17,9 +17,28 @@ module vsql
 // has the name from the first table. There are no packages or parts in the
 // view.
 
-const sql_compliance_rst = $embed_file('../docs/sql-compliance-9075-2.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-3.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-11.rst').to_string()
+// sql_compliance_rst is the compliance page of a part of the standard, or empty
+// if the part does not have one. The pages are embedded files, and they become
+// strings only when they are read. to_string() returns a copy.
+fn sql_compliance_rst(part string) string {
+	page := match part {
+		'2' { $embed_file('../docs/sql-compliance-9075-2.rst') }
+		'3' { $embed_file('../docs/sql-compliance-9075-3.rst') }
+		'11' { $embed_file('../docs/sql-compliance-9075-11.rst') }
+		else { return '' }
+	}
+	return page.to_string()
+}
+
+// sql_compliance_rsts is every compliance page, one after the other.
+fn sql_compliance_rsts() string {
+	// Locals, because -autofree does not free a call result that is a part
+	// of an expression.
+	part2 := sql_compliance_rst('2')
+	part3 := sql_compliance_rst('3')
+	part11 := sql_compliance_rst('11')
+	return '${part2}${part3}${part11}'
+}
 
 // SqlFeature is a feature ("E011") or subfeature ("E011-01") from the
 // compliance tables.
@@ -37,71 +56,82 @@ fn parse_sql_features(rst string) []SqlFeature {
 	mut names := map[string]string{}
 	mut supported := map[string]bool{}
 	lines := rst.split_into_lines()
-	for i, line in lines {
-		trimmed := line.trim_space()
+	for i in 0 .. lines.len {
+		trimmed := lines[i].trim_space()
 		if !trimmed.starts_with('* - ') || i + 1 >= lines.len {
 			continue
 		}
-		fields := trimmed[4..].split(' ')
+		rest := trimmed[4..]
+		fields := rest.split(' ')
 		if fields.len < 2 || fields[0] !in ['✅', '⭕', '❌'] {
 			continue
 		}
 		id := fields[1].trim('*')
-		is_feature := id.len == 4 && id[0].is_letter() && id[1..].bytes().all(it.is_digit())
-		is_subfeature := id.len == 7 && id[4] == `-` && id[0].is_letter()
-		if !is_feature && !is_subfeature {
+		if !is_sql_feature_id(id) {
 			continue
 		}
 		if id !in names {
-			names[id] = lines[i + 1].trim_space().trim_string_left('- ').replace('**',
-				'').replace('``', '')
+			next := lines[i + 1].trim_space()
+			name := next.trim_string_left('- ')
+			unbolded := name.replace('**', '')
+			names[id] = unbolded.replace('``', '')
 		}
 		supported[id] = fields[0] == '✅' && supported[id] or { true }
 	}
 
 	mut ids := names.keys()
 	ids.sort()
-
-	return ids.map(SqlFeature{
-		id:           it
-		name:         names[it]
-		is_supported: supported[it]
-	})
+	mut features := []SqlFeature{cap: ids.len}
+	for i in 0 .. ids.len {
+		features << SqlFeature{
+			id:           ids[i].clone()
+			name:         names[ids[i]]
+			is_supported: supported[ids[i]]
+		}
+	}
+	return features
 }
 
-// sql_features_view_rows returns the rows of the SQL_FEATURES view. A
+// is_sql_feature_id is true for a feature (such as E011) or a subfeature (such
+// as E011-01).
+fn is_sql_feature_id(id string) bool {
+	return id[0].is_letter() && ((id.len == 4 && id[1].is_digit() && id[2].is_digit()
+		&& id[3].is_digit()) || (id.len == 7 && id[4] == `-`))
+}
+
+// add_sql_features_rows adds the rows of the SQL_FEATURES view to t. A
 // subfeature has the ID and name of its feature, and its own subfeature ID
 // ("01") and name. The SUB_FEATURE_ID and SUB_FEATURE_NAME of a feature are
 // one space. No conformance test examines vsql, and there are no comments, so
 // IS_VERIFIED_BY and COMMENTS are NULL.
 //
 // ISO/IEC 9075-11:2006, 6.43, SQL_CONFORMANCE base table, Description, 1-8
-fn sql_features_view_rows(features []SqlFeature) [][]Value {
-	mut feature_names := map[string]string{}
-	mut rows := [][]Value{}
-	for feature in features {
-		mut feature_id := feature.id
-		mut sub_feature_id := ' '
-		mut sub_feature_name := ' '
-		if feature.id.len == 4 {
-			feature_names[feature.id] = feature.name
-		} else {
-			feature_id = feature.id[..4]
-			sub_feature_id = feature.id[5..]
-			sub_feature_name = feature.name
+fn add_sql_features_rows(mut t VirtualTable, features []SqlFeature) {
+	// The features are in order of ID, so a feature comes before its
+	// subfeatures. Indexes, locals and no map, because -autofree copies each
+	// value of a for loop, and does not free an array literal that is an
+	// argument.
+	mut feature := -1
+	for i in 0 .. features.len {
+		id := features[i].id
+		if id.len == 4 {
+			feature = i
 		}
-		rows << [
+		is_subfeature := id.len != 4
+		has_feature := feature >= 0 && id.starts_with(features[feature].id)
+		feature_id := if is_subfeature { id[..4] } else { id.clone() }
+		sub_feature_id := if is_subfeature { id[5..] } else { ' ' }
+		row_values := [
 			new_varchar_value(feature_id), // FEATURE_ID
-			new_varchar_value(feature_names[feature_id] or { '' }), // FEATURE_NAME
+			new_varchar_value(if has_feature { features[feature].name } else { '' }), // FEATURE_NAME
 			new_varchar_value(sub_feature_id), // SUB_FEATURE_ID
-			new_varchar_value(sub_feature_name), // SUB_FEATURE_NAME
-			yes_or_no(feature.is_supported), // IS_SUPPORTED
+			new_varchar_value(if is_subfeature { features[i].name } else { ' ' }), // SUB_FEATURE_NAME
+			yes_or_no(features[i].is_supported), // IS_SUPPORTED
 			new_null_value(.is_varchar), // IS_VERIFIED_BY
 			new_null_value(.is_varchar), // COMMENTS
 		]
+		t.next_values(row_values)
 	}
-
-	return rows
 }
 
 // register_sql_features_view adds the SQL_FEATURES view to the
@@ -119,9 +149,11 @@ fn (mut catalog CatalogConnection) register_sql_features_view() ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for row in sql_features_view_rows(parse_sql_features(sql_compliance_rst)) {
-				t.next_values(row)
-			}
+			// Locals, because -autofree does not free a call result that is
+			// an argument.
+			rsts := sql_compliance_rsts()
+			features := parse_sql_features(rsts)
+			add_sql_features_rows(mut t, features)
 			t.done()
 		})!
 }

@@ -1,7 +1,5 @@
 module vsql
 
-import strings
-
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>
 //
 // This file contains CAST, which converts a value to a different data type.
@@ -72,14 +70,16 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		return BoundExpr{
 			eval_fn:      eval_cast_null
 			op:           'CAST NULL'
-			data:         CastData{e.target}
+			// A copy, because -autofree frees data and typ.
+			data:         CastData{own_value(e.target)}
 			typ:          e.target
 			contains_agg: false
 		}
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xv
-	compiled_expr := c.with_type(e.expr.compile(mut c)!, e.target)
+	mut compiled_expr := e.expr.compile(mut c)!
+	c.set_type(mut compiled_expr, e.target)
 
 	// A Syntax Rule tells if a CAST between the types is possible. Thus vsql
 	// checks it here, not when it casts a value, also if all of the values are
@@ -113,18 +113,27 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		'CAST AS ${e.target}'
 	}
 
-	return BoundExpr{
+	// A local, and fold_always after the check of fold, because -autofree does
+	// not free a struct literal that is a receiver. It also does not free the
+	// receiver of fold (fold can return it).
+	cast := BoundExpr{
 		eval_fn:      eval_cast
 		op:           op
 		args:         [compiled_expr]
-		data:         CastData{e.target}
-		typ:          e.target
+		// Copies, because -autofree frees data and typ.
+		data:         CastData{own_value(e.target)}
+		typ:          own_value(e.target)
 		contains_agg: compiled_expr.contains_agg
 		reads_box:    compiled_expr.reads_box
 		// A CAST to a character or binary string can add a warning. fold adds
 		// it again for each row.
 		constant:     compiled_expr.constant
-	}.fold(mut c)
+	}
+	if !c.folds_expr(cast) {
+		return cast
+	}
+
+	return cast.fold_always(mut c)
 }
 
 // CastData is the BoundData of a CAST: its target type, which has the
@@ -146,8 +155,11 @@ fn eval_cast(mut conn Connection, e &BoundExpr, data Row, params map[string]Valu
 	d := e.data as CastData
 	value := e.args[0].eval(mut conn, data, params)!
 	result := cast_specification(mut conn, value, d.target)!
-	if !result.is_null {
-		check_character_set_characters(d.target.character_set, result.str())!
+	// Only SQL_CHARACTER limits the characters, so vsql does not make the text
+	// of the value for the other character sets.
+	if !result.is_null && d.target.character_set == sql_character_set_name {
+		text := result.str()
+		check_character_set_characters(d.target.character_set, text)!
 	}
 
 	return result
@@ -168,7 +180,9 @@ fn (e CastSpecification) compile_template(mut c Compiler, template DatetimeTempl
 
 	mut compiled_expr := e.expr.compile(mut c)!
 	if e.target.uses_time() {
-		compiled_expr = c.with_type(compiled_expr, Type{
+		// This is in place, because V does not free compiled_expr when it gets a
+		// new value from a call that reads it.
+		c.set_type(mut compiled_expr, Type{
 			typ:  .is_varchar
 			size: max_character_length
 		})
@@ -216,8 +230,10 @@ fn eval_cast_template(mut conn Connection, e &BoundExpr, data Row, params map[st
 		return d.template.parse_datetime(mut conn, value.string_value(), d.target)!
 	}
 
-	return formatted_character_value(d.template.format_datetime(value.time_value()),
-		d.target)!
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	text := d.template.format_datetime(value.time_value())
+	return formatted_character_value(text, d.target)!
 }
 
 // formatted_character_value is the formatted string s as the character string
@@ -230,14 +246,19 @@ fn formatted_character_value(s string, to Type) !Value {
 		return sqlstate_22001(to)
 	}
 
-	return Value{
-		...new_character_value(if to.typ == .is_character {
-			s + ' '.repeat(to.size - s.len)
-		} else {
-			s
-		})
-		typ: to
+	// Locals and set_type, because -autofree does not free a call result that
+	// is an operand, or the field that a struct update replaces.
+	if to.typ == .is_character {
+		spaces := ' '.repeat(to.size - s.len)
+		padded := s + spaces
+		mut value := new_character_value(padded)
+		value.set_type(to)
+		return value
 	}
+
+	mut value := new_character_value(s)
+	value.set_type(to)
+	return value
 }
 
 // cast is CAST ( v AS target ), see the General Rules of 6.13, <cast
@@ -333,26 +354,45 @@ fn check_cast(from Type, to Type) ! {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11 and 12
 fn cast_character_to_character(mut conn Connection, v Value, to Type) Value {
-	mut s := v.string_value()
+	// s is never replaced, because -autofree does not free the string that an
+	// assignment replaces.
+	s := v.string_value()
 	if to.octets {
 		return cast_character_to_octets(mut conn, s, to)
 	}
 	chars := s.runes()
+	mut keep := chars.len
 	if to.size > 0 && chars.len > to.size {
 		if !chars[to.size..].all(is_truncating_whitespace(it)) {
 			conn.add_warning(sqlstate_01004())
 		}
-		s = chars[..to.size].string()
+		keep = to.size
+	}
+	pad := if to.typ == .is_character && chars.len < to.size { to.size - chars.len } else { 0 }
+	if keep == chars.len && pad == 0 {
+		return Value{
+			typ: to
+			v:   InternalValue{
+				string_value: own_string(s)
+			}
+		}
 	}
 
-	if to.typ == .is_character && chars.len < to.size {
-		s += strings.repeat(` `, to.size - chars.len)
+	mut result := []rune{cap: keep + pad}
+	for i in 0 .. keep {
+		result << chars[i]
 	}
+	for _ in 0 .. pad {
+		result << ` `
+	}
+	// A local and a copy, because -autofree does not free a call result in
+	// the field of a union.
+	s2 := runes_string(result)
 
 	return Value{
 		typ: to
 		v:   InternalValue{
-			string_value: s
+			string_value: own_string(s2)
 		}
 	}
 }
@@ -366,27 +406,57 @@ fn cast_character_to_character(mut conn Connection, v Value, to Type) Value {
 // ISO/IEC 9075-2:2023, 6.1, <data type>, Syntax Rules, 16.b.i and 16.b.ii
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11 and 12
 fn cast_character_to_octets(mut conn Connection, s string, to Type) Value {
-	mut result := s
+	mut end := s.len
 	if s.len > to.size {
-		mut end := to.size
+		end = to.size
 		for end > 0 && (s[end] & 0xC0) == 0x80 {
 			end--
 		}
-		if !s[end..].bytes().all(it == ` `) {
-			conn.add_warning(sqlstate_01004())
+		for i in end .. s.len {
+			if s[i] != ` ` {
+				conn.add_warning(sqlstate_01004())
+				break
+			}
 		}
-		result = s[..end]
 	}
-	if to.typ == .is_character && result.len < to.size {
-		result += strings.repeat(` `, to.size - result.len)
+	pad := if to.typ == .is_character && end < to.size { to.size - end } else { 0 }
+
+	// The octets are in an array, because -autofree does not free the string
+	// that "+=" replaces (https://github.com/vlang/v/issues/33541).
+	mut result := []u8{cap: end + pad}
+	for i in 0 .. end {
+		result << s[i]
 	}
+	for _ in 0 .. pad {
+		result << ` `
+	}
+
+	// A local and a copy, see cast_character_to_character.
+	octets := result.bytestr()
 
 	return Value{
 		typ: to
 		v:   InternalValue{
-			string_value: result
+			string_value: own_string(octets)
 		}
 	}
+}
+
+// resized_octets is the first end octets of s, and then pad X'00' octets. It is
+// in an early file, because a caller in an earlier file does not free the
+// string that a plain function returns
+// (https://github.com/vlang/v/issues/33647). The octets are in an array,
+// because -autofree does not free the string that an assignment or "+="
+// replaces (https://github.com/vlang/v/issues/33541).
+fn resized_octets(s string, end int, pad int) string {
+	mut result := []u8{cap: end + pad}
+	for i in 0 .. end {
+		result << s[i]
+	}
+	for _ in 0 .. pad {
+		result << 0
+	}
+	return result.bytestr()
 }
 
 // cast_binary_to_binary casts a binary string to BINARY(n), BINARY VARYING(n)
@@ -403,20 +473,26 @@ fn cast_binary_to_binary(mut conn Connection, v Value, to Type) !Value {
 		return v.with_type(to)
 	}
 
-	mut s := v.string_value()
+	// s is never replaced, see resized_octets.
+	s := v.string_value()
 
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 13.a.ii and 13.b.ii
+	mut end := s.len
 	if octets > length {
 		conn.add_warning(sqlstate_01004())
-		s = s[..length]
+		if s.len > length {
+			end = length
+		}
 	}
 
 	// ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 13.a.iii
-	if to.typ == .is_binary && s.len < length {
-		s += strings.repeat(0, length - s.len)
+	pad := if to.typ == .is_binary && end < length { length - end } else { 0 }
+	if end == s.len && pad == 0 {
+		return new_typed_string_value(to, s)
 	}
+	resized := resized_octets(s, end, pad)
 
-	return new_binary_string_value(to.typ, s).with_type(to)
+	return new_typed_string_value(to, resized)
 }
 
 // cast_character_to_decfloat casts a character string to a DECFLOAT. It
@@ -461,7 +537,9 @@ fn cast_boolean_to_character(mut conn Connection, v Value, to Type) !Value {
 		return sqlstate_22018()
 	}
 
-	return cast_character_to_character(mut conn, new_varchar_value(s), to)
+	// A local, because -autofree does not free a call result that is an argument.
+	characters := new_varchar_value(s)
+	return cast_character_to_character(mut conn, characters, to)
 }
 
 // cast_string_to_datetime converts a character string to a DATE, TIME or
@@ -490,19 +568,26 @@ fn cast_string_to_datetime(mut conn Connection, v Value, to Type) !Value {
 	}
 	value := match to.typ {
 		.is_date {
-			new_date_value(unquote_datetime_literal(s, 'DATE')) or { return sqlstate_22007() }
+			new_date_value(unquote_datetime_literal(s, 'DATE')) or {
+				drop_error(err)
+				return sqlstate_22007()
+			}
 		}
 		.is_time_with_time_zone, .is_time_without_time_zone {
-			new_time_value(unquote_datetime_literal(s, 'TIME')) or { return sqlstate_22007() }
+			new_time_value(unquote_datetime_literal(s, 'TIME')) or {
+				drop_error(err)
+				return sqlstate_22007()
+			}
 		}
 		else {
 			new_timestamp_value(unquote_datetime_literal(s, 'TIMESTAMP')) or {
+				drop_error(err)
 				return sqlstate_22007()
 			}
 		}
 	}
 
-	return cast(mut conn, 'for CAST', value, to)!
+	return cast(mut conn, value, to)!
 }
 
 // unquote_datetime_literal returns the datetime string of a datetime literal
@@ -541,9 +626,11 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	p.expect(token_operator_left_paren)!
 	operand := if p.peek() == token_null && p.peek_at(1) != token_operator_double_colon {
 		p.pos++
-		new_ref[CastOperand](CastOperand(NullSpecification{}))
+		p.box[CastOperand](CastOperand(NullSpecification{}))
 	} else {
-		new_ref[CastOperand](CastOperand(p.value_expression()!))
+		// box_result, because -autofree does not free a call result that is
+		// an argument.
+		p.box_result[CastOperand](CastOperand(p.value_expression()!))
 	}
 	p.expect(token_as)!
 	// A <data type> of a CAST cannot have a <collate clause> in the standard,
@@ -616,18 +703,22 @@ fn cast_specification(mut conn Connection, value Value, target Type) !Value {
 	}
 
 	if value.typ.typ.is_interval() && target.typ in exact_numeric_types {
-		return cast(mut conn, 'for CAST', cast_interval_to_exact_numeric(value), target)!
+		number := cast_interval_to_exact_numeric(value)
+		return cast(mut conn, number, target)!
 	}
 
-	result := cast(mut conn, 'for CAST', value, target)!
+	result := cast(mut conn, value, target)!
 
 	// The declared type of a CAST is the target type (Syntax Rule 2), even if
 	// the value is shorter.
 	if target.typ.is_string() {
-		return Value{
+		// A local, because -autofree frees result after a spread only when
+		// the spread is not returned.
+		retyped := Value{
 			...result
 			typ: target
 		}
+		return retyped
 	}
 
 	return result

@@ -15,48 +15,79 @@ const hangul_t_count = 28
 const hangul_n_count = hangul_v_count * hangul_t_count
 const hangul_s_count = hangul_l_count * hangul_n_count
 
-// normalize_nfc returns the NFC form of a string.
+// normalize_nfc returns the NFC form of a string. It is always a new string,
+// which the caller owns.
 fn normalize_nfc(s string) string {
 	// All code points below U+0300 are already NFC, and they cannot combine
 	// with the code point before them. In UTF-8, these have a lead byte below
-	// 0xCC.
-	if s.bytes().all(it < 0xCC) {
-		return s
+	// 0xCC. A loop, because -autofree does not free the list of bytes() that
+	// is a receiver.
+	mut below := true
+	for i in 0 .. s.len {
+		if s[i] >= 0xCC {
+			below = false
+			break
+		}
+	}
+	if below {
+		return s.clone()
 	}
 
-	return compose_canonical(decomposed_runes(s, false)).string()
+	// Locals, because -autofree frees neither a call result that is an
+	// argument nor one that is a receiver.
+	decomposed := decomposed_runes(s, false)
+	composed := compose_canonical(decomposed)
+	return composed.string()
 }
 
 // normalize_nfd returns the NFD form of a string.
 fn normalize_nfd(s string) string {
+	// A copy, so that each result is new. -autofree does not free the result
+	// of a function that can return its parameter.
 	if is_ascii(s) {
-		return s
+		return s.clone()
 	}
 
-	return decomposed_runes(s, false).string()
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	decomposed := decomposed_runes(s, false)
+	return decomposed.string()
 }
 
 // normalize_nfkc returns the NFKC form of a string.
 fn normalize_nfkc(s string) string {
+	// A copy, so that each result is new. -autofree does not free the result
+	// of a function that can return its parameter.
 	if is_ascii(s) {
-		return s
+		return s.clone()
 	}
 
-	return compose_canonical(decomposed_runes(s, true)).string()
+	// Locals, see normalize_nfc.
+	decomposed := decomposed_runes(s, true)
+	composed := compose_canonical(decomposed)
+	return composed.string()
 }
 
 // normalize_nfkd returns the NFKD form of a string.
 fn normalize_nfkd(s string) string {
+	// A copy, so that each result is new. -autofree does not free the result
+	// of a function that can return its parameter.
 	if is_ascii(s) {
-		return s
+		return s.clone()
 	}
 
-	return decomposed_runes(s, true).string()
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	decomposed := decomposed_runes(s, true)
+	return decomposed.string()
 }
 
 // is_normalized_nfc returns true if a string is in NFC.
 fn is_normalized_nfc(s string) bool {
-	return normalize_nfc(s) == s
+	// A local, because -autofree does not free a call result that is an
+	// operand.
+	normalized := normalize_nfc(s)
+	return normalized == s
 }
 
 // is_ascii is true if every character of s is ASCII, which is in every normal

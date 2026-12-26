@@ -59,17 +59,27 @@ module vsql
 // privilege on. There are no privileges (#732), so it has every routine.
 fn (mut catalog CatalogConnection) register_routines_view() ! {
 	c := &catalog
-	catalog.add_information_schema_table('CREATE TABLE ROUTINES (\n${routines_columns()}\n)',
-		fn [c] (mut t VirtualTable) ! {
-			for function in c.storage.all_sql_functions(c.catalog_name)! {
-				t.next_values(sql_function_routines_row(c.catalog_name, function))
-			}
-			for routine in t.conn.vsql_routines() {
-				t.next_values(routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
-					routine.func, routine.external))
-			}
-			t.done()
-		})!
+	// A local, because -autofree does not free an interpolated argument of a
+	// call with "!".
+	create_table := 'CREATE TABLE ROUTINES (\n${routines_columns()}\n)'
+	catalog.add_information_schema_table(create_table, fn [c] (mut t VirtualTable) ! {
+		for function in c.storage.all_sql_functions(c.catalog_name)! {
+			// A local, because -autofree frees a local after next_values,
+			// but not a call result or an array literal (next_values copies
+			// the values).
+			view_row := sql_function_routines_row(c.catalog_name, function)
+			t.next_values(view_row)
+		}
+		for routine in t.conn.vsql_routines() {
+			// A local, because -autofree frees a local after next_values,
+			// but not a call result or an array literal (next_values copies
+			// the values).
+			view_row := routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
+				routine.func, routine.external)
+			t.next_values(view_row)
+		}
+		t.done()
+	})!
 }
 
 // sql_function_routines_row returns the row of the ROUTINES view for an SQL
@@ -89,8 +99,11 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 // - SECURITY_TYPE is NULL, because vsql does not support Feature T324,
 //   "Explicit security for SQL routines" (Description, 18).
 fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value {
-	mut row := routines_view_row(catalog_name, function.specific_name(), function.name.schema_name,
-		function.func(), none)
+	// Locals, because -autofree does not free a call result that is an argument.
+	specific_name := function.specific_name()
+	func := function.func()
+	general := routines_view_row(catalog_name, specific_name, function.name.schema_name,
+		&func, none)
 	null_varchar := new_null_value(.is_varchar)
 	values := {
 		'SPECIFIC_SCHEMA':    new_varchar_value(function.name.schema_name)
@@ -105,9 +118,17 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value 
 		'CREATED':            routine_time_value(function.properties, property_created)
 		'LAST_ALTERED':       routine_time_value(function.properties, property_last_altered)
 	}
-	for i, line in routines_columns().split_into_lines() {
-		if value := values[line.trim_space().all_before(' ')] {
-			row[i] = value
+	// The row is a new list, because -autofree does not free the old value of
+	// an element that gets a new one.
+	mut row := []Value{cap: general.len}
+	columns := routines_columns()
+	for i, line in columns.split_into_lines() {
+		definition := line.trim_space()
+		name := definition.all_before(' ')
+		if value := values[name] {
+			row << value
+		} else {
+			row << general[i]
 		}
 	}
 
@@ -210,7 +231,7 @@ fn routines_columns() string {
 // a function. Its routine schema is empty for a function that is not in a
 // schema, such as UPPER. external is the CREATE FUNCTION of a function that
 // create_function registered.
-fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction) []Value {
+fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f &Func, routine_external ?ExternalFunction) []Value {
 	// The CREATE FUNCTION of a function that create_function registered gives
 	// PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON NULL INPUT or
 	// not, and the EXTERNAL NAME.
@@ -271,8 +292,8 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // TO_SQL_SPECIFIC_SCHEMA
 		null_varchar, // TO_SQL_SPECIFIC_NAME
 		yes_or_no(as_locator), // AS_LOCATOR
-		routine_time_value({}, property_created), // CREATED
-		routine_time_value({}, property_last_altered), // LAST_ALTERED
+		new_null_value(.is_timestamp_with_time_zone), // CREATED
+		new_null_value(.is_timestamp_with_time_zone), // LAST_ALTERED
 		null_varchar, // NEW_SAVEPOINT_LEVEL
 		yes_or_no(false), // IS_UDT_DEPENDENT
 	]
@@ -324,8 +345,11 @@ fn routine_data_type(catalog_name string, t Type) []Value {
 // columns are NULL.
 fn variadic_data_type(catalog_name string) []Value {
 	mut values := [new_varchar_value('ARRAY')]
-	for v in routine_data_type(catalog_name, Type{ typ: SQLType.is_varchar })[1..] {
-		values << new_null_value(v.typ.typ)
+	// A local and an index loop, because -autofree does not free a call
+	// result that a for-in loop reads.
+	types := routine_data_type(catalog_name, Type{ typ: SQLType.is_varchar })
+	for i in 1 .. types.len {
+		values << new_null_value(types[i].typ.typ)
 	}
 
 	return values
@@ -362,6 +386,11 @@ fn (mut catalog CatalogConnection) register_parameters_view() ! {
 				for row in parameters_view_rows(c.catalog_name, function.specific_name(),
 					function.func(), []) {
 					mut parameter := row.clone()
+					// -autofree does not free the element that an assignment
+					// replaces.
+					$if autofree {
+						unsafe { parameter[1].free() }
+					}
 					parameter[1] = new_varchar_value(function.name.schema_name) // SPECIFIC_SCHEMA
 					t.next_values(parameter)
 				}
@@ -427,7 +456,7 @@ fn parameters_columns() string {
 // true for the parameters that are AS LOCATOR (see
 // ExternalFunction.parameter_locators). They are empty for a function that
 // create_function did not register.
-fn parameters_view_rows(catalog_name string, specific_name string, f Func, locators []bool) [][]Value {
+fn parameters_view_rows(catalog_name string, specific_name string, f &Func, locators []bool) [][]Value {
 	null_varchar := new_null_value(.is_varchar)
 	mut rows := [][]Value{}
 	parameters := f.arg_types.len + if f.is_variadic { 1 } else { 0 }
@@ -461,6 +490,9 @@ fn parameters_view_rows(catalog_name string, specific_name string, f Func, locat
 		} else {
 			routine_data_type(catalog_name, f.arg_types[i])
 		}
+		// A local, because -autofree does not free an interpolation that is an
+		// argument.
+		dtd_identifier := '${i + 1}'
 		row << [
 			null_varchar, // UDT_CATALOG
 			null_varchar, // UDT_SCHEMA
@@ -469,7 +501,7 @@ fn parameters_view_rows(catalog_name string, specific_name string, f Func, locat
 			null_varchar, // SCOPE_SCHEMA
 			null_varchar, // SCOPE_NAME
 			new_null_value(.is_integer), // MAXIMUM_CARDINALITY
-			new_varchar_value('${i + 1}'), // DTD_IDENTIFIER
+			new_varchar_value(dtd_identifier), // DTD_IDENTIFIER
 		]
 		rows << row
 	}

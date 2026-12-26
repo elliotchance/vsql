@@ -51,35 +51,34 @@ fn (e JsonValueFunction) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42804('in RETURNING', 'character string, number, BOOLEAN or datetime',
 			to.str())
 	}
-	on_empty := compile_json_behavior(mut c, e.on_empty, to)!
-	on_error := compile_json_behavior(mut c, e.on_error, to)!
+	mut args := common.bound_args()
+	on_empty, on_empty_arg := compile_json_behavior_arg(mut c, e.on_empty, to, mut args)!
+	on_error, on_error_arg := compile_json_behavior_arg(mut c, e.on_error, to, mut args)!
 	c.check_deterministic('JSON_VALUE')!
 
-	mut args := common.bound_args()
-	on_empty_arg := json_behavior_arg(mut args, on_empty)
-	on_error_arg := json_behavior_arg(mut args, on_error)
 	d := JsonValueData{
-		path:         &JsonPath{ ...e.common.path }
-		vars:         &JsonApiVars{ ...common.vars() }
-		on_empty:     on_empty.kind
+		api:          common.api_data(e.common.path)
+		on_empty:     on_empty
 		on_empty_arg: on_empty_arg
-		on_error:     on_error.kind
+		on_error:     on_error
 		on_error_arg: on_error_arg
 	}
 
-	// JSON_VALUE is possibly not deterministic, so op is empty.
-	return BoundExpr{
-		...bound_expr('', to, args, d, eval_json_value)
-		contains_agg: common.contains_agg
+	// JSON_VALUE is possibly not deterministic, so op is empty. A local and
+	// assignments, and not a struct update of the call. -autofree frees the
+	// result of the call after a struct update copies its fields.
+	mut bound := bound_expr('', to, args, d, eval_json_value)
+	unsafe {
+		bound.contains_agg = common.contains_agg
 	}
+	return bound
 }
 
 // JsonValueData is the BoundData of JSON_VALUE. The operands are the context
 // item, the variables, and then the DEFAULT of each behavior that has one.
 // on_empty_arg and on_error_arg are the index of that DEFAULT, or -1.
 struct JsonValueData {
-	path         &JsonPath
-	vars         &JsonApiVars
+	api          []JsonApiData
 	on_empty     JsonBehaviorKind
 	on_empty_arg int
 	on_error     JsonBehaviorKind
@@ -88,7 +87,8 @@ struct JsonValueData {
 
 fn eval_json_value(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as JsonValueData)
-	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], d.vars, data, params)!
+	api := &d.api[0]
+	input := eval_json_api_input(mut conn, &e.args[0], e.args[1..], api.vars, data, params)!
 	to := e.typ
 
 	// - GR 2
@@ -102,7 +102,7 @@ fn eval_json_value(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	// - GR 3 to 6. An error of the path or of the cast is the result of the ON
 	// ERROR behavior.
 	on_error := json_behavior_of(e, d.on_error, d.on_error_arg)
-	seq := eval_json_path(mut conn, d.path, input) or {
+	seq := eval_json_path(mut conn, api.path, input) or {
 		return on_error.result(mut conn, data, params, to, err)!
 	}
 	if seq.len == 0 {
@@ -112,17 +112,6 @@ fn eval_json_value(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	return cast_json_sequence(mut conn, seq, to) or {
 		return on_error.result(mut conn, data, params, to, err)!
 	}
-}
-
-// json_behavior_arg adds the DEFAULT of the behavior b to args. It is the index
-// of the DEFAULT, or -1 if b has none.
-fn json_behavior_arg(mut args []BoundExpr, b CompiledJsonBehavior) int {
-	if value := b.value {
-		args << value
-		return args.len - 1
-	}
-
-	return -1
 }
 
 // json_behavior_of is the behavior of the kind kind with the DEFAULT that is

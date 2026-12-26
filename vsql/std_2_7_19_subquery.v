@@ -19,8 +19,10 @@ struct Subquery {
 	query &QueryExpression
 }
 
-fn new_subquery(query QueryExpression) Subquery {
-	return Subquery{&query}
+// new_subquery is a subquery of the statement that p reads. The statement
+// owns the query (see Parser.box).
+fn (mut p Parser) new_subquery(query QueryExpression) Subquery {
+	return Subquery{p.box(query)}
 }
 
 fn (e Subquery) pstr(params map[string]Value) string {
@@ -36,6 +38,10 @@ fn (e Subquery) pstr(params map[string]Value) string {
 // contains it (the innermost first, see Identifier.compile_outer). Each time
 // that vsql evaluates the subquery, it puts the scope on the stack again, with
 // the row of the containing query.
+//
+// A scope owns copies of tables, context, grouping_columns and row, and the
+// array of aggregates (see free). Thus, each scope on
+// Connection.subquery_scopes is a copy (see clone and for_row).
 //
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 8
 struct SubqueryScope {
@@ -81,26 +87,10 @@ struct OuterKey {
 // The scope stack is Connection.subquery_scopes. It has the scope of each
 // query that contains the expression that vsql compiles or evaluates now. The
 // innermost query is last. A name that is not in the Compiler is in one of
-// these scopes (an outer reference). These functions change the stack:
-//
-// - enter_scope adds the scope of a subquery, and leave_scope removes it.
-// - keep_scopes hides the inner scopes, and returns the stack to put back.
-
-fn (mut conn Connection) enter_scope(scope SubqueryScope) {
-	conn.subquery_scopes << scope
-}
-
-fn (mut conn Connection) leave_scope() SubqueryScope {
-	return conn.subquery_scopes.pop()
-}
-
-// keep_scopes keeps only the first depth scopes. Then a column of a hidden
-// query is not an outer reference. It returns the stack before the change.
-fn (mut conn Connection) keep_scopes(depth int) []SubqueryScope {
-	previous := conn.subquery_scopes.clone()
-	conn.subquery_scopes = previous[..depth].clone()
-	return previous
-}
+// these scopes (an outer reference). push_subquery_scope and
+// pop_subquery_scope add and remove a scope, take_subquery_scopes and
+// put_subquery_scopes hide all of them, and compile_outer hides the inner
+// scopes.
 
 // outer_scope is the index of the innermost scope that has the column e, when e
 // is not a column of the Compiler (see Identifier.compile_column).
@@ -126,6 +116,53 @@ fn (c &Compiler) column_tables(e Identifier) map[string]&Table {
 	}
 
 	return c.tables.clone()
+}
+
+// clone is a copy of s with its own array of aggregates (see free).
+fn (s SubqueryScope) clone() SubqueryScope {
+	return SubqueryScope{
+		tables:            s.tables
+		context:           s.context
+		grouping_columns:  s.grouping_columns
+		aggregation_query: s.aggregation_query
+		row:               s.row
+		aggregates:        s.aggregates.clone()
+		varies:            s.varies
+	}
+}
+
+// owned_copy is a deep copy of s, which frees its own fields (see free). The
+// box of a SubqueryPlan has one (see box_subquery_plan).
+fn (s SubqueryScope) owned_copy() SubqueryScope {
+	mut grouping_columns := ?[]Column(none)
+	if columns := s.grouping_columns {
+		mut copies := []Column{cap: columns.len}
+		for i in 0 .. columns.len {
+			copies << columns[i].clone()
+		}
+		grouping_columns = copies
+	}
+	return SubqueryScope{
+		tables:            s.tables.clone()
+		context:           s.context.clone()
+		grouping_columns:  grouping_columns
+		aggregation_query: s.aggregation_query
+		row:               s.row.clone()
+		aggregates:        s.aggregates.clone()
+		varies:            s.varies
+	}
+}
+
+// for_row is a new scope with the borrows of s. It is for an evaluation of the
+// subquery with the row of the query that contains it (see run_subquery).
+fn (s SubqueryScope) for_row(row Row) SubqueryScope {
+	return SubqueryScope{
+		tables:            s.tables
+		context:           s.context
+		grouping_columns:  s.grouping_columns
+		aggregation_query: s.aggregation_query
+		row:               row
+	}
 }
 
 // SubqueryResult is the rows of a subquery that the statement evaluated. If
@@ -160,8 +197,27 @@ fn (mut conn Connection) nondeterministic_subqueries() {
 fn (mut conn Connection) add_outer_key(i int, name string, expr BoundExpr) {
 	conn.vary_subqueries(i)
 	for j := i; j < conn.subquery_scopes.len; j++ {
-		if !conn.subquery_scopes[j].outer_keys.any(it.scope == i && it.name == name) {
-			conn.subquery_scopes[j].outer_keys << OuterKey{i, name, expr}
+		// A loop, because -autofree does not free a closure.
+		mut found := false
+		for k in 0 .. conn.subquery_scopes[j].outer_keys.len {
+			key := &conn.subquery_scopes[j].outer_keys[k]
+			if key.scope == i && key.name == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			// Each scope has its own copy, because each scope frees its keys
+			// (see SubqueryScope.free). The keys move to a new list with room
+			// for one more key, because -autofree does not free the buffer that
+			// a list outgrows (https://github.com/vlang/v/issues/32977).
+			// push_many copies their bytes, and only the old buffer is freed.
+			old := unsafe { &conn.subquery_scopes[j].outer_keys }
+			mut keys := []OuterKey{cap: old.len + 1}
+			unsafe { keys.push_many(old.data, old.len) }
+			keys << OuterKey{i, name.clone(), expr}
+			unsafe { free_array_buffer(old) }
+			conn.subquery_scopes[j].outer_keys = keys
 		}
 	}
 }
@@ -184,6 +240,25 @@ mut:
 	disabled bool
 }
 
+// OuterResultsBox holds the results of the correlated subqueries, so that
+// clear_outer_results can free them.
+struct OuterResultsBox {
+	results map[voidptr]OuterResults
+}
+
+// clear_outer_results empties the results of the correlated subqueries of the
+// previous statement. It frees them, because -autofree does not free a field
+// that vsql replaces.
+fn (mut conn Connection) clear_outer_results() {
+	$if autofree {
+		// A dereference, because V copies a field in a struct literal,
+		// and then frees only the copy (see clear_subquery_results).
+		old := OuterResultsBox{unsafe { *(&conn.outer_results) }}
+		_ = old
+	}
+	conn.outer_results = map[voidptr]OuterResults{}
+}
+
 // The cache of a correlated subquery keeps at most max_outer_results results,
 // and max_outer_rows rows, for each statement. vsql evaluates the subquery
 // for a different value after that, but it does not keep the result.
@@ -198,9 +273,11 @@ const max_outer_rows = 100000
 fn outer_key(mut conn Connection, cache &OuterCache) !string {
 	mut key := []string{cap: cache.keys.len}
 	for outer in cache.keys {
-		value := outer.expr.eval(mut conn, conn.subquery_scopes[outer.scope].row, map[string]Value{})!
+		value := outer.expr.eval(mut conn, conn.subquery_scopes[outer.scope].row, no_params)!
 		text := '${value.typ} ${value.is_null} ${value.str()}'
-		key << '${text.len}:${text}'
+		// A local, because -autofree does not free a string that "<<" copies.
+		part := '${text.len}:${text}'
+		key << part
 	}
 
 	return key.join('')
@@ -210,7 +287,8 @@ fn outer_key(mut conn Connection, cache &OuterCache) !string {
 // contains_agg is true if the subquery has an aggregate function of the
 // containing query, which makes that query grouped.
 struct SubqueryPlan {
-	plan         Plan
+	// plan is borrowed from the statement (see Connection.own_subquery_plan).
+	plan         &Plan
 	scope        SubqueryScope
 	contains_agg bool
 	// query identifies the results of the subquery in
@@ -220,6 +298,35 @@ struct SubqueryPlan {
 	// outer is set for a correlated subquery that vsql evaluates one time for
 	// each value of its outer references (see OuterCache).
 	outer &OuterCache = unsafe { nil }
+}
+
+// box_subquery_plan is a copy of plan on the heap, for the BoundData of a
+// compiled expression. -autofree does not free a reference in a BoundData, so
+// the plan of the subquery owns the copy, and frees it with itself (see
+// Plan.free). The copy is not used after that plan is freed.
+fn box_subquery_plan(plan SubqueryPlan) &SubqueryPlan {
+	// The box has its own scope, because -autofree frees the scope of plan
+	// when the caller's local goes out of scope.
+	box := &SubqueryPlan{
+		plan:         plan.plan
+		scope:        plan.scope.owned_copy()
+		contains_agg: plan.contains_agg
+		query:        plan.query
+		outer:        plan.outer
+	}
+	$if autofree {
+		if !isnil(plan.plan) {
+			mut owner := unsafe { plan.plan }
+			owner.subquery_boxes << box
+		}
+	}
+	return box
+}
+
+// SubqueryPlanBox holds a SubqueryPlan, so that free_subquery_box can free its
+// scope.
+struct SubqueryPlanBox {
+	plan SubqueryPlan
 }
 
 // plan creates the plan for the subquery. run_subquery evaluates it.
@@ -266,23 +373,37 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	}
 	// An aggregate function of a query that contains this subquery is a value of
 	// that query's row (or group), see Compiler.aggregation_scope.
-	outer_aggregates := c.conn.subquery_scopes.map(it.aggregates.len)
-	c.conn.enter_scope(scope)
-	plan := create_query_expression_plan(*e.query, c.params, mut c.conn, Correlation{}) or {
-		c.conn.leave_scope()
+	// A loop, because -autofree does not free the result of map
+	// (https://github.com/vlang/v/issues/33831).
+	mut outer_aggregates := []int{cap: c.conn.subquery_scopes.len}
+	for i in 0 .. c.conn.subquery_scopes.len {
+		outer_aggregates << c.conn.subquery_scopes[i].aggregates.len
+	}
+	// The stack lives longer than the statement, but vsql pops each scope. A
+	// pop can also make the stack smaller.
+	c.conn.push_subquery_scope(scope)
+	plan := subquery_plan(*e.query, c.params, mut c.conn) or {
+		c.conn.pop_subquery_scope()
 		return err
 	}
 
 	// The aggregate functions of this query are calculated with its other
-	// aggregate functions (see GroupOperation).
-	planned := c.conn.leave_scope()
-	aggregates := planned.aggregates
-	c.aggregates << aggregates
+	// aggregate functions (see GroupOperation). The scope then frees only its
+	// array (see SubqueryScope.free).
+	top := c.conn.subquery_scopes.len - 1
+	count := c.conn.subquery_scopes[top].aggregates.len
+	c.aggregates << c.conn.subquery_scopes[top].aggregates
+	mut varies := c.conn.subquery_scopes[top].varies || count > 0
+	nondeterministic := c.conn.subquery_scopes[top].nondeterministic
+	// The keys move from the scope (which pop_subquery_scope frees) to this
+	// local, which vsql frees below (the cache gets a copy).
+	outer_keys := unsafe { c.conn.subquery_scopes[top].outer_keys }
+	c.conn.subquery_scopes[top].outer_keys = []OuterKey{}
+	c.conn.pop_subquery_scope()
 
-	mut varies := planned.varies || aggregates.len > 0
 	mut outer_aggregate := false
-	for i, count in outer_aggregates {
-		if c.conn.subquery_scopes[i].aggregates.len > count {
+	for i, outer_count in outer_aggregates {
+		if c.conn.subquery_scopes[i].aggregates.len > outer_count {
 			varies = true
 			outer_aggregate = true
 		}
@@ -305,20 +426,72 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// outer references. But a non-deterministic function, or an aggregate
 	// function of a containing query, can change the result.
 	mut outer := &OuterCache(unsafe { nil })
-	if varies && !planned.nondeterministic && aggregates.len == 0 && !outer_aggregate
-		&& planned.outer_keys.len > 0
+	if varies && !nondeterministic && count == 0 && !outer_aggregate && outer_keys.len > 0
 		&& c.conn.optimization_enabled(optimization_subquery_outer_cache) {
-		outer = &OuterCache{planned.outer_keys}
+		outer = &OuterCache{outer_keys}
+	}
+	// -autofree gives the cache a copy (clone) of the keys, so the keys are
+	// always freed here.
+	$if autofree {
+		unsafe { free_outer_keys(&outer_keys) }
 	}
 
-	return SubqueryPlan{plan, scope, aggregates.len > 0, query, outer}
+	return SubqueryPlan{plan, scope, count > 0, query, outer}
+}
+
+// subquery_plan plans query, the query of a subquery, on the heap. The
+// statement owns the plan (see Connection.own_subquery_plan). It is
+// @[manualfree], because -autofree must not free the plan that moves to the
+// heap.
+@[manualfree]
+fn subquery_plan(query QueryExpression, params map[string]Value, mut conn Connection) !&Plan {
+	plan := heap_plan(create_query_expression_plan(query, params, mut conn, Correlation{})!)
+	conn.own_subquery_plan(plan)
+
+	return plan
+}
+
+// own_unframed_subquery_plans makes the statement the owner of the plans of
+// subqueries also outside of a frame, until free_unframed_subquery_plans. It
+// is for a statement whose plans vsql only checks (such as when it resolves
+// the names of a prepared statement), so the closures that use a plan never
+// run after that. It returns the mark for free_unframed_subquery_plans.
+fn (mut conn Connection) own_unframed_subquery_plans() UnframedPlansMark {
+	mark := UnframedPlansMark{conn.unframed_subquery_plans, conn.subquery_plans.len}
+	conn.unframed_subquery_plans = true
+	return mark
+}
+
+// free_unframed_subquery_plans frees the plans of the subqueries that vsql
+// made after mark outside of a frame (see own_unframed_subquery_plans). In a
+// frame, they are freed when the frame ends.
+@[manualfree]
+fn (mut conn Connection) free_unframed_subquery_plans(mark UnframedPlansMark) {
+	conn.unframed_subquery_plans = mark.owned
+	$if autofree {
+		if !conn.frame_active && !mark.owned && conn.subquery_plans.len > mark.plans {
+			for i in mark.plans .. conn.subquery_plans.len {
+				free_plan(conn.subquery_plans[i])
+			}
+			conn.subquery_plans.trim(mark.plans)
+		}
+	}
+}
+
+// UnframedPlansMark is the state that free_unframed_subquery_plans restores.
+struct UnframedPlansMark {
+	owned bool
+	plans int
 }
 
 // plan_column is plan for a subquery that must have one column, such as for
 // "x IN (SELECT ...)".
 fn (e Subquery) plan_column(mut c Compiler) !SubqueryPlan {
 	plan := e.plan(mut c)!
-	if plan.plan.columns().len != 1 {
+	// A local, because -autofree does not free a call result that is a part
+	// of an expression.
+	columns := plan.plan.columns()
+	if columns.len != 1 {
 		return sqlstate_42601('subquery must return only one column')
 	}
 
@@ -333,7 +506,10 @@ fn (e Subquery) plan_row(mut c Compiler, degree int) !SubqueryPlan {
 	}
 
 	plan := e.plan(mut c)!
-	if plan.plan.columns().len != degree {
+	// A local, because -autofree does not free a call result that is a part
+	// of an expression.
+	columns := plan.plan.columns()
+	if columns.len != degree {
 		return sqlstate_42601('subquery must return ${degree} columns')
 	}
 
@@ -346,31 +522,51 @@ fn (e Subquery) plan_row(mut c Compiler, degree int) !SubqueryPlan {
 // A subquery that does not refer to the queries that contain it (and does not
 // have a non-deterministic function) always has the same result. Thus, vsql
 // executes it only the first time that each statement evaluates it.
+//
+// It is manualfree because the cache keeps rows without a copy, and -autofree
+// must not free them. The function returns a copy of the cached rows, because the caller frees them
+// (https://github.com/vlang/v/issues/32937).
+@[manualfree]
 fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	cache := plan.query != unsafe { nil }
 	if cache {
 		if result := conn.subquery_results[plan.query] {
 			if !result.varies {
-				return result.rows
+				return own_array(result.rows)
 			}
 		}
 	}
 
-	conn.enter_scope(SubqueryScope{
-		...plan.scope
-		row: data
-	})
+	// The stack gets its own copy of the scope, and the function is
+	// manualfree, so it frees this one.
+	mut scope := plan.scope.for_row(data)
+	conn.push_subquery_scope(scope)
+	unsafe { scope.free() }
 	defer {
-		conn.leave_scope()
+		conn.pop_subquery_scope()
 	}
 
+	// The function is manualfree, so it frees the key. It also reads the
+	// results in place, because a local would be a copy of all the rows.
 	mut key := ''
-	if !isnil(plan.outer) {
-		results := conn.outer_results[voidptr(plan.outer)] or { OuterResults{} }
-		if !results.disabled {
+	defer {
+		$if autofree {
+			unsafe { key.free() }
+		}
+	}
+	outer := voidptr(plan.outer)
+	if !isnil(outer) {
+		if outer !in conn.outer_results {
+			conn.outer_results[outer] = OuterResults{}
+		}
+		if !unsafe { conn.outer_results[outer].disabled } {
 			key = outer_key(mut conn, plan.outer)!
-			if rows := results.results[key] {
-				return rows
+			// The pointer is only for the read, because the map moves its
+			// values when it grows. The rows are a copy, because the caller
+			// frees the rows, and the map owns them.
+			results := unsafe { &conn.outer_results[outer] }
+			if key in results.results {
+				return own_array(unsafe { results.results[key] })
 			}
 		}
 	}
@@ -383,14 +579,18 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	// is not one of its outer keys, or a non-deterministic function. Thus,
 	// vsql does not keep its results after that.
 	if key != '' {
-		mut results := conn.outer_results[voidptr(plan.outer)] or { OuterResults{} }
-		results.disabled = conn.subquery_scopes.last().varies
+		if outer !in conn.outer_results {
+			conn.outer_results[outer] = OuterResults{}
+		}
+		mut results := unsafe { &conn.outer_results[outer] }
+		results.disabled = conn.subquery_scopes[conn.subquery_scopes.len - 1].varies
 		if !results.disabled && results.results.len < max_outer_results
 			&& results.rows + rows.len <= max_outer_rows {
-			results.results[key] = rows
+			// A copy (like subquery_results below), because the caller
+			// gets these rows.
+			results.results[key] = own_array(rows)
 			results.rows += rows.len
 		}
-		conn.outer_results[voidptr(plan.outer)] = results
 	}
 
 	// vsql compiles the expressions of a subquery when it plans the subquery,
@@ -401,21 +601,42 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 	// If nothing marked the subquery, its result does not depend on things that
 	// can change, so the result is always the same.
 	if cache {
-		previous := conn.subquery_results[plan.query] or { SubqueryResult{} }
-		conn.subquery_results[plan.query] = SubqueryResult{rows, previous.varies
-			|| conn.subquery_scopes.last().varies}
+		// vsql does not keep the previous result in a variable. If there is no
+		// previous result, -autofree frees the variable before its declaration.
+		previous_varies := (conn.subquery_results[plan.query] or { SubqueryResult{} }).varies
+		// The function is manualfree, so the map gets a copy (own_array) of
+		// the rows, and the caller gets these rows.
+		conn.subquery_results[plan.query] = SubqueryResult{own_array(rows), previous_varies
+			|| conn.subquery_scopes[conn.subquery_scopes.len - 1].varies}
+		return rows
 	}
 
 	return rows
 }
 
+// subquery_has_rows returns true if the subquery has at least one row. The rows
+// are a local, because -autofree does not free the result of "call()!" when it
+// reads a field of it. The result is also a local, because -autofree does not
+// free a local that the return reads.
+fn subquery_has_rows(mut conn Connection, plan SubqueryPlan, data Row) !bool {
+	rows := run_subquery(mut conn, plan, data)!
+	has_rows := rows.len > 0
+	return has_rows
+}
+
 // subquery_values runs the plan of a subquery and returns the values of the
 // first (and only) column of every row.
 fn subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Value {
-	column := plan.plan.columns()[0]
-	mut values := []Value{}
-	for row in run_subquery(mut conn, plan, data)! {
-		values << row.get_column(column)!
+	columns := plan.plan.columns()
+	column := unsafe { &columns[0] }
+	// A local, because -autofree does not free a call result that a for-in
+	// loop reads. Indexes, because it does not free the copy of each row.
+	rows := run_subquery(mut conn, plan, data)!
+	// The capacity, because -autofree does not free the buffer that the list
+	// outgrows.
+	mut values := []Value{cap: rows.len}
+	for i in 0 .. rows.len {
+		values << rows[i].get_column(column)!
 	}
 
 	return values
@@ -424,7 +645,10 @@ fn subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Value {
 // subquery_rows runs the plan of a subquery and returns the values of every
 // row.
 fn subquery_rows(mut conn Connection, plan SubqueryPlan, data Row) ![][]Value {
-	return row_values(plan, run_subquery(mut conn, plan, data)!)
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	rows := run_subquery(mut conn, plan, data)!
+	return row_values(plan, rows)
 }
 
 // row_values are the values of every row of a subquery (see run_subquery).
@@ -447,16 +671,20 @@ fn row_values(plan SubqueryPlan, rows []Row) ![][]Value {
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 2 and 5
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, General Rules, 3
 fn (e Subquery) compile(mut c Compiler) !BoundExpr {
-	return compile_scalar_subquery(e.plan_column(mut c)!)
+	// A local, because -autofree frees a local plan (and its scope), but not
+	// the result of a call that is an argument.
+	plan := e.plan_column(mut c)!
+	return compile_scalar_subquery(plan)
 }
 
 fn compile_scalar_subquery(plan SubqueryPlan) BoundExpr {
-	typ := plan.plan.columns()[0].typ
+	columns := plan.plan.columns()
+	typ := columns[0].typ
 
 	// The op is empty, because it is a subquery.
 	return BoundExpr{
 		eval_fn:      eval_scalar_subquery
-		data:         ScalarSubqueryData{&SubqueryPlan{ ...plan }}
+		data:         ScalarSubqueryData{box_subquery_plan(plan)}
 		typ:          typ
 		contains_agg: plan.contains_agg
 	}
@@ -515,7 +743,7 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]BoundExpr {
 		if i == 0 {
 			fields << BoundExpr{
 				eval_fn:      eval_row_subquery
-				data:         ScalarSubqueryData{&SubqueryPlan{ ...plan }}
+				data:         ScalarSubqueryData{box_subquery_plan(plan)}
 				typ:          column.typ
 				contains_agg: plan.contains_agg
 			}
@@ -537,7 +765,13 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]BoundExpr {
 // eval_row_subquery_field).
 fn eval_row_subquery(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	d := &(e.data as ScalarSubqueryData)
-	conn.row_subquery_values = row_subquery_values(mut conn, d.plan, data)!
+	// -autofree does not free the old values of the field when it is
+	// assigned, so they are dropped first.
+	values := row_subquery_values(mut conn, d.plan, data)!
+	$if autofree {
+		drop_values(&conn.row_subquery_values)
+	}
+	conn.row_subquery_values = values
 	return conn.row_subquery_values[0]
 }
 
@@ -563,10 +797,17 @@ fn row_subquery_values(mut conn Connection, plan SubqueryPlan, data Row) ![]Valu
 	}
 
 	if rows.len == 0 {
-		return plan.plan.columns().map(Value{
-			typ:     it.typ
-			is_null: true
-		})
+		// plan_columns, and not plan.plan.columns(), because -autofree copies
+		// the result of the method and does not free it (see plan_columns).
+		columns := plan_columns(plan.plan.operations)
+		mut values := []Value{cap: columns.len}
+		for i in 0 .. columns.len {
+			values << Value{
+				typ:     columns[i].typ
+				is_null: true
+			}
+		}
+		return values
 	}
 
 	return rows[0]
@@ -583,4 +824,21 @@ fn (mut p Parser) table_subquery() !TablePrimary {
 	return TablePrimary{
 		body: query
 	}
+}
+
+// push_subquery_scope puts a copy of scope on top of
+// Connection.subquery_scopes. The stack lives longer than the statement. The
+// stack owns the copy, and pop_subquery_scope frees it. The caller frees or
+// keeps scope. It is manualfree, so that -autofree does not free the copy.
+@[manualfree]
+fn (mut conn Connection) push_subquery_scope(scope SubqueryScope) {
+	own := scope.clone()
+	unsafe { conn.subquery_scopes.push_many(&own, 1) }
+}
+
+// pop_subquery_scope removes the scope on top of Connection.subquery_scopes.
+// -autofree frees it (see SubqueryScope.free) when the function returns.
+fn (mut conn Connection) pop_subquery_scope() {
+	scope := conn.subquery_scopes.pop()
+	_ = scope
 }

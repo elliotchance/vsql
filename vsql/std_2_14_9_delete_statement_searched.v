@@ -18,6 +18,8 @@ struct DeleteStatementSearched {
 	current_of ?&Cursor
 }
 
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	conn.open_write_connection()!
 	defer {
@@ -53,9 +55,19 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 	defer {
 		conn.end_kept_plan_scope(outer_running)
 	}
-	mut plan := conn.cached_plan(stmt, params)!
-	conn.set_last_explain(plan)
-	mut rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
+	mut plan, borrowed := conn.cached_plan(stmt, params)!
+	if borrowed {
+		conn.set_borrowed_last_explain(plan)
+	} else {
+		conn.set_last_explain(plan)
+		// The connection owns the plan now (see set_last_explain). Then
+		// -autofree does not free the local copy.
+		plan.borrowed = true
+	}
+	mut rows := plan.execute([]Row{})!
+	if cursor := stmt.current_of {
+		rows = cursor_rows(rows, cursor)
+	}
 	if is_view {
 		rows = conn.base_rows(target, rows)!
 	}

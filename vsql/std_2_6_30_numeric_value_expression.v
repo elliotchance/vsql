@@ -43,12 +43,9 @@ fn (e NumericValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {
 		}
 
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xi
-		compiled_n, compiled_term = c.with_pair_types(compiled_n, compiled_term, same_type)
+		c.set_pair_types(mut compiled_n, mut compiled_term, same_type)
 
-		return c.compile_operator('ARITHMETIC ${e.op}', e.op, [compiled_n, compiled_term], [
-			compiled_n.typ,
-			compiled_term.typ,
-		], compiled_n.typ)!.with_resolved_binary()
+		return c.compile_arithmetic(e.op, compiled_n, compiled_term, true)!
 	}
 
 	return compiled_term
@@ -88,13 +85,9 @@ fn (e Term) compile_unfolded(mut c Compiler) !BoundExpr {
 		}
 
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.x
-		compiled_term, compiled_factor = c.with_pair_types(compiled_term, compiled_factor,
-			same_type)
+		c.set_pair_types(mut compiled_term, mut compiled_factor, same_type)
 
-		return c.compile_operator('ARITHMETIC ${e.op}', e.op, [compiled_term, compiled_factor], [
-			compiled_term.typ,
-			compiled_factor.typ,
-		], compiled_term.typ)!
+		return c.compile_arithmetic(e.op, compiled_term, compiled_factor, false)!
 	}
 
 	return compiled_factor
@@ -114,7 +107,8 @@ fn (e SignedValueExpressionPrimary) pstr(params map[string]Value) string {
 fn (e SignedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
 	compiled := e.e.compile(mut c)!
 
-	return c.compile_operator('SIGN ${e.sign}', e.sign, [compiled], [compiled.typ], compiled.typ)!
+	return c.compile_operator('SIGN ${e.sign}', e.sign, [compiled], compiled.typ, compiled.typ,
+		compiled.typ)!
 }
 
 type NumericPrimary = &TimeZoneExpression
@@ -248,36 +242,67 @@ fn arithmetic_supertype(t1 Type, t2 Type) !Type {
 	return most_specific_type(t1, t2)
 }
 
-// with_resolved_binary returns e (a + or - of two numbers) with a different
-// eval. That eval finds the function of the operator only when the types of
-// the values change (see ResolvedBinary). A folded expression, and an operator
+// resolve_binary gives e (a + or - of two numbers) a different eval, in place.
+// That eval finds the function of the operator only when the types of the
+// values change (see ResolvedBinary). A folded expression, and an operator
 // that does not exist, are returned as they are.
-fn (e BoundExpr) with_resolved_binary() BoundExpr {
+fn (mut e BoundExpr) resolve_binary() {
 	if e.op == fold_op || e.data !is Operator {
-		return e
+		return
 	}
 
-	return BoundExpr{
-		...e
-		eval_fn: eval_resolved_operator
-		data:    ResolvedOperator{e.data as Operator, &ResolvedBinary{}}
+	// In place (the fields are not mut). The data of a BoundExpr is inline, and
+	// operator is a copy of it (with its own strings). -autofree does not free
+	// the old value of a field that is assigned through a reference. Thus, the
+	// strings of the old data are freed here.
+	old := unsafe { &(e.data as Operator) }
+	operator := *old
+	$if autofree {
+		unsafe {
+			old.name.free()
+			old.symbol.free()
+		}
 	}
+	unsafe {
+		e.eval_fn = eval_resolved_operator
+		e.data = ResolvedOperator{operator, ResolvedBinary{}}
+	}
+}
+
+// compile_arithmetic compiles the binary operator op (such as "+") of a and b.
+// If resolve is true, it can choose the operation one time for each pair of
+// types (see resolve_binary).
+//
+// The name and the operands are locals, because -autofree does not free a call
+// result or an array literal that is an argument. bound_expr has its own
+// copies.
+fn (mut c Compiler) compile_arithmetic(op string, a BoundExpr, b BoundExpr, resolve bool) !BoundExpr {
+	name := 'ARITHMETIC ${op}'
+	args := [a, b]
+	mut compiled := c.compile_operator(name, op, args, a.typ, b.typ, a.typ)!
+	if resolve {
+		compiled.resolve_binary()
+	}
+	return compiled
 }
 
 // ResolvedOperator is the BoundData of a + or - of two numbers. It is the entry
 // of the operator (see Operator), and the function that vsql found for the
 // types of its last two values (see ResolvedBinary).
 struct ResolvedOperator {
-	op       Operator
-	resolved &ResolvedBinary
+	op Operator
+	// resolved is in the data (not a reference), because -autofree does not
+	// free a reference in a struct. A copy of the expression has its own copy,
+	// which is only a cache (see ResolvedBinary).
+	resolved ResolvedBinary
 }
 
 fn eval_resolved_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := e.data as ResolvedOperator
+	d := unsafe { &(e.data as ResolvedOperator) }
 	left := e.args[0].eval(mut conn, data, params)!
 	right := e.args[1].eval(mut conn, data, params)!
 
-	mut resolved := d.resolved
+	mut resolved := unsafe { &d.resolved }
 	return resolved.eval(mut conn, d.op, e.typ, left, right)!
 }
 
@@ -285,7 +310,6 @@ fn eval_resolved_operator(mut conn Connection, e &BoundExpr, data Row, params ma
 // types of the last two numbers of an expression. The values of an expression
 // usually have the same types each time. Thus, vsql does not find the
 // function, the supertype and the casts again for each row.
-@[heap]
 struct ResolvedBinary {
 mut:
 	ok         bool
@@ -313,8 +337,8 @@ fn (mut r ResolvedBinary) eval(mut conn Connection, op Operator, typ Type, x Val
 		r.ok = true
 	}
 
-	left := if x.typ == r.left_cast { x } else { cast(mut conn, '', x, r.left_cast)! }
-	right := if y.typ == r.right_cast { y } else { cast(mut conn, '', y, r.right_cast)! }
+	left := if x.typ == r.left_cast { x } else { cast(mut conn, x, r.left_cast)! }
+	right := if y.typ == r.right_cast { y } else { cast(mut conn, y, r.right_cast)! }
 	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 1
 	if left.is_null || right.is_null {
 		return Value{
@@ -360,15 +384,15 @@ fn decfloat_precision(types []Type) int {
 fn (mut p Parser) term(first NumericPrimary) !Term {
 	mut left := ?&Term(none)
 	mut op := ''
-	mut factor := new_ref(first)
+	mut factor := first
 	for p.peek() in [token_operator_asterisk, token_operator_solidus] {
-		left = new_ref(Term{left, op, *factor})
+		left = p.box(Term{left, op, factor})
 		op = if p.peek() == token_operator_asterisk { '*' } else { '/' }
 		p.pos++
-		factor = new_ref(p.factor()!)
+		factor = p.factor()!
 	}
 
-	return Term{left, op, *factor}
+	return Term{left, op, factor}
 }
 
 // factor is a <factor>: a numeric_primary, with a sign before it or not.
@@ -376,7 +400,7 @@ fn (mut p Parser) factor() !NumericPrimary {
 	if p.peek() in [token_operator_plus, token_operator_minus] {
 		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		return parse_factor_2(sign, new_ref[NumericPrimary](p.numeric_primary()!))!
+		return parse_factor_2(sign, p.box_result[NumericPrimary](p.numeric_primary()!))!
 	}
 
 	return p.numeric_primary()!
@@ -384,7 +408,10 @@ fn (mut p Parser) factor() !NumericPrimary {
 
 // numeric_value_expression is a <numeric value expression>.
 fn (mut p Parser) numeric_value_expression() !NumericValueExpression {
-	return p.numeric_value_expression_from(p.factor()!)!
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	first := p.factor()!
+	return p.numeric_value_expression_from(first)!
 }
 
 // numeric_value_expression_from is a <numeric value expression> that starts
@@ -393,15 +420,16 @@ fn (mut p Parser) numeric_value_expression() !NumericValueExpression {
 fn (mut p Parser) numeric_value_expression_from(first NumericPrimary) !NumericValueExpression {
 	mut left := ?&NumericValueExpression(none)
 	mut op := ''
-	mut term := new_ref(p.term(first)!)
+	mut term := p.term(first)!
 	for p.peek() in [token_operator_plus, token_operator_minus] {
-		left = new_ref(NumericValueExpression{left, op, *term})
+		left = p.box(NumericValueExpression{left, op, term})
 		op = if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		term = new_ref(p.term(p.factor()!)!)
+		next_factor := p.factor()!
+		term = p.term(next_factor)!
 	}
 
-	return NumericValueExpression{left, op, *term}
+	return NumericValueExpression{left, op, term}
 }
 
 // numeric_primary is a <numeric primary>: a value_expression_primary, a

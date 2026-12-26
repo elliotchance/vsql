@@ -62,17 +62,24 @@ fn (mut conn Connection) session_collation_named(value string) !Collation {
 	}
 	mut names := []string{}
 	for part in parts {
-		names << normalize_identifier(part) or { return sqlstate_2h000(value) }
+		names << normalize_identifier(part) or {
+			drop_error(err)
+			return sqlstate_2h000(value)
+		}
 	}
 	name := Identifier{
 		schema_name: if names.len == 2 { names[0] } else { 'INFORMATION_SCHEMA' }
 		entity_name: names.last()
 	}
 	if name.schema_name == 'INFORMATION_SCHEMA' {
-		return builtin_collation(name) or { return sqlstate_2h000(value) }
+		return builtin_collation(name) or {
+			drop_error(err)
+			return sqlstate_2h000(value)
+		}
 	}
 
 	return conn.catalog().storage.resolve_collation(new_collation(name, collation_unresolved)) or {
+		drop_error(err)
 		return sqlstate_2h000(value)
 	}
 }
@@ -103,10 +110,11 @@ fn (mut p Parser) set_session_collation_statement() !Stmt {
 	no := p.accept(token_no)
 	p.expect(token_collation)!
 	p.flag('F693')
-	value := if no {
-		?ValueSpecification(none)
-	} else {
-		?ValueSpecification(p.value_specification()!)
+	// Not an if expression, because -autofree does not free the value of one.
+	mut value := ?ValueSpecification(none)
+	if !no {
+		specification := p.value_specification()!
+		value = specification
 	}
 
 	// ISO/IEC 9075-2:2023, 19.10, <set session collation statement>, General Rules, 1.b.i

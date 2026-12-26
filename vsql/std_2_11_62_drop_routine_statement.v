@@ -47,17 +47,25 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 		return sqlstate_42883('function does not exist: ${name}')
 	}
 	if types := stmt.parameter_types {
-		if !same_function_arg_types(types, function.parameters.map(it.typ)) {
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		parameter_types := function.parameters.map(it.typ)
+		if !same_function_arg_types(types, parameter_types) {
 			return sqlstate_42883('function does not exist: ${name}(${types.map(it.str()).join(', ')})')
 		}
 	}
 
-	views, functions := conn.dependents(catalog, [], [], [function.routine_id()])!
+	// A local, because -autofree does not free an array literal that is an
+	// argument.
+	routines := [function.routine_id()]
+	views, functions := conn.dependents(catalog, [], [], routines)!
 	if (views.len > 0 || functions.len > 0) && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
 	mut dropped := [function.routine_id()]
-	dropped << functions.map(it.routine_id())
+	for dependent in functions {
+		dropped << dependent.routine_id()
+	}
 	conn.check_no_table_calls(catalog, name, dropped, [])!
 	for view in views {
 		catalog.storage.delete_view(view)!
@@ -130,7 +138,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		for function in functions {
 			id := function.routine_id()
 			usage := function_usages[id] or { continue }
-			if id !in used_routines && usage.routines.any(it.storage_id() in used_routines) {
+			if id !in used_routines && uses_routine(usage, used_routines) {
 				used_routines << id
 				dependent_functions << function
 				found = true
@@ -139,9 +147,9 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		for view in views {
 			id := view.name.storage_id()
 			usage := view_usages[id] or { continue }
-			if id !in used && (usage.tables.any(it.storage_id() in used)
-				|| usage.columns.any(it.storage_id() in columns)
-				|| usage.routines.any(it.storage_id() in used_routines)) {
+			if id !in used && (has_storage_id_in(usage.tables, used)
+				|| has_storage_id_in(usage.columns, columns)
+				|| has_storage_id_in(usage.routines, used_routines)) {
 				used << id
 				dependent_views << view
 				found = true
@@ -184,23 +192,48 @@ fn (mut conn Connection) table_routines(table Table) []string {
 		conn.view_usage = view_usage
 	}
 	for constraint in table.check_constraints {
-		constraint.compile(mut conn, table, true) or { continue }
+		// Locals, because -autofree does not free an unused call result.
+		compiled := constraint.compile(mut conn, table, true) or {
+			drop_error(err)
+			continue
+		}
+		_ = compiled
 	}
 	for column in table.columns {
 		generated := column.generated or { continue }
-		generated.compile(mut conn, table, column, true) or { continue }
+		compiled := generated.compile(mut conn, table, column, true) or {
+			drop_error(err)
+			continue
+		}
+		_ = compiled
 	}
 
-	return usage.routines.map(it.storage_id())
+	mut routines := []string{cap: usage.routines.len}
+	for i in 0 .. usage.routines.len {
+		routines << usage.routines[i].storage_id()
+	}
+	free_view_usage(usage)
+
+	return routines
 }
 
 // sql_function_usage returns the routines that the body of a function calls
 // (see ViewUsage). It returns none if vsql cannot compile the body.
 fn (mut conn Connection) sql_function_usage(catalog_name string, function SqlFunction) ?ViewUsage {
 	mut usage := &ViewUsage{}
-	function.compile(mut conn, catalog_name, usage, false) or { return none }
+	tables_mark := conn.plan_mark()
+	defer {
+		conn.free_plan_tables(tables_mark)
+	}
+	// A local, because -autofree does not free an unused call result.
+	compiled := function.compile(mut conn, catalog_name, usage, false) or {
+		drop_error(err)
+		free_view_usage(usage)
+		return none
+	}
+	_ = compiled
 
-	return *usage
+	return take_view_usage(usage)
 }
 
 // drop_routine_statement is a <drop routine statement> for a function: DROP
@@ -234,4 +267,16 @@ fn (mut p Parser) drop_routine_statement() !Stmt {
 		parameter_types: parameter_types
 		behavior:        behavior
 	})
+}
+
+// uses_routine is true when the usage has one of the routines with the ids. It
+// is a loop, because -autofree does not free a call result in any().
+fn uses_routine(usage ViewUsage, ids []string) bool {
+	for routine in usage.routines {
+		id := routine.storage_id()
+		if id in ids {
+			return true
+		}
+	}
+	return false
 }

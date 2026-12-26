@@ -162,6 +162,10 @@ VALUES REPEAT('a', 1.5);
 VALUES ROW(INITCAP('hELLO wORLD'), INITCAP('o''neil mc-donald'), INITCAP('2nd place_x'));
 -- COL1: Hello World (CHARACTER(11)) COL2: O'Neil Mc-Donald (CHARACTER(16)) COL3: 2nd Place_X (CHARACTER(11))
 
+-- # The upper case of a character can be more than one character.
+VALUES INITCAP(CAST(U&'\FB03x' AS VARCHAR(5)));
+-- COL1: FFIx
+
 -- # It uses the same Unicode case mappings as UPPER and LOWER, so a character
 -- # may become several characters.
 VALUES ROW(INITCAP('éCOLE ÀÉ'), INITCAP('😊abc'), INITCAP(CAST('ßa' AS VARCHAR(5))), INITCAP(''));

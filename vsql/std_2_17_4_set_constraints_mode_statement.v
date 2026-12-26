@@ -45,16 +45,24 @@ fn (stmt SetConstraintsModeStatement) execute(mut conn Connection, _ map[string]
 		}
 	}
 	for name in stmt.names {
-		mut catalog, table, characteristics := conn.find_constraint(name)!
+		// find_constraint returns the name of the catalog, and not the
+		// catalog, because -autofree frees a reference that is a value of a
+		// multiple return (it freed the catalog).
+		resolved, table, characteristics := conn.find_constraint(name)!
+		mut catalog := conn.catalog_for(resolved)
 		catalog.storage.set_constraint_mode(table, name.entity_name, characteristics,
 			stmt.is_deferred)!
 	}
 
 	if !stmt.is_deferred {
 		conn.check_deferred_constraints() or {
+			// The map that is replaced is freed, because -autofree does not
+			// free a field that is replaced.
 			for catalog_name, mut catalog in conn.catalogs {
-				catalog.storage.constraint_modes = old_modes[catalog_name].clone()
-				catalog.storage.deferred_checks = old_checks[catalog_name].clone()
+				modes := old_modes[catalog_name]
+				unsafe { free_map(&catalog.storage.constraint_modes) }
+				catalog.storage.constraint_modes = modes.clone()
+				catalog.storage.set_deferred_checks(old_checks[catalog_name])
 			}
 			return err
 		}
@@ -67,11 +75,11 @@ fn (stmt SetConstraintsModeStatement) explain(mut _ Connection, _ map[string]Val
 	return sqlstate_42601('Cannot EXPLAIN SET CONSTRAINTS')
 }
 
-// find_constraint returns the catalog, table and characteristics of the
-// constraint with the name. The name can have its schema and catalog.
+// find_constraint returns the resolved name (with the catalog), the table and
+// the characteristics of the constraint with the name. The name can have its schema and catalog.
 //
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>, Syntax Rules, 1
-fn (mut conn Connection) find_constraint(name Identifier) !(&CatalogConnection, Table, ConstraintCharacteristics) {
+fn (mut conn Connection) find_constraint(name Identifier) !(Identifier, Table, ConstraintCharacteristics) {
 	resolved := conn.resolve_identifier(name)
 	mut catalog := conn.catalogs[resolved.catalog_name] or {
 		return sqlstate_42704('constraint', name.str())
@@ -81,8 +89,11 @@ fn (mut conn Connection) find_constraint(name Identifier) !(&CatalogConnection, 
 			continue
 		}
 
-		kind, i := table.find_constraint(resolved) or { continue }
-		return catalog, table, table.constraint_characteristics(kind, i)
+		kind, i := table.find_constraint(resolved) or {
+			drop_error(err)
+			continue
+		}
+		return resolved, table, table.constraint_characteristics(kind, i)
 	}
 
 	return sqlstate_42704('constraint', name.str())

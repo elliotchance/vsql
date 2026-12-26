@@ -52,7 +52,11 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 	x_untyped := c.is_untyped(x)
 	y_untyped := c.is_untyped(y)
 	if !((!x_untyped && is_datetime_operand(x.typ)) || (!y_untyped && is_datetime_operand(y.typ))) {
-		return x, false
+		// The result is not used, so it is empty and not a copy of x.
+		return BoundExpr{
+			typ:          x.typ
+			contains_agg: false
+		}, false
 	}
 
 	mut left := x
@@ -69,26 +73,25 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 
 	l := left.typ
 	r := right.typ
-	not_exist := sqlstate_42883('operator does not exist: ${l} ${op} ${r}')
 	typ := match op {
 		'+', '-' {
 			if l.typ.is_datetime() && r.typ.is_interval() {
-				datetime_plus_interval_type(l, r) or { return not_exist }
+				datetime_plus_interval_type(l, r) or { return no_datetime_operator(l, op, r) }
 			} else if op == '+' && l.typ.is_interval() && r.typ.is_datetime() {
-				datetime_plus_interval_type(r, l) or { return not_exist }
+				datetime_plus_interval_type(r, l) or { return no_datetime_operator(l, op, r) }
 			} else if l.typ.is_interval() && l.typ == r.typ {
 				combine_interval_types(l, r, max_interval_leading_precision)
 			} else if op == '-' && l.typ.is_datetime() && r.typ.is_datetime()
 				&& datetime_fields(l.typ) == datetime_fields(r.typ) {
 				// A vsql extension (V305-01 to V305-03): the standard needs an
 				// interval qualifier, such as (a - b) DAY TO SECOND.
-				typ, code := implied_difference_type(l, r)
+				typ := implied_difference_type(l, r)
 				if c.conn.flagging {
-					c.conn.flag(code)
+					c.conn.flag(implied_difference_feature(l.typ))
 				}
 				return c.compile_datetime_difference(left, right, typ)!, true
 			} else {
-				return not_exist
+				return no_datetime_operator(l, op, r)
 			}
 		}
 		else {
@@ -98,19 +101,33 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 			} else if op == '*' && l.typ.is_number() && r.typ.is_interval() {
 				with_leading_precision(r, max_interval_leading_precision)
 			} else {
-				return not_exist
+				return no_datetime_operator(l, op, r)
 			}
 		}
 	}
 
 	// A datetime without a time zone is never added to a datetime with a time
 	// zone (the other operand is always an interval). Thus, the result depends
-	// only on the operands.
-	return BoundExpr{
-		...bound_expr('DATETIME ${op}', typ, [left, right], DatetimeArithmeticData{op, typ},
-			eval_datetime_operator)
-		constant: left.constant && right.constant
-	}.fold(mut c), true
+	// only on the operands. A local and assignments, and not a struct update of
+	// the call. -autofree frees the result of the call after a struct update
+	// copies its fields.
+	mut bound := bound_expr('DATETIME ${op}', typ, [left, right], DatetimeArithmeticData{op, typ},
+		eval_datetime_operator)
+	unsafe {
+		bound.constant = left.constant && right.constant
+	}
+	// The check of fold, then fold_always, because -autofree does not free
+	// the receiver of fold (fold can return it).
+	if c.folds_expr(bound) {
+		return bound.fold_always(mut c), true
+	}
+
+	return bound, true
+}
+
+// no_datetime_operator is the error for operands that op does not support.
+fn no_datetime_operator(left Type, op string, right Type) IError {
+	return sqlstate_42883('operator does not exist: ${left} ${op} ${right}')
 }
 
 struct DatetimeArithmeticData {
@@ -148,18 +165,28 @@ fn eval_datetime_operator(mut conn Connection, e &BoundExpr, data Row, params ma
 // 9999-12-31), and 2 for HOUR (two TIMEs are less than 24 hours apart). The
 // fractional seconds precision is the larger of the two. A year-month interval
 // is never implied, because it counts calendar months.
-fn implied_difference_type(a Type, b Type) (Type, string) {
+fn implied_difference_type(a Type, b Type) Type {
 	precision := int_max(a.size, b.size)
 	return match a.typ {
 		.is_date {
-			new_interval_type(IntervalQualifier{.day, .day, max_interval_leading_precision, 0}), vsql_date_subtraction
+			new_interval_type(IntervalQualifier{.day, .day, max_interval_leading_precision, 0})
 		}
 		.is_time_with_time_zone, .is_time_without_time_zone {
-			new_interval_type(IntervalQualifier{.hour, .second, 2, precision}), vsql_time_subtraction
+			new_interval_type(IntervalQualifier{.hour, .second, 2, precision})
 		}
 		else {
-			new_interval_type(IntervalQualifier{.day, .second, max_interval_leading_precision, precision}), vsql_timestamp_subtraction
+			new_interval_type(IntervalQualifier{.day, .second, max_interval_leading_precision, precision})
 		}
+	}
+}
+
+// implied_difference_feature is the vsql extension of a datetime subtraction
+// that has no interval qualifier.
+fn implied_difference_feature(typ SQLType) string {
+	return match typ {
+		.is_date { vsql_date_subtraction }
+		.is_time_with_time_zone, .is_time_without_time_zone { vsql_time_subtraction }
+		else { vsql_timestamp_subtraction }
 	}
 }
 
@@ -380,7 +407,7 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !BoundExpr {
 			if expr is GeneralValueSpecification {
 				if expr is DynamicParameterSpecification {
 					operand := ValueExpression(CommonValueExpression(DatetimePrimary(expr)))
-					cast_operand := new_ref[CastOperand](CastOperand(operand))
+					cast_operand := c.conn.plan_ref(CastOperand(operand))
 					return new_cast_specification(cast_operand, typ).compile(mut c)!
 				}
 			}
@@ -393,8 +420,12 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !BoundExpr {
 			if inner is NumericValueExpression {
 				if n := inner.n {
 					if inner.op == '-' {
-						return c.compile_datetime_difference(n.compile(mut c)!, inner.term.compile(mut c)!,
-							typ)!
+						// Locals, because -autofree does not free a call
+						// result that is an argument of a call that returns
+						// an error.
+						left := n.compile(mut c)!
+						right := inner.term.compile(mut c)!
+						return c.compile_datetime_difference(left, right, typ)!
 					}
 				}
 			}
@@ -437,14 +468,23 @@ fn (mut c Compiler) compile_datetime_difference(x BoundExpr, y BoundExpr, typ Ty
 		'DATETIME DIFFERENCE'
 	}
 
-	return BoundExpr{
-		...bound_expr(op, typ, [left, right], DatetimeDifferenceData{typ},
-			eval_datetime_difference)
+	// A local and assignments, and not a struct update of the call. -autofree
+	// frees the result of the call after a struct update copies its fields.
+	mut bound := bound_expr(op, typ, [left, right], DatetimeDifferenceData{typ},
+		eval_datetime_difference)
+	unsafe {
 		// A datetime with a time zone is in the time zone of the session first,
 		// which can change.
-		constant: left.constant && right.constant && !left.typ.has_time_zone()
+		bound.constant = left.constant && right.constant && !left.typ.has_time_zone()
 			&& !right.typ.has_time_zone()
-	}.fold(mut c)
+	}
+	// The check of fold, then fold_always, because -autofree does not free
+	// the receiver of fold (fold can return it).
+	if c.folds_expr(bound) {
+		return bound.fold_always(mut c)
+	}
+
+	return bound
 }
 
 struct DatetimeDifferenceData {
@@ -474,5 +514,5 @@ fn (mut p Parser) interval_qualified_primary(e ValueExpressionPrimary) !NumericP
 	qualifier := p.interval_qualifier()!
 	p.flag('F052')
 
-	return NumericPrimary(new_interval_qualified_primary(new_ref[ValueExpressionPrimary](e), qualifier))
+	return NumericPrimary(new_interval_qualified_primary(p.box[ValueExpressionPrimary](e), qualifier))
 }

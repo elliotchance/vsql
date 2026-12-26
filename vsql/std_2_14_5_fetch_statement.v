@@ -79,8 +79,14 @@ fn (o FetchOrientation) number(mut conn Connection, params map[string]Value) !i6
 		params: params
 	}
 
-	return exact_integer('${o.direction.str().to_upper()} value', value.compile(mut c)!.eval(mut conn,
-		Row{}, params)!)
+	compiled_expr := value.compile(mut c)!
+	// Locals, because -autofree does not free a call result that is a
+	// receiver, an interpolation or an argument with "!".
+	direction := o.direction.str()
+	upper := direction.to_upper()
+	description := '${upper} value'
+	n := compiled_expr.eval(mut conn, Row{}, params)!
+	return exact_integer(description, n)
 }
 
 // move moves the cursor for a FETCH, and returns true if the cursor is on a

@@ -118,9 +118,10 @@ mut:
 // syntax error (42601). A valid statement that vsql does not support is
 // 0A000.
 fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaFunction {
-	mut f := SchemaFunction{
-		...spec
-		body: body
+	// Deep copies, because -autofree frees the arguments after the call.
+	mut f := own_value(spec)
+	unsafe {
+		f.body = own_value(body)
 	}
 	characteristics := spec.routine_characteristics()!
 
@@ -136,7 +137,8 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 	// must have an <SQL routine spec>, not EXTERNAL. vsql supports only C.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.h, 9.i and 23.a
-	language := characteristics[.language] or { 'SQL' }
+	// -autofree frees language, so it is a copy of the string in the map.
+	language := own_string(characteristics[.language] or { 'SQL' })
 	if language == 'SQL' {
 		return sqlstate_42601('an EXTERNAL function must have a LANGUAGE other than SQL, such as LANGUAGE C')
 	}
@@ -148,9 +150,9 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 	// SQL.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.g
-	access := characteristics[.sql_data_access] or {
+	access := own_string(characteristics[.sql_data_access] or {
 		return sqlstate_42601('CREATE FUNCTION must have an <SQL-data access indication>, such as NO SQL')
-	}
+	})
 	if access != 'NO SQL' {
 		return sqlstate_0a000('${access} is not supported for an EXTERNAL function, only NO SQL')
 	}
@@ -209,7 +211,8 @@ fn (spec SchemaFunction) routine_characteristics() !map[RoutineCharacteristicKin
 		if c.kind in characteristics {
 			return sqlstate_42601('CREATE FUNCTION can only have one ${c.kind}')
 		}
-		characteristics[c.kind] = c.value
+		// The map has its own strings, because -autofree frees the map.
+		characteristics[c.kind] = own_string(c.value)
 	}
 
 	mut names := map[string]bool{}
@@ -229,9 +232,10 @@ fn (spec SchemaFunction) routine_characteristics() !map[RoutineCharacteristicKin
 // as its body, like new_schema_function. vsql checks the body itself when it
 // creates the function (see SqlFunction.compile).
 fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
-	mut f := SchemaFunction{
-		...spec
-		return_statement: body
+	// Deep copies, because -autofree frees the arguments after the call.
+	mut f := own_value(spec)
+	unsafe {
+		f.return_statement = own_value(body)
 	}
 	characteristics := spec.routine_characteristics()!
 
@@ -295,6 +299,9 @@ fn new_sql_function(spec SchemaFunction, body ReturnStatement) !SchemaFunction {
 	return f
 }
 
+// It is manualfree, because body (the "or" copy of the RETURN) shares the
+// nodes of stmt, and -autofree would free them too.
+@[manualfree]
 fn (stmt SchemaFunction) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	body := stmt.return_statement or {
 		if stmt.or_replace {
@@ -315,8 +322,8 @@ fn (stmt SchemaFunction) execute(mut conn Connection, _ map[string]Value, elapse
 }
 
 // sql_function is the SQL function that the definition makes, with the
-// resolved name and the body.
-fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) SqlFunction {
+// resolved name, the body and the properties.
+fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement, properties map[string]Value) SqlFunction {
 	return SqlFunction{
 		name:                 Identifier{
 			schema_name: name.schema_name
@@ -327,6 +334,7 @@ fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) Sql
 		called_on_null_input: stmt.called_on_null_input
 		is_deterministic:     stmt.is_deterministic
 		body:                 body.text
+		properties:           properties
 	}
 }
 
@@ -353,12 +361,20 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 		}
 	}
 
-	f := SqlFunction{
-		...stmt.sql_function(name, body)
-		properties: conn.created_properties(old.properties)
-	}
+	// A local, because -autofree does not free a call result that is an argument.
+	properties := conn.created_properties(old.properties)
+	f := stmt.sql_function(name, body, properties)
 	mut usage := &ViewUsage{}
-	f.compile(mut conn, name.catalog_name, usage, true)!
+	defer {
+		free_view_usage(usage)
+	}
+	tables_mark := conn.plan_mark()
+	defer {
+		conn.free_plan_tables(tables_mark)
+	}
+	// A local, because -autofree does not free an unused call result.
+	compiled := f.compile(mut conn, name.catalog_name, usage, true)!
+	_ = compiled
 
 	if exists {
 		stmt.replace(mut conn, mut catalog, old, f, usage)!
@@ -384,10 +400,14 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 //   only call a function that already exists, so a CREATE FUNCTION cannot do
 //   this.
 fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnection, old SqlFunction, new SqlFunction, usage &ViewUsage) ! {
-	views, functions := conn.dependents(catalog, [], [], [old.routine_id()])!
-
+	// A local, because -autofree does not free an array literal that is an
+	// argument.
 	mut calls := [old.routine_id()]
-	calls << functions.map(it.routine_id())
+	views, functions := conn.dependents(catalog, [], [], calls)!
+
+	for function in functions {
+		calls << function.routine_id()
+	}
 	for routine in usage.routines {
 		if routine.storage_id() in calls {
 			return sqlstate_0a000('function ${new.name} cannot call itself')
@@ -396,9 +416,12 @@ fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnect
 
 	conn.check_no_table_calls(catalog, old.name, calls, [])!
 
+	// Locals, because -autofree does not free a call result that is an argument.
+	old_types := old.parameters.map(it.typ)
+	new_types := new.parameters.map(it.typ)
 	if (views.len > 0 || functions.len > 0)
 		&& ((old.is_deterministic && !new.is_deterministic)
-			|| !same_function_arg_types(old.parameters.map(it.typ), new.parameters.map(it.typ))
+			|| !same_function_arg_types(old_types, new_types)
 			|| old.return_type.str() != new.return_type.str()) {
 		return sqlstate_2bp01(new.name.str())
 	}
@@ -469,7 +492,8 @@ pub:
 pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction {
 	conn.plan_cache.epoch++
 	tokens := tokenize(statement)!
-	stmt, _ := parse_statement(tokens, statement, statement)!
+	parsed := parse_statement(tokens, statement, statement)!
+	stmt := parsed.stmt
 	if stmt !is SchemaFunction {
 		return sqlstate_42601('must provide a CREATE FUNCTION statement')
 	}
@@ -478,78 +502,119 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		return sqlstate_0a000('CREATE OR REPLACE FUNCTION is only supported for a function with RETURN')
 	}
 
-	external := ExternalFunction{
-		name:                 f.name.entity_name
-		parameter_names:      f.parameters.map(it.name)
-		parameter_types:      f.parameters.map(it.typ)
-		parameter_locators:   f.parameters.map(it.locator)
-		return_type:          f.return_type
-		returns_locator:      f.returns_locator
-		called_on_null_input: f.called_on_null_input
-		external_name:        f.body.name
-		security:             f.body.security
-	}
+	external := new_external_function(f)
 
-	// vsql always calls the function, like all other functions that it
-	// registers (each of them is a routine of the VSQL schema). For RETURNS
-	// NULL ON NULL INPUT, this wrapper returns NULL, and does not call func.
-	mut body := func
-	if f.returns_locator || f.parameters.any(it.locator) {
-		body = locator_function(func, external)
-	}
-	if !f.called_on_null_input {
-		null_result := new_null_value(f.return_type.typ)
-		body = fn [func, null_result] (ctx FunctionContext, args []Value) !Value {
-			if args.any(it.is_null) {
-				return null_result
-			}
-			return func(ctx, args)
-		}
-	}
-
-	conn.register_func(Func{
-		name:                 external.name
-		arg_types:            external.parameter_types
-		func:                 body
+	// For RETURNS NULL ON NULL INPUT, vsql returns NULL, and does not call
+	// func (see Func.called_on_null_input). Not a wrapper of func, because V
+	// never frees a closure that is not in a frame (see Connection.keep).
+	// A local, because -autofree does not free a struct literal that is an
+	// argument.
+	has_names := external.parameter_names.any(it != '')
+	definition := Func{
+		name:                 external.name.clone()
+		arg_types:            external.parameter_types.clone()
+		func:                 func
 		return_type:          external.return_type
-		called_on_null_input: true
+		called_on_null_input: f.called_on_null_input
 		is_deterministic:     f.is_deterministic
-		arg_names:            if external.parameter_names.any(it != '') {
-			external.parameter_names
-		} else {
-			[]string{}
-		}
-	})!
-	conn.external_functions << external
+		arg_names:            if has_names { external.parameter_names.clone() } else { []string{} }
+	}
+	conn.register_func(definition)!
+	// A call result, and not external, because << copies a local and
+	// -autofree then does not free the local.
+	conn.external_functions << new_external_function(f)
 
 	return external
 }
 
-// locator_function is the body of an external function that has a locator
-// parameter or result. vsql generates a locator for the value of each locator
-// parameter, and func gets it (an INTEGER) as the argument. If the result is a
-// locator, func returns an INTEGER, and the result is the value that the
-// locator identifies. A locator that is not valid is a 0F001 error. A NULL
-// stays NULL.
+// new_external_function is the definition of the function of f.
+fn new_external_function(f SchemaFunction) ExternalFunction {
+	// Loops, and not map(), because -autofree copies the array of a map()
+	// into the field, and does not free it
+	// (https://github.com/vlang/v/issues/34325).
+	mut parameter_names := []string{cap: f.parameters.len}
+	mut parameter_types := []Type{cap: f.parameters.len}
+	mut parameter_locators := []bool{cap: f.parameters.len}
+	for i in 0 .. f.parameters.len {
+		parameter_names << f.parameters[i].name.clone()
+		parameter_types << f.parameters[i].typ
+		parameter_locators << f.parameters[i].locator
+	}
+	return ExternalFunction{
+		name:                 f.name.entity_name.clone()
+		parameter_names:      parameter_names
+		parameter_types:      parameter_types
+		parameter_locators:   parameter_locators
+		return_type:          f.return_type
+		returns_locator:      f.returns_locator
+		called_on_null_input: f.called_on_null_input
+		external_name:        f.body.name.clone()
+		security:             f.body.security.clone()
+	}
+}
+
+// ExternalFunctionsBox holds functions, so that drop_external_functions can
+// free them.
+struct ExternalFunctionsBox {
+	functions []ExternalFunction
+}
+
+// has_external_function is true if create_function registered the function.
+// It is not "external_function(f) != none", which would copy the definition.
+fn (conn &Connection) has_external_function(f &Func) bool {
+	for i in 0 .. conn.external_functions.len {
+		e := unsafe { &conn.external_functions[i] }
+		if e.name == f.name && same_function_arg_types(e.parameter_types, f.arg_types) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// function_locators returns the parameter_locators (empty if they are all
+// false) and the returns_locator of a function that create_function registered
+// (see ExternalFunction).
+fn (conn &Connection) function_locators(f &Func) ([]bool, bool) {
+	for i in 0 .. conn.external_functions.len {
+		e := unsafe { &conn.external_functions[i] }
+		if e.name == f.name && same_function_arg_types(e.parameter_types, f.arg_types) {
+			if true in e.parameter_locators {
+				return e.parameter_locators.clone(), e.returns_locator
+			}
+			return []bool{}, e.returns_locator
+		}
+	}
+
+	return []bool{}, false
+}
+
+// call_with_locators calls a function that has a locator parameter or result.
+// vsql generates a locator for the value of each locator parameter, and the
+// function gets it (an INTEGER) as the argument. If the result is a locator,
+// the function returns an INTEGER, and the result is the value that the locator
+// identifies. A locator that is not valid is a 0F001 error. A NULL stays NULL.
+//
+// It is not a closure that calls the function, because V never frees a closure
+// that is not in a frame (see Connection.keep).
 //
 // ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 5.b.i.1 and 9.i.i.4.B.I
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 3.t
-fn locator_function(func fn (FunctionContext, []Value) !Value, external ExternalFunction) fn (FunctionContext, []Value) !Value {
-	return fn [func, external] (ctx FunctionContext, args []Value) !Value {
-		mut conn := unsafe { ctx.conn }
-		mut locators := args.clone()
-		for i, is_locator in external.parameter_locators {
-			if is_locator {
-				locators[i] = conn.new_locator(args[i])
-			}
+fn (mut conn Connection) call_with_locators(d &RoutineData, args []Value) !Value {
+	mut locators := []Value{cap: args.len}
+	for i in 0 .. args.len {
+		if i < d.locators.len && d.locators[i] {
+			locators << conn.new_locator(args[i])
+		} else {
+			locators << args[i]
 		}
-		result := func(ctx, locators)!
-		if !external.returns_locator {
-			return result
-		}
-
-		return conn.locator_value(result, external.return_type)
 	}
+	result := d.call(FunctionContext{ conn: conn }, locators)!
+	if !d.returns_locator {
+		return result
+	}
+
+	return conn.locator_value(result, d.func.return_type)
 }
 
 // new_locator generates a locator that identifies the value, and returns it
@@ -564,7 +629,8 @@ fn (mut conn Connection) new_locator(value Value) Value {
 		return new_null_value(.is_integer)
 	}
 	conn.last_locator = if conn.last_locator >= max_i32 { 1 } else { conn.last_locator + 1 }
-	conn.locators[conn.last_locator] = value
+	// A copy, because the caller frees value.
+	conn.locators[conn.last_locator] = own_value(value)
 
 	return new_integer_value(int(conn.last_locator))
 }
@@ -587,10 +653,12 @@ fn (mut conn Connection) locator_value(locator Value, typ Type) !Value {
 
 // external_function returns the definition of a function, if create_function
 // registered it.
-fn (conn &Connection) external_function(f Func) ?ExternalFunction {
+fn (conn &Connection) external_function(f &Func) ?ExternalFunction {
 	for e in conn.external_functions {
 		if e.name == f.name && same_function_arg_types(e.parameter_types, f.arg_types) {
-			return e
+			// A copy, because the caller frees the result, and the connection
+			// owns the function.
+			return own_value(e)
 		}
 	}
 
@@ -610,7 +678,9 @@ fn (mut p Parser) schema_function() !Stmt {
 		p.flag(vsql_create_or_replace_function)
 	}
 	p.expect(token_function)!
-	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
+	// A local, because -autofree does not free the argument of new_*_identifier.
+	qualified := p.local_or_schema_qualified_name()!
+	name := new_function_identifier(qualified.identifier)!
 	p.expect(token_operator_left_paren)!
 	mut parameters := []SqlParameterDeclaration{}
 	if !p.accept(token_operator_right_paren) {
@@ -637,10 +707,15 @@ fn (mut p Parser) schema_function() !Stmt {
 	}
 
 	if p.peek() == token_return {
-		return Stmt(new_sql_function(function, p.return_statement()!)!)
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		body := p.return_statement()!
+		return Stmt(new_sql_function(function, body)!)
 	}
 
-	return Stmt(new_schema_function(function, p.external_body_reference()!)!)
+	// A local, because -autofree does not free a call result that is an argument.
+	body := p.external_body_reference()!
+	return Stmt(new_schema_function(function, body)!)
 }
 
 // return_statement is a <return statement>. Its <return value> can also be a
@@ -821,9 +896,15 @@ fn (mut p Parser) external_body_reference() !ExternalBodyReference {
 	mut name := ''
 	if p.accept(token_name) {
 		name = if p.peek() == token_literal_string {
-			p.character_string_literal()!.string_value()
+			p.character_string_text()!
 		} else {
-			new_function_identifier(p.identifier()!.identifier)!.entity_name
+			// A local, because -autofree does not free a propagated call
+			// result that is an argument (https://github.com/vlang/v/issues/34875).
+			identifier_name := p.identifier_name()!
+			// A local, because -autofree does not free a call result when the
+			// expression uses only one field of it.
+			identifier := new_function_identifier(identifier_name)!
+			identifier.entity_name
 		}
 	}
 	mut parameter_style := ''

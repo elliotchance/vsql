@@ -52,12 +52,15 @@ fn key_starts_with_condition(e NonparenthesizedValueExpressionPrimary, base_tabl
 		|| call.args.len != 2 {
 		return none
 	}
-	side := key_side(argument_predicand(call.args[0]), argument_predicand(call.args[1]),
-		base_table, table, key_columns, value_tables, none, params, mut conn)?
-	_, _, is_sql_function := conn.find_function_in(call.schema_name, call.function_name, [
-		side.column_type,
-		side.value.typ,
-	]) or { return none }
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	column_side := argument_predicand(call.args[0])
+	value_side := argument_predicand(call.args[1])
+	side := key_side(column_side, value_side, base_table, table, key_columns, value_tables,
+		none, params, mut conn)?
+	arg_types := [side.column_type, side.value.typ]
+	_, _, is_sql_function := conn.find_function_in(call.schema_name, call.function_name,
+		arg_types) or { return no_value[KeyCondition](err) }
 	if is_sql_function {
 		return none
 	}
@@ -143,7 +146,8 @@ fn eval_like_prefix(mut conn Connection, e &BoundExpr, data Row, params map[stri
 		prefix << c.ch
 	}
 	if binary {
-		return new_binary_string_value(pattern.typ.typ, prefix.map(u8(it)).bytestr())
+		octets := prefix.map(u8(it))
+		return new_binary_string_value(pattern.typ.typ, octets.bytestr())
 	}
 
 	return new_varchar_value(prefix.string())

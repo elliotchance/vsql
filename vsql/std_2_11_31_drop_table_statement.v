@@ -37,26 +37,34 @@ fn (stmt DropTableStatement) execute(mut conn Connection, _ map[string]Value, el
 		// as a read-only table, or a catalog that does not exist) are the same
 		// as without IF EXISTS.
 		if stmt.if_exists && (err is SQLState42P01 || err is SQLState3F000) {
+			drop_error(err)
 			return new_result_msg('DROP TABLE 0', elapsed_parse, t.elapsed())
 		}
 
 		return err
 	}
 	mut catalog := conn.catalog_for(table_name)
-	table := catalog.storage.table(table_name.storage_id())
-	dependents := conn.dependent_views(catalog, [table_name.storage_id()], [])!
+	// Locals, because -autofree does not free a call result that is an
+	// argument or an element of an array literal.
+	table_id := table_name.storage_id()
+	ids := [table_id]
+	table := catalog.storage.table(table_id)
+	dependents := conn.dependent_views(catalog, ids, [])!
 	if stmt.behavior == 'RESTRICT'
 		&& (catalog.storage.referencing_tables(table).len > 0 || dependents.len > 0) {
 		return sqlstate_2bp01(table_name.str())
 	}
-	catalog.storage.drop_foreign_keys_referencing([table_name.storage_id()])!
+	catalog.storage.drop_foreign_keys_referencing(ids)!
 	for dependent in dependents {
 		catalog.storage.delete_view(dependent)!
 	}
 
 	// ISO/IEC 9075-2:2023, 11.31, <drop table statement>, General Rules, 6
-	catalog.storage.delete_table(table_name.storage_id(),
-		catalog.storage.table(table_name.storage_id()).tid)!
+	//
+	// The table is read again, because dropping a foreign key of the table
+	// itself changes it.
+	dropped := catalog.storage.table(table_id)
+	catalog.storage.delete_table(table_id, dropped.tid)!
 
 	return new_result_msg('DROP TABLE 1', elapsed_parse, t.elapsed())
 }

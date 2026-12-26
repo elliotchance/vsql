@@ -36,7 +36,8 @@ fn (mut p Parser) table_constraint_definition() !TableElement {
 	mut elements := []TableElement{}
 	elements << element
 	for p.at_constraint_characteristic() {
-		elements = with_constraint_characteristic(elements, p.constraint_characteristic()!)!
+		clause := p.constraint_characteristic()!
+		with_constraint_characteristic(mut elements, clause)!
 	}
 
 	return elements[0]

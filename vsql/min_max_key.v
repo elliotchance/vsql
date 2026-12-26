@@ -20,7 +20,7 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 		|| table_expression.having_clause != none {
 		return
 	}
-	operation := plan.operations[0]
+	operation := unsafe { plan.operations[0] }
 	table := if operation is TableOperation && !operation.table_is_subplan {
 		operation.table
 	} else {
@@ -39,7 +39,9 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 		}
 	}
 
-	mut column := ''
+	// The names are in a list, because -autofree does not free a string that a
+	// loop assigns, when the function returns from the loop.
+	mut names := []string{cap: c.aggregates.len}
 	for aggregate in c.aggregates {
 		f := aggregate.func
 		if f !is RoutineInvocation {
@@ -51,18 +53,24 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 			|| invocation.filter != none {
 			return
 		}
-		name := sort_key_column(SortSpecification{
+		// Locals, because -autofree does not free them as arguments.
+		specification := SortSpecification{
 			expr: invocation.args[0]
-		}, table, {}, conn) or { return }
-		if column != '' && name != column {
+		}
+		no_columns := map[string][]ValueExpression{}
+		name := sort_key_column(specification, table, no_columns, conn) or { return }
+		if names.len > 0 && name != names[0] {
 			return
 		}
-		column = name
+		names << name
 	}
+	column := if names.len > 0 { names[0].clone() } else { '' }
 	if table.primary_key.len > 0 && table.primary_key[0] == column {
 		if conn.optimization_enabled(optimization_primary_key_ends) {
 			mut key := new_primary_key_operation(table, [], params, conn)
 			key.ends = true
+			// The key has its own copy of the table.
+			free_operation(&plan.operations[0])
 			plan.operations[0] = key
 		}
 		return
@@ -72,10 +80,14 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 		return
 	}
 	catalog := conn.catalog_for(table.name)
-	for index in catalog.storage.table_indexes(table.id) or { []Index{} } {
+	// A local, because -autofree does not free the array of a for-in over a
+	// call.
+	indexes := catalog.storage.table_indexes(table.id) or { []Index{} }
+	for index in indexes {
 		if index.columns.len > 0 && index.columns[0].name == column {
 			mut key := new_index_operation(table, index, [], params, conn)
 			key.ends = true
+			free_operation(&plan.operations[0])
 			plan.operations[0] = key
 			return
 		}
@@ -111,7 +123,11 @@ fn (mut o KeyOperation) read_ends(mut catalog CatalogConnection, prefix []u8, ke
 		if found {
 			objects << null_object
 		}
-		min << key_columns[0].part([])
+		// Locals, because -autofree does not free an array that is a call
+		// result and is appended.
+		no_value := []u8{}
+		not_null := key_columns[0].part(no_value)
+		min << not_null
 	}
 	max := next_key(min)
 
@@ -129,12 +145,16 @@ fn (mut o KeyOperation) read_ends(mut catalog CatalogConnection, prefix []u8, ke
 	for object in objects {
 		if index := o.index {
 			mut key := row_key_prefix(o.table.id)
-			key << index.entry_row_id(o.table, object.key)!
+			// A local, because -autofree does not free an array that is a call
+			// result and is appended.
+			row_id := index.entry_row_id(o.table, object.key)!
+			key << row_id
 			rows << o.read_rows(mut catalog, key, key, true, false, 0)!
 		} else {
 			mut row := new_row_from_bytes_needed(o.table, o.ids, o.needed, object.value,
 				object.tid)
-			rows << catalog.storage.resolve_row(mut row)!
+			catalog.storage.resolve_row(mut row)!
+			rows << row
 		}
 	}
 

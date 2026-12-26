@@ -355,6 +355,12 @@ fn (p Plan) add_steps(mut steps []PlanStep) int {
 	return last
 }
 
+// PlanStepsBox has an array of steps, so that -autofree frees them (see
+// drop_columns).
+struct PlanStepsBox {
+	steps []PlanStep
+}
+
 // operation_steps are the steps of operation, with their stats. Most
 // operations have one step, but a hash join has two (see JoinHashKey). input is
 // the step that it reads. named are the last steps of the subplans, by name.
@@ -379,7 +385,7 @@ fn operation_steps(operation PlanOperation, input int, named map[string]int, nex
 				named['\$1'], named['\$2']
 			}
 			keys := hash_keys.map(it.inner.pstr(operation.params)).join(', ')
-			predicate := operation.specification.pstr(map[string]Value{})
+			predicate := operation.specification.pstr(no_params)
 			join_type := operation.join_type.str()
 			return [
 				PlanStep{
@@ -405,22 +411,33 @@ fn operation_steps(operation PlanOperation, input int, named map[string]int, nex
 		}
 	}
 	mut step := operation_step(operation, input, named)
-	step.optimizations = operation_optimizations(operation)
+	// -autofree does not free the old value of a field that is assigned.
+	codes := operation_optimizations(operation)
+	$if autofree {
+		unsafe { step.optimizations.free() }
+	}
+	step.optimizations = codes
 	step.stats = *operation.step_stats()
 	return [step]
 }
 
+// operation_step is the step of an operation (see operation_steps). The parts
+// of each description are locals, because -autofree does not free a call
+// result in an interpolation, or the receiver of a call.
 fn operation_step(operation PlanOperation, input int, named map[string]int) PlanStep {
 	of := if input > 0 { ' of step ${input}' } else { '' }
 	match operation {
 		TableOperation {
+			name := operation.table_name.str()
+			short := short_name(operation.table_name)
 			if operation.table_is_subplan {
-				from := named[operation.table_name.id()]
+				id := operation.table_name.id()
+				from := named[id]
 				return PlanStep{
 					operator:    'SUBPLAN'
 					input_1:     from
-					object_name: operation.table_name.str()
-					description: 'Use the rows of step ${from} as ${short_name(operation.table_name)}'
+					object_name: name
+					description: 'Use the rows of step ${from} as ${short}'
 				}
 			}
 			if operation.count_only {
@@ -439,33 +456,46 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 		}
 		VirtualTableOperation {
 			name := operation.table.create_table_stmt.table_name
+			text := name.str()
+			short := short_name(name)
 			return PlanStep{
 				operator:    'VIRTUAL_TABLE'
-				object_name: name.str()
-				description: 'Read all of virtual table ${short_name(name)}'
+				object_name: text
+				description: 'Read all of virtual table ${short}'
 			}
 		}
 		KeyOperation {
-			range := operation.conditions.map(it.text).join(' AND ')
+			// Locals, because -autofree does not free a call result that is an
+			// argument or part of an expression.
+			mut conditions := []string{cap: operation.conditions.len}
+			for i in 0 .. operation.conditions.len {
+				conditions << operation.conditions[i].text
+			}
+			range := conditions.join(' AND ')
+			table_short := short_name(operation.table.name)
 			mut step := PlanStep{
 				operator:    'PK_RANGE'
 				object_name: operation.table.name.str()
 				predicate:   range
-				description: 'Read ${short_name(operation.table.name)} by its primary key'
+				description: 'Read ${table_short} by its primary key'
 			}
 			if index := operation.index {
+				index_short := short_name(index.name)
 				step.operator = 'INDEX_RANGE'
 				step.object_name = index.name.str()
-				step.description = 'Read ${short_name(operation.table.name)} by index ${short_name(index.name)}'
+				step.description = 'Read ${table_short} by index ${index_short}'
 			}
+			// append_string, and not +=, because -autofree does not free the string
+			// of a field that += replaces.
 			if operation.reverse {
-				step.description += ' in reverse order'
+				step.description = append_string(step.description, ' in reverse order', '')
 			}
 			if range != '' {
-				step.description += ' where ${range}'
+				step.description = append_string(step.description, ' where ', range)
 			}
 			if operation.ends {
-				step.description += ', only the first and last rows'
+				step.description = append_string(step.description, ', only the first and last rows',
+					'')
 			}
 			return step
 		}
@@ -487,7 +517,9 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 		WhereOperation {
-			predicate := operation.condition.pstr(with_folds(operation.params, operation.folds))
+			folded_params := with_folds(operation.params, operation.folds)
+			predicate := operation.condition.pstr(folded_params)
+			unsafe { free_map(&folded_params) }
 			return PlanStep{
 				operator:    'FILTER'
 				input_1:     input
@@ -496,50 +528,62 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 		ExprOperation {
-			return PlanStep{
+			names := operation.used_column_names()
+			from := if input > 0 { ' from step ${input}' } else { '' }
+			step := PlanStep{
 				operator:    'PROJECT'
 				input_1:     input
-				description: 'Calculate ${operation.used_column_names()}${if input > 0 {
-					' from step ${input}'
-				} else {
-					''
-				}}'
+				description: 'Calculate ${names}${from}'
 			}
+			return step
 		}
 		GroupOperation {
+			// The field, because -autofree does not free the copy that
+			// columns() returns.
+			names := column_names(operation.columns)
 			if operation.group_exprs.len == 0 {
-				return PlanStep{
+				step := PlanStep{
 					operator:    'AGGREGATE'
 					input_1:     input
 					blocking:    true
-					description: 'Calculate ${column_names(operation.columns())} for all of the rows${of}'
+					description: 'Calculate ${names} for all of the rows${of}'
 				}
+				return step
 			}
-			by := operation.group_exprs.map(it.str()).join(', ')
-			return PlanStep{
+			mut exprs := []string{cap: operation.group_exprs.len}
+			for i in 0 .. operation.group_exprs.len {
+				exprs << operation.group_exprs[i].str()
+			}
+			by := exprs.join(', ')
+			step := PlanStep{
 				operator:    'HASH_AGGREGATE'
 				input_1:     input
 				predicate:   by
 				blocking:    true
-				description: 'Group the rows${of} by ${by} with a hash table, then sort the groups: ${column_names(operation.columns())}'
+				description: 'Group the rows${of} by ${by} with a hash table, then sort the groups: ${names}'
 			}
+			return step
 		}
 		OrderOperation {
+			text := operation.str()
+			order := text.all_after('ORDER BY ')
 			return PlanStep{
 				operator:    'SORT'
 				input_1:     input
 				blocking:    true
-				description: 'Sort the rows${of} by ${operation.str().all_after('ORDER BY ')}'
+				description: 'Sort the rows${of} by ${order}'
 			}
 		}
 		LimitOperation {
+			text := operation.str()
+			limit := text.trim_left('&')
 			return PlanStep{
 				operator:    'LIMIT'
 				input_1:     input
 				description: if operation.keep_offset && operation.offset != none {
-					'Keep ${operation.str().trim_left('&')}${of}, and the rows that OFFSET skips'
+					'Keep ${limit}${of}, and the rows that OFFSET skips'
 				} else {
-					'Keep ${operation.str().trim_left('&')}${of}'
+					'Keep ${limit}${of}'
 				}
 			}
 		}
@@ -563,21 +607,25 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			} else {
 				named['\$1'], named['\$2']
 			}
-			predicate := operation.specification.pstr(map[string]Value{})
+			predicate := operation.specification.pstr(no_params)
 			join_type := operation.join_type.str()
 			if lookup := operation.lookup {
+				table_name := lookup.table.name.str()
+				table_short := short_name(lookup.table.name)
+				found_by := if index := lookup.index {
+					index_short := short_name(index.name)
+					'index ${index_short}'
+				} else {
+					'its primary key'
+				}
 				return PlanStep{
 					operator:    'INDEX_NL_JOIN'
 					input_1:     outer
 					input_2:     inner
 					join_type:   join_type
-					object_name: lookup.table.name.str()
+					object_name: table_name
 					predicate:   predicate
-					description: '${join_type} join each row of step ${outer} to the rows of ${short_name(lookup.table.name)} found by ${if index := lookup.index {
-						'index ${short_name(index.name)}'
-					} else {
-						'its primary key'
-					}} where ${predicate}'
+					description: '${join_type} join each row of step ${outer} to the rows of ${table_short} found by ${found_by} where ${predicate}'
 				}
 			}
 			return PlanStep{
@@ -591,25 +639,40 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 		}
 		SetOperationOperation {
 			left, right := named['\$1'], named['\$2']
-			name := '${operation.op} ${if operation.all { 'ALL' } else { 'DISTINCT' }}'
+			all := if operation.all { 'ALL' } else { 'DISTINCT' }
 			return PlanStep{
 				operator:    operation.op
 				input_1:     left
 				input_2:     right
 				blocking:    !operation.all
-				description: '${name} of step ${left} and step ${right}'
+				description: '${operation.op} ${all} of step ${left} and step ${right}'
 			}
 		}
 		else {
-			text := operation.str().trim_left('&')
+			// An interpolation, because operation.str() leaks a copy of the
+			// interface (https://github.com/vlang/v/issues/34312).
+			full_text := '${operation}'
+			text := full_text.trim_left('&')
+			// -autofree does not free full_text, and trim_left returns a copy.
+			$if autofree {
+				unsafe { full_text.free() }
+			}
 			mut from := of
 			if input == 0 && named.len > 0 {
 				mut inputs := named.values()
 				inputs.sort()
-				from = ' of steps ${inputs.map(it.str()).join(', ')}'
+				mut numbers := []string{cap: inputs.len}
+				for i in 0 .. inputs.len {
+					numbers << inputs[i].str()
+				}
+				list := numbers.join(', ')
+				from = ' of steps ${list}'
 			}
+			before_paren := text.all_before(' (')
+			before_eq := before_paren.all_before(' =')
+			operator := before_eq.replace(' ', '_')
 			return PlanStep{
-				operator:    text.all_before(' (').all_before(' =').replace(' ', '_')
+				operator:    operator
 				input_1:     input
 				description: text + from
 			}
@@ -640,18 +703,28 @@ fn (o ExprOperation) used_column_names() string {
 		}
 	}
 	if columns.len == 0 {
-		return 'no columns'
+		// A copy, because operation_step frees the result.
+		return 'no columns'.clone()
 	}
 
 	return column_names(columns)
 }
 
+// column_names has an index loop and locals, because -autofree does not free
+// the array of a map() that is a receiver.
 fn column_names(columns Columns) string {
-	return columns.map(if it.name.sub_entity_name != '' {
-		requote_identifier(it.name.sub_entity_name)
-	} else {
-		it.name.str()
-	}).join(', ')
+	mut names := []string{cap: columns.len}
+	for i in 0 .. columns.len {
+		name := if columns[i].name.sub_entity_name != '' {
+			requote_identifier(columns[i].name.sub_entity_name)
+		} else {
+			columns[i].name.str()
+		}
+		names << name
+	}
+	s := names.join(', ')
+
+	return s
 }
 
 // explain_columns are the columns of the EXPLAIN() table function. Their names, types and meanings
@@ -724,6 +797,12 @@ mut:
 	stats StepStats
 }
 
+// new_explain_operation returns an ExplainOperation that has its own copy of
+// arg and params, so that Plan.free can free them.
+fn new_explain_operation(arg ValueExpression, params map[string]Value, conn &Connection) &ExplainOperation {
+	return &ExplainOperation{arg, params, conn, StepStats{}}
+}
+
 fn (o &ExplainOperation) step_stats() &StepStats {
 	return unsafe { &o.stats }
 }
@@ -733,33 +812,102 @@ fn (o &ExplainOperation) connection() &Connection {
 }
 
 fn (o &ExplainOperation) str() string {
-	return 'EXPLAIN (${o.columns()}) = ${o.arg.pstr(o.params)}'
+	// Locals, because -autofree does not free a call result in an interpolation.
+	columns := o.columns()
+	arg := o.arg.pstr(o.params)
+	return 'EXPLAIN (${columns}) = ${arg}'
 }
 
 fn (o &ExplainOperation) columns() Columns {
-	return explain_columns
+	// A clone, so that -autofree knows that the caller owns the result.
+	return explain_columns.clone()
 }
 
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 	mut c := Compiler{
 		conn:   o.conn
 		params: o.params
 	}
-	sql := o.arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+	// The function is manualfree, so it frees the compiler, which has a copy of
+	// the params. The compiled expression can use it until it is evaluated.
+	compiled_expr := o.arg.compile(mut c) or {
+		$if autofree {
+			unsafe { free_compiler(&c) }
+		}
+		return err
+	}
+	sql := compiled_expr.eval(mut o.conn, Row{}, o.params) or {
+		$if autofree {
+			unsafe { drop_bound_expr(&compiled_expr) }
+			unsafe { free_compiler(&c) }
+		}
+		return err
+	}
+	$if autofree {
+		unsafe { drop_bound_expr(&compiled_expr) }
+		unsafe { free_compiler(&c) }
+	}
 	if sql.is_null {
 		return []Row{}
 	}
-	stmt, _, _, _ := parse_sql(sql.string_value())!
+	// The function is manualfree, so it frees the text itself. No node keeps
+	// it: a node has its own copy of each part of the text that it needs.
+	text := sql.string_value()
+	$if autofree {
+		unsafe { sql.free() }
+	}
+	parsed := parse_sql_boxes(text, '', true) or {
+		$if autofree {
+			unsafe { text.free() }
+		}
+		return err
+	}
+	$if autofree {
+		unsafe { text.free() }
+	}
+	// The function is manualfree, so it frees the features and the tokens. The
+	// plan owns the statement (see explain), because LAST_EXPLAIN keeps the
+	// plan, which can use the nodes of the statement.
+	$if autofree {
+		// An index, because -autofree copies the value of a for-in loop.
+		for i in 0 .. parsed.features.len {
+			unsafe { parsed.features[i].free() }
+		}
+		unsafe {
+			free_array_buffer(&parsed.features)
+			parsed.tokens.free()
+		}
+	}
+	mut boxes := unsafe { &AstBoxes(voidptr(parsed.ast_boxes)) }
+	stmt := box_result_in(mut boxes, parsed.stmt)
 	if stmt !is QueryExpression && stmt !is DeleteStatementSearched
 		&& stmt !is UpdateStatementSearched {
+		free_ast_boxes(boxes)
 		return sqlstate_42601('EXPLAIN can only plan a query, UPDATE or DELETE')
 	}
-	plan := create_plan(stmt, map[string]Value{}, mut o.conn)!
-	o.conn.set_last_explain(plan)
+	return o.explain(stmt, boxes)
+}
 
-	return plan.explain_rows(LastExplain{
+// explain plans stmt, and returns the rows of the plan. The plan then owns
+// boxes, which has the nodes of stmt and stmt itself (boxes can be nil, see
+// AstBoxes). It is not part of execute, because execute is manualfree.
+fn (mut o ExplainOperation) explain(stmt &Stmt, boxes &AstBoxes) ![]Row {
+	// A local, because -autofree does not always free a map literal that
+	// is an argument (as_table_elements leaked it).
+	empty_params := map[string]Value{}
+	mut plan := create_plan(*stmt, empty_params, mut o.conn)!
+	plan.adopt_ast_boxes(boxes)
+	o.conn.set_last_explain(plan)
+	// The connection owns the plan now (see set_last_explain). Then
+	// -autofree does not free the local copy.
+	plan.borrowed = true
+
+	last := LastExplain{
 		weights: o.conn.cost_weights()!
-	})
+	}
+	return plan.explain_rows(last)
 }
 
 // A LastExplain is the plan of the rows of VSQL.LAST_EXPLAIN (see
@@ -929,16 +1077,62 @@ fn (mut conn Connection) set_last_explain(plan Plan) {
 	conn.last_explain = LastExplain{
 		plan: plan
 	}
+	conn.stop_plan_clock()
+	conn.plan_cache.explain_operations = unsafe { nil }
+	$if autofree {
+		conn.explain_plans << heap_plan(plan)
+	}
+}
 
-	// The plan time of the statement ends when it first sets the plan. A plan
-	// that it sets after that (such as of an EXPLAIN() that it runs) is part of
-	// the time that it runs.
+// stop_plan_clock ends the plan time of the statement when it first sets the
+// plan. A plan that it sets after that (such as of an EXPLAIN() that it runs) is
+// part of the time that it runs.
+fn (mut conn Connection) stop_plan_clock() {
 	if mut clock := conn.statement_clock {
 		if clock.planned_ns == 0 {
 			clock.planned_ns = time.sys_mono_now()
 			clock.planned_waits = conn.wait_times()
 			conn.statement_clock = clock
 		}
+	}
+}
+
+// set_explain_error adds the error of the statement to LastExplain. It is
+// manualfree, because the last explain keeps the copy (with its plan) that
+// "if mut" makes.
+@[manualfree]
+fn (mut c Connection) set_explain_error(err IError) {
+	if mut last := c.last_explain {
+		last.error_code = sqlstate_from_int(err.code())
+		last.error_message = explain_error_message(err)
+		c.last_explain = last
+	}
+}
+
+// explain_error_message is the message of err for LastExplain. It is a copy,
+// because the caller frees err (see free_explain_error). msg() of a vsql error
+// is a copy, but msg() of MessageError is the message of err itself.
+@[manualfree]
+fn explain_error_message(err IError) string {
+	msg := err.msg()
+	$if autofree {
+		if is_error_message(err, msg) {
+			return msg.clone()
+		}
+	}
+	return msg
+}
+
+// set_borrowed_last_explain is set_last_explain for a plan that a different
+// owner keeps, such as the plan cache (see cached_plan).
+fn (mut conn Connection) set_borrowed_last_explain(plan Plan) {
+	conn.last_explain = LastExplain{
+		plan: plan
+	}
+	conn.stop_plan_clock()
+	conn.plan_cache.explain_operations = plan.operations.data
+	$if autofree {
+		conn.explain_plans << unsafe { &Plan(nil) }
 	}
 }
 
@@ -992,6 +1186,18 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			actual_cost = new_double_precision_value(last.weights.cost(step.operator, step.stats))
 			estimate_error = step.estimate_error()
 		}
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		estimate_text := step.estimate_text(last.weights)
+		description := step.description + estimate_text
+		optimizations := step_optimizations(step, plan.kept)
+		optimizations_value := optional_varchar(optimizations)
+		// -autofree does not free optimizations (it seems to think that the
+		// value borrows it, but the value has a copy). If V frees it later,
+		// this is a double free, which the leak test finds.
+		$if autofree {
+			unsafe { optimizations.free() }
+		}
 		mut values := {
 			'STEP':             new_integer_value(step.step)
 			'OPERATOR':         new_varchar_value(step.operator)
@@ -1001,11 +1207,11 @@ fn (plan Plan) explain_rows(last LastExplain) []Row {
 			'OBJECT_NAME':      optional_varchar(step.object_name)
 			'PREDICATE':        optional_varchar(step.predicate)
 			'BLOCKING':         new_boolean_value(step.blocking)
-			'DESCRIPTION':      new_varchar_value(step.description + step.estimate_text(last.weights))
+			'DESCRIPTION':      new_varchar_value(description)
 			'ESTIMATED_ROWS':   step.estimate.value()
 			'ESTIMATE_SOURCE':  step.estimate.source()
 			'ESTIMATE_ERROR':   estimate_error
-			'OPTIMIZATIONS':    optional_varchar(step_optimizations(step, plan.kept))
+			'OPTIMIZATIONS':    optimizations_value
 			'ACTUAL_ROWS':      actual_rows
 			'ACTUAL_LOOPS':     actual_loops
 			'ACTUAL_TIME':      actual_time
@@ -1103,11 +1309,13 @@ fn (step PlanStep) estimate_text(weights CostWeights) string {
 	text += if n == 1 { '1 row' } else { '${n} rows' }
 	if loops := step.estimated_loops {
 		if loops != 1 {
-			text += ' in each of ${i64(math.round(loops))} loops'
+			loops_text := '${i64(math.round(loops))} loops'
+			text = append_string(text, ' in each of ', loops_text)
 		}
 	}
 	if cost := step.estimated_cost(weights) {
-		text += ', cost ${cost:.1f}'
+		cost_text := '${cost:.1f}'
+		text = append_string(text, ', cost ', cost_text)
 	}
 
 	return text + ')'

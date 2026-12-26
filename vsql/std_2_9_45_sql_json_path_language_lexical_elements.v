@@ -54,17 +54,31 @@ fn json_path_error(message string, pos int) IError {
 //
 // ISO/IEC 9075-2:2023, 9.45, Syntax Rules, 1 and 2
 fn tokenize_json_path(text string) ![]JsonPathToken {
-	mut lexer := JsonPathLexer{
+	// A reference, because -autofree copies each token of a local lexer and
+	// does not free the token that next returns
+	// (https://github.com/vlang/v/issues/33830). -autofree does not free a
+	// reference, so the defer frees it.
+	mut lexer := &JsonPathLexer{
 		text: text
 	}
-	mut tokens := []JsonPathToken{}
-	for {
-		token := lexer.next()!
-		tokens << token
-		if token.kind == .end {
-			return tokens
+	defer {
+		$if autofree {
+			unsafe {
+				lexer.text.free()
+				free(lexer)
+			}
 		}
 	}
+	// One return at the end, so that -autofree can free each buffer that
+	// tokens outgrows.
+	mut tokens := []JsonPathToken{}
+	mut done := false
+	for !done {
+		token := lexer.next()!
+		done = token.kind == .end
+		tokens << token
+	}
+	return tokens
 }
 
 // next is the next token, after white space and line terminators.

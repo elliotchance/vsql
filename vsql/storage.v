@@ -43,6 +43,11 @@ mut:
 	// file_locks is the number of locks on the file now.
 	catalog    &CatalogConnection = unsafe { nil }
 	file_locks int
+	// definition_boxes are the nodes of the table definitions that vsql parsed
+	// (see table_definition_boxes). A Table shares them (for example, in the
+	// search condition of a CHECK constraint), and so does each copy of the
+	// Table. Thus, they stay until the connection closes.
+	definition_boxes &AstBoxes = unsafe { nil }
 	// cache_size is the number of pages that the pager of each operation keeps
 	// in memory (see ConnectionOptions.cache_size).
 	cache_size int
@@ -101,8 +106,8 @@ mut:
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
 	read_only bool
-	// btree uses the same undo (vsql replaces btree for each operation). See
-	// UndoLog.
+	// undo is the UndoLog of btree, which owns it (vsql replaces btree for
+	// each operation). See UndoLog.
 	undo &UndoLog = unsafe { nil }
 	// file_pager is the pager of btree when the database is a file. It keeps
 	// the pages that the current statement changed until the commit.
@@ -173,7 +178,7 @@ mut:
 	io_ns u64
 	// wal_prepared is the current statement after vsql added it to the
 	// write-ahead log, but before it commits (see prepare_commit).
-	wal_prepared ?WalPrepared
+	wal_prepared ?&WalPrepared
 	// snapshot_isolation is true while a REPEATABLE READ transaction is active.
 	// The transaction sees transaction_snapshot (see take_snapshot).
 	snapshot_isolation   bool
@@ -237,10 +242,76 @@ mut:
 	undo_entries   []UndoEntry
 }
 
+fn C.map__free(m voidptr)
+
+fn C.map__set(m voidptr, key voidptr, value voidptr)
+
+// StringMapBox has the same layout as a map[string]string. -autofree frees
+// the fields of a struct copy, but not a copy of a map
+// (https://github.com/vlang/v/issues/33839).
+struct StringMapBox {
+	m map[string]string
+}
+
+// drop_string_map frees m with its keys and values, for a manualfree function.
+// owned is a copy that the function owns, so -autofree frees it at the end.
+fn drop_string_map(m &map[string]string) {
+	owned := unsafe { *(&StringMapBox(m)) }
+	_ = owned
+}
+
+// clear_sequence_values empties sequence_values. free_sequence_values frees a
+// copy of sequence_values. The key and the value of each item are copies (see
+// sequence_next_value), and clear() and free_map do not free them.
+//
+// vsql frees and replaces the map, and does not clear it, because clear() also
+// does not free its keys.
+fn (mut f Storage) clear_sequence_values() {
+	$if autofree {
+		if f.sequence_values.len > 0 {
+			free_sequence_values(mut f.sequence_values)
+			f.sequence_values = map[string]PageObject{}
+		}
+	} $else {
+		// A new map, because clear() is slow for a map that was big (see
+		// Btree.forget_written).
+		if f.sequence_values.len > 0 {
+			f.sequence_values = map[string]PageObject{}
+		}
+	}
+}
+
+// set_sequence_value keeps the new value of a sequence (or of an identity
+// column) that the statement issued. If the statement already issued a value,
+// set_sequence_value replaces and frees that value.
+fn (mut f Storage) set_sequence_value(object PageObject, value []u8) {
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	object_key := object.key.bytestr()
+	key := '${object_key}:${object.tid}'
+	// Free the old value through a pointer into the map, because "for k, mut
+	// old in" can give a copy of the value (with -autofree).
+	$if autofree {
+		if key in f.sequence_values {
+			mut old := unsafe { &f.sequence_values[key] }
+			unsafe {
+				old.key.free()
+				old.value.free()
+			}
+		}
+	}
+	f.sequence_values[key] = PageObject{
+		...object
+		key:   object.key.clone()
+		value: value.clone()
+	}
+}
+
 // begin_statement starts a statement that changes the database. Call it at the
 // start of the statement, after vsql locks the file. The statement must end
 // with commit_statement or discard_statement.
 fn (mut f Storage) begin_statement() {
+	f.snapshot.free_saved()
 	f.snapshot = StatementSnapshot{
 		header:               Header{
 			...f.header
@@ -256,9 +327,7 @@ fn (mut f Storage) begin_statement() {
 		undo_recording:       f.undo.recording
 	}
 	f.btree.forget_written()
-	if f.sequence_values.len > 0 {
-		f.sequence_values = map[string]PageObject{}
-	}
+	f.clear_sequence_values()
 	if f.file_pager != unsafe { nil } {
 		f.file_pager.begin()
 	}
@@ -267,7 +336,15 @@ fn (mut f Storage) begin_statement() {
 // save_schema copies tables, schemas and indexes, so vsql can put them back if
 // the statement fails. Call it before a change to them.
 fn (mut f Storage) save_schema() {
+	// The definitions stay as long as the catalog (see definitions_begin).
 	if f.snapshot.in_statement && !f.snapshot.schema_saved {
+		drop_map(mut f.snapshot.tables)
+		drop_map(mut f.snapshot.schemas)
+		// The old maps are empty (see begin_statement).
+		unsafe {
+			free_lazy_schema(f.snapshot.lazy, false)
+		}
+		drop_map(mut f.snapshot.collations)
 		f.snapshot.tables = f.tables.clone()
 		f.snapshot.lazy = f.lazy.clone()
 		f.snapshot.schemas = f.schemas.clone()
@@ -281,6 +358,10 @@ fn (mut f Storage) save_schema() {
 // them. To add to them, use add_transaction_pages.
 fn (mut f Storage) save_transaction_pages() {
 	if f.snapshot.in_statement && !f.snapshot.pages_saved {
+		unsafe {
+			free_map(&f.snapshot.transaction_pages)
+			free_map(&f.snapshot.transaction_keys)
+		}
 		f.snapshot.transaction_pages = f.transaction_pages.clone()
 		f.snapshot.transaction_keys = f.transaction_keys.clone()
 		f.snapshot.pages_saved = true
@@ -290,6 +371,7 @@ fn (mut f Storage) save_transaction_pages() {
 // add_transaction_pages adds the pages and keys that the B-tree wrote to the
 // transaction. It records only the new pages and keys, so vsql can remove them
 // if the statement fails (see discard_statement).
+@[manualfree]
 fn (mut f Storage) add_transaction_pages(keys bool) {
 	for page_number, _ in f.btree.written_pages {
 		if page_number !in f.transaction_pages {
@@ -300,13 +382,19 @@ fn (mut f Storage) add_transaction_pages(keys bool) {
 		}
 	}
 
+	// Each key is a copy (-autofree copies the key of "for key, _ in"), and
+	// vsql frees it. The map makes its own copy, and added_keys gets a clone.
 	if keys {
 		for key, _ in f.btree.written_keys {
 			if key !in f.transaction_keys {
 				f.transaction_keys[key] = true
 				if f.snapshot.in_statement {
-					f.snapshot.added_keys << key
+					// The function is manualfree, so the push does not copy.
+					f.snapshot.added_keys << key.clone()
 				}
+			}
+			$if autofree {
+				unsafe { key.free() }
 			}
 		}
 	}
@@ -325,11 +413,15 @@ fn (mut f Storage) add_transaction_pages(keys bool) {
 // all on the page that has the key.
 fn (mut f Storage) transaction_page_numbers() ![]int {
 	mut pages := map[int]bool{}
-	for page_number in f.transaction_leaf_pages()! {
+	leaf_pages := f.transaction_leaf_pages()!
+	for page_number in leaf_pages {
 		pages[page_number] = true
 	}
 	for key, _ in f.transaction_keys {
-		path, _ := f.btree.search_page(key.bytes())!
+		// A local, because -autofree does not free the argument (it cannot
+		// prove that search_path does not keep it).
+		key_bytes := key.bytes()
+		path := f.btree.search_path(key_bytes)!
 		pages[path.last()] = true
 	}
 
@@ -357,14 +449,48 @@ fn (mut f Storage) transaction_leaf_pages() ![]int {
 	return pages
 }
 
+// set_deferred_checks replaces the deferred constraints that vsql checks at the
+// end of the transaction (see deferred_checks) with a copy of checks.
+fn (mut f Storage) set_deferred_checks(checks map[string]string) {
+	// The assignment frees the old map and its values.
+	f.deferred_checks = map[string]string{}
+	keys := checks.keys()
+	for key in keys {
+		f.add_deferred_check(key, checks[key])
+	}
+}
+
+// clear_deferred_checks removes the deferred constraints. It assigns
+// a new map, because -autofree does not free the values that clear() removes.
+fn (mut f Storage) clear_deferred_checks() {
+	if f.deferred_checks.len == 0 {
+		return
+	}
+	f.deferred_checks = map[string]string{}
+}
+
 // keep_undo_log copies the undo log, so vsql can put it back if the current
 // statement fails. Call it before the statement removes entries from the undo
 // log.
 fn (mut f Storage) keep_undo_log() {
-	f.snapshot = StatementSnapshot{
-		...f.snapshot
-		undo_kept:    true
-		undo_entries: f.undo.entries.clone()
+	free_undo_entries(mut f.snapshot.undo_entries)
+	f.snapshot.undo_kept = true
+	f.snapshot.undo_entries = f.undo.entries.clone()
+}
+
+// free_undo_entries frees the copies of the objects that the entries have (see
+// Btree.record_undo and keep_undo_log), and empties the list. This is because
+// -autofree does not free them when the code replaces the list.
+//
+// With -autofree, trim frees each entry (and its object), and free() makes a
+// new empty list.
+@[manualfree]
+fn free_undo_entries(mut entries []UndoEntry) {
+	$if autofree {
+		entries.trim(0)
+		unsafe { entries.free() }
+	} $else {
+		entries = []UndoEntry{}
 	}
 }
 
@@ -372,7 +498,7 @@ fn (mut f Storage) keep_undo_log() {
 fn (mut f Storage) end_savepoints() {
 	f.keep_undo_log()
 	f.undo.recording = false
-	f.undo.entries = []UndoEntry{}
+	free_undo_entries(mut f.undo.entries)
 }
 
 // commit_statement keeps the changes of the current statement. For a file,
@@ -411,7 +537,7 @@ fn (mut f Storage) prepare_commit(path string) ! {
 		&& f.file_pager.dirty.len > 0
 		&& i64(f.file_pager.dirty.len) * f.header.page_size <= max_kept_pages_size
 		&& f.is_only_transaction()
-		&& f.lock_deferral() {
+		&& f.lock_deferral_paused() {
 		f.deferred = true
 		return
 	}
@@ -438,13 +564,19 @@ fn (mut f Storage) must_undo_pages() {
 // to the file, and the transaction starts to keep pages again.
 const max_kept_pages_size = i64(64 * 1024 * 1024)
 
+// lock_deferral_paused is lock_deferral for prepare_commit, because the lock
+// stays after the statement ends.
+fn (mut f Storage) lock_deferral_paused() bool {
+	return f.lock_deferral()
+}
+
 // lock_deferral returns true if this connection has an exclusive deferral
 // lock. It tries to get the lock, but it does not wait (see prepare_commit).
 fn (mut f Storage) lock_deferral() bool {
 	if f.deferral.state == .exclusive {
 		return true
 	}
-	f.deferral.acquire(.exclusive, 0, '') or { return false }
+	f.deferral.acquire(.exclusive, 0, '') or { return ignored(err, false) }
 
 	return f.deferral.state == .exclusive
 }
@@ -461,12 +593,14 @@ fn (mut f Storage) drop_kept_pages() ! {
 	header.row_id = f.header.row_id
 	header.table_id = f.header.table_id
 	header.index_id = f.header.index_id
-	f.header = header
+	f.set_header(&header)
 
 	// The file does not have the pages and keys that the transaction changed.
+	// The maps stay after the statement ends, thus vsql clears them and does
+	// not replace them.
 	f.save_transaction_pages()
-	f.transaction_pages = map[int]bool{}
-	f.transaction_keys = map[string]bool{}
+	f.transaction_pages.clear()
+	f.transaction_keys.clear()
 }
 
 // is_only_transaction is true if no transaction other than the current one is
@@ -498,10 +632,12 @@ fn (mut f Storage) finish_commit(path string) ! {
 		return
 	}
 	f.wal_prepared = none
+	defer {
+		free_wal_prepared(prepared)
+	}
 	wal_finish(mut f.file, path, mut prepared) or {
 		f.io_ns += prepared.io_ns
-		f.pager_wal = none
-		f.pager_header = []u8{}
+		f.forget_pager_position()
 		f.must_undo_pages()
 		return io_error(err)
 	}
@@ -523,21 +659,45 @@ fn (mut f Storage) finish_commit(path string) ! {
 // failed. But it keeps the values that sequences issued: "changes to the
 // current base value of a sequence generator are not controlled by
 // SQL-transactions" (ISO/IEC 9075-2:2023, 4.29.2).
+@[manualfree]
 fn (mut f Storage) discard_statement(path string) ! {
-	sequence_values := f.sequence_values.clone()
+	// The changes that this makes stay after the statement ends. Replace the
+	// sequence values with an empty map (clone() copies each value, and the
+	// values in the map then leak). vsql frees them after it writes them again.
+	mut sequence_values := map[string]PageObject{}
+	unsafe {
+		mut tmp := [128]u8{}
+		n := int(sizeof(map[string]PageObject))
+		vmemcpy(&tmp[0], &sequence_values, n)
+		vmemcpy(&sequence_values, &f.sequence_values, n)
+		vmemcpy(&f.sequence_values, &tmp[0], n)
+	}
+	defer {
+		free_sequence_values(mut sequence_values)
+	}
 
 	// vsql ignores the frames in the log, because they have no commit frame.
 	// The log stays open for the next statement.
+	if prepared := f.wal_prepared {
+		free_wal_prepared(prepared)
+	}
 	f.wal_prepared = none
 	// The pages that earlier statements of the transaction kept are still the
 	// newest pages (see FilePager.discard).
 	if !f.deferred {
-		f.pager_wal = none
-		f.pager_header = []u8{}
+		f.forget_pager_position()
 	}
 
-	f.header = f.snapshot.header
+	f.set_header(&f.snapshot.header)
+	// The definitions that vsql puts back stay as long as the catalog, as the
+	// definitions that they replace do (see definitions_begin).
 	if f.snapshot.schema_saved {
+		drop_map(mut f.tables)
+		drop_map(mut f.schemas)
+		unsafe {
+			free_lazy_schema(f.lazy, true)
+		}
+		drop_map(mut f.collations)
 		f.tables = f.snapshot.tables.clone()
 		f.lazy = f.snapshot.lazy.clone()
 		f.schemas = f.snapshot.schemas.clone()
@@ -547,14 +707,23 @@ fn (mut f Storage) discard_statement(path string) ! {
 	f.transaction_id = f.snapshot.transaction_id
 	f.isolation_depth = f.snapshot.isolation_depth
 	f.snapshot_isolation = f.snapshot.snapshot_isolation
+	// Free the list of active transactions that this replaces (see
+	// take_snapshot). The snapshot keeps its own list (see free_saved).
+	$if autofree {
+		unsafe { f.transaction_snapshot.active.free() }
+	}
 	f.transaction_snapshot = f.snapshot.transaction_snapshot
 	// A transaction that did not change data has no rows for a deferred
 	// constraint to check. COMMIT does not lock its file to check them (see
 	// TransactionState).
 	if f.transaction_state == .reading {
-		f.deferred_checks = map[string]string{}
+		f.clear_deferred_checks()
 	}
 	if f.snapshot.pages_saved {
+		unsafe {
+			free_map(&f.transaction_pages)
+			free_map(&f.transaction_keys)
+		}
 		f.transaction_pages = f.snapshot.transaction_pages.clone()
 		f.transaction_keys = f.snapshot.transaction_keys.clone()
 	}
@@ -562,24 +731,31 @@ fn (mut f Storage) discard_statement(path string) ! {
 	for page_number in f.snapshot.added_pages {
 		f.transaction_pages.delete(page_number)
 	}
-	for key in f.snapshot.added_keys {
-		f.transaction_keys.delete(key)
+	for i in 0 .. f.snapshot.added_keys.len {
+		f.transaction_keys.delete(f.snapshot.added_keys[i])
 	}
 	f.snapshot.in_statement = false
 	f.undo.recording = f.snapshot.undo_recording
 	if f.snapshot.undo_kept {
-		f.undo.entries = f.snapshot.undo_entries
+		// Move the entries back from the snapshot (with -autofree, an
+		// assignment copies them).
+		free_undo_entries(mut f.undo.entries)
+		unsafe {
+			vmemcpy(&f.undo.entries, &f.snapshot.undo_entries, int(sizeof([]UndoEntry)))
+			vmemset(&f.snapshot.undo_entries, 0, int(sizeof([]UndoEntry)))
+		}
+		f.snapshot.undo_kept = false
 	} else {
 		f.undo.entries.trim(f.snapshot.undo_length)
 	}
 	f.btree.pager.discard()
 	f.btree.forget_written()
-	if f.sequence_values.len > 0 {
-		f.sequence_values = map[string]PageObject{}
-	}
+	f.clear_sequence_values()
 
 	if sequence_values.len > 0 {
-		for _, obj in sequence_values {
+		// A mut loop, because the function is manualfree, and a for-in loop
+		// copies each value.
+		for _, mut obj in sequence_values {
 			f.btree.replace_value(obj, obj.value)!
 		}
 
@@ -587,10 +763,17 @@ fn (mut f Storage) discard_statement(path string) ! {
 	}
 }
 
-fn new_storage(btree Btree) Storage {
+// new_storage makes the B-tree in place, because Storage owns it (see
+// Btree.free).
+fn new_storage(pager Pager, page_size int) Storage {
+	undo := &UndoLog{}
 	return Storage{
-		btree: btree
-		undo:  btree.undo
+		btree: Btree{
+			pager:     pager
+			page_size: page_size
+			undo:      undo
+		}
+		undo:  undo
 	}
 }
 
@@ -616,15 +799,65 @@ fn (mut f Storage) open_file(path string) ! {
 	}
 
 	// Windows needs the "b". Without it, Windows opens the file in text mode.
-	f.file = os.open_file(path, 'rb+') or { return sqlstate_58030('unable to open ${path}: ${err}') }
+	f.file = os.open_file(path, 'rb+') or { return ignored(err, sqlstate_58030('unable to open ${path}: ${err}')) }
 	f.file.set_unbuffered()
 	f.file_identity = open_file_identity(f.file)
+}
+
+// reset_btree makes the B-tree use the file pager for the statement. If
+// possible, vsql uses the B-tree of the last statement again, and does not
+// allocate a new B-tree for each statement.
+fn (mut f Storage) reset_btree(page_size int) {
+	if f.btree.undo != unsafe { nil } && f.btree.undo == f.undo && f.btree.page_size == page_size {
+		f.btree.set_pager(f.file_pager)
+		f.btree.written_pages.clear()
+		f.btree.written_keys.clear()
+		return
+	}
+	// Move the undo log to the new B-tree. -autofree does not free a field that
+	// the code replaces, so free the old B-tree here.
+	f.btree.undo = unsafe { nil }
+	$if autofree {
+		unsafe { f.btree.free() }
+	}
+	f.btree = Btree{
+		pager:     f.file_pager
+		page_size: page_size
+		undo:      f.undo
+	}
+}
+
+// set_header replaces the header. The header stays after the statement ends,
+// thus it has its own copy of reserved. Its argument is a reference, because
+// -autofree copies a header that the code gives by value (for example
+// f.snapshot.header), and never frees the copy. set_header frees the header
+// that it replaces, because -autofree does not free a struct field that the
+// code replaces.
+@[manualfree]
+fn (mut f Storage) set_header(header &Header) {
+	// Copy the header without "...header", because with "...header",
+	// -autofree also copies reserved. Move reserved in, because -autofree also
+	// copies an assignment from a local variable (or a field).
+	reserved := header.reserved.clone()
+	$if autofree {
+		unsafe { f.header.reserved.free() }
+	}
+	unsafe {
+		vmemcpy(&f.header, header, int(sizeof(Header)))
+		vmemcpy(&f.header.reserved, &reserved, int(sizeof([]u8)))
+	}
 }
 
 // open reads the header and makes the B-tree for an operation. Call it after
 // open_file, and after vsql locks the file. exclusive must be true only if the
 // file has an exclusive lock.
 fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
+	// A statement that only reads never calls begin_statement. Thus, free the
+	// pages that it removed from the cache here (see FilePager.retired).
+	if f.file_pager != unsafe { nil } {
+		f.file_pager.free_retired()
+	}
+
 	fault_point('read_header')!
 	start := time.sys_mono_now()
 	mut header := read_header(mut f.file)!
@@ -634,8 +867,7 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	// The header and pages in memory are newer than the file. No other
 	// connection changed the file (see prepare_commit).
 	if f.deferred {
-		f.btree = new_btree(f.file_pager, f.header.page_size)
-		f.btree.undo = f.undo
+		f.reset_btree(f.header.page_size)
 		return
 	}
 
@@ -661,18 +893,25 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 		// on (see StepWork and io_wait_ns).
 		pages_read := if f.file_pager != unsafe { nil } { f.file_pager.pages_read } else { 0 }
 		io_ns := if f.file_pager != unsafe { nil } { f.file_pager.io_ns } else { 0 }
-		f.file_pager = new_file_pager(mut f.file, header.page_size, header.root_page,
-			f.cache_size)!
+		new_pager := new_file_pager(mut f.file, header.page_size, header.root_page,
+			f.cache_size) or {
+			return err
+		}
+		// Free the pager that this replaces, and its cache (see
+		// FilePager.free_all).
+		f.free_file_pager()
+		f.file_pager = new_pager
 		f.file_pager.pages_read = pages_read
 		f.file_pager.io_ns = io_ns
 	}
 	f.file_pager.free = header.free_page
 	f.pager_wal = wal
 	f.pager_header = header_bytes
-	f.btree = new_btree(f.file_pager, header.page_size)
-	f.btree.undo = f.undo
+	f.reset_btree(header.page_size)
 
 	if exclusive && f.other_transaction_ids(header).len > 0 {
+		// The recovery stores the pages that it changes (the pager keeps its
+		// own copies), and the caller puts back the header.
 		if f.session.try_exclusive()! {
 			// The session lock must become shared again, also if the recovery
 			// fails. If not, no other connection can open the database.
@@ -691,10 +930,10 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 
 	// If the schema did not change, do not load it again.
 	if header.schema_version == f.header.schema_version {
-		f.header = header
+		f.set_header(&header)
 		return
 	}
-	f.header = header
+	f.set_header(&header)
 
 	f.load_schema(catalog_name)!
 }
@@ -703,6 +942,7 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 // transaction can see from the file.
 fn (mut f Storage) load_schema(catalog_name string) ! {
 	f.schema_loads++
+	// The definitions stay as long as the catalog (see definitions_begin).
 	// vsql must read the schema in an isolation block. The block can be part of
 	// an active transaction, or not.
 	f.isolation_start()!
@@ -725,13 +965,24 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
+	drop_map(mut f.tables)
 	f.tables = map[string]Table{}
 	iter = f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
 	for {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {
-			table := f.resolve_table_collations(new_table_from_bytes(object.key, object.value,
-				object.tid, catalog_name)!)!
+			// The collations of the columns are found in the catalog (see
+			// resolve_collation). Each type is set in place. A struct update of
+			// the table or a column shares the other fields, so -autofree does
+			// not free the old ones.
+			mut table := new_table_from_bytes(object.key, object.value, object.tid, catalog_name,
+				f.table_definition_boxes())!
+			for i in 0 .. table.columns.len {
+				typ := f.resolve_type(table.columns[i].typ)!
+				unsafe {
+					table.columns[i].typ = typ
+				}
+			}
 			f.tables[table.name.storage_id()] = table
 		}
 	}
@@ -739,6 +990,7 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
+	drop_map(mut f.schemas)
 	f.schemas = map[string]Schema{}
 	iter = f.btree.new_range_iterator('S'.bytes(), 'T'.bytes())
 	for {
@@ -754,6 +1006,7 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 
 	// The views and indexes are read when a statement needs them (see
 	// LazySchema).
+	unsafe { free_lazy_schema(f.lazy, true) }
 	f.lazy = &LazySchema{}
 }
 
@@ -761,9 +1014,43 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 // The file has the definition as SQL. See "Schema Objects" in the "File Format"
 // docs.
 fn parse_definition(data []u8) !Stmt {
-	text := data.bytestr()
+	return parse_definition_boxes(data, unsafe { nil })
+}
 
-	return parse_tokens(tokenize(text)!, text)
+// parse_definition_boxes is parse_definition. The nodes of the statement on the
+// heap go into boxes, if it is not nil (see AstBoxes).
+fn parse_definition_boxes(data []u8, boxes &AstBoxes) !Stmt {
+	text := data.bytestr()
+	return parse_text_boxes(text, boxes)
+}
+
+// parse_text_boxes parses a statement that vsql made, such as the query of
+// SHOW. The nodes of the statement on the heap go into boxes, if it is not nil
+// (see AstBoxes).
+fn parse_text_boxes(text string, boxes &AstBoxes) !Stmt {
+	tokens := tokenize(text)!
+	defer {
+		$if autofree {
+			// -autofree does not free the tokens (because the lexer had them).
+			// The syntax tree has its own copies of their values. Each value is
+			// a copy (a slice of a string is a copy with -autofree).
+			for token in tokens {
+				unsafe { token.str.free() }
+			}
+			unsafe { tokens.free() }
+		}
+	}
+
+	return parse_tokens_boxes(tokens, text, boxes)
+}
+
+// table_definition_boxes returns the owner of the nodes of the table
+// definitions (see definition_boxes).
+fn (mut f Storage) table_definition_boxes() &AstBoxes {
+	if isnil(f.definition_boxes) {
+		f.definition_boxes = unsafe { new_ast_boxes() }
+	}
+	return f.definition_boxes
 }
 
 // other_transaction_ids returns the active transaction IDs that do not belong
@@ -847,13 +1134,39 @@ fn (mut f Storage) schema_changed() ! {
 	f.header.schema_version++
 }
 
+// forget_pager_position forgets the version of the file that the pager read
+// (see pager_header). It is a function, because -autofree does not free the
+// header that an assignment replaces in the or block of a call.
+fn (mut f Storage) forget_pager_position() {
+	f.pager_wal = none
+	f.pager_header = []u8{}
+}
+
 // close_files closes the database file and the log, when the connection
 // closes, or when a different file replaces the file.
 fn (mut f Storage) close_files() {
 	f.file.close()
 	f.log.file.close()
-	f.pager_wal = none
-	f.pager_header = []u8{}
+	f.forget_pager_position()
+}
+
+// free_schema frees the definitions that the storage and its snapshot have.
+// Use it when the connection closes the file. Do not use the storage after.
+fn (mut f Storage) free_schema() {
+	drop_map(mut f.tables)
+	drop_map(mut f.schemas)
+	drop_map(mut f.snapshot.tables)
+	drop_map(mut f.snapshot.schemas)
+	drop_map(mut f.collations)
+	drop_map(mut f.snapshot.collations)
+	unsafe {
+		free_lazy_schema(f.lazy, true)
+		free_lazy_schema(f.snapshot.lazy, true)
+	}
+	$if autofree {
+		f.lazy = unsafe { nil }
+		f.snapshot.lazy = unsafe { nil }
+	}
 }
 
 // table returns the definition of a table that the caller already found (such
@@ -861,9 +1174,42 @@ fn (mut f Storage) close_files() {
 // search condition of a CHECK constraint). Thus, without this function, V
 // needs an "or" block that vsql never uses.
 fn (f Storage) table(storage_id string) Table {
-	// With "or", vsql makes an empty Table only when there is no table, not
-	// for each lookup.
-	return f.tables[storage_id] or { Table{} }
+	return f.find_table(storage_id) or { Table{} }
+}
+
+// table_named is table(name.storage_id()). The id is a local, because -autofree
+// does not free it as an argument.
+fn (f Storage) table_named(name Identifier) Table {
+	id := name.storage_id()
+	return f.table(id)
+}
+
+// table_ref returns the table with storage_id (see Identifier.storage_id),
+// which must exist. It is not a copy, so it is for a manualfree function that
+// does not change the tables.
+//
+// It does not use "&f.tables[storage_id]", because V makes a zero Table (with
+// new maps) for the default value of that lookup, and -autofree never frees
+// it. map__get_check returns nil for a missing key, and has no default.
+fn (f &Storage) table_ref(storage_id string) &Table {
+	// A copy, because -autofree frees key, and the caller owns storage_id.
+	key := storage_id.clone()
+	found := unsafe { C.map__get_check(&f.tables, &key) }
+	return if found == unsafe { nil } { &Table{} } else { unsafe { &Table(found) } }
+}
+
+fn C.map__get_check(m voidptr, key voidptr) voidptr
+
+// find_table returns a copy of the table with storage_id (see
+// Identifier.storage_id), or none.
+//
+// Use these functions to read tables and indexes from the maps. The copy is a
+// clone, because the caller can free it.
+fn (f Storage) find_table(storage_id string) ?Table {
+	// The "or" form borrows the value of the map. "&f.tables[storage_id]" makes
+	// a zero Table (with new maps), which -autofree never frees.
+	table := f.tables[storage_id] or { return none }
+	return table.clone()
 }
 
 // is_referenced is true if a foreign key of a table (also of the table itself)
@@ -883,10 +1229,15 @@ fn (f &Storage) is_referenced(referenced_id string) bool {
 // references is true when the table has a FOREIGN KEY that references the
 // table with referenced_id (see Identifier.storage_id). It does not copy the
 // table, so it is faster than an examination of the foreign keys of table().
+//
+// It reads the table and its keys in place. find_table would copy the table,
+// and -autofree does not free the rest of a call result when the function
+// reads one of its fields.
 fn (f &Storage) references(storage_id string, referenced_id string) bool {
-	foreign_keys := (f.tables[storage_id] or { return false }).foreign_keys
-	for key in foreign_keys {
-		if key.referenced_table.storage_id() == referenced_id {
+	table := f.table_ref(storage_id)
+	for i in 0 .. table.foreign_keys.len {
+		id := table.foreign_keys[i].referenced_table.storage_id()
+		if id == referenced_id {
 			return true
 		}
 	}
@@ -923,7 +1274,14 @@ fn (mut f Storage) use_json_datetimes(r Row, t Table) {
 		}
 
 		v := r.data.value(col.name.sub_entity_name)
-		if !v.is_null && !v.is_large && jsonb_has_datetime(jsonb_root(v.string_value())) {
+		if v.is_null || v.is_large {
+			continue
+		}
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		text := v.string_value()
+		root := jsonb_root(text)
+		if jsonb_has_datetime(root) {
 			f.header.read_version = json_datetime_file_format_version
 			if f.header.write_version < json_datetime_file_format_version {
 				f.header.write_version = json_datetime_file_format_version
@@ -937,6 +1295,7 @@ fn (mut f Storage) use_json_datetimes(r Row, t Table) {
 // table has a column with a type that an older version cannot read. vsql never
 // decreases them, also when the table is dropped.
 fn (mut f Storage) use_data_types(t Table) {
+	// The definitions stay as long as the catalog (see definitions_begin).
 	mut version := u16(0)
 	if t.columns.any(it.typ.uses_new_encoding()) {
 		version = data_types_file_format_version
@@ -953,7 +1312,10 @@ fn (mut f Storage) use_data_types(t Table) {
 	}
 }
 
-fn (mut f Storage) create_table(definition Table) ! {
+// create_table keeps a copy of definition. Without foreign keys (see
+// TableDefinition.create_defined_table), the copy has none.
+fn (mut f Storage) create_table(definition Table, without_foreign_keys bool) ! {
+	// The definitions stay as long as the catalog (see definitions_begin).
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -964,19 +1326,31 @@ fn (mut f Storage) create_table(definition Table) ! {
 	f.check_concurrent_name(`W`, definition.name)!
 
 	f.header.table_id++
-	table := Table{
-		...f.resolve_table_collations(definition)!
-		tid: f.transaction_id
-		id:  f.header.table_id
+	// The fields of definition, and not of a call that returns a struct update
+	// of it. -autofree copies the fields of a parameter, but not of a call
+	// result that shares them with definition.
+	mut table := Table{
+		...definition
+		columns: f.resolve_column_collations(definition.columns)!
+		tid:     f.transaction_id
+		id:      f.header.table_id
+	}
+	if without_foreign_keys {
+		table.foreign_keys = []ForeignKey{}
 	}
 
 	f.use_data_types(table)
-	f.use_character_sets(table.bytes().bytestr())!
-	obj := new_page_object(table_object_key(table.id), f.transaction_id, 0, table.bytes())
+	// Locals, because -autofree does not free a call result that is an
+	// argument. new_page_object makes copies.
+	table_bytes := table.bytes()
+	table_text := table_bytes.bytestr()
+	f.use_character_sets(table_text)!
+	key := table_object_key(table.id)
+	obj := new_page_object(key, f.transaction_id, 0, table_bytes)
 	f.btree.add(obj)!
 
 	if column := table.identity_column() {
-		f.add_identity(table.id, (column.identity or { &IdentityColumn{} }).sequence)!
+		f.add_identity(table.id, (column.identity or { IdentityColumn{} }).sequence)!
 	}
 
 	f.save_schema()
@@ -986,14 +1360,20 @@ fn (mut f Storage) create_table(definition Table) ! {
 	// The fault makes a table like a table from before indexes. It does not
 	// have the indexes of its constraints until vsql needs them.
 	if !fault_reached('constraint_index') {
-		f.build_constraint_indexes(Table{}, table)!
+		// The empty table is a local, because -autofree does not free a
+		// struct literal argument.
+		empty := Table{}
+		f.build_constraint_indexes(empty, table)!
 	}
 }
 
 // schema_index_names are the names of the indexes in the schema of the table.
-fn (f Storage) schema_index_names(table_name Identifier) ![]string {
+fn (f &Storage) schema_index_names(table_name Identifier) ![]string {
 	mut names := []string{}
-	for _, index in f.all_indexes()! {
+	// A local, because -autofree does not free the map of a for-in over a
+	// call.
+	indexes := f.all_indexes()!
+	for _, index in indexes {
 		if index.name.schema_name == table_name.schema_name {
 			names << index.name.entity_name
 		}
@@ -1019,23 +1399,32 @@ fn (f Storage) schema_constraint_names(table_name Identifier) []string {
 // update_table replaces the definition of a table with a new version that has
 // the same id (such as from an ALTER TABLE).
 fn (mut f Storage) update_table(definition Table) ! {
+	// The definitions stay as long as the catalog (see definitions_begin).
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
 	}
 
-	old := f.table(definition.name.storage_id())
+	old := f.table_named(definition.name)
 	f.check_concurrent_rows(definition)!
 	f.check_concurrent_referenced_tables(definition, old.foreign_keys)!
 
+	// The fields of definition, and not of a call that returns a struct update
+	// of it (see create_table).
 	table := Table{
-		...f.resolve_table_collations(definition)!
-		tid: f.transaction_id
+		...definition
+		columns: f.resolve_column_collations(definition.columns)!
+		tid:     f.transaction_id
 	}
 	f.use_data_types(table)
-	f.use_character_sets(table.bytes().bytestr())!
-	f.btree.update(new_page_object(table_object_key(table.id), f.transaction_id, 0,
-		table.bytes()))!
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	definition_bytes := table.bytes()
+	definition_text := definition_bytes.bytestr()
+	f.use_character_sets(definition_text)!
+	key := table_object_key(table.id)
+	object := new_page_object(key, f.transaction_id, 0, definition_bytes)
+	f.btree.update(object)!
 
 	f.save_schema()
 	f.tables[table.name.storage_id()] = table
@@ -1046,6 +1435,7 @@ fn (mut f Storage) update_table(definition Table) ! {
 // create_schema creates a schema. character_set is its default character set,
 // as Type.character_set has it (an empty name is UTF8).
 fn (mut f Storage) create_schema(schema_name string, character_set string) ! {
+	// The definitions stay as long as the catalog (see definitions_begin).
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -1065,7 +1455,8 @@ fn (mut f Storage) create_schema(schema_name string, character_set string) ! {
 		f.use_schema_character_set()
 	}
 
-	obj := new_page_object(key, f.transaction_id, 0, schema.bytes())
+	value := schema.bytes()
+	obj := new_page_object(key, f.transaction_id, 0, value)
 	f.btree.add(obj)!
 
 	f.save_schema()
@@ -1081,21 +1472,28 @@ fn (mut f Storage) create_sequence(sequence Sequence) ! {
 
 	// A sequence that a different active transaction created or dropped is not
 	// visible (see check_concurrent_name).
-	key := 'Q${sequence.name.storage_id()}'.bytes()
+	storage_id := sequence.name.storage_id()
+	key_text := 'Q${storage_id}'
+	key := key_text.bytes()
 	if f.has_concurrent_objects(key, key)! {
 		return sqlstate_40001('avoiding concurrent write on sequence ${sequence.name}')
 	}
 
-	// The definition of the sequence.
-	obj1 := new_page_object(key, f.transaction_id, 0, sequence.definition_bytes())
+	// The definition of the sequence. Locals, because -autofree does not free
+	// a call result that is an argument, or a string that is only the receiver
+	// of a call.
+	definition := sequence.definition_bytes()
+	obj1 := new_page_object(key, f.transaction_id, 0, definition)
 	f.btree.add(obj1)!
 
 	// The value of the sequence is a different object, so NEXT VALUE FOR can
 	// change it outside of the transaction isolation (see
 	// sequence_next_value). This transaction creates it, so a ROLLBACK
 	// removes it.
-	obj2 := new_page_object('V${sequence.name.storage_id()}'.bytes(), f.transaction_id, 0,
-		sequence.value_bytes())
+	value_text := 'V${storage_id}'
+	value_key := value_text.bytes()
+	value := sequence.value_bytes()
+	obj2 := new_page_object(value_key, f.transaction_id, 0, value)
 	f.btree.add(obj2)!
 }
 
@@ -1105,12 +1503,16 @@ fn (mut f Storage) sequence(name Identifier) !Sequence {
 		f.end_isolation()
 	}
 
-	definition_key := 'Q${name.storage_id()}'.bytes()
+	// Locals, because -autofree does not free an interpolated string that is
+	// the receiver of a call, or a call result that is an argument.
+	storage_id := name.storage_id()
+	definition_text := 'Q${storage_id}'
+	definition_key := definition_text.bytes()
 	definition_objects := f.read_objects(definition_key, definition_key)!
 	if definition_objects.len == 0 {
 		return sqlstate_42p01('sequence', name.str()) // sequence does not exist
 	}
-	value_object := f.sequence_value_object(name.storage_id())!
+	value_object := f.sequence_value_object(storage_id)!
 
 	sequence := new_sequence_from_bytes(definition_objects[0].value, value_object.value,
 		definition_objects[0].tid)!
@@ -1154,10 +1556,7 @@ fn (mut f Storage) sequence_next_value(name Identifier) !i64 {
 	new_value := next_sequence.value_bytes()
 	f.btree.replace_value(value_object, new_value)!
 	f.rollback_needs_pages = true
-	f.sequence_values['${value_object.key.bytestr()}:${value_object.tid}'] = PageObject{
-		...value_object
-		value: new_value
-	}
+	f.set_sequence_value(value_object, new_value)
 
 	return next_sequence.current_value
 }
@@ -1241,7 +1640,11 @@ fn (mut f Storage) identity_sequence(table Table) !Sequence {
 	}
 	value_object := f.identity_value_object(table.id)!
 
-	return (column.identity or { &IdentityColumn{} }).sequence.with_value(value_object.value)
+	// A local, because -autofree does not free a value that is a receiver.
+	identity := column.identity or { IdentityColumn{} }
+	sequence := identity.sequence.with_value(value_object.value)
+
+	return sequence
 }
 
 // identity_next_value returns the next value of the identity column of a table,
@@ -1257,10 +1660,9 @@ fn (mut f Storage) identity_next_value(table Table) !i64 {
 	new_value := next_sequence.value_bytes()
 	f.btree.replace_value(value_object, new_value)!
 	f.rollback_needs_pages = true
-	f.sequence_values['${value_object.key.bytestr()}:${value_object.tid}'] = PageObject{
-		...value_object
-		value: new_value
-	}
+	// As for sequence_next_value, only the value that vsql issued stays after
+	// the statement ends (see set_sequence_value).
+	f.set_sequence_value(value_object, new_value)
 
 	return next_sequence.current_value
 }
@@ -1274,7 +1676,12 @@ fn (mut f Storage) update_identity(table_id u64, sequence Sequence) ! {
 		f.end_isolation()
 	}
 
-	f.btree.update(new_page_object(identity_key(table_id), f.transaction_id, 0, sequence.value_bytes()))!
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	key := identity_key(table_id)
+	value := sequence.value_bytes()
+	object := new_page_object(key, f.transaction_id, 0, value)
+	f.btree.update(object)!
 }
 
 // delete_identity expires the current value of the sequence of the identity
@@ -1299,26 +1706,34 @@ fn (mut f Storage) delete_table(table_name string, tid u64) ! {
 		f.end_isolation()
 	}
 
-	f.check_concurrent_rows(f.table(table_name))!
-	f.check_concurrent_references(f.table(table_name))!
+	// One table (a copy), because -autofree does not free a call result that is
+	// an argument, a receiver or a field read.
+	table := f.table(table_name)
+	f.check_concurrent_rows(table)!
+	f.check_concurrent_references(table)!
 
-	table_id := f.table(table_name).id
-	for index in f.table_indexes(table_id)! {
+	table_id := table.id
+	// A local, because -autofree does not free the array of a for-in over a call.
+	table_indexes := f.table_indexes(table_id)!
+	for index in table_indexes {
 		f.delete_index(index)!
 	}
 	f.btree.expire(table_object_key(table_id), tid, f.transaction_id)!
-	if _ := f.table(table_name).identity_column() {
+	if table.columns.any(it.identity != none) {
 		f.delete_identity(table_id)!
 	}
 	f.delete_statistics(table_id)!
 
 	// vsql expires the rows like a DELETE, so it removes them when the
-	// transaction ends.
-	for object in f.read_objects(row_key_prefix(table_id), row_key_prefix(table_id + 1))! {
+	// transaction ends. Locals, because -autofree does not free the array of a
+	// for-in over a call.
+	rows := f.read_objects(row_key_prefix(table_id), row_key_prefix(table_id + 1))!
+	for object in rows {
 		f.btree.expire(object.key, object.tid, f.transaction_id)!
 	}
-	for object in f.read_objects(large_value_key(table_id, 0, 0), large_value_key(table_id + 1,
-		0, 0))! {
+	large_values := f.read_objects(large_value_key(table_id, 0, 0), large_value_key(table_id + 1,
+		0, 0))!
+	for object in large_values {
 		f.btree.expire(object.key, object.tid, f.transaction_id)!
 	}
 
@@ -1357,11 +1772,18 @@ fn (mut f Storage) delete_row(table_name string, mut row Row) ! {
 		f.end_isolation()
 	}
 
-	f.check_concurrent_definition(f.table(table_name))!
-	f.check_concurrent_references(f.table(table_name))!
-	page_number := f.btree.expire(row.object_key(f.table(table_name))!, row.tid, f.transaction_id)!
-	f.delete_index_entries(f.table(table_name), row)!
-	f.expire_large_values(row, map[u64]bool{})!
+	// One table, because -autofree does not free a call result that is an
+	// argument of a call that returns an error.
+	table := f.table(table_name)
+	f.check_concurrent_definition(table)!
+	f.check_concurrent_references(table)!
+	// Locals, because -autofree does not free a call result or a map literal
+	// that is an argument of a call that returns an error.
+	key := row.object_key(table)!
+	page_number := f.btree.expire(key, row.tid, f.transaction_id)!
+	f.delete_index_entries(table, row)!
+	kept := map[u64]bool{}
+	f.expire_large_values(row, kept)!
 
 	// A negative page_number shows that the object does not exist. This is not
 	// possible, because vsql calls delete_row only for a row that exists. But
@@ -1382,7 +1804,11 @@ fn (mut f Storage) write_row(mut r Row, t Table) ! {
 	f.check_primary_key(mut r, t)!
 	f.use_json_datetimes(r, t)
 	stored := f.store_large_values(r, t, none)!
-	obj := new_page_object(r.object_key(t)!, f.transaction_id, 0, stored.bytes(t)!)
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	key := r.object_key(t)!
+	value := stored.bytes(t)!
+	obj := new_page_object(key, f.transaction_id, 0, value)
 	f.btree.add(obj)!
 	f.add_index_entries(t, r)!
 }
@@ -1391,7 +1817,7 @@ fn (mut f Storage) write_row(mut r Row, t Table) ! {
 // PRIMARY KEY. A write has an exclusive lock on the file, so the header in
 // memory is current. The commit writes the new value to the file.
 fn (mut f Storage) assign_row_id(mut r Row, t Table) {
-	if t.key_columns().len > 0 || r.id.len > 0 {
+	if t.has_key_columns() || r.id.len > 0 {
 		return
 	}
 
@@ -1417,7 +1843,10 @@ fn (mut f Storage) update_row(old Row, mut new Row, t Table) ! {
 	f.assign_row_id(mut new, t)
 	f.use_json_datetimes(new, t)
 	stored := f.store_large_values(new, t, old)!
-	f.btree.update(new_page_object(new.object_key(t)!, f.transaction_id, 0, stored.bytes(t)!))!
+	// A local, like write_row, because -autofree does not free a page object
+	// that is an argument.
+	obj := new_page_object(new.object_key(t)!, f.transaction_id, 0, stored.bytes(t)!)
+	f.btree.update(obj)!
 	f.update_index_entries(t, old, new)!
 }
 
@@ -1476,7 +1905,8 @@ fn (mut f Storage) check_concurrent_references(t Table) ! {
 			continue
 		}
 
-		referencing := new_table_from_bytes(object.key, object.value, object.tid, t.name.catalog_name)!
+		referencing := new_table_from_bytes(object.key, object.value, object.tid, t.name.catalog_name,
+			f.table_definition_boxes())!
 		for key in referencing.foreign_keys {
 			if key.referenced_table.storage_id() == t.name.storage_id() {
 				return sqlstate_40001('avoiding concurrent write on referencing table definition')
@@ -1511,18 +1941,7 @@ fn (mut f Storage) check_concurrent_name(kind u8, name Identifier) ! {
 			continue
 		}
 
-		stmt := parse_definition(object.value)!
-		mut other := Identifier{}
-		if stmt is TableDefinition {
-			other = stmt.table_name
-		} else if stmt is ViewDefinition {
-			other = stmt.table_name
-		} else if stmt is CreateIndexStatement {
-			other = Identifier{
-				schema_name: stmt.table_name.schema_name
-				entity_name: stmt.index_name.entity_name
-			}
-		}
+		other := definition_name(object.value)!
 		if other.schema_name == name.schema_name && other.entity_name == name.entity_name {
 			kind_name := match kind {
 				`T` { 'table' }
@@ -1534,6 +1953,27 @@ fn (mut f Storage) check_concurrent_name(kind u8, name Identifier) ! {
 	}
 	if err := iter.err {
 		return err
+	}
+}
+
+// definition_name is the name of the table, view or index of a definition. It
+// frees the nodes of the definition.
+fn definition_name(data []u8) !Identifier {
+	boxes := unsafe { new_ast_boxes() }
+	defer {
+		free_ast_boxes(boxes)
+	}
+	stmt := parse_definition_boxes(data, boxes)!
+	if stmt is TableDefinition {
+		return own_value(stmt.table_name)
+	}
+	if stmt is ViewDefinition {
+		return own_value(stmt.table_name)
+	}
+	index := stmt as CreateIndexStatement
+	return Identifier{
+		schema_name: index.table_name.schema_name
+		entity_name: index.index_name.entity_name
 	}
 }
 
@@ -1614,7 +2054,7 @@ fn (mut f Storage) count_rows(table_name Identifier) !int {
 // is in an isolation block until vsql calls finish.
 struct RowScanner {
 	table Table
-	ids   []string
+	ids   &RowKeys
 	// needed tells if vsql reads each column. If it is empty, vsql reads all of
 	// them (see new_row_from_bytes_needed).
 	needed []bool
@@ -1630,15 +2070,18 @@ mut:
 // rows are in the reverse order of the PRIMARY KEY.
 fn (mut f Storage) scan_rows(table_name Identifier, needed []bool, reverse bool) !RowScanner {
 	f.isolation_start()!
-	table := f.table(table_name.storage_id())
+	table := f.table_named(table_name)
+	// Locals, because -autofree does not free a call result that is an
+	// argument. The iterator has copies.
+	min := row_key_prefix(table.id)
+	max := row_key_prefix(table.id + 1)
 
 	return RowScanner{
 		table:   table
-		ids:     table.column_ids()
+		ids:     table.column_keys()
 		needed:  needed
 		storage: unsafe { &f }
-		iter:    f.btree.new_scan_iterator(row_key_prefix(table.id), row_key_prefix(table.id + 1),
-			reverse)
+		iter:    f.btree.new_scan_iterator(min, max, reverse)
 	}
 }
 
@@ -1652,7 +2095,8 @@ fn (mut s RowScanner) next_rows(limit int) ![]Row {
 		if s.storage.is_visible(object.tid, object.xid) {
 			mut row := new_row_from_bytes_needed(s.table, s.ids, s.needed, object.value,
 				object.tid)
-			rows << s.storage.resolve_row_unloaded(mut row, s.unloaded)!
+			s.storage.resolve_row_unloaded(mut row, s.unloaded)!
+			rows << row
 		}
 	}
 	if err := s.iter.err {
@@ -1691,14 +2135,7 @@ fn (f &Storage) may_have_concurrent_writes() bool {
 }
 
 fn (mut f Storage) read_objects(start []u8, end []u8) ![]PageObject {
-	return f.read_objects_with(mut f.btree.new_range_iterator(start, end))
-}
-
-// read_objects_with is read_objects with an iterator. With a peek iterator
-// (see Btree.new_peek_iterator), the key and value of each object are part of
-// a page that the B-tree can change. Btree.expire can change it, because it
-// changes only the xid of an object, so the other objects do not move.
-fn (mut f Storage) read_objects_with(mut iter PageIterator) ![]PageObject {
+	mut iter := f.btree.new_range_iterator(start, end)
 	mut objs := []PageObject{}
 	for {
 		object := iter.next() or { break }
@@ -1767,9 +2204,13 @@ fn (mut f Storage) end_isolation() {
 // take_isolation_error returns (and clears) the error from end_isolation, if
 // there is one.
 fn (mut f Storage) take_isolation_error() ! {
+	// -autofree copies an error that is returned from an if-unwrap, and the
+	// error in the field then leaks (see Connection.keep).
 	if err := f.isolation_error {
 		f.isolation_error = none
-		return err
+		e := copy_error(err)
+		drop_error(err)
+		return e
 	}
 }
 
@@ -1777,6 +2218,7 @@ fn (mut f Storage) take_isolation_error() ! {
 // implicit transaction ends with the outermost block (see isolation_depth). A
 // block in an active transaction does not end the transaction.
 fn (mut f Storage) isolation_end() ! {
+	//
 	// The implicit transaction ends with the outermost isolation block. vsql
 	// decreases the depth before a step can fail, so the next statement still
 	// starts its own transaction.

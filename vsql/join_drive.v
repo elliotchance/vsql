@@ -52,12 +52,15 @@ const join_drive_sample = 64
 fn (mut o JoinOperation) execute_drive(mut drive JoinDrive) !([]Row, bool) {
 	needed := drive.limit.max_rows()!
 	mut scan := o.scan_plan or { return []Row{}, false }
-	mut outer_plan := o.plan.subplans['\$1'] or { return []Row{}, false }
+	mut outer_plan := o.subplans['\$1'] or { return []Row{}, false }
 	if needed == max_int {
 		return []Row{}, false
 	}
 
-	inner_rows := drive.order.execute(scan.execute([]Row{})!)!
+	// Locals, because -autofree does not free a call result that is an argument.
+	no_rows := []Row{}
+	scanned := scan.execute(no_rows)!
+	inner_rows := drive.order.execute(scanned)!
 	mut c := Compiler{
 		conn:           o.conn
 		params:         drive.order.params
@@ -69,9 +72,12 @@ fn (mut o JoinOperation) execute_drive(mut drive JoinDrive) !([]Row, bool) {
 		compiled << spec.expr.compile(mut c)!
 	}
 	nulls := if o.join_type == .left {
-		sort_key_values(mut o.conn, compiled, Row{
+		// A local, because -autofree does not free a struct literal that is an
+		// argument.
+		null_row := Row{
 			data: null_row_data(o.right_columns)
-		}, o.params)!
+		}
+		sort_key_values(mut o.conn, compiled, null_row, o.params)!
 	} else {
 		[]Value{}
 	}
@@ -100,14 +106,24 @@ fn (mut o JoinOperation) execute_drive(mut drive JoinDrive) !([]Row, bool) {
 		mut driven_rows := drive.lookup.read(inner_row)!
 		if drive.names.len > 0 {
 			for mut row in driven_rows {
+				mut keys := empty_row_keys
+				for name in row.data.keys.names {
+					keys = keys.with(drive.names[name] or { name })
+				}
 				row.data = RowData{
-					keys:   row.data.keys.map(drive.names[it] or { it })
+					keys:   keys
 					values: row.data.values
 				}
 			}
 		}
-		for outer_row in outer_plan.drive_rows(driven_rows)! {
-			rows << o.match_inner_rows(outer_row, [inner_row], [], mut inner_matched, mut
+		// A local, because -autofree does not free the call result of a for-in
+		// loop.
+		outer_rows := outer_plan.drive_rows(driven_rows)!
+		for outer_row in outer_rows {
+			// A local, because -autofree does not free an array literal that is an
+			// argument.
+			candidates := [inner_row]
+			rows << o.match_inner_rows(outer_row, candidates, [], mut inner_matched, mut
 				condition)!
 		}
 		if rows.len >= needed {
@@ -139,13 +155,15 @@ fn sort_key_values(mut conn Connection, compiled []BoundExpr, row Row, params ma
 fn (mut o Plan) drive_rows(rows []Row) ![]Row {
 	mut first := &o.operations[0]
 	if mut first is JoinOperation {
-		mut outer := first.plan.subplans['\$1'] or { return rows }
+		mut outer := first.subplans['\$1'] or { return rows.clone() }
 		outer_rows := outer.drive_rows(rows)!
 		mut after := []PlanOperation{}
 		return first.join_rows(outer_rows, []Row{}, mut after, max_int)
 	}
 
-	return rows
+	// A copy, because -autofree does not free the result of a function that can
+	// return its parameter.
+	return rows.clone()
 }
 
 // use_join_drive adds a JoinDrive to the join at the start of plan, if it can
@@ -159,15 +177,16 @@ fn use_join_drive(mut plan Plan, mut conn Connection) {
 	if plan.operations.len < 3 || !conn.optimization_enabled(optimization_join_drive) {
 		return
 	}
-	first := plan.operations[0]
-	second := plan.operations[1]
-	third := plan.operations[2]
+	first := unsafe { plan.operations[0] }
+	second := &plan.operations[1]
+	third := &plan.operations[2]
 	if first is JoinOperation && second is OrderOperation && third is LimitOperation {
 		if drive := join_drive(first, second, third, mut conn) {
 			plan.operations[0] = &JoinOperation{
 				...first
 				drive: drive
 			}
+			free_join_memory(first)
 		}
 	}
 }
@@ -188,6 +207,9 @@ fn use_join_drive(mut plan Plan, mut conn Connection) {
 // - The lookup of the driven table uses its PRIMARY KEY. The first column of
 //   the key must be equal to the PRIMARY KEY of the inner table. Thus, each
 //   row of the inner table has its own rows of the driven table.
+// It is manualfree, because lookup, driven and base are copies of parts of
+// join, which the caller owns.
+@[manualfree]
 fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mut conn Connection) ?JoinDrive {
 	fetch := limit.fetch or { return none }
 	lookup := join.lookup or { return none }
@@ -203,42 +225,70 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 	key_names := lookup.table.columns.map(it.name.sub_entity_name)
 	key_position := key_names.index(lookup.table.primary_key[0])
 	inner_key := inner.columns[key_position].name.id()
+	// The function is manualfree, so the defer frees its own strings. A map has
+	// its own copy of a key.
+	inner_id := inner.name.id()
+	mut inner_tables := map[string]&Table{}
+	mut is_used := false
+	defer {
+		$if autofree {
+			unsafe {
+				key_names.free()
+				inner_key.free()
+				inner_id.free()
+				free_map(&inner_tables)
+				// The fields of inner belong to the join.
+				if !is_used {
+					free(inner)
+				}
+			}
+		}
+	}
 
 	// The first sort keys use only the columns of the inner table.
-	mut inner_tables := map[string]&Table{}
-	inner_tables[inner.name.id()] = inner
+	inner_tables[inner_id] = inner
 	mut prefix := 0
-	for spec in order.order {
-		if !can_push_down_sort_keys([spec], order.params, inner_tables, order.result_columns,
-			false, mut conn)
+	for i in 0 .. order.order.len {
+		// A slice, because it has no copy to free, and the function is
+		// manualfree.
+		keys := unsafe { order.order[i..i + 1] }
+		if !can_push_down_sort_keys(keys, order.params, inner_tables, order.result_columns, false, mut
+			conn)
 		{
 			break
 		}
 		prefix++
 	}
-	for i, spec in order.order[prefix..] {
+	// A pointer to each element, because V copies the element of a for-in loop,
+	// and the function is manualfree.
+	for i in 0 .. order.order.len - prefix {
+		spec := unsafe { &order.order[prefix + i] }
 		if i >= base.primary_key.len || !is_key_sort_key(spec, order, driven, base, i, conn) {
 			return none
 		}
 	}
 
-	mut value_tables := map[string]&Table{}
-	value_tables[inner.name.id()] = inner
-	choice := best_key_operation(and_factors(join.specification), base, driven.table,
-		value_tables, none, join.params, KeyChoice{ primary_key: true }, mut conn)
-	driven_lookup := choice.operation or { return none }
-	if prefix == 0 || driven_lookup.index != none || !driven_lookup.conditions.any(it.column == 0
-		&& it.op == .equal && it.value.column_id() == inner_key) {
+	if prefix == 0 {
+		return none
+	}
+	driven_lookup := driven_key_operation(join, base, driven.table, inner_tables, mut conn) or {
+		return none
+	}
+	if driven_lookup.index != none || !driven_lookup.compares_first_column(inner_key) {
+		old_lookup := PlanOperation(driven_lookup)
+		free_operation(&old_lookup)
 		return none
 	}
 
 	mut names := map[string]string{}
 	if driven.table_is_subplan {
-		for i, column in base.columns {
-			names[column.name.id()] = driven.table.columns[i].name.id()
+		// An index, because the function does not free the copy of a column.
+		for i in 0 .. base.columns.len {
+			names[base.columns[i].name.id()] = driven.table.columns[i].name.id()
 		}
 	}
 
+	is_used = true
 	return JoinDrive{
 		order:  new_order_operation(order.order[..prefix], order.params, conn, order.columns,
 			inner_tables, order.result_columns)
@@ -255,14 +305,17 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 // the outer side of join. A join on the way to it must be an INNER or LEFT join
 // with a lookup. The TableOperation reads the stored table, or reads it in its
 // subplan with a correlation name.
+// It is manualfree, because outer, driven and base are copies of parts of
+// join, which the caller owns.
+@[manualfree]
 fn driven_table(join JoinOperation) ?(TableOperation, Table) {
-	mut outer := join.plan.subplans['\$1'] or { return none }
+	mut outer := join.subplans['\$1'] or { return none }
 	for outer.operations.len > 0 && outer.operations[0] is JoinOperation {
 		outer_join := outer.operations[0] as JoinOperation
 		if !is_drive_join(outer_join) || outer_join.lookup == none {
 			return none
 		}
-		outer = outer_join.plan.subplans['\$1'] or { return none }
+		outer = outer_join.subplans['\$1'] or { return none }
 	}
 	if outer.operations.len == 1 && outer.operations[0] is TableOperation {
 		driven := outer.operations[0] as TableOperation
@@ -281,6 +334,35 @@ fn driven_table(join JoinOperation) ?(TableOperation, Table) {
 	return none
 }
 
+// driven_key_operation is the lookup of the driven table (see join_drive), which
+// has the values of tables.
+fn driven_key_operation(join JoinOperation, base Table, driven Table, tables map[string]&Table, mut conn Connection) ?&KeyOperation {
+	// Locals, because -autofree does not free a call result that is an argument.
+	factors := and_factors(join.specification)
+	choice := best_key_operation(factors, base, driven, tables, none, join.params, KeyChoice{
+		primary_key: true
+	}, mut conn)
+	return choice.operation
+}
+
+// compares_first_column is true when a condition of the key is that its first
+// column is equal to the column with the id.
+fn (o &KeyOperation) compares_first_column(id string) bool {
+	for i in 0 .. o.conditions.len {
+		condition := unsafe { &o.conditions[i] }
+		if condition.column == 0 && condition.op == .equal {
+			// A local, because -autofree does not free a call result that is an
+			// operand.
+			value_id := condition.value.column_id()
+			if value_id == id {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 // is_key_sort_key is true when spec is the column (ASC) at position i of the
 // PRIMARY KEY of the driven table (see join_drive). base is its stored table.
 // A name of a column of the result is the column of its select list item.
@@ -295,8 +377,12 @@ fn is_key_sort_key(spec SortSpecification, order OrderOperation, driven TableOpe
 			}.column_reference() or { return false }
 		}
 	}
-	key_column := base.column(base.primary_key[i]) or { return false }
-	position := base.column_ids().index(key_column.name.id())
+	key_column := base.column(base.primary_key[i]) or { return ignored(err, false) }
+	// Locals, because -autofree does not free a call result that is a receiver
+	// or an argument.
+	keys := base.column_keys()
+	key_id := key_column.name.id()
+	position := keys.names.index(key_id)
 
 	return spec.is_asc && reference.custom_id == '' && reference.is_column_of_table(conn, driven.table)
 		&& driven.table.columns[position].name.sub_entity_name == reference.sub_entity_name

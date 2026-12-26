@@ -66,6 +66,7 @@ pub fn new_agent(default_server string, options AgentOptions) Agent {
 // direct executes a <direct SQL statement> (see Connection.direct) on the
 // current SQL-connection, or a connection statement.
 pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
+	a.free_warnings()
 	a.warnings = []IError{}
 
 	// The agent runs a connection statement itself, not on an
@@ -109,7 +110,7 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 		if stmt := parse_transaction_end(sql_stmt) {
 			if a.active_branches(conn).len > 0 {
 				result := a.end_transaction(stmt, sql_stmt, options)!
-				a.warnings = conn.warnings.clone()
+				a.copy_warnings(conn)
 				return result
 			}
 		}
@@ -128,7 +129,7 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 
 	was_active := conn.is_active()
 	result := conn.direct(sql_stmt, conn_options) or {
-		a.warnings = conn.warnings.clone()
+		a.copy_warnings(conn)
 		// An error that rolled back the branch (such as a serialization
 		// failure) rolls back the whole SQL-transaction.
 		if was_active && !conn.is_active() {
@@ -136,9 +137,17 @@ pub fn (mut a Agent) direct(sql_stmt string, options DirectOptions) !Result {
 		}
 		return err
 	}
-	a.warnings = conn.warnings.clone()
+	a.copy_warnings(conn)
 
 	return result
+}
+
+// copy_warnings replaces the warnings of the agent with copies of the warnings
+// of conn. The copies are the agent's own, because the next statement on conn
+// frees the warnings of conn (see Connection.free_warnings).
+fn (mut a Agent) copy_warnings(conn &Connection) {
+	a.free_warnings()
+	a.warnings = conn.warnings.clone()
 }
 
 // active_transaction is the characteristics of the SQL-transaction when it
@@ -167,9 +176,7 @@ fn parse_transaction_end(sql_stmt string) ?Stmt {
 		return none
 	}
 
-	stmt := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or {
-		return none
-	}
+	stmt := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or { return no_value[Stmt](err) }
 	if stmt is CommitStatement || (stmt is RollbackStatement && stmt.savepoint == '') {
 		return stmt
 	}
@@ -263,7 +270,7 @@ fn parse_connection_statement(sql_stmt string) ?Stmt {
 		return none
 	}
 
-	stmt := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or { return none }
+	stmt := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or { return no_value[Stmt](err) }
 	if stmt is ConnectStatement || stmt is SetConnectionStatement || stmt is DisconnectStatement {
 		return stmt
 	}

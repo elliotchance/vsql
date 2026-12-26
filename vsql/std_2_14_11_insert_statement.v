@@ -55,7 +55,12 @@ fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, 
 // insert inserts the rows and returns the number of rows. The write connection
 // of the caller must be open.
 fn (stmt InsertStatement) insert(mut conn Connection, params map[string]Value) !int {
-	return stmt.insert_rows(mut conn, params)!.len
+	// The rows are a local, because -autofree does not free the result of
+	// "call()!" when it reads a field of it. The count is also a local,
+	// because -autofree does not free a local that the return reads.
+	rows := stmt.insert_rows(mut conn, params)!
+	count := rows.len
+	return count
 }
 
 // insert_rows inserts the rows and returns them, with the values that it wrote
@@ -76,17 +81,23 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 			target.view.columns
 		}
 		mut columns := []Identifier{}
-		for column in view_columns {
+		// An index, because -autofree does not free the copy of a for-in loop.
+		for i in 0 .. view_columns.len {
 			columns << Identifier{
-				sub_entity_name: target.base_column(column)!
+				sub_entity_name: target.base_column(view_columns[i])!
 			}
 		}
 
-		rows := InsertStatement{
-			...stmt
-			table_name: target.table
-			columns:    columns
-		}.insert_rows(mut conn, params)!
+		// A local, because -autofree does not free a struct literal that is a
+		// receiver. It is a deep copy, and not a struct update, because the
+		// caller frees stmt, and target and columns free their own values.
+		// Each assignment frees the field that it replaces.
+		mut base_insert := own_value(stmt)
+		unsafe {
+			base_insert.table_name = target.table.clone()
+			base_insert.columns = columns.clone()
+		}
+		rows := base_insert.insert_rows(mut conn, params)!
 
 		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 8.b.ii
 		conn.check_view_option(target, rows)!
@@ -96,7 +107,7 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 
 	mut table_name := conn.resolve_table_identifier(stmt.table_name, false)!
 	mut catalog := conn.catalog_for(table_name)
-	table := catalog.storage.table(table_name.storage_id())
+	table := catalog.storage.table_named(table_name)
 
 	// Without an <insert column list>, the list is all of the columns, in the
 	// order of the table.
@@ -126,16 +137,11 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 			columns.map(ContextuallyTypedRowValueConstructorElement(ContextuallyTypedValueSpecification(DefaultSpecification{}))),
 		]
 	} else {
-		stmt.values.map(row_elements(it))
+		value_rows(stmt.values)
 	}
 	mut rows := []Row{}
-	for values in row_values {
-		conn.begin_row()
-		mut row := new_row(stmt.insert_row(mut conn, params, table, columns, values)!)
-		generated_columns.apply(mut conn, mut row)!
-		check_constraints.verify(mut conn, row)!
-		rows << row
-	}
+	stmt.make_rows(mut conn, params, table, columns, row_values, generated_columns, check_constraints, mut
+		rows)!
 
 	for mut row in rows {
 		catalog.storage.write_row(mut row, table)!
@@ -147,6 +153,58 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 9
 	if rows.len == 0 {
 		conn.add_warning(sqlstate_02000())
+	}
+
+	return rows
+}
+
+// make_rows appends to rows the new row of each of row_values, with its
+// generated columns, after it checks the constraints of the row.
+fn (stmt InsertStatement) make_rows(mut conn Connection, params map[string]Value, table Table, columns []Identifier, row_values [][]ContextuallyTypedRowValueConstructorElement, generated_columns GeneratedColumns, check_constraints CheckConstraints, mut rows []Row) ! {
+	// The capacity, so that the array never grows again (-autofree does not
+	// free the buffer that it outgrows).
+	rows.grow_cap(row_values.len)
+	for values in row_values {
+		conn.begin_row()
+		// new_row copies the values. -autofree does not free an argument that
+		// is the result of a call with "!", so they are a local.
+		values_of_row := stmt.insert_row(mut conn, params, table, columns, values)!
+		mut row := new_row(values_of_row)
+		generated_columns.apply(mut conn, mut row)!
+		check_constraints.verify(mut conn, row)!
+		rows << row
+	}
+}
+
+// value_rows is row_elements of each row of the VALUES. It is not a map of
+// row_elements, because -autofree clones each result of row_elements in the
+// map, and never frees the result.
+fn value_rows(values []ContextuallyTypedRowValueConstructor) [][]ContextuallyTypedRowValueConstructorElement {
+	mut rows := [][]ContextuallyTypedRowValueConstructorElement{cap: values.len}
+	// A pointer to each row, because -autofree does not free a copy of it
+	// (from "for x in") at the end of each iteration.
+	for i in 0 .. values.len {
+		row_value := unsafe { &values[i] }
+		match row_value {
+			// Copies, because -autofree frees the rows, and the statement owns
+			// the values.
+			[]ContextuallyTypedRowValueConstructorElement {
+				rows << row_value.clone()
+			}
+			CommonValueExpression {
+				rows << [
+					ContextuallyTypedRowValueConstructorElement(ValueExpression(own_value(row_value))),
+				]
+			}
+			BooleanValueExpression {
+				rows << [
+					ContextuallyTypedRowValueConstructorElement(ValueExpression(own_value(row_value))),
+				]
+			}
+			ContextuallyTypedValueSpecification {
+				rows << [ContextuallyTypedRowValueConstructorElement(own_value(row_value))]
+			}
+		}
 	}
 
 	return rows
@@ -177,27 +235,63 @@ fn row_elements(row_value ContextuallyTypedRowValueConstructor) []ContextuallyTy
 //
 // ISO/IEC 9075-2:2023, 7.3, <table value constructor>, Format
 fn row_value_constructors(rows []ContextuallyTypedRowValueConstructor) ![]RowValueConstructor {
-	mut constructors := []RowValueConstructor{}
+	// The check is first, because -autofree does not free the lists below
+	// when the function returns an error.
 	for row in rows {
-		match row {
-			CommonValueExpression, BooleanValueExpression {
-				constructors << RowValueConstructor(row)
-			}
-			ContextuallyTypedValueSpecification, []ContextuallyTypedRowValueConstructorElement {
-				mut exprs := []ValueExpression{}
-				for element in row_elements(row) {
-					if element is ValueExpression {
-						exprs << element
-					} else {
-						return sqlstate_42601('NULL and DEFAULT cannot be used in the VALUES of a query')
-					}
-				}
-				constructors << RowValueConstructor(ExplicitRowValueConstructor{exprs})
-			}
+		if !is_value_row(row) {
+			return sqlstate_42601('NULL and DEFAULT cannot be used in the VALUES of a query')
 		}
 	}
 
+	// The lists have room for all the items, because -autofree does not free
+	// the buffer that a list outgrows.
+	mut constructors := []RowValueConstructor{cap: rows.len}
+	for i in 0 .. rows.len {
+		constructor := row_value_constructor(rows[i])
+		constructors << constructor
+	}
+
 	return constructors
+}
+
+// row_value_constructor is row as a <row value constructor>. The row does not
+// have NULL or DEFAULT (see is_value_row). It is a function, because -autofree
+// does not free the copy of the row that a loop makes.
+fn row_value_constructor(row ContextuallyTypedRowValueConstructor) RowValueConstructor {
+	mut exprs := []ValueExpression{}
+	match row {
+		CommonValueExpression, BooleanValueExpression {
+			return RowValueConstructor(row)
+		}
+		[]ContextuallyTypedRowValueConstructorElement {
+			exprs = []ValueExpression{cap: row.len}
+			for element in row {
+				if element is ValueExpression {
+					exprs << element
+				}
+			}
+		}
+		ContextuallyTypedValueSpecification {}
+	}
+
+	return RowValueConstructor(ExplicitRowValueConstructor{exprs})
+}
+
+// is_value_row is true if each element of row is a value expression, and
+// not a NULL or DEFAULT alone (see row_value_constructors).
+fn is_value_row(row ContextuallyTypedRowValueConstructor) bool {
+	// Not row_elements, because -autofree does not free its result here.
+	if row is []ContextuallyTypedRowValueConstructorElement {
+		// An index, because -autofree copies each value of a for-in loop, and
+		// does not free the copy.
+		for i in 0 .. row.len {
+			if row[i] !is ValueExpression {
+				return false
+			}
+		}
+		return true
+	}
+	return row !is ContextuallyTypedValueSpecification
 }
 
 // query_rows returns the values for each new row from the result of a query.
@@ -206,28 +300,59 @@ fn row_value_constructors(rows []ContextuallyTypedRowValueConstructor) ![]RowVal
 // GENERATED ALWAYS identity column only with an <override clause>.
 //
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b, 15 and 16
+// It is manualfree because the connection keeps the plan (see set_last_explain).
+@[manualfree]
 fn (stmt InsertStatement) query_rows(mut conn Connection, params map[string]Value, table Table, columns []Identifier, query QueryExpression) ![][]ContextuallyTypedRowValueConstructorElement {
 	mut plan := create_plan(query, params, mut conn)!
 	conn.set_last_explain(plan)
+	// A separate function, because V moves the plan to the heap (and never
+	// frees it) when the rows of the plan are in the same function.
+	return stmt.plan_rows(mut plan, table, columns)
+}
+
+// plan_rows is the rest of query_rows. It is manualfree, so it frees the
+// columns and rows of the query.
+@[manualfree]
+fn (stmt InsertStatement) plan_rows(mut plan Plan, table Table, columns []Identifier) ![][]ContextuallyTypedRowValueConstructorElement {
+	// The function is manualfree, so it frees the columns and rows of the
+	// query. It reads the columns of the table by reference, and not as
+	// copies.
 	query_columns := plan.columns()
+	defer {
+		$if autofree {
+			drop_columns(&query_columns)
+		}
+	}
 	check_insert_degree(columns.len, query_columns.len)!
 
-	for i, column in columns {
-		table_column := table.column(column.sub_entity_name)!
+	// The field, not a local, because a local is a copy that the manualfree
+	// function would have to free.
+	for i in 0 .. columns.len {
+		table_column := table.column_ref(columns[i].sub_entity_name)!
 		if identity := table_column.identity {
 			if identity.always && stmt.overriding == '' {
-				return sqlstate_428c9(column.sub_entity_name)
+				return sqlstate_428c9(columns[i].sub_entity_name)
 			}
 		}
 
 		check_assignable(query_columns[i].typ, table_column.typ)!
 	}
 
-	mut rows := [][]ContextuallyTypedRowValueConstructorElement{}
-	for row in plan.execute([]Row{})! {
-		mut values := []ContextuallyTypedRowValueConstructorElement{}
-		for column in query_columns {
-			values << query_value(row.get_column(column)!)
+	// Indexes, because -autofree copies each row and column of a for loop and
+	// does not free the copies.
+	query_rows := plan.execute([]Row{})!
+	defer {
+		$if autofree {
+			drop_rows(&query_rows)
+		}
+	}
+	// The capacities, so that the arrays never grow (-autofree does not free
+	// the buffer that an array outgrows).
+	mut rows := [][]ContextuallyTypedRowValueConstructorElement{cap: query_rows.len}
+	for r in 0 .. query_rows.len {
+		mut values := []ContextuallyTypedRowValueConstructorElement{cap: query_columns.len}
+		for i in 0 .. query_columns.len {
+			values << query_value(query_rows[r].get_column(query_columns[i])!)
 		}
 		rows << values
 	}
@@ -293,13 +418,18 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b
 		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.e
 		// ISO/IEC 9075-2:2023, 15.11, Effect of inserting tables into base tables, General Rules, 3.a
-		mut value := values[i]
+		//
+		// The DEFAULT is not assigned to the value, because -autofree does not
+		// free the value that an assignment replaces.
+		value := values[i]
 		if identity := table_column.identity {
 			if identity.always && stmt.overriding == '' && !is_default_specification(value) {
 				return sqlstate_428c9(column.sub_entity_name)
 			}
 			if stmt.overriding == 'USER' {
-				value = ContextuallyTypedValueSpecification(DefaultSpecification{})
+				row[column.sub_entity_name] = insert_value(mut conn, params, table, table_column,
+					ContextuallyTypedValueSpecification(DefaultSpecification{}))!
+				continue
 			}
 		}
 
@@ -336,7 +466,7 @@ fn (stmt InsertStatement) check_override_clause(table Table, columns []Identifie
 	column := table.identity_column() or {
 		return sqlstate_42601('OVERRIDING ${stmt.overriding} VALUE cannot be used without an identity column')
 	}
-	identity := column.identity or { &IdentityColumn{} }
+	identity := column.identity or { IdentityColumn{} }
 	if !columns.any(it.sub_entity_name == column.name.sub_entity_name) {
 		return sqlstate_42601('OVERRIDING ${stmt.overriding} VALUE cannot be used without an identity column')
 	}
@@ -366,12 +496,15 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 	//
 	// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
 	compiled := element.compile(mut c)!
+	defer {
+		free_default_identity(&compiled)
+	}
 	check_no_aggregate(compiled.contains_agg, 'VALUES')!
 
 	raw_value := compiled.eval(mut conn, Row{}, params)!
 
 	check_store_assignment(raw_value, column.typ)!
-	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
+	value := cast(mut conn, raw_value, column.typ)!
 
 	if value.is_null && column.not_null {
 		return sqlstate_23502(table, column_name)

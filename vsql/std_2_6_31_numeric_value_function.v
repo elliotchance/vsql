@@ -1,6 +1,7 @@
 module vsql
 
 import math
+import strings
 
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>
 //
@@ -24,21 +25,23 @@ fn func_position(_ FunctionContext, args []Value) !Value {
 
 // new_position_expression is a <character position expression>, with the
 // <char length units> of USING, or ''.
+// The arguments are copies, because the caller frees a and b.
 fn new_position_expression(a CharacterValueExpression, b CharacterValueExpression, using string) RoutineInvocation {
 	return RoutineInvocation{
 		function_name: 'POSITION'
-		args:          [ValueExpression(CommonValueExpression(a)),
-			ValueExpression(CommonValueExpression(b))]
+		args:          [ValueExpression(CommonValueExpression(own_value(a))),
+			ValueExpression(CommonValueExpression(own_value(b)))]
 		using:         using
 	}
 }
 
 // new_char_length_expression is a <char length expression>, with the <char
 // length units> of USING, or ''.
+// The argument is a copy, because the caller frees e.
 fn new_char_length_expression(e CharacterValueExpression, using string) RoutineInvocation {
 	return RoutineInvocation{
 		function_name: 'CHAR_LENGTH'
-		args:          [ValueExpression(CommonValueExpression(e))]
+		args:          [ValueExpression(CommonValueExpression(own_value(e)))]
 		using:         using
 	}
 }
@@ -99,10 +102,12 @@ fn func_octet_length(_ FunctionContext, args []Value) !Value {
 fn func_upper(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	if s.is_pure_ascii() {
-		return new_varchar_value(s.to_upper_ascii())
+		text := s.to_upper_ascii()
+		return new_varchar_value(text)
 	}
 
-	return new_varchar_value(fold_normalize(s, replace_case_mappings(s, upper_case_mappings)))
+	text := fold_normalize(s, replace_case_mappings(s, upper_case_mappings))
+	return new_varchar_value(text)
 }
 
 // LOWER(CHARACTER VARYING) CHARACTER VARYING
@@ -111,10 +116,12 @@ fn func_upper(_ FunctionContext, args []Value) !Value {
 fn func_lower(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	if s.is_pure_ascii() {
-		return new_varchar_value(s.to_lower_ascii())
+		text := s.to_lower_ascii()
+		return new_varchar_value(text)
 	}
 
-	return new_varchar_value(fold_normalize(s, replace_case_mappings(s, lower_case_mappings)))
+	text := fold_normalize(s, replace_case_mappings(s, lower_case_mappings))
+	return new_varchar_value(text)
 }
 
 // fold_normalize returns the result of a fold of s. If s is in NFC, the
@@ -162,6 +169,24 @@ fn replace_case_mappings(s string, mappings []CaseMapping) string {
 	return result.string()
 }
 
+// write_case_mapping writes the mapping of c, or c if it does not have one.
+fn write_case_mapping(mut sb strings.Builder, c rune, mappings []CaseMapping) {
+	i := find_case_mapping(c, mappings)
+	if i < 0 {
+		sb.write_rune(c)
+		return
+	}
+
+	m := unsafe { &mappings[i] }
+	sb.write_rune(m.to1)
+	if m.to2 != 0 {
+		sb.write_rune(m.to2)
+	}
+	if m.to3 != 0 {
+		sb.write_rune(m.to3)
+	}
+}
+
 // find_case_mapping returns the index of the mapping for c, or -1 if c does not
 // have one. The mappings are in the order of from.
 fn find_case_mapping(c rune, mappings []CaseMapping) int {
@@ -195,7 +220,8 @@ fn func_abs_numeric(_ FunctionContext, args []Value) !Value {
 		return new_numeric_value_from_numeric(n.neg())
 	}
 
-	return args[0]
+	// A copy, because the caller frees args.
+	return args[0].clone()
 }
 
 // ABS(DECIMAL) DECIMAL
@@ -205,7 +231,8 @@ fn func_abs_decimal(_ FunctionContext, args []Value) !Value {
 		return new_decimal_value_from_numeric(n.neg())
 	}
 
-	return args[0]
+	// A copy, because the caller frees args.
+	return args[0].clone()
 }
 
 // ABS(SMALLINT) SMALLINT
@@ -308,7 +335,12 @@ fn func_mod_numeric(_ FunctionContext, args []Value) !Value {
 	value := args[0].numeric_value()
 	modulus := args[1].numeric_value()
 
-	return new_numeric_value_from_numeric(value.subtract(value.divide(modulus)!.trunc().multiply(modulus)))
+	// Locals, because -autofree does not free a call result that is an argument.
+	quotient := value.divide(modulus)!
+	whole := quotient.trunc()
+	multiple := whole.multiply(modulus)
+	remainder := value.subtract(multiple)
+	return new_numeric_value_from_numeric(remainder)
 }
 
 // MOD(SMALLINT, SMALLINT) SMALLINT
@@ -435,7 +467,12 @@ fn func_floor_numeric(_ FunctionContext, args []Value) !Value {
 	n := args[0].numeric_value()
 	t := n.trunc()
 	if n.is_negative() && !n.equals(t) {
-		return new_numeric_value_from_numeric(t.subtract(new_numeric_from_string('1')).trunc())
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		one := new_numeric_from_string('1')
+		lower := t.subtract(one)
+		floor := lower.trunc()
+		return new_numeric_value_from_numeric(floor)
 	}
 
 	return new_numeric_value_from_numeric(t)
@@ -496,7 +533,11 @@ fn func_width_bucket(_ FunctionContext, args []Value) !Value {
 		return new_numeric_value('0')
 	}
 	if !distance.less_than(width) {
-		return new_numeric_value_from_numeric(count.add(new_numeric_from_string('1')))
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		one := new_numeric_from_string('1')
+		next := count.add(one)
+		return new_numeric_value_from_numeric(next)
 	}
 
 	// The quotient is not negative, so its truncation is the same as its
@@ -592,11 +633,19 @@ fn numeric_function_type(name string, return_type Type, arg_types []Type) Type {
 	}
 }
 
+// exact_numeric_value is the exact numeric value of text, with the type typ.
+fn exact_numeric_value(text string, typ Type) Value {
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	value := new_numeric_value(text)
+	return with_numeric_type(value, typ)
+}
+
 // with_numeric_type gives an exact numeric result of a function its declared
 // type.
 fn with_numeric_type(v Value, typ Type) Value {
 	if v.is_null || (v.typ.typ != .is_numeric && v.typ.typ != .is_decimal) {
-		return v
+		return v.clone()
 	}
 
 	n := v.numeric_value()
@@ -755,11 +804,26 @@ fn (e ExtractExpression) compile(mut c Compiler) !BoundExpr {
 		new_type('INTEGER', 0, 0)
 	}
 
-	return BoundExpr{
-		...bound_expr('EXTRACT ${e.field}', return_type, [compiled], ExtractData{e.field, return_type},
-			eval_extract)
-		constant: compiled.constant
-	}.fold(mut c)
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'EXTRACT ${e.field}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	// A local and assignments, and not a struct update of the call. -autofree
+	// frees the result of the call after a struct update copies its fields.
+	mut bound := bound_expr(bound_op, return_type, literal_args, ExtractData{e.field, return_type},
+		eval_extract)
+	unsafe {
+		bound.constant = compiled.constant
+	}
+	// The check of fold, then fold_always, because -autofree does not free
+	// the receiver of fold (fold can return it).
+	if c.folds_expr(bound) {
+		return bound.fold_always(mut c)
+	}
+
+	return bound
 }
 
 struct ExtractData {
@@ -796,7 +860,7 @@ fn eval_extract(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 		}
 		'SECOND' {
 			seconds := '${t.t.second}${t.str_fractional_seconds(d.return_type.scale)}'
-			with_numeric_type(new_numeric_value(seconds), d.return_type)
+			exact_numeric_value(seconds, d.return_type)
 		}
 		'DOW' {
 			new_integer_value(iso_day_of_week(days_from_civil(t.t.year, t.t.month,
@@ -824,20 +888,23 @@ fn eval_extract(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 		'EPOCH' {
 			seconds := i64(days_from_civil(t.t.year, t.t.month, t.t.day)) * 86400 +
 				t.t.hour * 3600 + t.t.minute * 60 + t.t.second - i64(t.time_zone) * 60
-			with_numeric_type(new_numeric_value(epoch_string(seconds, t.str_fractional_seconds(d.return_type.scale))),
-				d.return_type)
+			fraction := t.str_fractional_seconds(d.return_type.scale)
+			epoch := epoch_string(seconds, fraction)
+			exact_numeric_value(epoch, d.return_type)
 		}
 		'JULIAN' {
 			day := i64(days_from_civil(t.t.year, t.t.month, t.t.day)) + julian_day_1970
 			if d.return_type.scale == 0 {
-				with_numeric_type(new_numeric_value(day.str()), d.return_type)
+				whole_day := day.str()
+				exact_numeric_value(whole_day, d.return_type)
 			} else {
 				micros := (i64(t.t.hour) * 3600 + t.t.minute * 60 + t.t.second) * 1000000 +
 					t.t.nanosecond / 1000
 				// The fraction of the day to 12 places, which is
 				// micros * 10^12 / (86400 * 10^6).
 				fraction := micros * 1000000 / 86400
-				with_numeric_type(new_numeric_value('${day}.${fraction:012}'), d.return_type)
+				date := '${day}.${fraction:012}'
+				exact_numeric_value(date, d.return_type)
 			}
 		}
 		'CENTURY' {
@@ -850,12 +917,18 @@ fn eval_extract(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 			new_integer_value((t.t.year + 999) / 1000)
 		}
 		'MILLISECONDS' {
+			// Locals, and append_string to free the old value, because
+			// -autofree does not free a slice of a temporary, or the old value
+			// of "+=".
 			micros := t.str_fractional_seconds(6)
-			mut ms := '${t.t.second * 1000 + micros[1..4].int()}'
+			millis := micros.substr(1, 4)
+			whole := t.t.second * 1000 + millis.int()
+			mut ms := '${whole}'
 			if d.return_type.scale > 0 {
-				ms += '.' + micros[4..4 + d.return_type.scale]
+				fraction := micros.substr(4, 4 + d.return_type.scale)
+				ms = append_string(ms, '.', fraction)
 			}
-			with_numeric_type(new_numeric_value(ms), d.return_type)
+			exact_numeric_value(ms, d.return_type)
 		}
 		'MICROSECONDS' {
 			new_integer_value(t.t.second * 1000000 + t.t.nanosecond / 1000)
@@ -896,11 +969,26 @@ fn (e ExtractExpression) compile_interval(mut c Compiler, compiled BoundExpr) !B
 		new_type('INTEGER', 0, 0)
 	}
 
-	return BoundExpr{
-		...bound_expr('EXTRACT INTERVAL ${e.field}', return_type, [compiled], ExtractIntervalData{q, field, return_type},
-			eval_extract_interval)
-		constant: compiled.constant
-	}.fold(mut c)
+	// A local, because -autofree does not free a string that is an
+	// argument (bound_expr copies it).
+	bound_op := 'EXTRACT INTERVAL ${e.field}'
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [compiled]
+	// A local and assignments, and not a struct update of the call. -autofree
+	// frees the result of the call after a struct update copies its fields.
+	mut bound := bound_expr(bound_op, return_type, literal_args, ExtractIntervalData{q, field, return_type},
+		eval_extract_interval)
+	unsafe {
+		bound.constant = compiled.constant
+	}
+	// The check of fold, then fold_always, because -autofree does not free
+	// the receiver of fold (fold can return it).
+	if c.folds_expr(bound) {
+		return bound.fold_always(mut c)
+	}
+
+	return bound
 }
 
 struct ExtractIntervalData {
@@ -950,10 +1038,14 @@ fn extract_interval(x i64, q IntervalQualifier, field IntervalField, return_type
 	abs := if rest < 0 { -rest } else { rest }
 	mut seconds := '${sign}${abs / second_period}'
 	if return_type.scale > 0 {
-		seconds += '.' + '${abs % second_period:06}'[..return_type.scale]
+		// Locals, and append_string to free the old value, because -autofree
+		// does not free a slice of a temporary, or the old value of "+=".
+		digits := '${abs % second_period:06}'
+		fraction := digits.substr(0, return_type.scale)
+		seconds = append_string(seconds, '.', fraction)
 	}
 
-	return with_numeric_type(new_numeric_value(seconds), return_type)
+	return exact_numeric_value(seconds, return_type)
 }
 
 // register_numeric_value_funcs registers the <numeric value function>s that
@@ -1115,36 +1207,33 @@ fn (mut p Parser) numeric_value_function() !NumericPrimary {
 			return NumericPrimary(new_char_length_expression(e, units))
 		}
 		token_octet_length {
-			args << ValueExpression(CommonValueExpression(p.character_value_expression()!))
+			// Each operand is a local, because -autofree does not free a call
+			// result that is cast.
+			operand := p.character_value_expression()!
+			args << ValueExpression(CommonValueExpression(operand))
 		}
 		token_extract {
-			field := p.extract_field()!
-			p.expect(token_from)!
-			source := p.value_expression()!
-			p.expect(token_operator_right_paren)!
-			p.flag('F052')
-			if field in ['TIMEZONE_HOUR', 'TIMEZONE_MINUTE', 'TIMEZONE'] {
-				p.flag('F411')
-			}
-			if feature := vsql_extract_fields[field] {
-				p.flag(feature)
-			}
-			return NumericPrimary(ExtractExpression{field, &source})
+			return NumericPrimary(p.extract_expression()!)
 		}
 		token_mod, token_log, token_power {
-			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+			first := p.numeric_value_expression()!
+			args << ValueExpression(CommonValueExpression(first))
 			p.expect(token_operator_comma)!
-			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+			second := p.numeric_value_expression()!
+			args << ValueExpression(CommonValueExpression(second))
 		}
 		token_width_bucket {
-			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+			first := p.numeric_value_expression()!
+			args << ValueExpression(CommonValueExpression(first))
 			for _ in 0 .. 3 {
 				p.expect(token_operator_comma)!
-				args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+				operand := p.numeric_value_expression()!
+				args << ValueExpression(CommonValueExpression(operand))
 			}
 		}
 		else {
-			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
+			operand := p.numeric_value_expression()!
+			args << ValueExpression(CommonValueExpression(operand))
 		}
 	}
 	p.expect(token_operator_right_paren)!
@@ -1303,20 +1392,20 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 		position = p.keyword()
 		p.pos++
 	}
-	pattern := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	pattern := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	mut flag := ?&CharacterValueExpression(none)
 	if p.accept(token_flag) {
-		flag = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		flag = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	}
 	p.expect(token_in)!
-	subject := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	subject := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	mut replacement := ?&CharacterValueExpression(none)
 	if name == 'TRANSLATE_REGEX' && p.accept(token_with) {
-		replacement = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		replacement = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	}
 	mut from := ?&NumericValueExpression(none)
 	if p.accept(token_from) {
-		from = new_ref(p.numeric_value_expression()!)
+		from = p.box_result(p.numeric_value_expression()!)
 	}
 	units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
 	mut occurrence := ?&NumericValueExpression(none)
@@ -1325,15 +1414,15 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 	if name == 'TRANSLATE_REGEX' && p.accept(token_occurrence) {
 		all = p.accept(token_all)
 		if !all {
-			occurrence = new_ref(p.numeric_value_expression()!)
+			occurrence = p.box_result(p.numeric_value_expression()!)
 		}
 	}
 	if name in ['POSITION_REGEX', 'SUBSTRING_REGEX'] {
 		if p.accept(token_occurrence) {
-			occurrence = new_ref(p.numeric_value_expression()!)
+			occurrence = p.box_result(p.numeric_value_expression()!)
 		}
 		if p.accept(token_group) {
-			group = new_ref(p.numeric_value_expression()!)
+			group = p.box_result(p.numeric_value_expression()!)
 		}
 	}
 	p.expect(token_operator_right_paren)!
@@ -1384,22 +1473,22 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi and 5.a.xxxvii
 fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	varchar := Type{ typ: .is_varchar }
-	pattern := c.with_type(e.pattern.compile(mut c)!, varchar)
+	pattern := c.compile_typed(e.pattern, varchar)!
 	mut flag := ValueSpecification(new_varchar_value('')).compile(mut c)!
 	mut signature := '${e.name}(${pattern.typ}'
 	if f := e.flag {
-		flag = c.with_type(f.compile(mut c)!, varchar)
+		flag = c.compile_typed(f, varchar)!
 		signature += ' FLAG ${flag.typ}'
 	}
-	subject := c.with_type(e.subject.compile(mut c)!, varchar)
+	subject := c.compile_typed(e.subject, varchar)!
 	signature += ' IN ${subject.typ}'
 	mut replacement := ValueSpecification(new_varchar_value('')).compile(mut c)!
 	if r := e.replacement {
-		replacement = c.with_type(r.compile(mut c)!, varchar)
+		replacement = c.compile_typed(r, varchar)!
 		signature += ' WITH ${replacement.typ}'
 	}
 	signature += ')'
-	mut strings := [pattern, flag, subject]
+	mut regex_args := [pattern, flag, subject]
 	if [pattern, flag, subject, replacement].any(!it.typ.typ.is_string()) {
 		return sqlstate_42883('function does not exist: ${signature}')
 	}
@@ -1407,43 +1496,43 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 3.c
 	mut from := ValueSpecification(new_integer_value(1)).compile(mut c)!
 	if f := e.from {
-		check_substring_argument(e.name, 'start position', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		typed := c.compile_typed(f, position_parameter_type)!
+		check_substring_argument(e.name, 'start position', f, typed.typ)!
 		from = f.compile(mut c)!
 	}
-	strings << from
+	regex_args << from
 	if e.name == 'OCCURRENCES_REGEX' {
-		return bound_expr(e.op(), Type{ typ: .is_integer }, strings, RegexData{
+		return bound_expr(e.op(), Type{ typ: .is_integer }, regex_args, RegexData{
 			name:   e.name
 			octets: e.using == 'OCTETS'
 		}, eval_occurrences_regex)
 	}
 
-	strings << c.regex_number(e.name, 'regex occurrence', e.occurrence, 1)!
+	regex_args << c.regex_number(e.name, 'regex occurrence', e.occurrence, 1)!
 	if e.name == 'TRANSLATE_REGEX' {
-		strings << replacement
+		regex_args << replacement
 		typ := e.translate_regex_type(subject.typ)!
 		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 12.c
 		all := if _ := e.occurrence { false } else { true }
-		return bound_expr(e.op(), typ, strings, RegexData{
+		return bound_expr(e.op(), typ, regex_args, RegexData{
 			name:   e.name
 			octets: e.using == 'OCTETS'
 			all:    all
 			typ:    typ
 		}, eval_translate_regex)
 	}
-	strings << c.regex_number(e.name, 'regex capture group', e.group, 0)!
+	regex_args << c.regex_number(e.name, 'regex capture group', e.group, 0)!
 	if e.name == 'SUBSTRING_REGEX' {
 		// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 8.f
 		typ := varying_string_type(e.name, subject.typ)!
-		return bound_expr(e.op(), typ, strings, RegexData{
+		return bound_expr(e.op(), typ, regex_args, RegexData{
 			name:   e.name
 			octets: e.using == 'OCTETS'
 			typ:    typ
 		}, eval_substring_regex)
 	}
 
-	return bound_expr(e.op(), Type{ typ: .is_integer }, strings, RegexData{
+	return bound_expr(e.op(), Type{ typ: .is_integer }, regex_args, RegexData{
 		name:   e.name
 		octets: e.using == 'OCTETS'
 		after:  e.position == 'AFTER'
@@ -1501,8 +1590,8 @@ fn is_zero_length_literal(e CharacterValueExpression) bool {
 // must be an exact numeric with scale 0. Without it, it is value.
 fn (mut c Compiler) regex_number(function_name string, name string, e ?&NumericValueExpression, value int) !BoundExpr {
 	if n := e {
-		check_substring_argument(function_name, name, n, c.with_type(n.compile(mut c)!,
-			position_parameter_type).typ)!
+		typed := c.compile_typed(n, position_parameter_type)!
+		check_substring_argument(function_name, name, n, typed.typ)!
 		return n.compile(mut c)!
 	}
 
@@ -1590,11 +1679,17 @@ fn (d &RegexData) operands(mut conn Connection, e &BoundExpr, data Row, params m
 		}
 	}
 
+	// Locals, because -autofree does not free a call result that is an argument.
+	pattern_text := pattern.string_value()
+	flag_text := flag.string_value()
+	// Before the struct, because -autofree does not free the fields of a struct
+	// when a later field fails.
+	regex := parse_regex_operands(pattern_text, flag_text)!
 	return RegexOperands{
 		chars:   chars
 		start:   start
 		offsets: offsets
-		regex:   parse_regex_operands(pattern.string_value(), flag.string_value())!
+		regex:   regex
 	}
 }
 
@@ -1639,12 +1734,29 @@ fn (o RegexOperands) match_group(occurrence i64, group int) ?(int, int) {
 //
 // ISO/IEC 9075-2:2023, 9.28, General Rules, 4 and 5
 fn parse_regex_operands(pattern string, flag string) !XqueryRegex {
-	flags := parse_xquery_flags(flag) or {
-		parse_xquery_regex(pattern, XqueryFlags{}) or { return sqlstate_2201s(err.msg()) }
-		return sqlstate_2201t(err.msg())
-	}
+	flags := parse_xquery_flags(flag) or { return regex_operands_error(pattern, err) }
 
-	return parse_xquery_regex(pattern, flags) or { sqlstate_2201s(err.msg()) }
+	return parse_xquery_regex(pattern, flags) or { regex_error(err, false) }
+}
+
+// regex_operands_error is the error for a flag that is not valid (flag_error),
+// or for the pattern if that is also not valid.
+fn regex_operands_error(pattern string, flag_error IError) IError {
+	parse_xquery_regex(pattern, XqueryFlags{}) or {
+		unsafe { free_error(flag_error) }
+		return regex_error(err, false)
+	}
+	return regex_error(flag_error, true)
+}
+
+// regex_error is the error for an XQuery flag (2201T) or pattern (2201S) that is
+// not valid, with the message of err. It frees err, because V never frees an
+// error (https://github.com/vlang/v/issues/33843).
+fn regex_error(err IError, is_flag bool) IError {
+	message := err.msg()
+	result := if is_flag { sqlstate_2201t(message) } else { sqlstate_2201s(message) }
+	drop_error(err)
+	return result
 }
 
 // OCCURRENCES_REGEX(pattern IN subject) INTEGER is the number of matches of the
@@ -1698,4 +1810,28 @@ fn eval_position_regex(mut conn Connection, e &BoundExpr, data Row, params map[s
 	}
 
 	return new_integer_value(if d.after { position + length } else { position })
+}
+
+// extract_field_names are the names of the fields that only vsql has (see
+// extract_field). The function returns an element itself, which lives as long
+// as the program.
+const extract_field_names = vsql_extract_fields.keys()
+
+// extract_expression is the rest of an EXTRACT, after "EXTRACT(". It is a
+// function, because -autofree does not free the locals of a match branch when
+// the branch returns an error (vlang/v#34168). The source is in a box of the
+// parser, so that vsql frees it with the statement.
+fn (mut p Parser) extract_expression() !ExtractExpression {
+	field := p.extract_field()!
+	p.expect(token_from)!
+	source := p.value_expression()!
+	p.expect(token_operator_right_paren)!
+	p.flag('F052')
+	if field == 'TIMEZONE_HOUR' || field == 'TIMEZONE_MINUTE' || field == 'TIMEZONE' {
+		p.flag('F411')
+	}
+	if feature := vsql_extract_fields[field] {
+		p.flag(feature)
+	}
+	return ExtractExpression{field, p.box(source)}
 }

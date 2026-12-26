@@ -6,18 +6,20 @@
 module vsql
 
 // A Column is a column of a Table, or a column of a Result.
-struct Column {
+struct Column implements IClone {
 pub:
 	// name is the full name of the column, with its table. For only the name
 	// of the column, use name.sub_entity_name.
 	name Identifier
 	// typ is the type of the column, with its size or precision.
 	typ Type
+pub mut:
 	// not_null is true if the column has ``NOT NULL``. For a column of a
 	// Result, it is true when the value of the column cannot be NULL. vsql
 	// knows this only for a column reference that is NOT NULL. The column must
 	// also not be on the side of an outer join that can have NULLs.
 	not_null bool
+pub:
 	// default_value is the ``DEFAULT`` of the column, if there is one. A column
 	// without a default has a default of ``NULL``.
 	default_value ?&DefaultOption
@@ -28,8 +30,9 @@ pub:
 	// ISO/IEC 9075-11:2006, 6.20, COLUMNS base table, Description, 7.c
 	default_text string
 	// identity is set when the column is the identity column of the table (see
-	// Table.identity_column).
-	identity ?&IdentityColumn
+	// Table.identity_column). It is a value, so that each copy of the column
+	// owns and frees its own copy. The pointer that it was never got freed.
+	identity ?IdentityColumn
 	// generated is set when the column is a generated column, whose value is
 	// always the result of its generation expression.
 	generated ?&GenerationClause
@@ -61,6 +64,25 @@ pub:
 	key_type int
 }
 
+// without_identity is a copy of c that is not an identity column. It is not an
+// assignment of none, because -autofree does not free the value that an
+// assignment to an option field replaces.
+fn (c Column) without_identity() Column {
+	return Column{
+		name:           c.name
+		typ:            c.typ
+		not_null:       c.not_null
+		default_value:  c.default_value
+		default_text:   c.default_text
+		generated:      c.generated
+		unnamed:        c.unnamed
+		from_aggregate: c.from_aggregate
+		recursive:      c.recursive
+		features:       c.features
+		key_type:       c.key_type
+	}
+}
+
 // is_generated_always is true if a statement cannot set the column to a value
 // other than DEFAULT. This is true for a generated column, and for an identity
 // column that is GENERATED ALWAYS.
@@ -87,10 +109,7 @@ pub fn (c Column) str() string {
 	// custom_id (see new_expr_operation). The custom_id is not part of its
 	// name.
 	name := if c.name.custom_id != '' && c.name.sub_entity_name != '' {
-		Identifier{
-			...c.name
-			custom_id: ''
-		}.str()
+		c.name.column_str()
 	} else {
 		c.name.str()
 	}
@@ -104,6 +123,16 @@ pub fn (c Column) str() string {
 
 type Columns = []Column
 
+// types are the types of the columns. It is a loop, because -autofree does not
+// free the result of map (https://github.com/vlang/v/issues/33831).
+fn (c Columns) types() []Type {
+	mut types := []Type{cap: c.len}
+	for i in 0 .. c.len {
+		types << c[i].typ
+	}
+	return types
+}
+
 fn (c Columns) str() string {
 	mut s := []string{}
 	for col in c {
@@ -114,7 +143,7 @@ fn (c Columns) str() string {
 }
 
 // A Table is the definition of a table, see CatalogConnection.schema_tables.
-pub struct Table {
+pub struct Table implements IClone {
 mut:
 	// The tid is the transaction ID that created this table.
 	tid u64
@@ -162,9 +191,10 @@ pub mut:
 
 // column_names returns the names of the columns, in order.
 pub fn (t Table) column_names() []string {
-	mut names := []string{}
-	for col in t.columns {
-		names << col.name.sub_entity_name
+	// An index, because -autofree copies each value of a for loop.
+	mut names := []string{cap: t.columns.len}
+	for i in 0 .. t.columns.len {
+		names << t.columns[i].name.sub_entity_name
 	}
 
 	return names
@@ -176,6 +206,56 @@ fn (t Table) identity_column() ?Column {
 	for col in t.columns {
 		if _ := col.identity {
 			return col
+		}
+	}
+
+	return none
+}
+
+// has_identity_column reports whether a column is an identity column. It takes
+// the columns, and not a Table. Thus, a function that builds the columns does
+// not have to make a Table to call it.
+fn has_identity_column(columns []Column) bool {
+	for i in 0 .. columns.len {
+		if _ := columns[i].identity {
+			return true
+		}
+	}
+	return false
+}
+
+// column_ref is column, but it returns a reference to the column of the
+// table, and not a copy.
+fn (t &Table) column_ref(name string) !&Column {
+	for i in 0 .. t.columns.len {
+		if name == t.columns[i].name.sub_entity_name {
+			return unsafe { &t.columns[i] }
+		}
+	}
+
+	return sqlstate_42703(t.name, name) // column does not exist
+}
+
+// has_column is true if the table has a column with the name.
+fn (t Table) has_column(name string) bool {
+	for i in 0 .. t.columns.len {
+		if name == t.columns[i].name.sub_entity_name {
+			return true
+		}
+	}
+
+	return false
+}
+
+// find_column finds a column by name. It is for a check, where the error of
+// column would not be used, because -autofree does not free an error
+// (https://github.com/vlang/v/issues/33843).
+fn (t Table) find_column(name string) ?Column {
+	// The columns are looked at by index so that only the one returned is
+	// copied.
+	for i in 0 .. t.columns.len {
+		if name == t.columns[i].name.sub_entity_name {
+			return t.columns[i]
 		}
 	}
 
@@ -210,41 +290,80 @@ pub fn (t Table) column(name string) !Column {
 // A constraint has a CONSTRAINT clause only when its name is not the default
 // name (see constraint_name_definition).
 fn (t Table) bytes() []u8 {
+	// Locals and indexes, because -autofree does not free a call result that is
+	// an argument or a part of a chain. It also copies each value of a for
+	// loop.
 	mut elements := []string{}
-	for i, col in t.columns {
-		mut element := '${delimit_identifier(col.name.sub_entity_name)} ${col.typ}'
+	for i in 0 .. t.columns.len {
+		col := t.columns[i]
+		name := delimit_identifier(col.name.sub_entity_name)
+		typ := col.typ.str()
+		// The element grows with "x = '${x}y'", and not "x += 'y'", because
+		// -autofree does not free the old string of +=
+		// (https://github.com/vlang/v/issues/33541). The parts are locals,
+		// because -autofree does not free a str() in an interpolation.
+		mut element := '${name} ${typ}'
 		if col.default_value != none {
-			element += ' DEFAULT ${escape_definition_strings(col.default_text)}'
+			default_text := escape_definition_strings(col.default_text)
+			element = '${element} DEFAULT ${default_text}'
 		}
 		if identity := col.identity {
-			element += ' ${*identity}'
+			identity_text := identity.str()
+			element = '${element} ${identity_text}'
 		}
 		if generated := col.generated {
-			element += ' ${*generated}'
+			generated_text := (*generated).str()
+			element = '${element} ${generated_text}'
 		}
 		if t.has_not_null(col) {
-			element += ' ${constraint_name_definition(t.not_null_names[col.name.sub_entity_name], constraint_name(t, 'NOT_NULL', i))}NOT NULL${t.deferrable_not_nulls[col.name.sub_entity_name]}'
+			default_name := constraint_name(t, 'NOT_NULL', i)
+			not_null_name := t.not_null_names[col.name.sub_entity_name]
+			definition := constraint_name_definition(not_null_name, default_name)
+			characteristics := t.deferrable_not_nulls[col.name.sub_entity_name]
+			characteristics_text := characteristics.str()
+			element = '${element} ${definition}NOT NULL${characteristics_text}'
 		}
 		elements << '  ${element}'
 	}
 
 	if t.primary_key.len > 0 {
-		elements << '  ${constraint_name_definition(t.primary_key_name, constraint_name(t, 'PRIMARY_KEY', 0))}PRIMARY KEY (${t.primary_key.map(delimit_identifier(it)).join(', ')})${t.primary_key_characteristics}'
+		default_name := constraint_name(t, 'PRIMARY_KEY', 0)
+		definition := constraint_name_definition(t.primary_key_name, default_name)
+		mut key_columns := []string{cap: t.primary_key.len}
+		for i in 0 .. t.primary_key.len {
+			key_column := delimit_identifier(t.primary_key[i])
+			key_columns << key_column
+		}
+		joined := key_columns.join(', ')
+		characteristics := t.primary_key_characteristics.str()
+		elements << '  ${definition}PRIMARY KEY (${joined})${characteristics}'
 	}
 
-	for i, constraint in t.unique_constraints {
-		elements << '  ${constraint_name_definition(constraint.name, constraint_name(t, 'UNIQUE', i))}${constraint}'
+	for i in 0 .. t.unique_constraints.len {
+		default_name := constraint_name(t, 'UNIQUE', i)
+		definition := constraint_name_definition(t.unique_constraints[i].name, default_name)
+		constraint := t.unique_constraints[i].str()
+		elements << '  ${definition}${constraint}'
 	}
 
-	for i, key in t.foreign_keys {
-		elements << '  ${constraint_name_definition(key.name, constraint_name(t, 'FOREIGN_KEY', i))}${key}'
+	for i in 0 .. t.foreign_keys.len {
+		default_name := constraint_name(t, 'FOREIGN_KEY', i)
+		definition := constraint_name_definition(t.foreign_keys[i].name, default_name)
+		constraint := t.foreign_keys[i].str()
+		elements << '  ${definition}${constraint}'
 	}
 
-	for i, constraint in t.check_constraints {
-		elements << '  ${constraint_name_definition(constraint.name.entity_name, constraint_name(t, 'CHECK', i))}${constraint}'
+	for i in 0 .. t.check_constraints.len {
+		default_name := constraint_name(t, 'CHECK', i)
+		definition := constraint_name_definition(t.check_constraints[i].name.entity_name,
+			default_name)
+		elements << '  ${definition}${t.check_constraints[i]}'
 	}
 
-	return 'CREATE TABLE ${t.name.storage_sql()} (\n${elements.join(',\n')}\n)'.bytes()
+	name := t.name.storage_sql()
+	joined := elements.join(',\n')
+	sql := 'CREATE TABLE ${name} (\n${joined}\n)'
+	return sql.bytes()
 }
 
 // constraint_name_definition is the CONSTRAINT clause (and a space) of a
@@ -339,26 +458,28 @@ fn (t Table) constraint_identifier(name string) Identifier {
 // NOT NULL constraints (in the order of the columns), the PRIMARY KEY, and then
 // each UNIQUE, FOREIGN KEY and CHECK. A constraint of a new definition that
 // does not have a name yet (see name_constraints) has an empty name.
+//
+// The names are copies, so that -autofree knows that the caller owns the
+// names (https://github.com/vlang/v/issues/35119).
 fn (t Table) constraint_names() []string {
 	mut names := []string{}
 	for column in t.columns {
 		if t.has_not_null(column) {
-			names << t.not_null_names[column.name.sub_entity_name]
+			names << t.not_null_names[column.name.sub_entity_name].clone()
 		}
 	}
 	if t.primary_key.len > 0 {
-		names << t.primary_key_name
+		names << t.primary_key_name.clone()
 	}
 	for constraint in t.unique_constraints {
-		names << constraint.name
+		names << constraint.name.clone()
 	}
 	for key in t.foreign_keys {
-		names << key.name
+		names << key.name.clone()
 	}
 	for constraint in t.check_constraints {
-		names << constraint.name.entity_name
+		names << constraint.name.entity_name.clone()
 	}
-
 	return names
 }
 
@@ -416,36 +537,32 @@ fn (mut t Table) default_constraint_names() {
 fn (mut t Table) fill_constraint_names(mut used map[string]bool, is_new bool) {
 	for i, column in t.columns {
 		if t.has_not_null(column) && t.not_null_names[column.name.sub_entity_name] == '' {
-			t.not_null_names[column.name.sub_entity_name] = t.new_constraint_name(mut used,
-				is_new, 'NOT_NULL', i)
+			// A local, because -autofree stores a copy of a method result in a
+			// map and does not free the result
+			// (https://github.com/vlang/v/issues/35053).
+			name := t.new_constraint_name(mut used, is_new, 'NOT_NULL', i)
+			t.not_null_names[column.name.sub_entity_name] = name
 		}
 	}
 	if t.primary_key.len > 0 && t.primary_key_name == '' {
 		t.primary_key_name = t.new_constraint_name(mut used, is_new, 'PRIMARY_KEY', 0)
 	}
-	for i, constraint in t.unique_constraints {
-		if constraint.name == '' {
-			t.unique_constraints[i] = UniqueConstraint{
-				...constraint
-				name: t.new_constraint_name(mut used, is_new, 'UNIQUE', i)
-			}
+	// The name in place, because V copies the element of a for-in loop. It does
+	// not free the copy of an element that already has a name.
+	for i in 0 .. t.unique_constraints.len {
+		if t.unique_constraints[i].name == '' {
+			t.unique_constraints[i].name = t.new_constraint_name(mut used, is_new, 'UNIQUE', i)
 		}
 	}
-	for i, key in t.foreign_keys {
-		if key.name == '' {
-			t.foreign_keys[i] = ForeignKey{
-				...key
-				name: t.new_constraint_name(mut used, is_new, 'FOREIGN_KEY', i)
-			}
+	for i in 0 .. t.foreign_keys.len {
+		if t.foreign_keys[i].name == '' {
+			t.foreign_keys[i].name = t.new_constraint_name(mut used, is_new, 'FOREIGN_KEY', i)
 		}
 	}
-	for i, constraint in t.check_constraints {
-		if constraint.name.entity_name == '' {
-			t.check_constraints[i] = CheckConstraintDefinition{
-				...constraint
-				name: Identifier{
-					entity_name: t.new_constraint_name(mut used, is_new, 'CHECK', i)
-				}
+	for i in 0 .. t.check_constraints.len {
+		if t.check_constraints[i].name.entity_name == '' {
+			t.check_constraints[i].name = Identifier{
+				entity_name: t.new_constraint_name(mut used, is_new, 'CHECK', i)
 			}
 		}
 	}
@@ -461,10 +578,13 @@ fn (t Table) new_constraint_name(mut used map[string]bool, is_new bool, kind str
 	}
 
 	mut n := if kind == 'NOT_NULL' { i } else { 0 }
-	for constraint_name(t, kind, n) in used {
+	// A local, because -autofree does not free a call result in the condition
+	// of a loop.
+	mut name := constraint_name(t, kind, n)
+	for (name in used) {
 		n++
+		name = constraint_name(t, kind, n)
 	}
-	name := constraint_name(t, kind, n)
 	used[name] = true
 
 	return name
@@ -556,28 +676,50 @@ fn (t Table) has_not_null(column Column) bool {
 // duplicates until vsql checks it. Thus vsql stores its rows by row ID, like a
 // table without a PRIMARY KEY, and checks it like a UNIQUE (see
 // unique_constraints_to_check).
+//
+// The result is always a new array. If it could be t.primary_key, -autofree
+// would not free it.
 fn (t Table) key_columns() []string {
-	return if t.primary_key_characteristics.is_deferrable() { []string{} } else { t.primary_key }
+	if t.primary_key_characteristics.is_deferrable() {
+		return []string{}
+	}
+	return t.primary_key.map(it.clone())
+}
+
+// has_key_columns returns true if key_columns has columns. It does not copy
+// them.
+fn (t Table) has_key_columns() bool {
+	return !t.primary_key_characteristics.is_deferrable() && t.primary_key.len > 0
 }
 
 // unique_constraints_to_check are the UNIQUE constraints of the table, after a
 // DEFERRABLE PRIMARY KEY (see key_columns), which has an index with its name
 // like a UNIQUE (see build_constraint_indexes).
+//
+// The constraints are copies of the constraints of the table, and the function
+// is manualfree, to work around https://github.com/vlang/v/issues/32932
+// (-autofree).
 fn (t Table) unique_constraints_to_check() []UniqueConstraint {
 	// When a DROP COLUMN drops the PRIMARY KEY, the characteristics stay.
+	//
+	// Each result is new, because -autofree does not free the result of a
+	// function that can return a field of its receiver. The loop pushes each
+	// constraint, because -autofree does not free the array of a clone that
+	// is pushed.
 	if t.primary_key.len == 0 || !t.primary_key_characteristics.is_deferrable() {
-		return t.unique_constraints
+		return t.unique_constraints.clone()
 	}
 
-	mut constraints := [
-		UniqueConstraint{
-			name:            t.primary_key_name
-			columns:         t.primary_key
-			characteristics: t.primary_key_characteristics
-			is_primary_key:  true
-		},
-	]
-	constraints << t.unique_constraints
+	mut constraints := []UniqueConstraint{cap: t.unique_constraints.len + 1}
+	constraints << UniqueConstraint{
+		name:            t.primary_key_name
+		columns:         t.primary_key
+		characteristics: t.primary_key_characteristics
+		is_primary_key:  true
+	}
+	for i in 0 .. t.unique_constraints.len {
+		constraints << t.unique_constraints[i]
+	}
 
 	return constraints
 }
@@ -611,8 +753,8 @@ fn row_key_prefix(table_id u64) []u8 {
 	return key.bytes()
 }
 
-fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string) !Table {
-	stmt := parse_definition(data)!
+fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string, boxes &AstBoxes) !Table {
+	stmt := parse_definition_boxes(data, boxes)!
 	if stmt is TableDefinition {
 		mut table := stmt.table(Identifier{
 			catalog_name: catalog_name
@@ -633,7 +775,11 @@ fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string) !Tabl
 // str returns the CREATE TABLE statement, with the semicolon at the end. It is
 // the same as the definition that is stored in the file.
 pub fn (t Table) str() string {
-	return t.bytes().bytestr() + ';'
+	// Locals, because -autofree does not free a call result that is the
+	// receiver of a call.
+	data := t.bytes()
+	text := data.bytestr()
+	return text + ';'
 }
 
 // A TableOperation reads all of the rows of a table, or of a subplan (such as
@@ -646,7 +792,10 @@ struct TableOperation {
 	table            Table
 	params           map[string]Value
 mut:
-	conn     &Connection
+	conn &Connection
+	// subplans has the plan that the rows come from (by the id of table_name),
+	// when table_is_subplan is true. The operation borrows it from the
+	// subplans of its plan.
 	subplans map[string]&Plan
 	// needed tells if vsql reads each column of the table. If it is empty, the
 	// plan finds the columns (see Plan.needed_columns). A join sets it for the
@@ -681,7 +830,10 @@ fn (o TableOperation) str() string {
 // (not the table names), so the EXPLAIN output is shorter.
 fn (o TableOperation) pretty_columns() Columns {
 	mut cols := []Column{}
-	for c in o.columns() {
+	// A local, because -autofree does not free a call result that is the
+	// array of a for-in loop.
+	columns := o.columns()
+	for c in columns {
 		cols << Column{
 			name:     Identifier{
 				sub_entity_name: c.name.sub_entity_name
@@ -706,17 +858,28 @@ fn (o TableOperation) columns() Columns {
 //
 // ISO/IEC 9075-2:2023, 4.15 (Columns, fields, and attributes)
 fn (t Table) result_columns() []Column {
-	mut columns := []Column{}
-	for column in t.columns {
+	// The capacity, so that the array never grows (-autofree does not free
+	// the buffer that it outgrows).
+	mut columns := []Column{cap: t.columns.len}
+	for i in 0 .. t.columns.len {
 		columns << Column{
-			...column
-			not_null: is_known_not_nullable(t, column)
+			...t.columns[i]
+			not_null: is_known_not_nullable(t, t.columns[i])
 		}
 	}
 
 	return columns
 }
 
+// It is manualfree because the rows share keys (see RowData), and -autofree
+// frees them when vsql replaces keys.
+// subplan_column_key is the key in a row of a table operation of the column
+// name of its subplan (see TableOperation.execute).
+fn subplan_column_key(names map[string]string, table_name Identifier, name string) string {
+	return if key := names[name] { key.clone() } else { '${table_name.id()}.${name}' }
+}
+
+@[manualfree]
 fn (mut o TableOperation) execute(_ []Row) ![]Row {
 	mut rows := []Row{}
 
@@ -734,39 +897,91 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 		// view when it was created (see Correlation.degree). Their key is empty,
 		// and vsql removes them.
 		mut names := map[string]string{}
-		subplan_columns := subplan.columns()
-		for i, column in subplan_columns {
+		// A defer, so that the map is also freed when the subplan fails.
+		defer {
+			unsafe { drop_string_map(&names) }
+		}
+		// The local variable stops -autofree from freeing each column two times
+		// (there is no small repro yet).
+		mut subplan_columns := subplan.columns()
+		defer {
+			$if autofree {
+				unsafe { subplan_columns.free() }
+			}
+		}
+		// A pointer to each element, because V copies the element of a
+		// for-in loop, and does not free the copy in a manualfree function.
+		for i in 0 .. subplan_columns.len {
+			column := unsafe { &subplan_columns[i] }
 			key := if i < o.table.columns.len { o.table.columns[i].name.id() } else { '' }
-			names[column.name.id()] = key
+			// Each value is a copy, because names owns its values (see
+			// drop_string_map).
+			names[column.name.id()] = key.clone()
 			if column.name.sub_entity_name !in names {
-				names[column.name.sub_entity_name] = key
+				names[column.name.sub_entity_name] = key.clone()
+			}
+			$if autofree {
+				unsafe { key.free() }
 			}
 		}
 
 		// vsql makes the new keys again only when the keys of a row are
-		// different from the keys of the row before it.
-		mut from_keys := []string{}
+		// different from the keys of the row before it. A pointer to each
+		// row, because V copies the element of a for-in loop, and does not
+		// free the copy in a manualfree function.
+		mut subplan_rows := subplan.execute_nested(mut o.stats)!
+		// The capacity, so that rows never grows (-autofree does not free the
+		// buffer that it outgrows).
+		rows = []Row{cap: subplan_rows.len}
+		mut from_keys := empty_row_keys
 		mut keys := []string{}
-		for row in subplan.execute_nested(mut o.stats)! {
-			if keys.len == 0 || row.data.keys != from_keys {
+		mut new_keys := empty_row_keys
+		mut kept := empty_row_keys
+		for i_row in 0 .. subplan_rows.len {
+			row := unsafe { &subplan_rows[i_row] }
+			if keys.len == 0 || !same_keys(row.data.keys, from_keys) {
 				from_keys = row.data.keys
-				keys = row.data.keys.map(names[it] or { '${o.table_name.id()}.${it}' })
+				$if autofree {
+					unsafe { keys.free() }
+				}
+				// A loop and a function, because the function is manualfree,
+				// and map copies each key and loses the original.
+				keys = []string{cap: row.data.keys.names.len}
+				for j in 0 .. row.data.keys.names.len {
+					keys << subplan_column_key(names, o.table_name, row.data.keys.names[j])
+				}
+				new_keys = row_keys(keys)
+				kept = empty_row_keys
+				for i in 0 .. keys.len {
+					if keys[i] != '' {
+						kept = kept.with(keys[i])
+					}
+				}
 			}
 
 			// A cursor needs the id, so vsql keeps it (see
 			// ExprOperation.execute).
 			if subplan_columns.len > o.table.columns.len {
-				mut kept_keys := []string{}
-				mut kept_values := []Value{}
-				for i, key in keys {
-					if key != '' {
-						kept_keys << key
-						kept_values << row.data.values[i]
+				// The capacity, so that the array never grows (-autofree does
+				// not free the buffer that it outgrows).
+				mut kept_values := []Value{cap: keys.len}
+				for i in 0 .. keys.len {
+					if keys[i] != '' {
+						kept_values << row.data.values[i].clone()
 					}
 				}
-				rows << Row{row.id, row.tid, RowData{kept_keys, kept_values}}
+				// The row owns kept_values.
+				rows << Row{row.id.clone(), row.tid, RowData{kept, kept_values}}
 			} else {
-				rows << Row{row.id, row.tid, RowData{keys, row.data.values}}
+				rows << Row{row.id.clone(), row.tid, RowData{new_keys, row.data.values.map(it.clone())}}
+			}
+		}
+		// The function is manualfree, so it frees the rows of the subplan, and
+		// its own keys and names. Each row has its own copy.
+		$if autofree {
+			unsafe {
+				subplan_rows.free()
+				keys.free()
 			}
 		}
 	} else {
@@ -777,4 +992,27 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 	}
 
 	return rows
+}
+
+// drop_values frees the values and the array, but not the value at v. owned
+// is a copy that the function owns, so -autofree frees it at the end. The copy
+// is in a struct, because -autofree does not free a copy of an array.
+fn drop_values(v &[]Value) {
+	owned := ValuesBox{unsafe { *v }}
+	_ = owned
+}
+
+// ValuesBox holds values, so that drop_values can free them.
+struct ValuesBox {
+	values []Value
+}
+
+// RowsBox holds rows, so that drop_rows can free them.
+struct RowsBox {
+	rows []Row
+}
+
+// RowBox holds a row, so that drop_row can free it.
+struct RowBox {
+	row Row
 }

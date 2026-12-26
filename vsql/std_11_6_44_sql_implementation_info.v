@@ -173,7 +173,7 @@ pub fn sql_implementation_info(server_name string, catalog &CatalogConnection) [
 		ImplementationInfo{
 			id:              11007
 			name:            'MACHINE'
-			character_value: os.uname().machine
+			character_value: uname_machine()
 			comments:        'The hardware that vsql is running on.'
 		},
 		ImplementationInfo{
@@ -199,12 +199,31 @@ pub fn sql_implementation_info(server_name string, catalog &CatalogConnection) [
 	]
 }
 
-// implementation_info_view_row is a row of the SQL_IMPLEMENTATION_INFO view.
-fn implementation_info_view_row(item ImplementationInfo) []Value {
+// implementation_info_view_row is a row of the SQL_IMPLEMENTATION_INFO view, for
+// the connection that reads it. DEFAULT TRANSACTION ISOLATION is the isolation
+// level of an SQL-transaction that does not choose one
+// (ConnectionOptions.isolation_level, or the level from SET SESSION
+// CHARACTERISTICS). Thus, the SERIALIZABLE of sql_implementation_info is only
+// the default. Its code is 1 to 4 (ISO/IEC 9075-3:2003, 7.1), in the same order
+// as IsolationLevel. SQLGetInfo reads it from the connection itself (see
+// default_isolation_level in libvsql).
+fn implementation_info_view_row(item ImplementationInfo, conn &Connection) []Value {
+	mut integer_value := item.integer_value
+	mut comments := item.comments
+	if item.id == 26 {
+		level := conn.enduring_transaction.isolation_level
+		code := int(level) + 1
+		level_name := level.str()
+		integer_value = code
+		comments = '${code}: ${level_name}.'
+	}
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	id := item.id.str()
 	return [
-		new_varchar_value(item.id.str()), // IMPLEMENTATION_INFO_ID
+		new_varchar_value(id), // IMPLEMENTATION_INFO_ID
 		new_varchar_value(item.name), // IMPLEMENTATION_INFO_NAME
-		if v := item.integer_value {
+		if v := integer_value {
 			new_integer_value(v)
 		} else {
 			new_null_value(.is_integer)
@@ -214,29 +233,14 @@ fn implementation_info_view_row(item ImplementationInfo) []Value {
 		} else {
 			new_null_value(.is_varchar)
 		}, // CHARACTER_VALUE
-		new_varchar_value(item.comments), // COMMENTS
+		new_varchar_value(comments), // COMMENTS
 	]
 }
 
-// for_connection returns the item for the connection that reads it. DEFAULT
-// TRANSACTION ISOLATION is the isolation level of an SQL-transaction that does
-// not choose one (ConnectionOptions.isolation_level, or the level from SET
-// SESSION CHARACTERISTICS). Thus, the SERIALIZABLE of sql_implementation_info
-// is only the default. Its code is 1 to 4 (ISO/IEC 9075-3:2003, 7.1), in the
-// same order as IsolationLevel. SQLGetInfo reads it from the connection
-// itself (see default_isolation_level in libvsql).
-fn (item ImplementationInfo) for_connection(conn &Connection) ImplementationInfo {
-	if item.id != 26 {
-		return item
-	}
-	level := conn.enduring_transaction.isolation_level
-	code := int(level) + 1
-
-	return ImplementationInfo{
-		...item
-		integer_value: code
-		comments:      '${code}: ${level.str()}.'
-	}
+// ImplementationInfoBox is a struct, because V does not free a local copy of an
+// array of structs.
+struct ImplementationInfoBox {
+	items []ImplementationInfo
 }
 
 // dbms_version returns the DBMS VERSION for a version (such as "v1.2.3"): two
@@ -264,4 +268,20 @@ fn release_info(s string) ?string {
 	}
 
 	return s
+}
+
+@[manualfree]
+fn uname_machine() string {
+	u := os.uname()
+	machine := u.machine.clone()
+	$if autofree {
+		unsafe {
+			u.sysname.free()
+			u.nodename.free()
+			u.release.free()
+			u.version.free()
+			u.machine.free()
+		}
+	}
+	return machine
 }

@@ -128,7 +128,9 @@ pub fn invalid_cursor(err IError) ?string {
 	return if err is SQLState24000 { err.cursor_name } else { none }
 }
 
-// msg returns the human-readable message.
+// msg returns the human-readable message. With -autofree, it returns a copy,
+// because the caller owns (and frees) the result, and vsql often keeps the
+// error, for example a warning (see own_string).
 fn (err SQLState) msg() string {
 	return err.msg
 }
@@ -1161,6 +1163,9 @@ fn sqlstate_42703_reference(name string, table Identifier, column_name string) I
 // column_of returns the column of a table, for condition_table. If the table is
 // not a table in a schema (such as a derived table), the result does not have
 // the table.
+//
+// The names are copies, because the condition lives longer than the table of
+// the caller (https://github.com/vlang/v/issues/32453).
 fn column_of(table Identifier, column_name string) Identifier {
 	if table.schema_name == '' || table.custom_id != '' {
 		return Identifier{
@@ -1892,10 +1897,14 @@ fn sqlstate_58p01(name string) IError {
 // code).
 fn io_error(err IError) IError {
 	if err.code() >= sqlstate_to_int('01000') {
-		return err
+		return move_error(err)
 	}
 
-	return sqlstate_58030(err.msg())
+	// V never frees an error (https://github.com/vlang/v/issues/33843).
+	message := err.msg()
+	e := sqlstate_58030(message)
+	unsafe { free_error(err) }
+	return e
 }
 
 // SQLStateXX000 is SQLSTATE XX000, internal error: something that cannot
@@ -1922,4 +1931,98 @@ fn sqlstate_xx001(msg string) IError {
 		code: sqlstate_to_int('XX001')
 		msg:  msg
 	}
+}
+
+// free_error frees an error that only vsql has: its message and the error. All
+// errors of vsql start with SQLState, which starts with the message (the errors
+// of error() and error_with_code() also do this). It frees only those errors,
+// which are always on the heap, and not (for example) none.
+//
+// It is public, because V never frees an error
+// (https://github.com/vlang/v/issues/33843). Thus, a program that is built
+// with -autofree can free the error of a statement with it.
+@[unsafe]
+pub fn free_error(err IError) {
+	$if autofree {
+		object := unsafe { (&C.IError(&err))._object }
+		if isnil(object) {
+			return
+		}
+		if !is_vsql_error(err) {
+			return
+		}
+		free_error_fields(err)
+		unsafe {
+			mut state := &SQLState(object)
+			state.msg.free()
+			free(object)
+		}
+	}
+}
+
+// is_vsql_error is true for the errors that free_error can free: the errors of
+// vsql (SQLState) and of error() and error_with_code() (MessageError).
+fn is_vsql_error(err IError) bool {
+	name := err.type_name()
+	return name.starts_with('SQLState') || name == 'MessageError'
+}
+
+// is_error_message is true if msg is the message of err itself, not a copy.
+fn is_error_message(err IError, msg string) bool {
+	object := unsafe { (&C.IError(&err))._object }
+	return !isnil(object) && is_vsql_error(err)
+		&& unsafe { (&SQLState(object)).msg.str == msg.str }
+}
+
+// owned_sqlstate_42601 is sqlstate_42601 for a manualfree function. It frees
+// message, which is only for this call.
+fn owned_sqlstate_42601(message string) IError {
+	e := sqlstate_42601(message)
+	unsafe { free_unfreed_string(message) }
+	return e
+}
+
+// move_error returns a copy of err and frees err. A function that returns its
+// IError parameter must use it. -autofree returns a copy of the parameter, and
+// the caller does not free the parameter.
+fn move_error(err IError) IError {
+	e := copy_error(err)
+	unsafe { free_error(err) }
+	return e
+}
+
+// copy_error is a copy of err that vsql can keep after it frees err, for
+// example a warning. With -autofree, when vsql puts err in an array, V makes a
+// deep copy (field by field, vlang/v#33065). pop() moves the copy out of the
+// array (one[0] copies it again, vlang/v#33010), and vsql frees only the array.
+// (own_copy takes the address of err. That puts err in a box on the heap, and V
+// never frees the box.)
+fn copy_error(err IError) IError {
+	$if autofree {
+		mut one := [err]
+		defer {
+			unsafe { C.array__free(&one) }
+		}
+		return one.pop()
+	} $else {
+		return err
+	}
+}
+
+// drop_error frees an error that vsql ignores (see free_error).
+fn drop_error(err IError) {
+	unsafe { free_error(err) }
+}
+
+// ignored frees an error that vsql ignores, and returns the value to use
+// instead. value must not have memory on the heap.
+fn ignored[T](err IError, value T) T {
+	drop_error(err)
+	return value
+}
+
+// no_value frees an error that vsql ignores, and returns none.
+fn no_value[T](err IError) ?T {
+	drop_error(err)
+	return none
 }

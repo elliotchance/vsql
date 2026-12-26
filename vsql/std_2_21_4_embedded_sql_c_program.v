@@ -148,7 +148,8 @@ fn character_set_words(words []string, i int) !(CharacterSetName, int) {
 fn c_character_set(text string) !(string, bool) {
 	words := text.fields()
 	if words.len < 2 || words[0].to_upper() != 'CHARACTER' || words[1].to_upper() != 'SET' {
-		return text, false
+		// A copy, because the result must not be an alias of text.
+		return text.clone(), false
 	}
 	_, n := character_set_words(words, 2)!
 
@@ -163,7 +164,7 @@ fn c_character_set(text string) !(string, bool) {
 		}
 	}
 
-	return text[i..], true
+	return text[i..].clone(), true
 }
 
 // c_character_set_end returns the position after the <character set

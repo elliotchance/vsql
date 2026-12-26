@@ -28,7 +28,10 @@ struct JoinOperation {
 	inner_table Table
 mut:
 	conn &Connection
-	plan Plan
+	// subplans are the plans of the two sides ($1 and $2), by name. The
+	// operation borrows them from the subplans of its plan, but has its own
+	// copy of the map, which -autofree frees with the operation.
+	subplans map[string]&Plan
 	// lookup reads the rows of the inner side that can match a row of the
 	// outer side. vsql uses it when the inner side is a table with an index (or
 	// PRIMARY KEY) that the join condition can use.
@@ -68,11 +71,10 @@ mut:
 // null_row_data has a NULL value for each column.
 fn null_row_data(columns Columns) RowData {
 	mut data := RowData{
-		keys:   []string{cap: columns.len}
 		values: []Value{cap: columns.len}
 	}
 	for column in columns {
-		data.keys << column.name.id()
+		data.keys = data.keys.with(column.name.id())
 		data.values << new_null_value(column.typ.typ)
 	}
 
@@ -136,7 +138,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		outer_is_right: outer_is_right
 		inner_table:    inner_table
 		conn:           conn
-		plan:           plan
+		subplans:       plan.subplans.clone()
 		lookup:         operation
 		lateral:        lateral
 		hash_keys:      if operation == none { keys } else { [] }
@@ -157,7 +159,7 @@ struct JoinLookup {
 }
 
 fn (o &JoinOperation) str() string {
-	return '${o.join_type} JOIN ON ${o.specification.pstr(map[string]Value{})} (${o.columns()})'
+	return '${o.join_type} JOIN ON ${o.specification.pstr(no_params)} (${o.columns()})'
 }
 
 // columns are the common columns (if any), then the other columns of each side.
@@ -247,11 +249,11 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 	outer, inner := if o.outer_is_right { '\$2', '\$1' } else { '\$1', '\$2' }
 	// The steps of the two sides, the lookup and the steps in after run in
 	// this step, so their time is in nested_ns (see StepStats).
-	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }
+	mut outer_plan := o.subplans[outer] or { &Plan{} }
 	outer_rows := outer_plan.execute_nested(mut o.stats)!
 	mut all_inner_rows := []Row{}
 	if o.lookup == none && !o.lateral {
-		mut inner_plan := o.plan.subplans[inner] or { &Plan{} }
+		mut inner_plan := o.subplans[inner] or { &Plan{} }
 		all_inner_rows = inner_plan.execute_nested(mut o.stats)!
 	}
 
@@ -275,10 +277,13 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 	// it, and uses the lookup.
 	mut hash_keys := unsafe { o.hash_keys }
 	mut use_lookup := o.lookup != none
+	// scanned is in the scope of the function, because all_inner_rows can
+	// borrow it, and -autofree frees it at the end of its scope.
+	mut scanned := []Row{}
 	if mut scan := o.scan_plan {
 		if use_lookup && o.scan_hash_keys.len > 0 && outer_rows.len >= join_scan_threshold {
 			scan.set_row_limit(outer_rows.len)
-			scanned := scan.execute([]Row{})!
+			scanned = scan.execute([]Row{})!
 			scan.set_row_limit(0)
 			if scanned.len < outer_rows.len {
 				all_inner_rows = unsafe { scanned }
@@ -294,17 +299,26 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 		params: o.params
 		tables: o.tables
 	}
+	// The compiled values do not keep the nodes of the coalesced columns.
+	boxes_mark := c.conn.plan_boxes.len
 	mut common := []BoundExpr{cap: o.common_columns.len}
-	for column in o.common_columns {
-		common << column.value().compile(mut c)!
+	// An index and a local, because -autofree does not free a call result
+	// that is a receiver.
+	for i in 0 .. o.common_columns.len {
+		value := o.common_columns[i].value(mut c.conn)
+		common << value.compile(mut c)!
 	}
+	c.conn.free_plan_boxes(boxes_mark)
 
 	mut rows := []Row{}
 	mut condition := []BoundExpr{cap: 1}
 	// inner_matched is only for a FULL join, which never has a lookup, so the
 	// inner rows are always all_inner_rows.
 	mut inner_matched := []bool{len: all_inner_rows.len}
-	mut hash_table := ?HashTable(none)
+	// The hash table is a local, and not an option, so that -autofree frees
+	// it.
+	mut hash_table := HashTable{}
+	mut has_hash_table := false
 	if !use_lookup && hash_keys.len > 0 {
 		// The hash table is of the side with fewer rows. The time of
 		// HASH_BUILD is in the time of this step too, as the time of a step
@@ -312,16 +326,10 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 		start := time.sys_mono_now()
 		previous := o.conn.enter_step(&o.build_stats)
 		hashed := if outer_rows.len < all_inner_rows.len {
-			// "hash_table = ... or { none }" does not work: V then returns
-			// an empty error from the query.
-			if built := o.build_outer_hash_table(hash_keys, outer_rows, all_inner_rows) {
-				hash_table = built
-			}
+			has_hash_table = o.build_outer_hash_table(mut hash_table, hash_keys, outer_rows, all_inner_rows) or { ignored(err, false) }
 			outer_rows.len
 		} else {
-			if built := o.build_hash_table(hash_keys, all_inner_rows) {
-				hash_table = built
-			}
+			has_hash_table = o.build_hash_table(mut hash_table, hash_keys, all_inner_rows) or { ignored(err, false) }
 			all_inner_rows.len
 		}
 		o.conn.leave_step(previous)
@@ -336,37 +344,50 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 		mut indexes := []int{}
 		mut inner_rows := []Row{}
 		mut hashed := false
-		if table := hash_table {
-			if table.by_outer {
-				if !table.unhashed[outer_index] {
+		if has_hash_table {
+			if hash_table.by_outer {
+				if !hash_table.unhashed[outer_index] {
 					hashed = true
-					indexes = table.per_outer[outer_index]
+					// The hash table keeps its list, so this is a copy.
+					indexes = hash_table.per_outer[outer_index].clone()
 					inner_rows = indexes.map(all_inner_rows[it])
 				}
-			} else if value := join_hash_row(mut o.conn, outer_row, table.outer, o.params) {
+			} else if value := join_hash_row(mut o.conn, outer_row, hash_table.outer, o.params) {
 				hashed = true
 				if value.ok {
 					o.conn.add_hash_probe()
-					indexes = table.rows[value.hash] or { []int{} }
+					indexes = hash_table.rows.indexes(value.hash)
 					inner_rows = indexes.map(all_inner_rows[it])
 				}
+			} else {
+				// The row is joined without the hash table. V never frees an
+				// error (https://github.com/vlang/v/issues/33843).
+				drop_error(err)
 			}
 		}
+		// all_inner_rows is passed to match_inner_rows directly. If inner_rows
+		// was set to all_inner_rows, it would be freed at the end of this loop.
+		mut all := false
 		if !hashed {
 			// A lateral right side is read again for each outer row (see
 			// inner_rows).
-			inner_rows = if use_lookup || o.lateral {
-				o.inner_rows(outer_row, all_inner_rows)!
+			if use_lookup || o.lateral {
+				inner_rows = o.inner_rows(outer_row, all_inner_rows)!
 			} else {
-				all_inner_rows
+				all = true
 			}
 		} else if inner_rows.len == 0 && o.join_type == .inner {
 			// The hash table found no inner rows, so the outer row has no
 			// joined rows.
 			continue
 		}
-		mut matches := o.match_inner_rows(outer_row, inner_rows, indexes, mut inner_matched, mut
-			condition)!
+		mut matches := if all {
+			o.match_inner_rows(outer_row, all_inner_rows, indexes, mut inner_matched, mut
+				condition)!
+		} else {
+			o.match_inner_rows(outer_row, inner_rows, indexes, mut inner_matched, mut
+				condition)!
+		}
 
 		if matches.len == 0 && o.join_type != .inner {
 			matches << Row{
@@ -374,7 +395,10 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 			}
 		}
 
-		rows << o.finish_rows(mut matches, mut after, common)!
+		// A local, because -autofree does not free a call result that is
+		// appended.
+		finished := o.finish_rows(mut matches, mut after, common)!
+		rows << finished
 	}
 
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 5.d
@@ -388,7 +412,10 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 				}
 			}
 		}
-		rows << o.finish_rows(mut unmatched, mut after, common)!
+		// A local, because -autofree does not free a call result that is
+		// appended.
+		finished := o.finish_rows(mut unmatched, mut after, common)!
+		rows << finished
 	}
 
 	return rows
@@ -401,28 +428,46 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 		return rows
 	}
 
-	for i, column in o.common_columns {
+	// Locals, because -autofree does not free a call result that is an
+	// argument. set makes its own copy of the value.
+	for i in 0 .. o.common_columns.len {
+		key := o.common_columns[i].column.name.id()
 		for mut row in rows {
-			row.data.set(column.column.name.id(), common[i].eval(mut o.conn, row, o.params)!)
+			value := common[i].eval(mut o.conn, row, o.params)!
+			row.data.set(key, value)
 		}
 	}
 
-	mut result := rows
+	if after.len == 0 {
+		return rows
+	}
+
+	// result starts with the rows of the first operation, and not with rows,
+	// so that -autofree frees each result that the next operation replaces.
+	// It cannot free a variable that starts as a copy of a mut parameter.
 	mut start := time.sys_mono_now()
 	first := start
-	for mut operation in after {
-		previous := o.conn.enter_step(operation.step_stats())
-		result = operation.execute(result) or {
+	mut result := []Row{}
+	for i in 0 .. after.len {
+		previous := o.conn.enter_step(after[i].step_stats())
+		result = execute_after(mut after[i], i == 0, rows, result) or {
 			o.conn.leave_step(previous)
-			operation.step_stats().add_batch(0, start)
+			after[i].step_stats().add_batch(0, start)
 			return err
 		}
 		o.conn.leave_step(previous)
-		start = operation.step_stats().add_batch(result.len, start)
+		start = after[i].step_stats().add_batch(result.len, start)
 	}
 	o.stats.nested_ns += start - first
 
 	return result
+}
+
+// execute_after executes one of the operations after a join. The first one
+// reads the rows of the join, and each other one reads the result of the
+// operation before it.
+fn execute_after(mut operation PlanOperation, is_first bool, rows []Row, result []Row) ![]Row {
+	return if is_first { operation.execute(rows)! } else { operation.execute(result)! }
 }
 
 // match_inner_rows joins outer_row with each of inner_rows, and returns the
@@ -430,9 +475,11 @@ fn (mut o JoinOperation) finish_rows(mut rows []Row, mut after []PlanOperation, 
 // matches (for a FULL join).
 fn (mut o JoinOperation) match_inner_rows(outer_row Row, inner_rows []Row, indexes []int, mut inner_matched []bool, mut condition []BoundExpr) ![]Row {
 	mut rows := []Row{}
-	for i, inner_row in inner_rows {
+	// An index, because -autofree copies each row of a for loop and does not
+	// free the copies.
+	for i in 0 .. inner_rows.len {
 		mut row := Row{
-			data: o.merger.merge(outer_row.data, inner_row.data)
+			data: o.merger.merge(outer_row.data, inner_rows[i].data)
 		}
 
 		if eval_as_bool(mut o.conn, row, o.specification, o.params, o.tables, mut condition)! {
@@ -454,7 +501,7 @@ fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row 
 		defer {
 			o.conn.lateral_rows.pop()
 		}
-		mut inner_plan := o.plan.subplans['\$2'] or { &Plan{} }
+		mut inner_plan := o.subplans['\$2'] or { &Plan{} }
 		return inner_plan.execute_nested(mut o.stats)!
 	}
 
@@ -474,8 +521,13 @@ fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row 
 	}
 
 	for mut row in rows {
+		mut keys := empty_row_keys
+		for i in 0 .. row.data.keys.names.len {
+			name := row.data.keys.names[i]
+			keys = keys.with(o.names[name] or { name })
+		}
 		row.data = RowData{
-			keys:   row.data.keys.map(o.names[it] or { it })
+			keys:   keys
 			values: row.data.values
 		}
 	}
@@ -491,15 +543,31 @@ struct CommonColumn {
 	right  Column
 }
 
-fn (c CommonColumn) value() ValueExpression {
+// CommonColumnsBox holds columns, so that drop_common_columns can free them.
+struct CommonColumnsBox {
+	columns []CommonColumn
+}
+
+// value is the coalesced column. conn owns its nodes (see plan_ref).
+@[manualfree]
+fn (c CommonColumn) value(mut conn Connection) ValueExpression {
+	left := column_derived_column(mut conn, c.left)
+	right := column_derived_column(mut conn, c.right)
+	// The function is manualfree, so it frees the names that it does not use.
+	$if autofree {
+		drop_identifier(&left.as_clause)
+		drop_identifier(&right.as_clause)
+	}
 	return ValueExpression(CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(CaseExpression(CaseExpressionCoalesce{[
-		column_derived_column(c.left).expr,
-		column_derived_column(c.right).expr,
+		left.expr,
+		right.expr,
 	]}))))))
 }
 
-fn (c CommonColumn) equality() BooleanTest {
-	primary := new_ref(BooleanPrimary(Predicate(ComparisonPredicate{RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.left.name)))), ComparisonOperator.equal, RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.right.name))))})))
+// equality is the condition that the two columns are equal. conn owns its
+// nodes (see plan_ref).
+fn (c CommonColumn) equality(mut conn Connection) BooleanTest {
+	primary := conn.plan_ref(BooleanPrimary(Predicate(ComparisonPredicate{RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(conn.plan_ref(c.left.name)))), ComparisonOperator.equal, RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(conn.plan_ref(c.right.name))))})))
 	return new_boolean_test(primary, false, none, false)
 }
 
@@ -519,11 +587,13 @@ fn new_common_columns(names []Identifier, join_type JoinType, left_columns Colum
 			return sqlstate_42601('column ${name.sub_entity_name} is specified more than once')
 		}
 		seen[name.sub_entity_name] = true
-		join_column(left_columns, name.sub_entity_name)!
-		join_column(right_columns, name.sub_entity_name)!
+		join_column_index(left_columns, name.sub_entity_name)!
+		join_column_index(right_columns, name.sub_entity_name)!
 	}
 
-	mut common_columns := []CommonColumn{}
+	// The capacity, so that the array never grows (-autofree does not free the
+	// buffer that it outgrows).
+	mut common_columns := []CommonColumn{cap: names.len}
 	for left in left_columns {
 		name := left.name.sub_entity_name
 		if name !in seen {
@@ -561,15 +631,26 @@ fn new_common_columns(names []Identifier, join_type JoinType, left_columns Colum
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 10.c
 fn join_column(columns Columns, name string) !Column {
-	matching := columns.filter(it.name.sub_entity_name == name)
-	if matching.len > 1 {
-		return sqlstate_42702(name)
+	return columns[join_column_index(columns, name)!]
+}
+
+// join_column_index is the index of the column of join_column. It does not
+// copy the columns, so it also checks a name without a copy of its column.
+fn join_column_index(columns Columns, name string) !int {
+	mut found := -1
+	for i in 0 .. columns.len {
+		if columns[i].name.sub_entity_name == name {
+			if found >= 0 {
+				return sqlstate_42702(name)
+			}
+			found = i
+		}
 	}
-	if matching.len == 0 {
+	if found < 0 {
 		return sqlstate_42703(Identifier{}, name)
 	}
 
-	return matching[0]
+	return found
 }
 
 // natural_join_columns returns the names of the columns of the left side of a
@@ -599,17 +680,20 @@ fn natural_join_columns(left_columns Columns, right_columns Columns) []Identifie
 // CROSS JOIN).
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 1.c
-fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
+fn join_equalities(mut conn Connection, common_columns []CommonColumn) BooleanValueExpression {
 	if common_columns.len == 0 {
 		// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 1.c.ii
-		return true_condition()
+		return true_condition(conn.plan_ref(true_primary()))
 	}
 
 	mut term := BooleanTerm{
-		factor: common_columns[0].equality()
+		factor: common_columns[0].equality(mut conn)
 	}
-	for common in common_columns[1..] {
-		term = new_boolean_and(new_ref(term), common.equality())
+	// An index, and not a slice. A slice of the array marks its buffer as
+	// shared, and then -autofree does not free the elements of the array (see
+	// create_join_plan).
+	for i in 1 .. common_columns.len {
+		term = new_boolean_and(conn.plan_ref(term), common_columns[i].equality(mut conn))
 	}
 
 	return BooleanValueExpression{

@@ -66,9 +66,12 @@ fn (f &Storage) resolve_collation(c Collation) !Collation {
 // resolve_type is the type with its collation found in the catalog (see
 // resolve_collation).
 fn (f &Storage) resolve_type(t Type) !Type {
+	// A local, because -autofree does not free the fields of a struct when a
+	// later field fails.
+	collation := f.resolve_collation(t.collation)!
 	return Type{
 		...t
-		collation: f.resolve_collation(t.collation)!
+		collation: collation
 	}
 }
 
@@ -82,66 +85,76 @@ struct CollateExpression {
 	collation Collation
 }
 
-fn (e &CollateExpression) pstr(params map[string]Value) string {
+fn (e CollateExpression) pstr(params map[string]Value) string {
 	return '${e.expr.pstr(params)} COLLATE ${e.collation}'
 }
 
-fn (e &CollateExpression) compile(mut c Compiler) !BoundExpr {
+fn (e CollateExpression) compile(mut c Compiler) !BoundExpr {
 	compiled := e.expr.compile(mut c)!
 	if !compiled.typ.typ.is_string() {
 		return sqlstate_42804('COLLATE needs a character string', 'CHARACTER VARYING',
 			compiled.typ.str())
 	}
 
-	return with_collation(compiled, c.conn.catalog().storage.resolve_collation(e.collation)!)
+	collation := c.conn.catalog().storage.resolve_collation(e.collation)!
+	if compiled.typ.collation == collation {
+		return compiled
+	}
+
+	return with_collation(compiled, collation)
 }
 
 // with_collation is the expression e with a different collation (and collation
 // derivation). Its values have the collation, which compare uses (see
-// runtime_collation).
+// runtime_collation). The caller checks that collation is not the collation of
+// e. It is not done here, and each field is set (no struct update of e).
+// -autofree does not free the result of a function that can return its
+// parameter. It also does not free the fields of e that a struct update
+// replaces (https://github.com/vlang/v/issues/35768).
 fn with_collation(e BoundExpr, collation Collation) BoundExpr {
-	if e.typ.collation == collation {
-		return e
-	}
-
 	return BoundExpr{
-		...e
-		eval_fn: eval_collate
-		op:      'COLLATE'
-		args:    [e]
-		data:    NoData{}
-		typ:     Type{
+		eval_fn:           eval_collate
+		op:                'COLLATE'
+		args:              [e]
+		data:              NoData{}
+		typ:               Type{
 			...e.typ
 			collation: collation
 		}
+		contains_agg:      e.contains_agg
+		null_parameter:    e.null_parameter
+		untyped_parameter: e.untyped_parameter.clone()
+		parameter:         e.parameter.clone()
+		constant:          e.constant
+		reads_box:         e.reads_box
+		is_error:          e.is_error
 	}
 }
 
 fn eval_collate(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	value := e.args[0].eval(mut conn, data, params)!
-
-	return Value{
-		...value
-		typ: Type{
-			...value.typ
-			collation: e.typ.collation
-		}
+	// Set in place, because -autofree frees value, which a struct update of
+	// it would share.
+	mut value := e.args[0].eval(mut conn, data, params)!
+	unsafe {
+		value.typ.collation = e.typ.collation
 	}
+	return value
 }
 
-// resolve_table_collations is the table with the collations of its columns
-// found in the catalog (see resolve_collation).
-fn (f &Storage) resolve_table_collations(table Table) !Table {
-	mut columns := []Column{cap: table.columns.len}
-	for column in table.columns {
-		columns << Column{
-			...column
-			typ: f.resolve_type(column.typ)!
+// resolve_column_collations is the columns with their collations found in the
+// catalog (see resolve_collation).
+fn (f &Storage) resolve_column_collations(table_columns []Column) ![]Column {
+	mut columns := []Column{cap: table_columns.len}
+	for i in 0 .. table_columns.len {
+		// Not a struct update, because -autofree does not free the copy of the
+		// type that it replaces (https://github.com/vlang/v/issues/36042). The
+		// assignment frees it.
+		typ := f.resolve_type(table_columns[i].typ)!
+		mut column := own_value(table_columns[i])
+		unsafe {
+			column.typ = typ
 		}
+		columns << column
 	}
-
-	return Table{
-		...table
-		columns: columns
-	}
+	return columns
 }

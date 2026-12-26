@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>
 //
 // This file contains a <character set specification>, which names a character
@@ -68,7 +70,8 @@ fn (c CharacterSetName) is_predefined() bool {
 // schema, such as "PUBLIC".LATIN. The parser reads it as the same name.
 fn (c CharacterSetName) type_name() string {
 	if c.is_predefined() {
-		return c.name
+		// A copy, because the caller frees the result and c.
+		return c.name.clone()
 	}
 
 	return '${delimit_identifier(c.schema)}.${c.name}'
@@ -80,7 +83,8 @@ fn type_character_set(name string) CharacterSetName {
 	if !name.starts_with('"') {
 		return CharacterSetName{
 			schema: information_schema_name
-			name:   if name == '' { utf8_character_set_name } else { name }
+			// A copy, because the caller frees the result and name.
+			name:   if name == '' { utf8_character_set_name } else { name.clone() }
 		}
 	}
 
@@ -157,7 +161,17 @@ fn check_character_set_characters(name string, s string) ! {
 	}
 	for c in s.runes() {
 		if !is_sql_character(c) {
-			return sqlstate_22021('U+${u32(c):04X} is not a character of ${information_schema_name}.${name}')
+			// Not a format in the interpolation, because -autofree does not free
+			// its text.
+			mut sb := strings.new_builder(64)
+			sb.write_string('U+')
+			write_hex4(mut sb, u32(c))
+			sb.write_string(' is not a character of ')
+			sb.write_string(information_schema_name)
+			sb.write_string('.')
+			sb.write_string(name)
+			msg := sb.str()
+			return sqlstate_22021(msg)
 		}
 	}
 }
@@ -186,14 +200,20 @@ fn (mut p Parser) character_set_specification() !CharacterSetName {
 // character_set_name_from_parts returns the <character set name> of parts, which
 // are each written as in SQL (a delimited identifier has its quotes).
 fn character_set_name_from_parts(parts []string) !CharacterSetName {
-	return new_character_set_name(character_set_name_parts(parts)!)!
+	// A local, because -autofree does not free a call result that is an
+	// argument of a call that returns an error.
+	names := character_set_name_parts(parts)!
+	return new_character_set_name(names)!
 }
 
 // character_set_name_parts are the names of the parts of a <character set
 // name>, which are each written as in SQL (a delimited identifier has its
 // quotes). The last part must be an <SQL language identifier>.
 fn character_set_name_parts(parts []string) ![]string {
-	check_sql_language_identifier(parts.last())!
+	// A local, because -autofree does not free a call result that is an
+	// argument of a call that returns an error.
+	last := parts.last()
+	check_sql_language_identifier(last)!
 	mut names := []string{}
 	for part in parts {
 		normal := split_identifier_parts(part)!

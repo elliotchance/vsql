@@ -68,22 +68,27 @@ mut:
 	// when the connection closes, see keep. Some of them refer to the
 	// connection, so if vsql did not release them, it could never free the
 	// connection.
-	kept           closure.Lifetime
-	frame_work     fn () = unsafe { nil }
-	frame_active   bool
-	frame_ran      bool
-	frame_stmt     &PreparedStmt = unsafe { nil }
-	frame_describe ?Stmt
+	kept         closure.Lifetime
+	frame_work   fn () = unsafe { nil }
+	frame_active bool
+	frame_ran    bool
+	frame_stmt   &PreparedStmt = unsafe { nil }
+	// frame_describe is a reference, because -autofree does not free the old
+	// value of an option field (a copy of the statement).
+	frame_describe ?&Stmt
 	frame_params   map[string]Value
 	frame_result   Result
-	frame_err      IError = none
+	frame_err      ?IError
 	// statement_cache has the statements that the connection parsed, by their
 	// text, see prepare.
 	statement_cache StatementCache
 	catalogs        map[string]&CatalogConnection
 	// funcs are the functions that a statement can call, by name and argument
-	// types (see register_func). open() adds the built-in functions.
-	funcs []Func
+	// types (see register_func). open() adds the built-in functions. The
+	// connection owns them, and frees them when it closes (see Func.free_heap).
+	// Each is on the heap, so that a borrow of it stays valid when vsql
+	// registers more functions.
+	funcs []&Func
 	// external_functions are the definitions of the functions that
 	// create_function registered.
 	external_functions []ExternalFunction
@@ -149,6 +154,13 @@ mut:
 	// OuterCache) that vsql calculated in the statement that executes now. vsql
 	// clears them when each statement starts.
 	outer_results map[voidptr]OuterResults
+	// subquery_plans has the plans of the subqueries that the statement in the
+	// frame (see lifetime) compiled. The closures of the statement use them
+	// until the frame ends, and then vsql frees them (see own_subquery_plan).
+	subquery_plans []&Plan
+	// unframed_subquery_plans is true when subquery_plans also has the plans
+	// that vsql makes outside of a frame (see own_unframed_subquery_plans).
+	unframed_subquery_plans bool
 	// with_results has a WithResult for each <with list element> (by its key)
 	// of the <query expression>s that vsql plans now.
 	with_results map[voidptr]&WithResult
@@ -190,7 +202,8 @@ mut:
 	// which are not columns of a query that contains it (see Subquery.plan).
 	subquery_columns map[string]bool
 	// recursive_queries are the RecursiveQuerys (by their address) whose own
-	// query vsql plans or runs now, see RecursiveQueryState.
+	// query vsql plans or runs now, see RecursiveQueryState. Only
+	// set_recursive_query sets it.
 	recursive_queries map[voidptr]RecursiveQueryState
 	// recursive_query is the RecursiveQuery of the next query expression that
 	// vsql plans, see create_query_expression_plan.
@@ -203,6 +216,14 @@ mut:
 	// ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 4
 	lateral_tables map[string]&Table
 	lateral_hidden []string
+	// plan_tables are the tables (in a map of tables, such as Compiler.tables)
+	// that the planner made for the plans that it makes now. A plan takes the
+	// tables that were made while vsql made it (see take_plan_tables).
+	plan_tables []&Table
+	// plan_boxes are the nodes of statements that the planner made for the
+	// plans that it makes now (see plan_ref). A plan takes them the same way
+	// as plan_tables.
+	plan_boxes []AstBox
 	// lateral_rows are the rows of the tables before a JSON_TABLE, while vsql
 	// reads the rows of the JSON_TABLE (see JoinOperation.lateral and
 	// lateral_row).
@@ -313,6 +334,9 @@ mut:
 	// sleep_ns is the total time that SLEEP waited on this connection, in
 	// nanoseconds (see wait_times).
 	sleep_ns u64
+	// explain_plans own the plans of set_last_explain (see
+	// free_explain_plans).
+	explain_plans []&Plan
 	// diagnostics is the diagnostics area of the last statement of this
 	// connection. vsql keeps statement_diagnostics while a statement runs,
 	// until it replaces diagnostics (see begin_diagnostics).
@@ -349,16 +373,27 @@ pub mut:
 	// application collect all warnings during a process that it defines. To get
 	// only the warnings of a block of work, call clear_warnings() before it.
 	warnings []IError
+	// total_dropped_warnings is the number of warnings that vsql dropped from
+	// warnings since the connection opened (with -autofree, see
+	// StatementDiagnostics).
+	total_dropped_warnings int
 	// more_conditions is true if vsql dropped a warning from warnings since the
 	// last clear_warnings(), because there were more than the limit.
 	//
 	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.b
 	more_conditions bool
+	// owned_mutex is the mutex that open made, or nil. No other connection has
+	// it, so close frees it.
+	owned_mutex &sync.RwMutex = unsafe { nil }
 }
 
 // open is the convenience function for open_database() with default options.
 pub fn open(path string) !&Connection {
-	return open_database(path, default_connection_options())
+	options := default_connection_options()
+	mut conn := open_database(path, options)!
+	conn.owned_mutex = options.mutex
+
+	return conn
 }
 
 // open_database opens an existing database file, or creates a new file if the
@@ -382,11 +417,31 @@ pub fn open(path string) !&Connection {
 //
 // See ConnectionOptions and default_connection_options().
 pub fn open_database(path string, options ConnectionOptions) !&Connection {
+	// The name is a local variable, because -autofree does not free a string
+	// that goes directly to a function
+	// (https://github.com/vlang/v/issues/32980).
 	catalog_name := catalog_name_from_path(path)
 	mut conn := open_database_named(path, catalog_name, options)!
 	run_open_hook(mut conn)!
 
 	return conn
+}
+
+// remove_wal_file removes the log of the database at path, if the log exists.
+// The function frees the path of the log, because -autofree does not free a
+// string that goes directly to a function
+// (https://github.com/vlang/v/issues/32980).
+@[manualfree]
+fn remove_wal_file(path string) {
+	log_path := wal_path(path)
+	// It removes the log only if it exists, because -autofree also does not
+	// free the error for a file that does not exist.
+	if os.exists(log_path) {
+		os.rm(log_path) or {}
+	}
+	$if autofree {
+		unsafe { log_path.free() }
+	}
 }
 
 // open_database_named is open_database with a catalog name that does not come
@@ -462,7 +517,7 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 	}
 
 	// If a log of a deleted file stays, vsql must not copy it into this file.
-	os.rm(wal_path(path)) or {}
+	remove_wal_file(path)
 	init_database_file(path, options.page_size)!
 
 	kept = true
@@ -512,7 +567,10 @@ fn (mut conn Connection) init_catalog(catalog_name string) ! {
 		conn.next_transaction = TransactionCharacteristics{
 			isolation_level: .serializable
 		}
-		conn.query(sql)!
+		// A local, because -autofree does not free a result that is not used.
+		// It frees the local at the end of each iteration.
+		result := conn.query(sql)!
+		_ = result
 	}
 }
 
@@ -526,7 +584,8 @@ fn session_path(path string) string {
 // the file name up to the first period, without the folder, such as ``foo`` for
 // ``/data/foo.vsql``.
 pub fn catalog_name_from_path(path string) string {
-	return os.base(path).split('.')[0]
+	base := os.base(path)
+	return base.all_before('.')
 }
 
 // open_connection starts an SQL-session. At the start, its SQL-session
@@ -544,7 +603,7 @@ pub fn catalog_name_from_path(path string) string {
 fn open_connection(path string, catalog_name string, options ConnectionOptions, session ?SessionLock) !&Connection {
 	mut conn := &Connection{
 		files:                   options.files
-		current_catalog:         catalog_name
+		current_catalog:         catalog_name.clone()
 		current_schema:          default_schema_name
 		now:                     default_now
 		isolation_level:         options.isolation_level
@@ -553,18 +612,27 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions, 
 			isolation_level: options.isolation_level
 		}
 	}
-
 	conn.set_optimizations(optimization_codes(options.disabled_optimizations)!, false)
-	conn.step = &conn.idle_step
-	conn.lifetime = closure.new_lifetime()
-	conn.kept = closure.new_lifetime()
-	conn.plan_cache.lifetime = closure.new_lifetime()
+	conn.step = unsafe { &conn.idle_step }
+	// The three lifetimes (lifetime, kept and plan_cache.lifetime) are empty.
+	// Each one starts in its first frame. Thus, it belongs to the thread that
+	// uses the connection, and an open that fails has nothing to dispose.
 	mut work := &KeptWork{
 		open:         true
 		catalog_name: catalog_name
 		path:         path
 		options:      options
 		session:      session
+	}
+	defer {
+		$if autofree {
+			unsafe {
+				work.catalog_name.free()
+				work.path.free()
+				work.options.files.free()
+				free(work)
+			}
+		}
 	}
 	conn.keep(mut work) or {
 		conn.close()
@@ -588,10 +656,14 @@ struct KeptWork {
 	options      ConnectionOptions
 	// session is the session lock of a new file, see open_connection.
 	session ?SessionLock
+	// rows_table makes a virtual table with the rows, for a "virtual_table"
+	// directive of the SQL tests (see register_test_virtual_table).
+	rows_table string
+	rows       [][]Value
 mut:
 	conn &Connection = unsafe { nil }
 	ran  bool
-	err  IError = none
+	err  ?IError
 }
 
 // keep runs work in a frame of kept, so that vsql releases the closures that
@@ -604,7 +676,12 @@ fn (mut conn Connection) keep(mut work KeptWork) ! {
 	work.conn = conn
 	run := fn [mut work] () {
 		work.ran = true
-		work.run() or { work.err = err }
+		work.run() or {
+			// The work keeps a copy, and vsql frees err, because V never frees
+			// an error (https://github.com/vlang/v/issues/33843).
+			work.err = copy_error(err)
+			drop_error(err)
+		}
 	}
 	conn.kept.frame(run) or {
 		if !work.ran {
@@ -612,11 +689,15 @@ fn (mut conn Connection) keep(mut work KeptWork) ! {
 		}
 	}
 
-	err := work.err
 	work.conn = unsafe { nil }
-	work.err = none
-	if err !is none {
-		return err
+	// -autofree copies an option local, and an error that is returned from
+	// an if-unwrap, and the error in the field then leaks. A plain local is
+	// returned without a copy, so the field is freed after its copy.
+	if err := work.err {
+		work.err = none
+		e := copy_error(err)
+		drop_error(err)
+		return e
 	}
 }
 
@@ -625,6 +706,10 @@ fn (mut work KeptWork) run() ! {
 	if work.postgresql {
 		register_pg_functions(mut conn, work.pg_database)!
 		register_pg_virtual_tables(mut conn, work.pg_database)!
+		return
+	}
+	if work.rows_table != '' {
+		conn.create_virtual_table(work.rows_table, rows_provider(work.rows))!
 		return
 	}
 	if work.open {
@@ -653,12 +738,20 @@ fn (mut conn Connection) make_frame_work() {
 	conn.frame_work = fn [mut conn] () {
 		conn.frame_ran = true
 		if stmt := conn.frame_describe {
-			conn.describe_statement(stmt, conn.frame_params) or { conn.frame_err = err }
+			conn.describe_statement(*stmt, conn.frame_params) or {
+				// The frame keeps a copy (see query_frame).
+				conn.frame_err = copy_error(err)
+				drop_error(err)
+			}
 			return
 		}
 		mut p := conn.frame_stmt
+		// The frame keeps a copy of the error, and vsql frees the error,
+		// because V never frees an error
+		// (https://github.com/vlang/v/issues/33843).
 		conn.frame_result = p.query_statement(conn.frame_params) or {
-			conn.frame_err = err
+			conn.frame_err = copy_error(err)
+			drop_error(err)
 			Result{}
 		}
 	}
@@ -671,7 +764,29 @@ fn (mut conn Connection) make_frame_work() {
 pub fn (mut conn Connection) close() {
 	run_close_hook(mut conn)
 	conn.kept.dispose() or {}
-	conn.plan_cache.lifetime.dispose() or {}
+	conn.dispose_plan_cache()
+	conn.free_cursors()
+	conn.free_subquery_plans()
+	free_explain_error(conn.last_explain)
+	conn.last_explain = none
+	conn.free_explain_plans()
+	// Nodes that vsql made while it ran a plan (and not while it made one) have
+	// no plan that owns them (see plan_ref).
+	conn.free_plan_boxes(0)
+	// The definitions of the functions of create_function. -autofree never
+	// frees a field of the connection, which is on the heap.
+	$if autofree {
+		// The field is then empty, because drop_connection drops the
+		// fields of the connection again.
+		drop_external_functions(&conn.external_functions)
+		unsafe {
+			C.memset(&conn.external_functions, 0, sizeof([]ExternalFunction))
+			free_map(&conn.lateral_tables)
+		}
+	}
+	// It fails if a statement of the connection runs now (a statement closes
+	// the connection). That statement keeps its closures until it ends.
+	conn.lifetime.dispose() or {}
 	for _, mut catalog in conn.catalogs {
 		if catalog.path != ':memory:' {
 			catalog.storage.isolation.close()
@@ -679,18 +794,50 @@ pub fn (mut conn Connection) close() {
 
 			// It is the last connection if it can get an exclusive session
 			// lock.
-			last := catalog.storage.session.try_exclusive() or { false }
+			last := catalog.storage.session.try_exclusive() or { ignored(err, false) }
 			if last {
 				// If vsql cannot remove the log, the log stays, and the next
-				// connection recovers it as usual.
-				catalog.remove_log() or {}
+				// connection recovers it as usual. V never frees an error
+				// (https://github.com/vlang/v/issues/33843).
+				catalog.remove_log() or { drop_error(err) }
 			}
 			catalog.storage.close_files()
+			catalog.storage.free_schema()
 			if last {
 				catalog.remove_lock_files()
 			}
 			catalog.storage.session.close()
+		} else {
+			// A catalog in memory has its definitions too.
+			catalog.storage.free_schema()
 		}
+	}
+	// The statement cache is a user of the nodes of each statement that it has.
+	for slot in conn.statement_cache.slots {
+		release_ast_boxes(slot.parsed.ast_boxes)
+	}
+	conn.free_funcs()
+	// The tables of each catalog share the nodes of their definitions (see
+	// Storage.definition_boxes), so they are freed after everything else.
+	mut definition_boxes := []&AstBoxes{cap: conn.catalogs.len}
+	for _, catalog in conn.catalogs {
+		definition_boxes << catalog.storage.definition_boxes
+	}
+	conn.free_catalogs()
+	for boxes in definition_boxes {
+		free_ast_boxes(boxes)
+	}
+	$if autofree {
+		unsafe { definition_boxes.free() }
+	}
+	$if autofree {
+		// The catalogs share cancel_state, and they are closed now.
+		unsafe { free(conn.cancel_state) }
+		if !isnil(conn.owned_mutex) {
+			conn.owned_mutex.destroy()
+			unsafe { free(conn.owned_mutex) }
+		}
+		unsafe { free(conn) }
 	}
 }
 
@@ -720,29 +867,48 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 		check_page_size(options.page_size)!
 	}
 
-	// vsql uses this pager only when path == ':memory:', but V must have a
-	// value here. For a file, Storage.open_file replaces the B-tree and its
-	// pager.
-	mut pager := new_memory_pager()
-	btree := new_btree(pager, options.page_size)
-
+	// A file has no pager until Storage.open reads its header (see
+	// Storage.reset_btree). V must have a value here, so it is a nil
+	// FilePager, which vsql does not use. A MemoryPager would not be freed,
+	// because copies of the storage share it.
+	pager := if path == ':memory:' {
+		Pager(new_memory_pager())
+	} else {
+		Pager(unsafe { &FilePager(nil) })
+	}
 	mut catalog := &CatalogConnection{
 		catalog_name: catalog_name
 		path:         path
-		storage:      new_storage(btree)
+		storage:      new_storage(pager, options.page_size)
 		options:      options
 		cancel_state: conn.cancel_state
 	}
 	catalog.storage.catalog = catalog
 
 	if path != ':memory:' {
-		catalog.storage.session = session or { session_lock(session_path(path))! }
+		// Locals, because -autofree does not free a call result that is an
+		// argument.
+		if s := session {
+			catalog.storage.session = s
+		} else {
+			lock_path := session_path(path)
+			new_session := session_lock(lock_path)!
+			catalog.storage.session = new_session
+		}
 		catalog.storage.cache_size = options.cache_size
 		catalog.storage.isolation = IsolationLock{
 			path: isolation_path(path)
 		}
 		catalog.storage.deferral = IsolationLock{
 			path: deferral_path(path)
+		}
+		// -autofree does not free the maps of the log that the new log
+		// replaces.
+		$if autofree {
+			unsafe {
+				free_map(&catalog.storage.log.synced_pages)
+				free_map(&catalog.storage.log.unsynced_pages)
+			}
 		}
 		catalog.storage.log = WalLog{
 			path:       wal_path(path)
@@ -789,7 +955,7 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 		// A rollback to a savepoint from before the catalog joined the
 		// transaction undoes all of the changes since it joined.
 		for mut savepoint in conn.savepoints {
-			savepoint.catalogs[catalog_name] = catalog.storage.savepoint_state()
+			savepoint.catalogs[catalog_name.clone()] = catalog.storage.savepoint_state()
 		}
 	}
 }
@@ -843,7 +1009,11 @@ fn (mut conn CatalogConnection) remove_log() ! {
 	crash_point()
 	fault_point('remove_log')!
 	conn.storage.log.file.close()
-	os.rm(conn.storage.log.path)!
+	// os.rm does not free the message of its error when it fails (such as
+	// when the log is already gone).
+	if os.exists(conn.storage.log.path) {
+		os.rm(conn.storage.log.path)!
+	}
 }
 
 // replay_log copies the log into the database file, see recover_log.
@@ -1070,6 +1240,15 @@ fn (mut conn Connection) finish_write(success bool) ! {
 	// The catalogs in files come first, see commit_catalogs.
 	mut catalogs := []&CatalogConnection{}
 	mut memory_catalogs := []&CatalogConnection{}
+	// -autofree does not free an array that is a mut argument.
+	defer {
+		$if autofree {
+			unsafe {
+				catalogs.free()
+				memory_catalogs.free()
+			}
+		}
+	}
 	for _, mut catalog in conn.catalogs {
 		if catalog.write_pending {
 			catalog.write_pending = false
@@ -1082,25 +1261,37 @@ fn (mut conn Connection) finish_write(success bool) ! {
 	}
 	catalogs << memory_catalogs
 
-	mut first_err := ?IError(none)
+	// The errors are returned from the "or" blocks, and not kept in a ?IError,
+	// because -autofree does not free the copy of an error in an option.
 	if success {
-		commit_catalogs(mut catalogs) or { first_err = err }
+		commit_catalogs(mut catalogs) or {
+			unlock_catalogs(mut catalogs)
+			return err
+		}
 	} else {
-		for mut catalog in catalogs {
-			catalog.storage.discard_statement(catalog.path) or {
-				if first_err == none {
-					first_err = err
-				}
-			}
+		discard_statements(mut catalogs) or {
+			unlock_catalogs(mut catalogs)
+			return err
 		}
 	}
+	unlock_catalogs(mut catalogs)
+}
 
+// unlock_catalogs unlocks each catalog after a statement (see unlock_write).
+fn unlock_catalogs(mut catalogs []&CatalogConnection) {
 	for mut catalog in catalogs {
 		catalog.unlock_write()
 	}
+}
 
-	if err := first_err {
-		return err
+// discard_statements discards the changes of the statement in each catalog.
+// It returns the first error, after it discards the other catalogs.
+fn discard_statements(mut catalogs []&CatalogConnection) ! {
+	for i in 0 .. catalogs.len {
+		catalogs[i].storage.discard_statement(catalogs[i].path) or {
+			discard_catalogs(mut catalogs, i + 1)
+			return err
+		}
 	}
 }
 
@@ -1132,49 +1323,52 @@ fn (mut conn CatalogConnection) unlock_write() {
 // fail, or the process can stop, after vsql committed a different catalog.
 // That catalog then keeps its changes. vsql discards the changes of the other
 // catalogs (or the next connection rolls them back, if the process stopped).
+//
+// The errors are returned from the "or" blocks, and not kept in a ?IError,
+// because -autofree does not free the copy of an error in an option.
 fn commit_catalogs(mut catalogs []&CatalogConnection) ! {
-	mut commit_err := ?IError(none)
 	for mut catalog in catalogs {
 		catalog.storage.prepare_commit(catalog.path) or {
-			commit_err = err
-			break
+			discard_catalogs(mut catalogs, 0)
+			return err
 		}
 	}
-
-	mut committed := 0
-	if commit_err == none {
-		for mut catalog in catalogs {
-			catalog.storage.finish_commit(catalog.path) or {
-				commit_err = err
-				break
-			}
-			committed++
+	for i in 0 .. catalogs.len {
+		catalogs[i].storage.finish_commit(catalogs[i].path) or {
+			discard_catalogs(mut catalogs, i)
+			return err
 		}
 	}
+}
 
-	if err := commit_err {
-		for mut catalog in catalogs[committed..] {
-			catalog.storage.discard_statement(catalog.path) or {}
-		}
-
-		return err
+// discard_catalogs discards the changes of the statement in each catalog from
+// index from, after a commit failed. Their errors are not used, because the
+// error of the commit is returned.
+fn discard_catalogs(mut catalogs []&CatalogConnection, from int) {
+	for i in from .. catalogs.len {
+		catalogs[i].storage.discard_statement(catalogs[i].path) or {}
 	}
 }
 
 // take_isolation_error returns the first error from the end of an isolation
 // block in any catalog, see Storage.end_isolation.
+//
+// The error is returned from the "or" block, and not kept in a ?IError,
+// because -autofree does not free the copy of an error in an option.
 fn (mut conn Connection) take_isolation_error() ! {
-	mut first_err := ?IError(none)
 	for _, mut catalog in conn.catalogs {
 		catalog.storage.take_isolation_error() or {
-			if first_err == none {
-				first_err = err
-			}
+			conn.clear_isolation_errors()
+			return err
 		}
 	}
+}
 
-	if err := first_err {
-		return err
+// clear_isolation_errors takes the error of each catalog that has one, after
+// take_isolation_error found the first error. They are not used.
+fn (mut conn Connection) clear_isolation_errors() {
+	for _, mut catalog in conn.catalogs {
+		catalog.storage.take_isolation_error() or {}
 	}
 }
 
@@ -1219,11 +1413,10 @@ fn has_next_value(tokens []Token) bool {
 // PreparedStmt.resolve_names), but vsql finds them again each time that it
 // executes.
 pub fn (mut conn Connection) prepare(sql_stmt string) !PreparedStmt {
-	mut prepared := conn.parse(sql_stmt)!
-	prepared.resolve_names() or {
-		conn.statement_failed(err)
-		return err
+	mut prepared := conn.parse(sql_stmt) or {
+		return move_error(err)
 	}
+	prepared.resolve_names() or { return move_error(err) }
 
 	return prepared
 }
@@ -1246,13 +1439,22 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 	// The data types of the dynamic parameters come from the tables that the
 	// statement uses, so the cache does not keep them.
 	parameter_types := if parsed.dynamic_parameters > 0 {
-		conn.describe_parameters(parsed.stmt, map[string]Value{})!
+		// A local, because -autofree does not always free a map literal that
+		// is an argument (as_table_elements leaked it).
+		conn.describe_parameters(&parsed.stmt, no_params) or {
+			release_unused_ast_boxes(parsed.ast_boxes)
+			return err
+		}
 	} else {
 		map[string]Type{}
 	}
 
+	// The PreparedStmt is a user of the nodes of the statement, until free.
+	acquire_ast_boxes(parsed.ast_boxes)
+
 	return PreparedStmt{
 		plan_id:            parsed.plan_id
+		ast_boxes:          parsed.ast_boxes
 		stmt:               parsed.stmt
 		explain:            parsed.explain
 		writes:             parsed.writes
@@ -1279,8 +1481,13 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
-	stmt, explain, tokens, features, character_sets := parse_sql_all(sql_stmt,
-		conn.literal_character_set)!
+	parsed_sql := parse_sql_boxes(sql_stmt, conn.literal_character_set, true) or {
+		e := copy_error(err)
+		// vsql frees err after the copy, because V never frees an error
+		// (https://github.com/vlang/v/issues/33843).
+		drop_error(err)
+		return e
+	}
 	if sql_stmt.len <= statement_cache_max_length {
 		conn.plan_cache.next_id++
 	}
@@ -1290,32 +1497,46 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		} else {
 			0
 		}
-		stmt:               stmt
-		explain:            explain
-		writes:             has_next_value(tokens)
-		dynamic_parameters: count_dynamic_parameters(tokens)
-		features:           features
-		character_sets:     character_sets
+		stmt:               parsed_sql.stmt
+		explain:            parsed_sql.explain
+		writes:             has_next_value(parsed_sql.tokens)
+		dynamic_parameters: count_dynamic_parameters(parsed_sql.tokens)
+		features:           parsed_sql.features
+		ast_boxes:          parsed_sql.ast_boxes
+		character_sets:     parsed_sql.character_sets
 	}
-	conn.statement_cache.add(sql_stmt, parsed)
+	conn.statement_cache.add(sql_stmt, &parsed)
 
 	return parsed
 }
 
-// parse_sql parses a statement. It returns the statement, if it has EXPLAIN,
-// its tokens (without the EXPLAIN) and the features that it uses.
-fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
-	stmt, explain, tokens, features, _ := parse_sql_all(sql_stmt, '')!
-
-	return stmt, explain, tokens, features
+// ParsedSQL is a statement that the parser read. It has the statement, if it
+// has EXPLAIN, its tokens (without the EXPLAIN) and the features that it uses.
+// It also has the nodes of the statement on the heap (see AstBoxes). It is one
+// value, because -autofree does not free the values that a function returns
+// with other values (https://github.com/vlang/v/issues/33544).
+struct ParsedSQL {
+	stmt      Stmt
+	explain   bool
+	tokens    []Token
+	features  []string
+	ast_boxes &AstBoxes = unsafe { nil }
+	// character_sets are the names of the character sets that are not in the
+	// INFORMATION_SCHEMA (see Connection.check_character_sets).
+	character_sets []CharacterSetName
 }
 
-// parse_sql_all is parse_sql, and also returns the names of the character sets
-// that are not in the INFORMATION_SCHEMA (see
-// Connection.check_character_sets). literal_character_set is the character
-// set of a <character string literal> without an introducer (see
+// parse_sql parses a statement. Nothing frees the nodes of the statement on
+// the heap (see parse_sql_boxes).
+fn parse_sql(sql_stmt string) !ParsedSQL {
+	return parse_sql_boxes(sql_stmt, '', false)!
+}
+
+// parse_sql_boxes is parse_sql. If keep_boxes is true, it also returns the
+// nodes of the statement on the heap (see AstBoxes). literal_character_set is
+// the character set of a <character string literal> without an introducer (see
 // tokenize_all).
-fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []Token, []string, []CharacterSetName) {
+fn parse_sql_boxes(sql_stmt string, literal_character_set string, keep_boxes bool) !ParsedSQL {
 	mut tokens, lexical_features, mut character_sets := tokenize_all(sql_stmt,
 		literal_character_set)!
 
@@ -1325,32 +1546,61 @@ fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []
 	mut explain := false
 	if tokens.len > 0 && tokens[0].is_word(sql_stmt, 'EXPLAIN') {
 		explain = true
-		tokens = tokens[1..].clone()
+		// The token is removed in place, because -autofree does not free the
+		// old tokens when tokens is replaced.
+		tokens.delete(0)
 	}
 
-	stmt, mut features, parsed_character_sets := parse_statement_all(tokens, sql_stmt,
-		sql_stmt)!
+	parsed := parse_statement_boxes(tokens, sql_stmt, sql_stmt, keep_boxes)!
+	mut features := parsed.features.clone()
 	features << lexical_features
-	character_sets << parsed_character_sets
+	character_sets << parsed.character_sets
 	// EXPLAIN is possible only for a query, searched DELETE or searched
 	// UPDATE. EXPLAIN of all other statements is an error when it executes, so
 	// vsql does not flag it.
+	// "is", because -autofree copies the statement for a match, and does not
+	// free the copy.
 	if explain {
-		match stmt {
-			QueryExpression { features << vsql_explain_query }
-			DeleteStatementSearched { features << vsql_explain_delete }
-			UpdateStatementSearched { features << vsql_explain_update }
-			else {}
+		if parsed.stmt is QueryExpression {
+			features << vsql_explain_query
+		} else if parsed.stmt is DeleteStatementSearched {
+			features << vsql_explain_delete
+		} else if parsed.stmt is UpdateStatementSearched {
+			features << vsql_explain_update
 		}
 	}
 
-	return stmt, explain, tokens, features, character_sets
+	return ParsedSQL{
+		stmt:           parsed.stmt
+		explain:        explain
+		tokens:         tokens
+		features:       features
+		ast_boxes:      parsed.ast_boxes
+		character_sets: character_sets
+	}
 }
 
 // parse_tokens parses the tokens of text. A syntax error does not say where
-// the error is.
+// the error is. It does not make the features (see parse_statement), because
+// -autofree does not free them when only the statement is returned.
 fn parse_tokens(tokens []Token, text string) !Stmt {
-	stmt, _ := parse_statement(tokens, text, '')!
+	return parse_tokens_boxes(tokens, text, unsafe { nil })
+}
+
+// parse_tokens_boxes is parse_tokens. The nodes of the statement on the heap
+// go into boxes, if it is not nil. The caller owns boxes.
+fn parse_tokens_boxes(tokens []Token, text string, boxes &AstBoxes) !Stmt {
+	mut p := Parser{
+		tokens:    tokens
+		text:      text
+		ast_boxes: unsafe { boxes }
+	}
+	stmt := p.start() or {
+		if err is ParseUnhandled {
+			return p.syntax_error('')
+		}
+		return err
+	}
 
 	return stmt
 }
@@ -1359,37 +1609,47 @@ fn parse_tokens(tokens []Token, text string) !Stmt {
 // of Core SQL that it uses (see flag). text is the text of the tokens. source
 // is also the text if a syntax error must say where it is (see
 // describe_syntax_error).
-fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string) {
-	stmt, features, _ := parse_statement_all(tokens, text, source)!
-
-	return stmt, features
+fn parse_statement(tokens []Token, text string, source string) !ParsedSQL {
+	return parse_statement_boxes(tokens, text, source, false)!
 }
 
-// parse_statement_all is parse_statement, and also returns the names of the
-// character sets that are not in the INFORMATION_SCHEMA (see
-// Connection.check_character_sets).
-fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []string, []CharacterSetName) {
+// parse_statement_boxes is parse_statement. If keep_boxes is true, it also
+// returns the nodes of the statement on the heap (see AstBoxes). Otherwise,
+// nothing frees the nodes.
+fn parse_statement_boxes(tokens []Token, text string, source string, keep_boxes bool) !ParsedSQL {
 	mut p := Parser{
-		tokens: tokens
-		text:   text
+		tokens:    tokens
+		text:      text
+		ast_boxes: if keep_boxes { unsafe { new_ast_boxes() } } else { unsafe { nil } }
 	}
 	stmt := p.start() or {
+		free_ast_boxes(p.ast_boxes)
 		if err is ParseUnhandled {
 			return p.syntax_error(source)
 		}
 		return err
 	}
 	mut features := p.features.clone()
-	features << token_features(tokens)
+	// A local, because -autofree does not free a call result on the right of
+	// <<.
+	more_features := token_features(tokens)
+	features << more_features
 
-	return stmt, features, p.character_sets
+	return ParsedSQL{
+		stmt:           stmt
+		features:       features
+		ast_boxes:      p.ast_boxes
+		character_sets: p.character_sets
+	}
 }
 
 // query executes a statement, and returns its result set if it has one.
 pub fn (mut conn Connection) query(sql_stmt string) !Result {
 	mut prepared := conn.parse(sql_stmt)!
+	// A local, because -autofree does not free a map literal that is an
+	// argument of PreparedStmt.query (it stores a copy of the parameters).
 
-	return prepared.query(map[string]Value{})
+	return prepared.query(no_params)
 }
 
 // The values of Connection.cancel_state.
@@ -1447,7 +1707,11 @@ fn (mut conn Connection) rollback_after_error() ! {
 		return
 	}
 
-	RollbackStatement{}.execute(mut conn, map[string]Value{}, time.Duration(0))!
+	conn.rollback_now()!
+}
+
+fn (mut conn Connection) rollback_now() ! {
+	RollbackStatement{}.execute(mut conn, no_params, time.Duration(0))!
 	conn.finish_write(true)!
 }
 
@@ -1458,24 +1722,67 @@ fn (mut conn Connection) rollback_after_error() ! {
 // VARYING, see function_arg_type.
 fn (mut conn Connection) register_func(func Func) ! {
 	conn.plan_cache.epoch++
+	// func and its arrays are never given by value to a function, and the
+	// copies are made with loops, not map. If not, -autofree treats func as
+	// kept by the connection, and does not free a Func literal argument
+	// (https://github.com/vlang/v/issues/35301).
 	for i in 0 .. conn.funcs.len {
-		if conn.funcs[i].name == func.name
-			&& same_function_arg_types(conn.funcs[i].arg_types, func.arg_types) {
-			return sqlstate_42723('${func.name}(${func.arg_types.map(it.str()).join(', ')})')
+		other := conn.funcs[i]
+		if other.name != func.name || other.arg_types.len != func.arg_types.len {
+			continue
 		}
-	}
-
-	mut f := func
-	if f.arg_names.len == 0 && !f.called_on_null_input {
-		if names := builtin_arg_names(f.name) {
-			f = Func{
-				...f
-				arg_names: names[..f.arg_types.len].clone()
+		mut same := true
+		for j in 0 .. func.arg_types.len {
+			if function_arg_type(other.arg_types[j]) != function_arg_type(func.arg_types[j]) {
+				same = false
+				break
 			}
 		}
+		if same {
+			mut types := []string{cap: func.arg_types.len}
+			for j in 0 .. func.arg_types.len {
+				types << func.arg_types[j].str()
+			}
+			types_text := types.join(', ')
+			return sqlstate_42723('${func.name}(${types_text})')
+		}
 	}
 
-	conn.funcs << f
+	// The connection gets its own copy, because the caller can use the same
+	// arrays for more than one function (and keeps them).
+	mut arg_types := []Type{cap: func.arg_types.len}
+	for j in 0 .. func.arg_types.len {
+		arg_types << func.arg_types[j]
+	}
+	mut features := []string{cap: func.features.len}
+	for j in 0 .. func.features.len {
+		features << func.features[j].clone()
+	}
+	mut arg_names := []string{cap: func.arg_types.len}
+	if func.arg_names.len == 0 && !func.called_on_null_input {
+		name := func.name
+		if names := builtin_arg_names(name) {
+			for j in 0 .. func.arg_types.len {
+				arg_names << names[j].clone()
+			}
+		}
+	} else {
+		for j in 0 .. func.arg_names.len {
+			arg_names << func.arg_names[j].clone()
+		}
+	}
+	conn.funcs << &Func{
+		name:                 func.name.clone()
+		arg_types:            arg_types
+		is_agg:               func.is_agg
+		func:                 func.func
+		return_type:          func.return_type
+		called_on_null_input: func.called_on_null_input
+		is_deterministic:     func.is_deterministic
+		features:             features
+		arg_names:            arg_names
+		is_variadic:          func.is_variadic
+	}
 }
 
 // same_function_arg_types is true if the same arguments find a function with
@@ -1523,6 +1830,10 @@ fn (mut conn Connection) catalog_for(ident Identifier) &CatalogConnection {
 	}
 }
 
+// no_function is the function of a call that uses an SQL function (see
+// find_function_in).
+const no_function = Func{}
+
 // find_function_in finds the function that a call with a name and arguments
 // uses. A name without a schema (schema_name is empty) finds a standard
 // function first. Then it finds a function of the current schema, and then a
@@ -1531,11 +1842,13 @@ fn (mut conn Connection) catalog_for(ident Identifier) &CatalogConnection {
 //
 // vsql uses only the first schema of the path that has a function with that
 // name and arguments. A name with a schema finds only the functions of that
-// schema. It also returns the SQL function and true, when it finds one (see
-// SqlFunction.func).
+// schema. When it finds an SQL function, it returns no_function, the SQL
+// function and true.
 //
 // ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, Syntax Rules, 9.c and 9.e
-fn (mut conn Connection) find_function_in(schema_name string, func_name string, arg_types []Type) !(Func, SqlFunction, bool) {
+//
+// The function is a borrow of a function of the connection (see Func.free_heap).
+fn (mut conn Connection) find_function_in(schema_name string, func_name string, arg_types []Type) !(&Func, SqlFunction, bool) {
 	if schema_name == '' {
 		if f := conn.best_function(func_name, arg_types, false) {
 			return f, SqlFunction{}, false
@@ -1544,7 +1857,7 @@ fn (mut conn Connection) find_function_in(schema_name string, func_name string, 
 	if schema_name != vsql_schema_name {
 		function, found := conn.find_sql_function_call(schema_name, func_name, arg_types)!
 		if found {
-			return function.func(), function, true
+			return &no_function, function, true
 		}
 	}
 	if schema_name in ['', vsql_schema_name] {
@@ -1554,13 +1867,13 @@ fn (mut conn Connection) find_function_in(schema_name string, func_name string, 
 	}
 
 	name := if schema_name == '' { func_name } else { '${schema_name}.${func_name}' }
-	return sqlstate_42883('function does not exist: ${name}(${arg_types.map(it.str()).join(', ')})')
+	return sqlstate_42883('function does not exist: ${name}(${types_str(arg_types, ', ')})')
 }
 
 // best_function is the function (a routine of the VSQL schema if vsql_routine
 // is true, or not if it is false) that is the best match for the arguments, if
 // there is one.
-fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_routine bool) ?Func {
+fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_routine bool) ?&Func {
 	// An exact match of the argument types always wins. If there is none, vsql
 	// can implicitly cast a numeric argument to a parameter with a wider
 	// numeric type. The standard defines the numeric functions for all
@@ -1568,7 +1881,7 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 	// NUMERIC or DOUBLE PRECISION version. If more than one function matches,
 	// the function with the lowest cost wins. Thus, vsql uses NUMERIC, not
 	// DOUBLE PRECISION, for an exact numeric.
-	mut best := ?Func(none)
+	mut best := ?&Func(none)
 	mut best_cost := -1
 	for f in conn.funcs {
 		if func_name != f.name || arg_types.len != f.arg_types.len
@@ -1706,8 +2019,12 @@ pub struct FunctionContext {
 // statement started, as a TIMESTAMP(6) WITH TIME ZONE in the session's time
 // zone. Every call in the same statement returns the same time.
 pub fn (ctx FunctionContext) current_timestamp() !Value {
-	return new_timestamp_value(local_now(ctx.conn).strftime('%Y-%m-%d ') +
-		time_value(ctx.conn, 6, true))
+	// Locals, because -autofree does not free a call result that is an argument
+	// or part of an expression.
+	date := local_now(ctx.conn).strftime('%Y-%m-%d ')
+	time_text := time_value(ctx.conn, 6, true)
+	text := date + time_text
+	return new_timestamp_value(text)
 }
 
 // clock_timestamp is the time now, read from the wall clock each time it is
@@ -1751,59 +2068,90 @@ pub fn (ctx FunctionContext) in_transaction() bool {
 // that the SQL Flagger flags with features. It is only for the PostgreSQL
 // functions (see pg.v). A program registers a function with create_function.
 fn (mut conn Connection) register_flagged_function(prototype string, func fn (FunctionContext, []Value) !Value, features []string) ! {
-	prototype_name, params, return_name := prototype_parts(prototype)!
-	function_name := new_function_identifier(prototype_name)!.entity_name
-	mut arg_types := []Type{}
-	mut arg_names := []string{}
+	p := parse_prototype(prototype)!
+	function_name := new_function_identifier(p.name)!
+	// register_func keeps a copy. The Func is a local, so
+	// -autofree frees it. A Func that is an argument is never freed
+	// (https://github.com/vlang/v/issues/33491).
+	func_def := Func{
+		name:                 function_name.entity_name.clone()
+		arg_types:            p.arg_types.clone()
+		func:                 func
+		return_type:          p.return_type
+		called_on_null_input: true
+		features:             features.clone()
+		arg_names:            if p.arg_names.any(it != '') {
+			p.arg_names.clone()
+		} else {
+			[]string{}
+		}
+	}
+	conn.register_func(func_def)!
+}
+
+// Prototype is a function prototype, "name(type, ...) type" (see
+// parse_prototype). Each parameter can have a name before its type. The name
+// of a parameter is upper case, and it is empty when there is no name.
+struct Prototype {
+mut:
+	name        string
+	arg_names   []string
+	arg_types   []Type
+	return_type Type
+}
+
+// parse_prototype reads a function prototype. The types of the PostgreSQL
+// functions do not have a size, so they do not have parentheses.
+//
+// With -autofree, V does not free a value that a function returns with other
+// values, or the temporary value of a chain of calls. Thus, each value has
+// its own local here.
+fn parse_prototype(prototype string) !Prototype {
+	open_paren := prototype.index_u8(`(`)
+	close_paren := prototype.index_u8(`)`)
+	if open_paren < 1 || close_paren < open_paren {
+		return sqlstate_42601('invalid function prototype: ${prototype}')
+	}
+	return_name := prototype[close_paren + 1..].trim_space()
+	if return_name == '' {
+		return sqlstate_42601('invalid function prototype: ${prototype}')
+	}
+	name := prototype[..open_paren].trim_space()
+	return_type := prototype_type(return_name)!
+	mut p := Prototype{
+		name:        name
+		return_type: return_type
+	}
+	// A local, because -autofree does not free a substring that is the receiver
+	// of a call.
+	params_text := prototype[open_paren + 1..close_paren]
+	params := params_text.split(',')
 	for arg in params {
-		if arg.trim_space() != '' {
-			name, typ := prototype_parameter(arg.trim_space())!
-			arg_names << name
-			arg_types << typ
+		param := arg.trim_space()
+		if param == '' {
+			continue
+		}
+		if param.contains(' ') {
+			param_name := param.all_before(' ')
+			type_name := param.all_after(' ')
+			p.arg_names << param_name.to_upper()
+			p.arg_types << prototype_type(type_name)!
+		} else {
+			p.arg_names << ''
+			p.arg_types << prototype_type(param)!
 		}
 	}
 
-	return_type := prototype_type(return_name)!
-	conn.register_func(Func{
-		name:                 function_name
-		arg_types:            arg_types
-		func:                 func
-		return_type:          return_type
-		called_on_null_input: true
-		features:             features
-		arg_names:            if arg_names.any(it != '') { arg_names } else { []string{} }
-	})!
-}
-
-// prototype_parts splits a function prototype, "name(type, ...) type", into
-// the name, the parameters and the return type. The types of the PostgreSQL
-// functions do not have a size, so they do not have parentheses.
-fn prototype_parts(prototype string) !(string, []string, string) {
-	open_paren := prototype.index('(') or { -1 }
-	close_paren := prototype.index(')') or { -1 }
-	if open_paren < 1 || close_paren < open_paren
-		|| prototype[close_paren + 1..].trim_space() == '' {
-		return sqlstate_42601('invalid function prototype: ${prototype}')
-	}
-
-	return prototype[..open_paren].trim_space(), prototype[open_paren + 1..close_paren].split(','), prototype[close_paren + 1..].trim_space()
+	return p
 }
 
 // prototype_type is a type in a function prototype, such as "integer".
 fn prototype_type(name string) !Type {
-	return type_from_name(name.trim_space().to_upper(), 0, 0)
-}
+	trimmed := name.trim_space()
+	upper := trimmed.to_upper()
+	typ := type_from_name(upper, 0, 0)!
 
-// prototype_parameter is the name and type of a parameter of a function
-// prototype, which is a type (such as "INTEGER"), or a name then a type (such
-// as "n INTEGER"). The name is upper case, and it is empty when there is no
-// name.
-fn prototype_parameter(param string) !(string, Type) {
-	if !param.contains(' ') {
-		return '', prototype_type(param)!
-	}
-
-	return param.all_before(' ').to_upper(), prototype_type(param.all_after(' '))!
+	return typ
 }
 
 // create_virtual_table registers a function that gives data at runtime to a
@@ -1818,8 +2166,14 @@ pub fn (mut conn Connection) create_virtual_table(create_table string, data Virt
 // create_flagged_virtual_table is create_virtual_table for a table that the
 // SQL Flagger flags with features when a statement reads it, such as the
 // PostgreSQL system catalog (see pg.v).
+// The table keeps copies, because vsql frees the parsed statement.
 fn (mut conn Connection) create_flagged_virtual_table(create_table string, data VirtualTableProviderFn, features []string) ! {
-	stmt := parse_virtual_table(create_table)!
+	// vsql keeps the table until the connection closes.
+	parsed := parse_virtual_table(create_table)!
+	defer {
+		free_ast_boxes(parsed.ast_boxes)
+	}
+	stmt := parsed.stmt as TableDefinition
 	stmt.check_limits(stmt.table_name)!
 
 	// vsql loads the schemas only when the connection reads the file.
@@ -1843,14 +2197,24 @@ fn (mut conn Connection) create_flagged_virtual_table(create_table string, data 
 	}
 
 	catalog.virtual_tables[id] = VirtualTable{
-		create_table_sql:  create_table
-		create_table_stmt: TableDefinition{
-			...stmt
-			table_name: table_name
-		}
+		create_table_sql:  own_string(create_table)
+		create_table_stmt: virtual_table_copy(stmt, table_name)
 		data:              data
 		features:          features
 	}
+}
+
+// virtual_table_copy is a copy of stmt with table_name. The struct update is of
+// a copy of stmt. -autofree frees the fields of a struct update of a parameter,
+// but these fields belong to the caller.
+fn virtual_table_copy(stmt TableDefinition, table_name Identifier) TableDefinition {
+	copy := stmt
+	def := TableDefinition{
+		...copy
+		table_name: table_name
+	}
+
+	return def
 }
 
 // schemas returns the schemas in this catalog (database). This includes the
@@ -1914,12 +2278,15 @@ pub fn (mut conn CatalogConnection) indexes(schema string) ![]Index {
 	}
 
 	mut indexes := []Index{}
-	for _, index in conn.storage.all_indexes()! {
+	// A local, because -autofree does not free a call result that a loop or an
+	// index reads.
+	all_indexes := conn.storage.all_indexes()!
+	for _, index in all_indexes {
 		if index.name.schema_name == schema {
 			indexes << index
 		}
 	}
-	indexes.sort(a.sort_key() < b.sort_key())
+	indexes.sort_with_compare(compare_sort_keys)
 
 	conn.storage.take_isolation_error()!
 
@@ -1938,6 +2305,22 @@ fn (mut conn CatalogConnection) identity_sequence(table Table) !Sequence {
 	conn.storage.take_isolation_error()!
 
 	return sequence
+}
+
+// identity_position is the next value of the identity column of a table, and
+// true if a new table has a different next value. A sequence at its limit
+// (without CYCLE) has no next value, so it is its last value.
+fn (mut conn CatalogConnection) identity_position(table Table) !(i64, bool) {
+	sequence := conn.identity_sequence(table)!
+	// An if-unwrap, because -autofree does not free a local that an or-block
+	// returns.
+	mut next_value := sequence.current_value
+	if next_sequence := sequence.next() {
+		next_value = next_sequence.current_value
+	} else {
+		drop_error(err)
+	}
+	return next_value, !sequence.unused || next_value != sequence.start_value
 }
 
 // schema_tables returns tables for the provided schema. This includes virtual
@@ -1970,22 +2353,25 @@ pub fn (mut conn CatalogConnection) schema_tables(schema string) ![]Table {
 // resolve_identifier returns a new identifier that would represent the
 // canonical (fully qualified) form.
 fn (conn Connection) resolve_identifier(identifier Identifier) Identifier {
+	// With -autofree, vsql copies each string, because the caller owns the
+	// result, and frees it when it replaces it (see own_string).
 	return Identifier{
-		custom_id:       identifier.custom_id
+		custom_id:       own_string(identifier.custom_id)
 		custom_typ:      identifier.custom_typ
-		catalog_name:    if identifier.catalog_name == ''
+		catalog_name:    own_string(if identifier.catalog_name == ''
 			&& !identifier.entity_name.starts_with('$') {
 			conn.current_catalog
 		} else {
 			identifier.catalog_name
-		}
-		schema_name:     if identifier.schema_name == '' && !identifier.entity_name.starts_with('$') {
+		})
+		schema_name:     own_string(if identifier.schema_name == ''
+			&& !identifier.entity_name.starts_with('$') {
 			conn.current_schema
 		} else {
 			identifier.schema_name
-		}
-		entity_name:     identifier.entity_name
-		sub_entity_name: identifier.sub_entity_name
+		})
+		entity_name:     own_string(identifier.entity_name)
+		sub_entity_name: own_string(identifier.sub_entity_name)
 	}
 }
 
@@ -2154,8 +2540,76 @@ pub fn default_connection_options() ConnectionOptions {
 // defines. To get only the warnings of a block of work, call clear_warnings()
 // before it.
 pub fn (mut conn Connection) clear_warnings() {
-	conn.warnings = []IError{}
+	$if autofree {
+		// vsql empties the list and does not replace it, because -autofree
+		// does not free a field that vsql replaces.
+		conn.free_warnings(0, conn.warnings.len)
+		conn.shorten_warnings(0)
+	} $else {
+		conn.warnings = []IError{}
+	}
 	conn.more_conditions = false
+}
+
+// clear_collected_columns empties collected_columns and correlated_columns,
+// which live longer than the statement. The function clears them and does not
+// replace them. It also frees the lists of correlated columns, because
+// -autofree does not free a field that vsql replaces.
+@[manualfree]
+fn (mut conn Connection) clear_collected_columns() {
+	conn.collected_columns.clear()
+	$if autofree {
+		// free() also frees each name.
+		for _, mut sources in conn.correlated_columns {
+			unsafe { sources.free() }
+		}
+	}
+	conn.correlated_columns.clear()
+}
+
+// The function frees the rows that it replaces.
+fn (mut conn Connection) set_last_vacuum(rows [][]Value, analyze bool) {
+	mut copy := [][]Value{cap: rows.len}
+	for row in rows {
+		mut values := []Value{cap: row.len}
+		for value in row {
+			values << value.clone()
+		}
+		copy << values
+	}
+	// The free of a typed array also frees each element.
+	$if autofree {
+		unsafe {
+			if analyze {
+				conn.last_vacuum_analyze.free()
+			} else {
+				conn.last_vacuum.free()
+			}
+		}
+	}
+	if analyze {
+		conn.last_vacuum_analyze = copy
+	} else {
+		conn.last_vacuum = copy
+	}
+}
+
+// set_current_names sets the current catalog and schema (SET CATALOG and SET
+// SCHEMA). They live longer than the statement, so the function copies them to
+// the heap. With -autofree, it frees the names that it replaces, because
+// -autofree does not free a struct field that vsql replaces.
+@[manualfree]
+fn (mut conn Connection) set_current_names(catalog string, schema string) {
+	new_catalog := catalog.clone()
+	new_schema := schema.clone()
+	$if autofree {
+		unsafe {
+			conn.current_catalog.free()
+			conn.current_schema.free()
+		}
+	}
+	conn.current_catalog = new_catalog
+	conn.current_schema = new_schema
 }
 
 // begin_row must run before vsql calculates the expressions for each new row,
@@ -2168,31 +2622,111 @@ pub fn (mut conn Connection) clear_warnings() {
 // cannot contain a NEXT VALUE FOR.
 fn (mut conn Connection) begin_row() {
 	if conn.subquery_scopes.len == 0 {
-		conn.row_sequence_values = map[string]i64{}
+		// The map lives longer than the statement. vsql clears the map and does
+		// not replace it, because -autofree does not free the old map of a
+		// field.
+		conn.row_sequence_values.clear()
 	}
 }
 
 fn (mut conn Connection) add_warning(warning IError) {
 	conn.warning_count++
-	conn.warnings << warning
-	if conn.warnings.len > conn.condition_area_limit {
-		conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..]
-		conn.more_conditions = true
+	$if autofree {
+		// Each caller gives a new error, so vsql keeps it and does not copy it.
+		// V never frees an error (https://github.com/vlang/v/issues/33843).
+		conn.push_warning(warning)
+	} $else {
+		conn.warnings << copy_error(warning)
+		if conn.warnings.len > conn.condition_area_limit {
+			conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..].clone()
+			conn.more_conditions = true
+		}
 	}
+}
+
+// save_warnings saves the warnings, and restore_warnings puts them back. With
+// -autofree, save_warnings saves them as bytes.
+// Then restore_warnings frees the warnings that vsql added, and moves the saved
+// warnings back. Thus, vsql cannot free a saved condition while it is saved.
+fn (mut conn Connection) save_warnings() SavedWarnings {
+	$if autofree {
+		if conn.warnings.len == 0 {
+			return SavedWarnings{}
+		}
+		size := conn.warnings.len * int(sizeof(IError))
+		data := unsafe { C.malloc(size) }
+		unsafe { C.memcpy(data, conn.warnings.data, size) }
+		saved := SavedWarnings{
+			data: data
+			len:  conn.warnings.len
+		}
+		conn.shorten_warnings(0)
+		return saved
+	} $else {
+		saved := SavedWarnings{
+			list: conn.warnings
+		}
+		conn.warnings = []IError{}
+		return saved
+	}
+}
+
+@[manualfree]
+fn (mut conn Connection) restore_warnings(saved SavedWarnings) {
+	$if autofree {
+		conn.free_warnings(0, conn.warnings.len)
+		conn.shorten_warnings(0)
+		if saved.len == 0 {
+			return
+		}
+		unsafe {
+			conn.warnings.flags |= .noslices
+			conn.warnings.push_many(saved.data, saved.len)
+			C.free(saved.data)
+		}
+	} $else {
+		conn.warnings = saved.list
+	}
+}
+
+// SavedWarnings are the warnings of a connection. vsql uses them to remove the
+// warnings that it adds while it compiles a statement (see save_warnings).
+struct SavedWarnings {
+	data voidptr
+	len  int
+	list []IError
 }
 
 // lateral_row is the row of the tables before a JSON_TABLE in FROM (see
 // lateral_rows).
 fn (conn &Connection) lateral_row() Row {
 	mut row := Row{}
-	for r in conn.lateral_rows {
-		row.data = row.data.merged(r.data)
+	for i in 0 .. conn.lateral_rows.len {
+		row.merge_data(conn.lateral_rows[i].data)
 	}
 
 	return row
 }
 
-// flag adds features that a statement uses to flagged_features.
-fn (mut conn Connection) flag(features ...string) {
-	conn.flagged_features << features
+// flag adds a feature that a statement uses to flagged_features.
+//
+// It has one feature, and not variadic arguments, because -autofree does not
+// free the array of variadic arguments (see flag_all).
+fn (mut conn Connection) flag(feature string) {
+	if conn.flagging {
+		// A copy, because resolved_features frees them (see
+		// free_string_list).
+		conn.flagged_features << feature.clone()
+	}
+}
+
+// flag_all flags each of the features, see flag.
+fn (mut conn Connection) flag_all(features []string) {
+	if conn.flagging {
+		// One at a time, because -autofree does not free an array on the
+		// right of <<.
+		for i in 0 .. features.len {
+			conn.flagged_features << features[i].clone()
+		}
+	}
 }

@@ -45,7 +45,7 @@ fn compile_format(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	varchar := Type{ typ: .is_varchar, size: max_character_length }
 	mut args := []BoundExpr{}
 	for arg in e.args {
-		args << c.with_type(arg.compile(mut c)!, varchar)
+		args << c.compile_typed(arg, varchar)!
 	}
 	if !args[0].typ.typ.is_string() {
 		return sqlstate_42883('function does not exist: FORMAT(${args.map(it.typ.str()).join(', ')})')
@@ -108,7 +108,10 @@ fn func_format(ctx FunctionContext, args []Value) !Value {
 		// PostgreSQL checks the type before it reads an argument, so that the
 		// error is about the type.
 		if conversion !in [`s`, `I`, `L`] {
-			return sqlstate_22023('FORMAT: unrecognized type specifier "${conversion}", use %% for a single %')
+			// A local, because -autofree does not free the string of a rune in an
+			// interpolation.
+			specifier := conversion.str()
+			return sqlstate_22023('FORMAT: unrecognized type specifier "${specifier}", use %% for a single %')
 		}
 
 		mut width := spec.width
@@ -116,18 +119,28 @@ fn func_format(ctx FunctionContext, args []Value) !Value {
 			if spec.width_position > 0 {
 				next = spec.width_position - 1
 			}
-			width_value := values[next] or { return format_too_few_arguments() }
+			if next >= values.len {
+				return format_too_few_arguments()
+			}
+			// A reference, because -autofree frees the value of
+			// "x := a[i] or { ... }", and values owns the value.
+			width_value := unsafe { &values[next] }
 			next++
-			width = format_width(mut conn, width_value)!
+			width = format_width(mut conn, *width_value)!
 		}
 
 		if spec.position > 0 {
 			next = spec.position - 1
 		}
-		value := values[next] or { return format_too_few_arguments() }
+		if next >= values.len {
+			return format_too_few_arguments()
+		}
+		// A reference, because -autofree frees a copy, and values owns the
+		// value.
+		value := unsafe { &values[next] }
 		next++
 
-		text := format_conversion(conversion, value)!
+		text := format_conversion(conversion, *value)!
 		write_format_padded(mut result, text, width, spec.left_align)!
 	}
 

@@ -14,11 +14,11 @@ struct MatchPredicate {
 	subquery   Subquery
 }
 
-fn new_match_predicate(unique bool, match_type string, subquery TablePrimary) MatchPredicate {
+fn (mut p Parser) new_match_predicate(unique bool, match_type string, subquery TablePrimary) MatchPredicate {
 	return MatchPredicate{
 		unique:     unique
 		match_type: match_type
-		subquery:   new_subquery(subquery.body as QueryExpression)
+		subquery:   p.new_subquery(subquery.body as QueryExpression)
 	}
 }
 
@@ -37,12 +37,15 @@ fn (e MatchPredicate) compile(mut c Compiler) !BoundExpr {
 	plan := plan_compared_subquery(mut c, e.subquery, mut compiled_expr, true)!
 
 	// The args are the fields of the expression. The op is empty, because it
-	// has a subquery.
-	return BoundExpr{
-		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, MatchData{e.unique, e.match_type, &SubqueryPlan{ ...plan }},
-			eval_match)
-		contains_agg: compiled_expr.any(it.contains_agg) || plan.contains_agg
+	// has a subquery. A local and assignments, and not a struct update of the
+	// call. -autofree frees the result of the call after a struct update copies
+	// its fields.
+	mut bound := bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, MatchData{e.unique, e.match_type, box_subquery_plan(plan)},
+		eval_match)
+	unsafe {
+		bound.contains_agg = compiled_expr.any(it.contains_agg) || plan.contains_agg
 	}
+	return bound
 }
 
 // MatchData is the BoundData of MATCH.
@@ -111,10 +114,15 @@ fn (mut p Parser) match_predicate_part_2(left RowValueConstructorPredicand) !Mat
 	unique := p.accept(token_unique)
 	match_type := p.match_type() or { 'SIMPLE' }
 
-	return MatchPredicate{
-		...new_match_predicate(unique, match_type, p.table_subquery()!)
-		expr: left
+	subquery := p.table_subquery()!
+	// Set in place, because -autofree does not free the call result of a struct
+	// update.
+	mut predicate := p.new_match_predicate(unique, match_type, subquery)
+	unsafe {
+		predicate.expr = left
 	}
+
+	return predicate
 }
 
 // match_type is a <match type>, or none if the SQL does not have one.

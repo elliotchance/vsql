@@ -139,8 +139,12 @@ fn (mut p JsonPathParser) feature(name string) {
 	}
 }
 
-fn (p JsonPathParser) peek() JsonPathToken {
-	return p.tokens[p.pos]
+// peek is the next token, without reading it.
+//
+// It is a pointer, because -autofree does not free a copy that is only read.
+// The tokens do not change after tokenize_json_path.
+fn (p &JsonPathParser) peek() &JsonPathToken {
+	return unsafe { &p.tokens[p.pos] }
 }
 
 // accept reads the next token if it is the punctuator c, and reports whether
@@ -172,8 +176,11 @@ fn (mut p JsonPathParser) expect(c string) ! {
 	}
 }
 
-// unexpected is the error for the next token, which the parser cannot read.
-fn (p JsonPathParser) unexpected() IError {
+// unexpected is the error for the next token, which the parser cannot read. The
+// receiver is mut. -autofree copies a value receiver to the heap when a
+// reference to it is taken, and does not free the copy
+// (https://github.com/vlang/v/issues/34345).
+fn (mut p JsonPathParser) unexpected() IError {
 	token := p.peek()
 	if token.kind == .end {
 		return json_path_error('unexpected end', token.pos)
@@ -193,9 +200,12 @@ fn (mut p JsonPathParser) wff() !JsonPathNode {
 		} else {
 			return left
 		}
+		// A local, because -autofree makes the list before the call, and does
+		// not free it when the call fails.
+		right := p.multiplicative()!
 		left = JsonPathNode{
 			op:   op
-			args: [left, p.multiplicative()!]
+			args: [left, right]
 		}
 	}
 }
@@ -297,7 +307,10 @@ fn (mut p JsonPathParser) accessor() !JsonPathNode {
 		}
 
 		p.subscripts++
-		mut args := [e, p.range()!]
+		// A local, because -autofree makes the list before the call, and does
+		// not free it when the call fails.
+		first := p.range()!
+		mut args := [e, first]
 		for p.accept(',') {
 			p.feature('T833')
 			args << p.range()!
@@ -312,7 +325,7 @@ fn (mut p JsonPathParser) accessor() !JsonPathNode {
 }
 
 // next_is is true if the token after the next token is the punctuator c.
-fn (p JsonPathParser) next_is(c string) bool {
+fn (p &JsonPathParser) next_is(c string) bool {
 	next := p.tokens[p.pos + 1] or { return false }
 	return next.kind == .punctuator && next.text == c
 }
@@ -510,7 +523,9 @@ fn json_datetime_type(t DatetimeTemplate) !Type {
 
 // range is a <JSON subscript>: a wff, or a wff to a wff.
 fn (mut p JsonPathParser) range() !JsonPathNode {
-	mut args := [p.wff()!]
+	// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+	first := p.wff()!
+	mut args := [first]
 	if p.accept_name('to') {
 		args << p.wff()!
 	}
@@ -540,15 +555,21 @@ fn (mut p JsonPathParser) primary() !JsonPathNode {
 				return json_path_literal(jsonb_number_node(n.str(), true, false)!)
 			}
 			if token.text.contains_any('eE') {
-				return json_path_literal(jsonb_number_node(token.text, false, true)!)
+				node := jsonb_number_node(token.text, false, true)!
+				return json_path_literal(node)
 			}
-			return json_path_literal(jsonb_number_node_of(new_numeric_value(token.text))!)
+			// Locals, because -autofree does not free a call result that is an
+			// argument.
+			number := new_numeric_value(token.text)
+			node := jsonb_number_node_of(number)!
+			return json_path_literal(node)
 		}
 		.string {
 			if token.text == '' {
 				return json_path_literal([jsonb_empty_string])
 			}
-			return json_path_literal(jsonb_string_node(jsonb_string, token.text))
+			node := jsonb_string_node(jsonb_string, token.text)
+			return json_path_literal(node)
 		}
 		.name {
 			match token.text {
@@ -633,9 +654,12 @@ fn (mut p JsonPathParser) predicate() !JsonPathNode {
 fn (mut p JsonPathParser) conjunction() !JsonPathNode {
 	mut left := p.negation()!
 	for p.accept('&&') {
+		// A local, because -autofree makes the list before the call, and does
+		// not free it when the call fails.
+		right := p.negation()!
 		left = JsonPathNode{
 			op:   .and
-			args: [left, p.negation()!]
+			args: [left, right]
 		}
 	}
 
@@ -646,9 +670,12 @@ fn (mut p JsonPathParser) conjunction() !JsonPathNode {
 // after "!".
 fn (mut p JsonPathParser) negation() !JsonPathNode {
 	if p.accept('!') {
+		// A local, because -autofree makes the list before the call, and does
+		// not free it when the call fails.
+		arg := p.delimited()!
 		return JsonPathNode{
 			op:   .not
-			args: [p.delimited()!]
+			args: [arg]
 		}
 	}
 
@@ -656,8 +683,12 @@ fn (mut p JsonPathParser) negation() !JsonPathNode {
 }
 
 // at_exists is true if the next tokens are "exists (".
-fn (p JsonPathParser) at_exists() bool {
-	next := p.tokens[p.pos + 1] or { return false }
+fn (p &JsonPathParser) at_exists() bool {
+	if p.pos + 1 >= p.tokens.len {
+		return false
+	}
+	// A reference, because -autofree frees a copy of the token (see next_is).
+	next := unsafe { &p.tokens[p.pos + 1] }
 	return p.peek().kind == .name && p.peek().text == 'exists' && next.kind == .punctuator
 		&& next.text == '('
 }
@@ -705,6 +736,10 @@ fn (mut p JsonPathParser) predicate_primary() !JsonPathNode {
 				&& !(token.kind == .name && token.text in ['like_regex', 'starts']) {
 				return e
 			}
+		} else {
+			// V never frees an error
+			// (https://github.com/vlang/v/issues/33843).
+			drop_error(err)
 		}
 		p.pos, p.subscripts, p.filters = pos, subscripts, filters
 	}
@@ -726,10 +761,13 @@ fn (mut p JsonPathParser) non_delimited() !JsonPathNode {
 	token := p.peek()
 	if token.kind == .punctuator && token.text in json_path_comparison_operators {
 		p.pos++
+		// A local, because -autofree makes the list before the call, and does
+		// not free it when the call fails.
+		right := p.wff()!
 		return JsonPathNode{
 			op:   .compare
 			key:  if token.text == '<>' { '!=' } else { token.text }
-			args: [left, p.wff()!]
+			args: [left, right]
 		}
 	}
 	if p.accept_name('like_regex') {
@@ -787,13 +825,23 @@ fn (mut p JsonPathParser) like_regex() !XqueryRegex {
 		}
 		p.pos++
 		flags = parse_xquery_flags(token.text) or {
-			return json_path_error('invalid XQuery option flag: ${err.msg()}', token.pos)
+			return json_path_xquery_error('invalid XQuery option flag', err, token.pos)
 		}
 	}
 
 	return parse_xquery_regex(pattern.text, flags) or {
-		json_path_error('invalid XQuery regular expression: ${err.msg()}', pattern.pos)
+		return json_path_xquery_error('invalid XQuery regular expression', err, pattern.pos)
 	}
+}
+
+// json_path_xquery_error is the json_path_error for err, and frees err.
+fn json_path_xquery_error(message string, err IError, pos int) IError {
+	// Locals, because -autofree does not free a call result in an
+	// interpolation.
+	reason := err.msg()
+	text := '${message}: ${reason}'
+	drop_error(err)
+	return json_path_error(text, pos)
 }
 
 fn json_path_literal(node []u8) JsonPathNode {
@@ -803,39 +851,72 @@ fn json_path_literal(node []u8) JsonPathNode {
 	}
 }
 
-// JsonPathEnv is the values that a path can use:
+// JsonPathData is the values that a path can use:
 //
 // - root is the node of the context item.
 // - vars is the SQL/JSON sequence of each variable of the PASSING clause, by
 //   its name.
 // - errors is the error of each variable that does not have a sequence (see
 //   JsonApiInput).
-// - strict is true in strict mode.
-// - current is the node of @, the item that the innermost filter tests.
 // - conn is the connection, for a cast and the time zone of the session.
-// - state is the state of the evaluation, which keyvalue() changes.
-struct JsonPathEnv {
-	root    []u8
-	vars    map[string][][]u8
-	errors  map[string]IError
-	strict  bool
-	current []u8
-	conn    &Connection    = unsafe { nil }
-	state   &JsonPathState = unsafe { nil }
-}
-
-// JsonPathState is the state of the evaluation of a path. objects is the number
-// of objects that keyvalue() made.
-struct JsonPathState {
+// - objects is the number of objects that keyvalue() made.
+//
+// Each JsonPathEnv of an evaluation points to the same JsonPathData. Thus, a
+// new JsonPathEnv does not copy the nodes.
+struct JsonPathData {
+	root   []u8
+	vars   map[string][][]u8
+	errors &JsonVariableErrors = unsafe { nil }
+	conn   &Connection         = unsafe { nil }
 mut:
 	objects i64
+}
+
+// JsonPathEnv is the environment of the evaluation of a node:
+//
+// - data has the values of the evaluation (see JsonPathData).
+// - strict is true in strict mode.
+// - current is the node of @, the item that the innermost filter tests.
+struct JsonPathEnv {
+	data    &JsonPathData = unsafe { nil }
+	strict  bool
+	current JsonItem
+}
+
+// JsonItem is an SQL/JSON item of a sequence. id is the id of the node for
+// keyvalue() (see json_item_keyvalue), or -1 if the path made the node. Each
+// part of a node gets its id from the id of the node and its position in the
+// node. The id is not the address of the node, because -autofree copies a
+// node when it puts it in a sequence.
+struct JsonItem {
+	node []u8
+	id   i64 = -1
+}
+
+// part is the node at the position at of item (see JsonItem).
+fn (item JsonItem) part(at int) JsonItem {
+	return JsonItem{
+		node: item.node[at..at + jsonb_node_size(item.node, at)]
+		id:   if item.id < 0 { -1 } else { item.id + at }
+	}
+}
+
+// json_nodes is the node of each item of seq.
+fn json_nodes(seq []JsonItem) [][]u8 {
+	mut nodes := [][]u8{cap: seq.len}
+	for i in 0 .. seq.len {
+		nodes << seq[i].node
+	}
+
+	return nodes
 }
 
 // eval is the SQL/JSON sequence of the path for the values of env.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 9, 10, 13 and 14
 fn (path JsonPath) eval(env JsonPathEnv) ![][]u8 {
-	return path.wff.eval(JsonPathEnv{ ...env, strict: path.strict }, -1)!
+	items := path.wff.eval(JsonPathEnv{ ...env, strict: path.strict }, -1)!
+	return json_nodes(items)
 }
 
 // eval is the SQL/JSON sequence of the node. last is the last subscript of
@@ -843,27 +924,34 @@ fn (path JsonPath) eval(env JsonPathEnv) ![][]u8 {
 // contains the node.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11
-fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
+fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![]JsonItem {
 	match n.op {
 		.literal {
 			// - GR 11.e
-			return [n.node]
+			return [JsonItem{
+				node: n.node
+			}]
 		}
 		.context_item {
 			// - GR 11.a. The context item is already a JSON.
-			return [env.root]
+			return [JsonItem{
+				node: env.data.root
+				id:   0
+			}]
 		}
 		.named_variable {
 			// - GR 11.b.ii. The variable is already an SQL/JSON sequence, or
 			// its error.
-			if n.key in env.errors {
-				return env.errors[n.key]
+			if err := env.data.errors.find(n.key) {
+				return err
 			}
-			return env.vars[n.key]
+			return env.variable_items(n.key)
 		}
 		.last {
 			// - GR 11.d
-			return [jsonb_number_node(last.str(), true, false)!]
+			return [JsonItem{
+				node: jsonb_number_node(last.str(), true, false)!
+			}]
 		}
 		.current_item {
 			// - GR 11.c
@@ -873,10 +961,10 @@ fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 			// - GR 11.g.ii.1. In lax mode, an array is unwrapped, and an item
 			// that is not an object (or has no member with the key) is
 			// skipped. In strict mode, it is an error.
-			mut seq := [][]u8{}
+			mut seq := []JsonItem{}
 			for item in n.args[0].eval_unwrapped(env, last)! {
-				if value := jsonb_member(item, n.key) {
-					seq << value
+				if at := jsonb_member_at(item.node, n.key) {
+					seq << item.part(at)
 				} else if env.strict {
 					return sqlstate_2203a()
 				}
@@ -888,24 +976,26 @@ fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 			// that is not an object is skipped. In strict mode, it is an
 			// error. The values are in the order of the text, and a key can
 			// be more than once.
-			mut seq := [][]u8{}
+			mut seq := []JsonItem{}
 			for item in n.args[0].eval_unwrapped(env, last)! {
-				if !jsonb_is_object(item) {
+				if !jsonb_is_object(item.node) {
 					if env.strict {
 						return sqlstate_2203c()
 					}
 					continue
 				}
-				seq << jsonb_text_members(item).map(it.value)
+				for at in jsonb_text_member_offsets(item.node) {
+					seq << item.part(at)
+				}
 			}
 			return seq
 		}
 		.wildcard_array {
 			// - GR 11.g.ii.4. In lax mode, an item that is not an array is
 			// wrapped in an array. In strict mode, it is an error.
-			mut seq := [][]u8{}
+			mut seq := []JsonItem{}
 			for item in n.args[0].eval(env, last)! {
-				if env.strict && !jsonb_is_array(item) {
+				if env.strict && !jsonb_is_array(item.node) {
 					return sqlstate_22039()
 				}
 				seq << json_path_wrap(item)
@@ -918,7 +1008,7 @@ fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 		.filter {
 			// - GR 11.g.ii.5. In lax mode, an array is unwrapped. An item is
 			// in the result if the predicate is True for it.
-			mut seq := [][]u8{}
+			mut seq := []JsonItem{}
 			for item in n.args[0].eval_unwrapped(env, last)! {
 				if n.args[1].test(JsonPathEnv{ ...env, current: item }, last) == .is_true {
 					seq << item
@@ -942,7 +1032,7 @@ fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 
 // eval_unwrapped is the SQL/JSON sequence of the node. In lax mode, each array
 // in the sequence is replaced by its elements.
-fn (n JsonPathNode) eval_unwrapped(env JsonPathEnv, last int) ![][]u8 {
+fn (n JsonPathNode) eval_unwrapped(env JsonPathEnv, last int) ![]JsonItem {
 	seq := n.eval(env, last)!
 	if env.strict {
 		return seq
@@ -955,20 +1045,26 @@ fn (n JsonPathNode) eval_unwrapped(env JsonPathEnv, last int) ![][]u8 {
 // the item alone.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 7
-fn json_path_wrap(item []u8) [][]u8 {
-	if jsonb_is_array(item) {
-		return jsonb_elements(item)
+fn json_path_wrap(item JsonItem) []JsonItem {
+	if !jsonb_is_array(item.node) {
+		return [item]
 	}
 
-	return [item]
+	offsets := jsonb_element_offsets(item.node)
+	mut elements := []JsonItem{cap: offsets.len}
+	for at in offsets {
+		elements << item.part(at)
+	}
+
+	return elements
 }
 
 // json_path_unwrap is Unwrap(seq): each array in the sequence is replaced by
 // its elements.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 8
-fn json_path_unwrap(seq [][]u8) [][]u8 {
-	mut unwrapped := [][]u8{cap: seq.len}
+fn json_path_unwrap(seq []JsonItem) []JsonItem {
+	mut unwrapped := []JsonItem{cap: seq.len}
 	for item in seq {
 		unwrapped << json_path_wrap(item)
 	}
@@ -983,16 +1079,22 @@ fn json_path_unwrap(seq [][]u8) [][]u8 {
 // order of the subscripts, so "[1, 0]" is the second element, then the first.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.3
-fn (n JsonPathNode) eval_subscript(env JsonPathEnv, last int) ![][]u8 {
-	mut seq := [][]u8{}
+fn (n JsonPathNode) eval_subscript(env JsonPathEnv, last int) ![]JsonItem {
+	mut seq := []JsonItem{}
 	for item in n.args[0].eval(env, last)! {
-		if env.strict && !jsonb_is_array(item) {
+		if env.strict && !jsonb_is_array(item.node) {
 			return sqlstate_22039()
 		}
 		elements := json_path_wrap(item)
-		for range in n.args[1..] {
-			from := json_path_subscript(range.args[0].eval(env, elements.len - 1)!)!
-			to := json_path_subscript(range.args[range.args.len - 1].eval(env, elements.len - 1)!)!
+		// The loop is by index, because -autofree copies the node that a loop
+		// reads. The sequences are locals, because it does not free a call
+		// result that is an argument.
+		for i_range in 1 .. n.args.len {
+			range := &n.args[i_range]
+			from_seq := range.args[0].eval(env, elements.len - 1)!
+			from := json_path_subscript(from_seq)!
+			to_seq := range.args[range.args.len - 1].eval(env, elements.len - 1)!
+			to := json_path_subscript(to_seq)!
 			if env.strict && (from < 0 || to >= elements.len || from > to) {
 				return sqlstate_22033()
 			}
@@ -1012,22 +1114,26 @@ fn (n JsonPathNode) eval_subscript(env JsonPathEnv, last int) ![][]u8 {
 // -1 or max_i32, which are outside of the array too.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.3.E.III and 11.g.ii.3.F.II
-fn json_path_subscript(seq [][]u8) !int {
-	if seq.len != 1 || !jsonb_is_number(seq[0]) {
+fn json_path_subscript(seq []JsonItem) !int {
+	if seq.len != 1 || !jsonb_is_number(seq[0].node) {
 		return sqlstate_22033()
 	}
 
-	return int(math.clamp(math.trunc(jsonb_scalar_value(seq[0]).as_f64()!), -1, max_i32))
+	// A local, because -autofree does not free a call result that is only the
+	// receiver of a method that reads it through a pointer
+	// (https://github.com/vlang/v/issues/35802).
+	scalar := jsonb_scalar_value(seq[0].node)
+	return int(math.clamp(math.trunc(scalar.as_f64()!), -1, max_i32))
 }
 
 // eval_unary is + or - before an operand. In lax mode, an array is unwrapped.
 // Each item must be a number. The error is 2203B (SQL/JSON number not found).
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.h
-fn (n JsonPathNode) eval_unary(env JsonPathEnv, last int) ![][]u8 {
+fn (n JsonPathNode) eval_unary(env JsonPathEnv, last int) ![]JsonItem {
 	seq := n.args[0].eval_unwrapped(env, last)!
 	for item in seq {
-		if !jsonb_is_number(item) {
+		if !jsonb_is_number(item.node) {
 			return sqlstate_2203b()
 		}
 	}
@@ -1035,14 +1141,19 @@ fn (n JsonPathNode) eval_unary(env JsonPathEnv, last int) ![][]u8 {
 		return seq
 	}
 
-	mut negated := [][]u8{cap: seq.len}
+	mut negated := []JsonItem{cap: seq.len}
 	for item in seq {
-		value := jsonb_scalar_value(item)
-		negated << jsonb_number_node_of(if value.typ.typ == .is_double_precision {
+		value := jsonb_scalar_value(item.node)
+		// A local, because -autofree does not free an "if" expression that is
+		// an argument.
+		negated_value := if value.typ.typ == .is_double_precision {
 			new_double_precision_value(-value.f64_value())
 		} else {
 			new_numeric_value_from_numeric(value.numeric_value().neg())
-		})!
+		}
+		negated << JsonItem{
+			node: jsonb_number_node_of(negated_value)!
+		}
 	}
 
 	return negated
@@ -1058,19 +1169,19 @@ fn (n JsonPathNode) eval_unary(env JsonPathEnv, last int) ![][]u8 {
 // MOD.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.i and 11.j
-fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
+fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![]JsonItem {
 	mut a := n.args[0].eval(env, last)!
 	mut b := n.args[1].eval(env, last)!
 	if !env.strict && n.op in [.multiply, .divide, .modulo] {
 		a = json_path_unwrap(a)
 		b = json_path_unwrap(b)
 	}
-	if a.len != 1 || b.len != 1 || !jsonb_is_number(a[0]) || !jsonb_is_number(b[0]) {
+	if a.len != 1 || b.len != 1 || !jsonb_is_number(a[0].node) || !jsonb_is_number(b[0].node) {
 		return sqlstate_22038()
 	}
 
-	mut x := jsonb_scalar_value(a[0])
-	mut y := jsonb_scalar_value(b[0])
+	mut x := jsonb_scalar_value(a[0].node)
+	mut y := jsonb_scalar_value(b[0].node)
 	if x.typ.typ == .is_double_precision || y.typ.typ == .is_double_precision {
 		x = new_double_precision_value(x.as_f64()!)
 		y = new_double_precision_value(y.as_f64()!)
@@ -1079,9 +1190,11 @@ fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
 			.subtract { binary_double_precision_minus_double_precision(unsafe { nil }, x, y)! }
 			.multiply { binary_double_precision_multiply_double_precision(unsafe { nil }, x, y)! }
 			.divide { binary_double_precision_divide_double_precision(unsafe { nil }, x, y)! }
-			else { func_mod(FunctionContext{ conn: unsafe { nil } }, [x, y])! }
+			else { json_path_modulus(func_mod, x, y)! }
 		}
-		return [jsonb_number_node_of(z)!]
+		return [JsonItem{
+			node: jsonb_number_node_of(z)!
+		}]
 	}
 
 	z := match n.op {
@@ -1089,10 +1202,12 @@ fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
 		.subtract { binary_numeric_minus_numeric(unsafe { nil }, x, y)! }
 		.multiply { binary_numeric_multiply_numeric(unsafe { nil }, x, y)! }
 		.divide { binary_numeric_divide_numeric(unsafe { nil }, x, y)! }
-		else { func_mod_numeric(FunctionContext{ conn: unsafe { nil } }, [x, y])! }
+		else { json_path_modulus(func_mod_numeric, x, y)! }
 	}
 
-	return [jsonb_number_node_of(z)!]
+	return [JsonItem{
+		node: jsonb_number_node_of(z)!
+	}]
 }
 
 // eval_method is an item method. In lax mode, an array is unwrapped, except by
@@ -1100,36 +1215,28 @@ fn (n JsonPathNode) eval_arithmetic(env JsonPathEnv, last int) ![][]u8 {
 // order.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6
-fn (n JsonPathNode) eval_method(env JsonPathEnv, last int) ![][]u8 {
+fn (n JsonPathNode) eval_method(env JsonPathEnv, last int) ![]JsonItem {
 	mut items := n.args[0].eval(env, last)!
 	if !env.strict && n.key !in ['type', 'size'] {
 		items = json_path_unwrap(items)
 	}
 
-	mut seq := [][]u8{cap: items.len}
+	mut seq := []JsonItem{cap: items.len}
 	for item in items {
-		match n.key {
-			'type' {
-				seq << json_path_string(json_item_type(item))
-			}
-			'size' {
-				seq << json_item_size(env, item)!
-			}
-			'double' {
-				seq << json_item_double(env, item)!
-			}
-			'ceiling', 'floor', 'abs' {
-				seq << json_item_number_function(n.key, item)!
-			}
-			'datetime' {
-				seq << n.json_item_datetime(env, item)!
-			}
-			'keyvalue' {
-				seq << json_item_keyvalue(env, item)!
-			}
-			else {
-				seq << n.json_item_cast(env, item)!
-			}
+		if n.key == 'keyvalue' {
+			seq << json_item_keyvalue(env, item)!
+			continue
+		}
+		node := match n.key {
+			'type' { json_path_string(json_item_type(item.node)) }
+			'size' { json_item_size(env, item.node)! }
+			'double' { json_item_double(env, item.node)! }
+			'ceiling', 'floor', 'abs' { json_item_number_function(n.key, item.node)! }
+			'datetime' { n.json_item_datetime(env, item.node)! }
+			else { n.json_item_cast(env, item.node)! }
+		}
+		seq << JsonItem{
+			node: node
 		}
 	}
 
@@ -1196,9 +1303,20 @@ fn (n JsonPathNode) json_item_cast(env JsonPathEnv, item []u8) ![]u8 {
 		}
 	}
 
-	mut conn := unsafe { env.conn }
-	v := cast_specification(mut conn, jsonb_scalar_value(item), n.to)!
-	return json_path_variable(mut conn, v, false, .unspecified)![0]
+	mut conn := unsafe { env.data.conn }
+	// A local, because -autofree does not free the heap memory of a Value.
+	mut value := jsonb_scalar_value(item)
+	v := cast_specification(mut conn, value, n.to) or {
+		$if autofree {
+			unsafe { value.free() }
+		}
+		return err
+	}
+	value.free_unless_shared(v)
+	// A local and a copy of the item, because -autofree does not free a call
+	// result that is indexed.
+	items := json_path_variable(mut conn, v, false, .unspecified)!
+	return items[0].clone()
 }
 
 // json_item_type is the result of type() for the item.
@@ -1257,9 +1375,11 @@ fn json_item_double(env JsonPathEnv, item []u8) ![]u8 {
 		return sqlstate_22036()
 	}
 
-	mut conn := unsafe { env.conn }
-	return jsonb_number_node_of(cast_specification(mut conn, jsonb_scalar_value(item),
-		new_type('DOUBLE PRECISION', 0, 0))!)!
+	mut conn := unsafe { env.data.conn }
+	// Locals, because -autofree does not free a call result that is an argument.
+	scalar := jsonb_scalar_value(item)
+	double := cast_specification(mut conn, scalar, new_type('DOUBLE PRECISION', 0, 0))!
+	return jsonb_number_node_of(double)!
 }
 
 // json_item_number_function is the result of ceiling(), floor() or abs() for
@@ -1277,17 +1397,33 @@ fn json_item_number_function(name string, item []u8) ![]u8 {
 	}
 	x := [jsonb_scalar_value(item)]
 	approximate := x[0].typ.typ == .is_double_precision
-	return jsonb_number_node_of(match name {
+	// A local, because -autofree does not free a call result that is an argument.
+	result := json_number_function(name, ctx, x, approximate)!
+	return jsonb_number_node_of(result)!
+}
+
+// json_number_function calls the function that json_item_number_function needs.
+fn json_number_function(name string, ctx FunctionContext, x []Value, approximate bool) !Value {
+	match name {
 		'ceiling' {
-			if approximate { func_ceil(ctx, x)! } else { func_ceil_numeric(ctx, x)! }
+			if approximate {
+				return func_ceil(ctx, x)!
+			}
+			return func_ceil_numeric(ctx, x)!
 		}
 		'floor' {
-			if approximate { func_floor(ctx, x)! } else { func_floor_numeric(ctx, x)! }
+			if approximate {
+				return func_floor(ctx, x)!
+			}
+			return func_floor_numeric(ctx, x)!
 		}
 		else {
-			if approximate { func_abs(ctx, x)! } else { func_abs_numeric(ctx, x)! }
+			if approximate {
+				return func_abs(ctx, x)!
+			}
+			return func_abs_numeric(ctx, x)!
 		}
-	})!
+	}
 }
 
 // json_item_datetime is the result of datetime() for the item, which must be a
@@ -1307,22 +1443,41 @@ fn (n JsonPathNode) json_item_datetime(env JsonPathEnv, item []u8) ![]u8 {
 		return sqlstate_22031()
 	}
 
-	s := jsonb_scalar_value(item).string_value()
+	s := jsonb_scalar_string(item)
 	if template := n.template {
-		mut conn := unsafe { env.conn }
-		return jsonb_datetime_node(template.parse_datetime(mut conn, s, n.to) or {
+		mut conn := unsafe { env.data.conn }
+		parsed := template.parse_datetime(mut conn, s, n.to) or {
+			drop_error(err)
 			return sqlstate_22031()
-		})
+		}
+		return jsonb_datetime_node(parsed)
 	}
 
 	// - GR 11.g.ii.6.C.VII.1.c.i to 11.g.ii.6.C.VII.1.c.v
-	if v := new_date_value(s) {
-		return jsonb_datetime_node(v)
+	// or blocks, and not "if v := ...", because -autofree does not free the
+	// error of an if guard.
+	mut found := true
+	date := new_date_value(s) or {
+		drop_error(err)
+		found = false
+		Value{}
 	}
-	if v := new_time_value(s) {
-		return jsonb_datetime_node(v)
+	if found {
+		return jsonb_datetime_node(date)
 	}
-	v := new_timestamp_value(s) or { return sqlstate_22031() }
+	found = true
+	time := new_time_value(s) or {
+		drop_error(err)
+		found = false
+		Value{}
+	}
+	if found {
+		return jsonb_datetime_node(time)
+	}
+	v := new_timestamp_value(s) or {
+		drop_error(err)
+		return sqlstate_22031()
+	}
 	return jsonb_datetime_node(v)
 }
 
@@ -1344,52 +1499,64 @@ fn (n JsonPathNode) json_item_datetime(env JsonPathEnv, item []u8) ![]u8 {
 //   before it is added.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 11.g.ii.6.C.VIII
-fn json_item_keyvalue(env JsonPathEnv, item []u8) ![][]u8 {
-	if !jsonb_is_object(item) {
+fn json_item_keyvalue(env JsonPathEnv, item JsonItem) ![]JsonItem {
+	if !jsonb_is_object(item.node) {
 		return sqlstate_2203c()
 	}
 
 	id := jsonb_number_node(env.object_id(item).str(), true, false)!
-	mut seq := [][]u8{}
-	for member in jsonb_text_members(item) {
-		seq << jsonb_object_node([
-			JsonbMember{'key', json_path_string(member.key)},
+	mut seq := []JsonItem{}
+	for member in jsonb_text_members(item.node) {
+		// Locals, because -autofree does not free an array literal that is an
+		// argument (https://github.com/vlang/v/issues/33491).
+		key := json_path_string(member.key)
+		members := [
+			JsonbMember{'key', key},
 			JsonbMember{'value', member.value},
 			JsonbMember{'id', id},
-		])
+		]
+		seq << JsonItem{
+			node: jsonb_object_node(members)
+		}
 	}
 
 	return seq
 }
 
 // object_id is the id of the object for keyvalue() (see json_item_keyvalue).
-fn (env JsonPathEnv) object_id(item []u8) i64 {
-	if offset := json_path_offset(env.root, item) {
-		return offset
+// The id of an object of the context item or a variable is in the item. Each
+// other object gets the next id after the ids of the variables.
+fn (env JsonPathEnv) object_id(item JsonItem) i64 {
+	if item.id >= 0 {
+		return item.id
 	}
-	for i, name in env.vars.keys() {
-		for node in env.vars[name] {
-			if offset := json_path_offset(node, item) {
-				return (i + 1) * 10000000000 + offset
-			}
+
+	mut data := unsafe { env.data }
+	data.objects++
+	return (env.data.vars.len + 1) * 10000000000 + data.objects - 1
+}
+
+// variable_items is the sequence of the variable name. The id of each node is i
+// times 10000000000, where i is the position of the variable in PASSING, from
+// 1 (see json_item_keyvalue).
+fn (env JsonPathEnv) variable_items(name string) []JsonItem {
+	mut i := 1
+	for key, _ in env.data.vars {
+		if key == name {
+			break
+		}
+		i++
+	}
+	nodes := env.data.vars[name] or { return [] }
+	mut items := []JsonItem{cap: nodes.len}
+	for j in 0 .. nodes.len {
+		items << JsonItem{
+			node: nodes[j]
+			id:   i64(i) * 10000000000
 		}
 	}
 
-	mut state := unsafe { env.state }
-	state.objects++
-	return (env.vars.len + 1) * 10000000000 + state.objects - 1
-}
-
-// json_path_offset is the position of the node item in the node container, if
-// item is a part of container.
-fn json_path_offset(container []u8, item []u8) ?i64 {
-	start := unsafe { u64(container.data) }
-	at := unsafe { u64(item.data) }
-	if at >= start && at < start + u64(container.len) {
-		return i64(at - start)
-	}
-
-	return none
+	return items
 }
 
 // JsonPathTruth is the result of a predicate.
@@ -1407,7 +1574,10 @@ fn (n JsonPathNode) test(env JsonPathEnv, last int) JsonPathTruth {
 	match n.op {
 		.exists {
 			// - GR 12.a
-			seq := n.args[0].eval(env, last) or { return .is_unknown }
+			seq := n.args[0].eval(env, last) or {
+				drop_error(err)
+				return .is_unknown
+			}
 			return if seq.len == 0 { .is_false } else { .is_true }
 		}
 		.compare {
@@ -1475,13 +1645,19 @@ fn json_path_found(env JsonPathEnv, err bool, found bool) JsonPathTruth {
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 12.c
 fn (n JsonPathNode) test_compare(env JsonPathEnv, last int) JsonPathTruth {
-	a := n.args[0].eval_unwrapped(env, last) or { return .is_unknown }
-	b := n.args[1].eval_unwrapped(env, last) or { return .is_unknown }
+	a := n.args[0].eval_unwrapped(env, last) or {
+		drop_error(err)
+		return .is_unknown
+	}
+	b := n.args[1].eval_unwrapped(env, last) or {
+		drop_error(err)
+		return .is_unknown
+	}
 	mut err := false
 	mut found := false
 	for x in a {
 		for y in b {
-			if result := json_path_compare(env.conn, x, y, n.key) {
+			if result := json_path_compare(env.data.conn, x.node, y.node, n.key) {
 				found = found || result
 			} else {
 				err = true
@@ -1580,13 +1756,21 @@ fn json_path_scalar_kind(node []u8) string {
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 12.d
 fn (n JsonPathNode) test_like_regex(env JsonPathEnv, last int) JsonPathTruth {
-	items := n.args[0].eval_unwrapped(env, last) or { return .is_unknown }
+	items := n.args[0].eval_unwrapped(env, last) or {
+		drop_error(err)
+		return .is_unknown
+	}
 	mut err := false
 	mut found := false
 	for item in items {
-		if json_path_scalar_kind(item) != 'string' {
+		if json_path_scalar_kind(item.node) != 'string' {
 			err = true
-		} else if n.regex.matches(jsonb_scalar_value(item).string_value()) {
+			continue
+		}
+		// A local, because -autofree does not free a call result that is an
+		// argument here.
+		s := jsonb_scalar_string(item.node)
+		if n.regex.matches(s) {
 			found = true
 		}
 	}
@@ -1602,19 +1786,27 @@ fn (n JsonPathNode) test_like_regex(env JsonPathEnv, last int) JsonPathTruth {
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 12.e
 fn (n JsonPathNode) test_starts_with(env JsonPathEnv, last int) JsonPathTruth {
-	a := n.args[0].eval_unwrapped(env, last) or { return .is_unknown }
-	b := if n.args[1].op == .literal { n.args[1].node } else { env.vars[n.args[1].key][0] }
+	a := n.args[0].eval_unwrapped(env, last) or {
+		drop_error(err)
+		return .is_unknown
+	}
+	b := if n.args[1].op == .literal { n.args[1].node } else { env.data.vars[n.args[1].key][0] }
 	if json_path_scalar_kind(b) != 'string' {
 		return .is_unknown
 	}
 
-	initial := jsonb_scalar_value(b).string_value()
+	initial := jsonb_scalar_string(b)
 	mut err := false
 	mut found := false
 	for item in a {
-		if json_path_scalar_kind(item) != 'string' {
+		if json_path_scalar_kind(item.node) != 'string' {
 			err = true
-		} else if jsonb_scalar_value(item).string_value().starts_with(initial) {
+			continue
+		}
+		// A local, because -autofree does not free a call result that is a
+		// receiver.
+		s := jsonb_scalar_string(item.node)
+		if s.starts_with(initial) {
 			found = true
 		}
 	}
@@ -1644,7 +1836,9 @@ fn json_path_variable(mut conn Connection, v Value, format bool, encoding JsonEn
 		if v.is_null {
 			return [][]u8{}
 		}
-		return [json_input_root(v, encoding)!]
+		// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+		element := json_input_root(v, encoding)!
+		return [element]
 	}
 
 	// - GR 11.b.ii.2
@@ -1661,14 +1855,19 @@ fn json_path_variable(mut conn Connection, v Value, format bool, encoding JsonEn
 			return [[if v.bool_value() == .is_true { jsonb_true } else { jsonb_false }]]
 		}
 		.number {
-			return [json_path_number(mut conn, v)!]
+			// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+			element := json_path_number(mut conn, v)!
+			return [element]
 		}
 		.date, .time, .timestamp {
 			return [jsonb_datetime_node(v)]
 		}
 		else {
 			// - GR 11.b.i.2.B
-			s := cast_specification(mut conn, v, json_value_type)!.string_value()
+			// A local, because -autofree does not free a call result that is a
+			// receiver.
+			text := cast_specification(mut conn, v, json_value_type)!
+			s := text.string_value()
 			return [json_path_string(s)]
 		}
 	}
@@ -1690,9 +1889,18 @@ fn json_path_string(s string) []u8 {
 fn json_path_number(mut conn Connection, v Value) ![]u8 {
 	s := v.str()
 	if v.typ.typ in [.is_real, .is_double_precision] || s.contains('E') {
-		return jsonb_number_node_of(cast_specification(mut conn, v, new_type('DOUBLE PRECISION',
-			0, 0))!)!
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		approximate := cast_specification(mut conn, v, new_type('DOUBLE PRECISION', 0, 0))!
+		return jsonb_number_node_of(approximate)!
 	}
 
 	return jsonb_number_node(s, !s.contains('.'), false)!
+}
+
+// json_path_modulus is x % y, with the function mod. The arguments are a local,
+// because -autofree does not free an array literal that is an argument.
+fn json_path_modulus(mod fn (FunctionContext, []Value) !Value, x Value, y Value) !Value {
+	args := [x, y]
+	return mod(FunctionContext{ conn: unsafe { nil } }, args)!
 }

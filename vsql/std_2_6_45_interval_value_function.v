@@ -17,10 +17,22 @@ fn (mut c Compiler) compile_interval_abs(x BoundExpr) BoundExpr {
 		c.conn.flag('F052')
 	}
 
-	return BoundExpr{
-		...bound_expr('ABS INTERVAL', x.typ, [x], NoData{}, eval_interval_abs)
-		constant: x.constant
-	}.fold(mut c)
+	// A local, because -autofree does not free an array literal that is
+	// an argument of bound_expr (https://github.com/vlang/v/issues/34961).
+	literal_args := [x]
+	// A local and assignments, and not a struct update of the call. -autofree
+	// frees the result of the call after a struct update copies its fields.
+	mut bound := bound_expr('ABS INTERVAL', x.typ, literal_args, NoData{}, eval_interval_abs)
+	unsafe {
+		bound.constant = x.constant
+	}
+	// The check of fold, then fold_always, because -autofree does not free
+	// the receiver of fold (fold can return it).
+	if c.folds_expr(bound) {
+		return bound.fold_always(mut c)
+	}
+
+	return bound
 }
 
 fn eval_interval_abs(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

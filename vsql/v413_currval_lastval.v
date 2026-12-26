@@ -36,7 +36,9 @@ fn func_currval(ctx FunctionContext, args []Value) !Value {
 	mut conn := unsafe { ctx.conn }
 	name := conn.resolve_catalog_identifier(new_table_identifier(args[0].string_value())!)!
 	mut catalog := conn.catalog_for(name)
-	catalog.storage.sequence(name)!
+	// A local, because -autofree does not free an unused call result.
+	sequence := catalog.storage.sequence(name)!
+	_ = sequence
 
 	value := conn.sequence_currvals[name.id()] or {
 		return sqlstate_55000('currval of sequence ${name} is not yet defined in this session')

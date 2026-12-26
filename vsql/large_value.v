@@ -96,14 +96,22 @@ fn (lv &LargeValue) chunks() int {
 
 // load is the octets of the value. It reads them the first time only.
 fn (mut lv LargeValue) load() !string {
-	if !lv.loaded {
-		mut buf := []u8{len: lv.octets}
-		n := lv.read_at(0, mut buf)!
-		lv.data = buf[..n].bytestr()
-		lv.loaded = true
-	}
+	lv.read_all()!
 
 	return lv.data
+}
+
+// read_all reads the value from the storage, if load or read_all did not do it
+// before.
+fn (mut lv LargeValue) read_all() ! {
+	if lv.loaded {
+		return
+	}
+
+	mut buf := []u8{len: lv.octets}
+	n := lv.read_at(0, mut buf)!
+	lv.data = buf[..n].bytestr()
+	lv.loaded = true
 }
 
 // read_at reads the octets from offset into buf, and returns how many it read
@@ -188,11 +196,14 @@ fn (mut f Storage) write_large_value(table_id u64, s string, characters int) !&L
 		loaded:     true
 		data:       s
 	}
+
 	for chunk in 0 .. lv.chunks() {
 		start := chunk * chunk_size
 		end := math.min(s.len, start + chunk_size)
 		f.btree.add(new_page_object(large_value_key(table_id, lv.value_id, chunk),
-			f.transaction_id, 0, s[start..end].bytes()))!
+			f.transaction_id, 0, s[start..end].bytes())) or {
+			return err
+		}
 	}
 
 	return lv
@@ -260,7 +271,10 @@ fn (mut f Storage) store_large_values(r Row, t Table, old ?Row) !Row {
 
 		characters := if col.typ.typ.is_string() { char_count(s) } else { s.len }
 		lv := f.write_large_value(t.id, s, characters)!
-		new_row.data.set(name, new_large_value(v.typ, lv))
+		// A local, because -autofree does not free a call result that is an
+		// argument (set copies it).
+		large := new_large_value(v.typ, lv)
+		new_row.data.set(name, large)
 	}
 
 	if old_row := old {
@@ -283,26 +297,28 @@ fn (mut f Storage) expire_large_values(r Row, kept map[u64]bool) ! {
 // resolve_row makes the large values of a row (that vsql read from the
 // storage) ready to read. vsql reads a CHARACTER LARGE OBJECT or BINARY LARGE
 // OBJECT only when it needs it. But resolve_row reads each other string now,
-// like a value in the row.
-fn (mut f Storage) resolve_row(mut r Row) !Row {
-	return f.resolve_row_unloaded(mut r, [])
+// like a value in the row. It changes r, and does not return a copy, because
+// -autofree does not free a copy that is used as the receiver of a call.
+fn (mut f Storage) resolve_row(mut r Row) ! {
+	f.resolve_row_unloaded(mut r, [])!
 }
 
 // resolve_row_unloaded is resolve_row, but it does not read a large value of
 // a column where unloaded is true (see unloaded_columns). If vsql uses the
 // value after all, string_value reads it then.
-fn (mut f Storage) resolve_row_unloaded(mut r Row, unloaded []bool) !Row {
-	for i, v in r.data.values {
-		if v.is_large && !v.is_null {
-			mut lv := v.large_value()
+fn (mut f Storage) resolve_row_unloaded(mut r Row, unloaded []bool) ! {
+	// The values are read by index, because the loop variable of "for v in"
+	// is a copy with -autofree (see Value.clone), with a LargeValue of its own.
+	for i in 0 .. r.data.values.len {
+		if r.data.values[i].is_large && !r.data.values[i].is_null {
+			mut lv := r.data.values[i].large_value()
 			lv.storage = unsafe { &f }
-			if v.typ.typ !in [.is_clob, .is_blob] && (i >= unloaded.len || !unloaded[i]) {
-				lv.load()!
+			if r.data.values[i].typ.typ !in [.is_clob, .is_blob]
+				&& (i >= unloaded.len || !unloaded[i]) {
+				lv.read_all()!
 			}
 		}
 	}
-
-	return r
 }
 
 // octet_length is the length in octets of a character string or binary string.

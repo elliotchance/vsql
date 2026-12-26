@@ -33,11 +33,14 @@ fn (s Schema) bytes() []u8 {
 // sql is the CREATE SCHEMA statement of the schema, without the semicolon.
 // The DEFAULT CHARACTER SET is there only if it is not UTF8.
 fn (s Schema) sql() string {
+	// A local, because -autofree does not free a call result in an
+	// interpolation.
+	name := delimit_identifier(s.name)
 	if s.character_set == '' {
-		return 'CREATE SCHEMA ${delimit_identifier(s.name)}'
+		return 'CREATE SCHEMA ${name}'
 	}
 
-	return 'CREATE SCHEMA ${delimit_identifier(s.name)} DEFAULT CHARACTER SET ${s.character_set}'
+	return 'CREATE SCHEMA ${name} DEFAULT CHARACTER SET ${s.character_set}'
 }
 
 fn new_schema_from_bytes(data []u8, tid u64) !Schema {

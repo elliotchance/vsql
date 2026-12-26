@@ -41,10 +41,11 @@ fn split_select_into(text string) !(string, string) {
 			for i < cs.len && is_identifier_char(cs[i], true) {
 				i++
 			}
-			word := cs[start..i].string().to_upper()
+			word := runes_string(cs[start..i]).to_upper()
 			words++
 			if words == 1 && word != 'SELECT' {
-				return text, ''
+				// V requires each value of a multi-return to be a copy, not part of a parameter.
+				return text.clone(), ''
 			}
 			if depth == 0 && word == 'INTO' && into_start < 0 {
 				into_start = start
@@ -64,10 +65,10 @@ fn split_select_into(text string) !(string, string) {
 	}
 
 	if into_start < 0 {
-		return text, ''
+		return text.clone(), ''
 	}
 
-	return cs[..into_start].string() + ' ' + cs[from..].string(), cs[into_end..from].string()
+	return runes_string(cs[..into_start]) + ' ' + runes_string(cs[from..]), runes_string(cs[into_end..from])
 }
 
 // SelectTarget is a <target specification> in the <select target list>. The

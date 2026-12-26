@@ -44,9 +44,9 @@ fn (e SimilarPredicate) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 8.6, <similar predicate>, Syntax Rules, 1
 fn (e SimilarPredicate) compile(mut c Compiler) !BoundExpr {
-	mut compiled_l := e.left.compile(mut c)!
-	mut compiled_right := e.right.compile(mut c)!
-	mut compiled_escape := if escape := e.escape {
+	mut untyped_l := e.left.compile(mut c)!
+	mut untyped_right := e.right.compile(mut c)!
+	mut untyped_escape := if escape := e.escape {
 		escape.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -55,18 +55,31 @@ fn (e SimilarPredicate) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	has_escape := e.escape != none
-	compiled_l, compiled_right, compiled_escape = c.with_pattern_types(compiled_l, compiled_right,
-		compiled_escape, has_escape)
-	check_string_operands('SIMILAR TO', compiled_l, compiled_right)!
+	// The operands are typed in place (see set_pattern_types).
+	c.set_pattern_types(mut untyped_l, mut untyped_right, mut untyped_escape, has_escape)
+	check_string_operands('SIMILAR TO', untyped_l, untyped_right)!
 	if has_escape {
-		check_string_operands('SIMILAR TO', compiled_l, compiled_escape)!
+		check_string_operands('SIMILAR TO', untyped_l, untyped_escape)!
 	}
-	c.flag_lob_pattern(compiled_l, compiled_right)
+	c.flag_lob_pattern(untyped_l, untyped_right)
 
-	op := if e.not { 'NOT SIMILAR TO' } else { 'SIMILAR TO' }
+	// Literals, because -autofree does not free a concatenation that is an
+	// argument.
+	op := if e.not && has_escape {
+		'NOT SIMILAR TO ESCAPE'
+	} else if e.not {
+		'NOT SIMILAR TO'
+	} else if has_escape {
+		'SIMILAR TO ESCAPE'
+	} else {
+		'SIMILAR TO'
+	}
 
-	return bound_expr(if has_escape { op + ' ESCAPE' } else { op }, new_type('BOOLEAN', 0, 0),
-		like_args(compiled_l, compiled_right, compiled_escape, has_escape), e.not, eval_similar)
+	// Locals, because -autofree does not free a call result that is an
+	// argument.
+	boolean := new_type('BOOLEAN', 0, 0)
+	args := like_args(untyped_l, untyped_right, untyped_escape, has_escape)
+	return bound_expr(op, boolean, args, e.not, eval_similar)
 }
 
 // eval_similar is SIMILAR TO. Its data is true for NOT SIMILAR TO. The args are
@@ -262,7 +275,9 @@ fn new_regular_parser(pattern string, escape ?rune) RegularParser {
 // identifier>, such as "[:ALPHA:]".
 fn regular_pattern_has_class(pattern string) bool {
 	mut p := new_regular_parser(pattern, none)
-	p.parse_expression() or { return false }
+	// A local, because -autofree does not free an unused call result.
+	parsed := p.parse_expression() or { return ignored(err, false) }
+	_ = parsed
 
 	return p.pos == p.pattern.len && p.has_class
 }
@@ -284,14 +299,16 @@ fn (mut p RegularParser) expect(ch rune) ! {
 
 // <regular expression> ::= <regular term> | <regular expression> "|" <regular term>
 fn (mut p RegularParser) parse_expression() !RegularNode {
-	mut terms := [p.parse_term()!]
+	// A local, because -autofree leaks the array when the call fails (vlang/v#34160).
+	first := p.parse_term()!
+	if !p.next_is(`|`) {
+		return first
+	}
+
+	mut terms := [first]
 	for p.next_is(`|`) {
 		p.pos++
 		terms << p.parse_term()!
-	}
-
-	if terms.len == 1 {
-		return terms[0]
 	}
 
 	return RegularNode{
@@ -412,7 +429,7 @@ fn (mut p RegularParser) parse_unsigned_integer() !int {
 		return sqlstate_2201b()
 	}
 
-	return p.pattern[start..p.pos].string().int()
+	return runes_string(p.pattern[start..p.pos]).int()
 }
 
 // <regular primary> ::= <character specifier> | "%" | <regular character set>
@@ -518,7 +535,7 @@ fn (mut p RegularParser) parse_enumerations() ![]RegularRange {
 			for p.pos < p.pattern.len && !p.next_is(`:`) {
 				p.pos++
 			}
-			class := p.pattern[start..p.pos].string().to_upper()
+			class := runes_string(p.pattern[start..p.pos]).to_upper()
 			p.expect(`:`)!
 			p.expect(`]`)!
 
@@ -748,7 +765,8 @@ fn (mut p Parser) similar_predicate_part_2(left RowValueConstructorPredicand) !S
 	pattern := p.character_value_expression()!
 	mut escape := ?&CharacterValueExpression(none)
 	if p.accept(token_escape) {
-		escape = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		escape_node := p.character_value_expression()!
+		escape = p.box[CharacterValueExpression](escape_node)
 	}
 
 	return SimilarPredicate{left, pattern, escape, not}

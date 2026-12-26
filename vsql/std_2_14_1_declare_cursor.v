@@ -152,7 +152,12 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		conn.release_read_connection()
 	}
 
-	plan := create_plan(stmt.query, params, mut conn)!
+	mut plan := create_plan(stmt.query, params, mut conn)!
+	// -autofree does not free this plan, so the statement frees it (see
+	// Plan.free).
+	defer {
+		plan.free()
+	}
 	simply_updatable := stmt.simply_updatable(plan, params, mut conn)!
 
 	// A cursor is updatable if it is FOR UPDATE. A cursor is also updatable if
@@ -196,7 +201,7 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		sort_columns = stmt.sort_columns(cursor_table, params, mut conn)!
 	}
 
-	conn.cursors[stmt.name] = &Cursor{
+	cursor := &Cursor{
 		name:           stmt.name
 		hold:           stmt.hold
 		scroll:         stmt.scroll
@@ -208,8 +213,17 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		sort_columns:   sort_columns
 		base_table:     base_table
 	}
+	conn.cursors[stmt.name] = cursor
 
 	return new_result_msg('DECLARE CURSOR', elapsed_parse, t.elapsed())
+}
+
+// declare_cursor executes a DECLARE CURSOR (or the DECLARE CURSOR that
+// open_cursor makes for a query). The cursor keeps its query until vsql removes
+// the cursor. The parse does not use the statement cache, because the copies in
+// the cache share memory with its statements.
+fn (mut p PreparedStmt) declare_cursor(stmt DeclareCursor, params map[string]Value) !Result {
+	return stmt.execute(mut p.c, params, p.elapsed_parse, p.writes)
 }
 
 // simply_updatable is true if the query is a simply updatable
@@ -237,7 +251,9 @@ fn (stmt DeclareCursor) simply_updatable(plan Plan, params map[string]Value, mut
 
 	// A view must be simply updatable too.
 	if view, catalog_name := conn.find_view((from_clause as TablePrimary).body as Identifier) {
-		conn.updatable_view(view, catalog_name, params) or { return false }
+		// A local, because -autofree does not free an unused call result.
+		updatable := conn.updatable_view(view, catalog_name, params) or { return ignored(err, false) }
+		_ = updatable
 	}
 
 	for operation in plan.operations {
@@ -252,8 +268,12 @@ fn (stmt DeclareCursor) simply_updatable(plan Plan, params map[string]Value, mut
 	}
 
 	if query.table_expression.where_clause != none {
-		return stmt.base_table(params, mut conn)!.id() !in conn.tables_of_subqueries(query,
-			params)!
+		// Locals, because -autofree does not free the results of a chain of
+		// calls.
+		base_table := stmt.base_table(params, mut conn)!
+		base_id := base_table.id()
+		subquery_tables := conn.tables_of_subqueries(query, params)!
+		return base_id !in subquery_tables
 	}
 
 	return true
@@ -306,10 +326,18 @@ fn (mut conn Connection) tables_of_subqueries(query QuerySpecification, params m
 	conn.collect_subquery_tables = true
 	defer {
 		conn.collect_subquery_tables = false
+		// -autofree does not free the old value of a field that an
+		// assignment replaces.
+		$if autofree {
+			unsafe { conn.subquery_tables.free() }
+		}
 		conn.subquery_tables = []
 	}
 
-	create_plan(QueryExpression{ body: query }, params, mut conn)!
+	// A local, because -autofree does not free the result of a ! call that is
+	// a statement.
+	plan := create_plan(QueryExpression{ body: query }, params, mut conn)!
+	_ = plan
 
 	return conn.subquery_tables.clone()
 }
@@ -330,17 +358,33 @@ fn (stmt DeclareCursor) from_name() Identifier {
 // base_table is the base table of a simply updatable query, which a view
 // changes (see updatable_view).
 fn (stmt DeclareCursor) base_table(params map[string]Value, mut conn Connection) !Identifier {
-	if view, catalog_name := conn.find_view(stmt.from_name()) {
-		return conn.updatable_view(view, catalog_name, params)!.table
+	// Locals, because -autofree does not free a call result that is an
+	// argument. It also does not free the rest of a call result when a field of
+	// it is returned.
+	name := stmt.from_name()
+	if view, catalog_name := conn.find_view(name) {
+		// -autofree does not free the second value of an if guard.
+		defer {
+			$if autofree {
+				unsafe { catalog_name.free() }
+			}
+		}
+		updatable := conn.updatable_view(view, catalog_name, params)!
+		return updatable.table.clone()
 	}
 
-	return conn.resolve_table_identifier(stmt.from_name(), false)
+	return conn.resolve_table_identifier(name, false)
 }
 
 // column_names are the names of the columns of the table (or view) of a simply
 // updatable query.
 fn (stmt DeclareCursor) column_names(table_name Identifier, mut conn Connection) []string {
-	if view, _ := conn.find_view(table_name) {
+	if view, catalog_name := conn.find_view(table_name) {
+		// -autofree frees the view, but not the second value of the if
+		// guard.
+		$if autofree {
+			unsafe { catalog_name.free() }
+		}
 		return view.columns
 	}
 
@@ -374,15 +418,23 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 	conn.collect_columns = true
 	defer {
 		conn.collect_columns = false
-		conn.collected_columns = map[string]bool{}
-		conn.correlated_columns = map[string][]string{}
+		conn.clear_collected_columns()
 	}
 
 	// Plan the tables again, because the plan does not keep them. This also
 	// finds the source of the columns of a correlation name. This does not
 	// compile a sort key (it compiles the WHERE, for example).
-	_, tables := create_basic_plan(stmt.query.body, params, mut conn, true, Correlation{})!
-	conn.collected_columns = map[string]bool{}
+	// The plan owns the tables (see Plan.tables), so it must live until the end.
+	plan, tables := create_basic_plan(stmt.query.body, params, mut conn, true, Correlation{})!
+	_ = plan
+	// -autofree does not free the map, because c has a copy of it. The plan owns
+	// the values.
+	defer {
+		$if autofree {
+			unsafe { free_map(&tables) }
+		}
+	}
+	conn.collected_columns.clear()
 
 	mut c := Compiler{
 		conn:   conn
@@ -393,28 +445,61 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 		// A name that is only the alias of a column of the result is not a
 		// column of the table.
 		is_alias := stmt.compile_result_column(spec, mut c)!
-		spec.expr.compile(mut c) or {
+		// A local, because -autofree does not free the result of a ! call that is a
+		// statement.
+		compiled := spec.expr.compile(mut c) or {
 			if !is_alias || err !is SQLState42703 {
 				return err
 			}
+			drop_error(err)
 			continue
 		}
+		_ = compiled
 	}
 
 	// The columns of a view are named like the columns of a table (see
 	// add_correlation_plan).
 	if view, _ := conn.find_view(table_name) {
-		return view.columns.filter(Identifier{
-			schema_name:     table_name.schema_name
-			entity_name:     table_name.entity_name
-			sub_entity_name: it
-		}.id() in conn.collected_columns)
+		return conn.collected_names(table_name, view.columns)
 	}
 
-	// create_plan found the table.
-	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
+	// create_plan found the table. A local, because -autofree does not free a
+	// call result that is an argument.
+	table_id := table_name.storage_id()
+	table := conn.catalog_for(table_name).storage.table(table_id)
 
-	return table.columns.filter(it.name.id() in conn.collected_columns).map(it.name.sub_entity_name)
+	return conn.collected_table_columns(table.columns)
+}
+
+// collected_names are the names of the columns of table_name that are in the
+// collected columns. It is a loop, because -autofree does not free a call
+// result in the condition of filter().
+fn (conn &Connection) collected_names(table_name Identifier, names []string) []string {
+	mut found := []string{}
+	for name in names {
+		column := Identifier{
+			schema_name:     table_name.schema_name
+			entity_name:     table_name.entity_name
+			sub_entity_name: name
+		}
+		id := column.id()
+		if id in conn.collected_columns {
+			found << name
+		}
+	}
+	return found
+}
+
+// collected_table_columns is collected_names for the columns of a table.
+fn (conn &Connection) collected_table_columns(columns []Column) []string {
+	mut found := []string{}
+	for column in columns {
+		id := column.name.id()
+		if id in conn.collected_columns {
+			found << column.name.sub_entity_name
+		}
+	}
+	return found
 }
 
 // compile_result_column compiles the <derived column> with the name of the sort
@@ -431,7 +516,10 @@ fn (stmt DeclareCursor) compile_result_column(spec SortSpecification, mut c Comp
 	if name.entity_name == '' && exprs is []SelectSublist {
 		for item in exprs {
 			if item is DerivedColumn && item.as_clause.sub_entity_name == name.sub_entity_name {
-				item.expr.compile(mut c)!
+				// A local, because -autofree does not free the result of a ! call
+				// that is a statement.
+				compiled := item.expr.compile(mut c)!
+				_ = compiled
 				found = true
 			}
 		}
@@ -444,18 +532,14 @@ fn (stmt DeclareCursor) compile_result_column(spec SortSpecification, mut c Comp
 // collected columns. The column is in the innermost query that has a column
 // with the name (see Identifier.compile_column).
 fn (mut conn Connection) collect_column(e Identifier, tables map[string]&Table) {
-	mut scopes := conn.subquery_scopes.map(it.tables)
-	scopes << tables
-	for i := scopes.len - 1; i >= 0; i-- {
-		for _, table in scopes[i] {
-			if e.is_column_of_table(conn, table) {
-				column := table.column(e.sub_entity_name) or { continue }
-				if i < scopes.len - 1 {
-					conn.collect_outer_column_id(column.name.id())
-				}
-				conn.collect_column_id(column.name.id())
-				return
-			}
+	// No list of the maps, because -autofree copies each map that it adds to a
+	// list.
+	if conn.collect_column_in(e, tables, false) {
+		return
+	}
+	for i := conn.subquery_scopes.len - 1; i >= 0; i-- {
+		if conn.collect_column_in(e, conn.subquery_scopes[i].tables, true) {
+			return
 		}
 	}
 }
@@ -470,6 +554,24 @@ fn (mut conn Connection) collect_outer_column_id(id string) {
 			conn.collect_outer_column_id(source)
 		}
 	}
+}
+
+// collect_column_in is collect_column for one scope. It is true if the column
+// is in tables. outer is true for the scope of a query that contains this
+// query (see collect_outer_column_id).
+fn (mut conn Connection) collect_column_in(e Identifier, tables map[string]&Table, outer bool) bool {
+	for _, table in tables {
+		if e.is_column_of_table(conn, table) {
+			column := table.column(e.sub_entity_name) or { continue }
+			id := column.name.id()
+			if outer {
+				conn.collect_outer_column_id(id)
+			}
+			conn.collect_column_id(id)
+			return true
+		}
+	}
+	return false
 }
 
 // collect_column_id adds a column. If it is a column of a correlation name, it
@@ -581,13 +683,17 @@ pub fn (mut conn Connection) position_cursor(name string, row int) ! {
 // ISO/IEC 9075-2:2023, 15.4, Effect of closing a cursor, General Rules, 4-6
 pub fn (mut conn Connection) close_cursor(name string) {
 	mut cursor := conn.cursors[name] or { return }
-	cursor.close()
+	cursor.close(mut conn)
 }
 
 // remove_cursor closes and removes a cursor, if there is one with the name.
 // Another cursor can then be declared (or opened) with the name.
 pub fn (mut conn Connection) remove_cursor(name string) {
-	conn.cursors.delete(name)
+	if mut cursor := conn.cursors[name] {
+		cursor.close(mut conn)
+		conn.cursors.delete(name)
+		free_cursor(cursor)
+	}
 }
 
 // end_transaction closes the cursors when a transaction ends. A holdable
@@ -598,15 +704,15 @@ pub fn (mut conn Connection) remove_cursor(name string) {
 fn (mut conn Connection) end_transaction(commit bool) {
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 7
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.c
-	conn.savepoints = []Savepoint{}
+	conn.drop_savepoints(0)
 
 	// ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 8
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 2.d
-	conn.locators = map[i64]Value{}
+	conn.drop_locators(0)
 
 	for _, mut cursor in conn.cursors {
 		if !commit || !cursor.hold {
-			cursor.close()
+			cursor.close(mut conn)
 		}
 		cursor.fetched = false
 	}
@@ -615,8 +721,14 @@ fn (mut conn Connection) end_transaction(commit bool) {
 // close puts the cursor into the closed state, and destroys its result.
 //
 // ISO/IEC 9075-2:2023, 15.4, Effect of closing a cursor, General Rules, 4-6
-fn (mut cursor Cursor) close() {
+fn (mut cursor Cursor) close(mut conn Connection) {
 	cursor.is_open = false
+	// The cursor stays after the statement ends. An assignment to a field
+	// through a reference does not free the old value, so they are freed first.
+	$if autofree {
+		drop_rows(&cursor.rows)
+		unsafe { cursor.row_states.free() }
+	}
 	cursor.rows = []Row{}
 	cursor.row_states = []CursorRowState{}
 	cursor.on_row = false
@@ -661,7 +773,7 @@ fn (mut conn Connection) current_row(name string, table_name Identifier) !&Curso
 	return cursor
 }
 
-// current_rows returns the row in rows that the cursor (if there is one) is on.
+// cursor_rows returns the row in rows that the cursor is on.
 // A positioned DELETE or UPDATE is a searched one that changes only that row.
 // If a statement deleted the row, there is no row.
 //
@@ -671,8 +783,7 @@ fn (mut conn Connection) current_row(name string, table_name Identifier) !&Curso
 //
 // ISO/IEC 9075-2:2023, 15.6, Effect of a positioned delete, General Rules, 9
 // ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 16
-fn current_rows(rows []Row, current_of ?&Cursor) []Row {
-	cursor := current_of or { return rows }
+fn cursor_rows(rows []Row, cursor &Cursor) []Row {
 	if cursor.row_states[cursor.position].deleted {
 		return []Row{}
 	}
@@ -720,6 +831,8 @@ fn (conn &Connection) has_open_cursor() bool {
 // ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 9
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 14
 fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []RowChange, current_of ?&Cursor) ! {
+	// The cursors stay after the statement ends. But this function changes only
+	// their states (in place) and the IDs of their rows.
 	mut own_cursor := ''
 	if cursor := current_of {
 		own_cursor = cursor.name
@@ -775,8 +888,16 @@ fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []Row
 				}
 			} else {
 				mut new_row := change.new
-				new_row.object_key(table)!
-				cursor.rows[i].id = new_row.id
+				// A local, because -autofree does not free an unused call result.
+				new_key := new_row.object_key(table)!
+				_ = new_key
+				// Keep the ID with the rows of the cursor (see
+				// OpenStatement.execute).
+				// An assignment through a reference does not free the old id.
+				$if autofree {
+					unsafe { cursor.rows[i].id.free() }
+				}
+				cursor.rows[i].id = own_copy(&new_row.id)
 				cursor.rows[i].tid = tid
 			}
 		}
@@ -899,7 +1020,7 @@ fn cursor_specification(text string) !string {
 			for i < cs.len && is_identifier_char(cs[i], true) {
 				i++
 			}
-			if cs[start..i].string().to_upper() == 'FOR' {
+			if runes_string(cs[start..i]).to_upper() == 'FOR' {
 				break
 			}
 		} else {
@@ -907,7 +1028,7 @@ fn cursor_specification(text string) !string {
 		}
 	}
 
-	return cs[i..].string()
+	return runes_string(cs[i..])
 }
 
 // find_module_cursor returns the cursor with the name, from the cursors that
@@ -981,10 +1102,13 @@ fn (mut p Parser) cursor_properties() !CursorProperties {
 	p.expect(token_cursor)!
 	if p.accept(token_with) {
 		p.expect(token_hold)!
-		return CursorProperties{
+		// A local, because -autofree frees properties after a spread only when the
+		// spread is not returned.
+		retyped := CursorProperties{
 			...properties
 			hold: true
 		}
+		return retyped
 	}
 	if p.accept(token_without) {
 		p.expect(token_hold)!

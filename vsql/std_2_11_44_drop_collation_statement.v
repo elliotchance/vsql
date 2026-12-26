@@ -52,7 +52,7 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 	for _, table in catalog.storage.tables {
 		mut checks := []CheckConstraintDefinition{}
 		for check in table.check_constraints {
-			if !sql_uses_collation(check.search_condition.pstr(map[string]Value{}), collation.name)! {
+			if !sql_uses_collation(check.search_condition.pstr(no_params), collation.name)! {
 				checks << check
 			}
 		}
@@ -60,21 +60,33 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 		if checks.len != table.check_constraints.len
 			|| table.columns.any(it.typ.collation.number() == collation.collation.number()) {
 			old_tables << table
-			tables << Table{
-				...table
-				check_constraints: checks
-				columns:           table.columns.map(Column{
-					...it
-					typ: Type{
-						...it.typ
-						collation: if it.typ.collation.number() == collation.collation.number() {
-							Collation(0)
-						} else {
-							it.typ.collation
+			// Assignments to the fields of a clone, and not a struct update,
+			// because -autofree does not free the lists that the update
+			// replaces.
+			mut new_table := table.clone()
+			$if autofree {
+				unsafe { new_table.check_constraints.free() }
+			}
+			new_table.check_constraints = checks.clone()
+			mut columns := []Column{cap: table.columns.len}
+			for column in table.columns {
+				if column.typ.collation.number() == collation.collation.number() {
+					columns << Column{
+						...column
+						typ: Type{
+							...column.typ
+							collation: Collation(0)
 						}
 					}
-				})
+				} else {
+					columns << column
+				}
 			}
+			$if autofree {
+				unsafe { new_table.columns.free() }
+			}
+			new_table.columns = columns
+			tables << new_table
 		}
 	}
 

@@ -25,6 +25,7 @@ const default_selectivity = 1.0 / 3.0
 // for each "column op number". They follow the columns to their new names,
 // such as when the FILTER of a derived table is also before its SUBPLAN.
 struct StepEstimate {
+mut:
 	rows ?f64
 	// guessed is true when the estimator used a default for the rows of the
 	// step, or of a step before it (see Estimator.guess).
@@ -37,6 +38,16 @@ struct StepEstimate {
 	range_columns   []string
 	applied         []string
 	conditions      []AppliedCondition
+}
+
+// column_index is the position of the column name in s, or -1.
+fn (s StepEstimate) column_index(name string) int {
+	for i in 0 .. s.columns.len {
+		if s.columns[i].name == name {
+			return i
+		}
+	}
+	return -1
 }
 
 // An AppliedCondition is "column op value" that a step already applied to its
@@ -106,7 +117,13 @@ fn estimate_step(operation PlanOperation, step PlanStep, steps []PlanStep) StepE
 fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepEstimate {
 	input := e.input(step.input_1)
 	input_2 := e.input(step.input_2)
-	names := operation.columns().map(it.name.id())
+	// A loop, because -autofree does not free the result of map, or a call
+	// result that is a receiver.
+	operation_columns := operation.columns()
+	mut names := []string{cap: operation_columns.len}
+	for i in 0 .. operation_columns.len {
+		names << operation_columns[i].name.id()
+	}
 
 	match step.operator {
 		'SCAN' {
@@ -139,14 +156,16 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 			if operation is KeyUnionOperation {
 				mut rows := f64(0)
 				mut table_rows := i64(0)
-				mut estimate := StepEstimate{}
+				mut columns := []ColumnEstimate{}
 				for key in operation.keys {
-					estimate, table_rows = e.key_estimate_with_table_rows(*key, names)
-					rows += estimate.rows or { return StepEstimate{} }
+					result := e.key_estimate_with_table_rows(*key, names)
+					rows += result.estimate.rows or { return StepEstimate{} }
+					table_rows = result.table_rows
+					columns = result.estimate.columns.clone()
 				}
 				return StepEstimate{
 					rows:    if rows < f64(table_rows) { rows } else { f64(table_rows) }
-					columns: estimate.columns
+					columns: columns
 				}
 			}
 		}
@@ -155,17 +174,20 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 			mut columns := []ColumnEstimate{}
 			mut range_columns := []string{}
 			mut new_names := map[string]string{}
-			for i, c in input.columns {
-				if i < names.len {
-					columns << ColumnEstimate{
-						...c
-						name: names[i]
-					}
-					if c.name in input.range_columns {
-						range_columns << names[i]
-					}
-					new_names[c.name] = names[i]
+			for i in 0 .. int_min(input.columns.len, names.len) {
+				// Copies, because each list frees its own names, and the
+				// caller frees names. The column is a reference, so that the
+				// loop does not copy it.
+				old := &input.columns[i]
+				mut column := *old
+				unsafe {
+					column.name = names[i].clone()
 				}
+				columns << column
+				if old.name in input.range_columns {
+					range_columns << names[i].clone()
+				}
+				new_names[old.name] = names[i].clone()
 			}
 			return StepEstimate{
 				rows:          input.rows
@@ -179,7 +201,10 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 			if operation is WhereOperation {
 				rows := input.rows or { return StepEstimate{} }
 				mut applied := input.applied.clone()
-				applied << factor_texts(operation.condition, operation.params)
+				// A local, because -autofree does not free a call result on the
+				// right of <<.
+				factors := factor_texts(operation.condition, operation.params)
+				applied << factors
 				// The parts that the view or derived table already applied
 				// are not counted again.
 				mut before := input.applied.clone()
@@ -205,29 +230,43 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 			// also with a new name (such as "n AS m").
 			mut columns := []ColumnEstimate{}
 			mut new_names := map[string]string{}
-			for i, name in names {
-				mut source := name
+			// Indexes and copies, because -autofree frees the copy of a for-in
+			// item, a local, and the value that an assignment replaces. names
+			// and input own their strings.
+			for i in 0 .. names.len {
+				mut source := names[i].clone()
 				if operation is ExprOperation && i < operation.exprs.len {
 					if reference := operation.exprs[i].column_reference() {
 						id := e.column_id(reference, operation.tables)
 						if id != '' {
-							source = id
+							source = id.clone()
+						}
+						// -autofree does not free a call result that has a
+						// field as an argument here
+						// (https://github.com/vlang/v/issues/35803).
+						$if autofree {
+							unsafe { id.free() }
 						}
 					}
 				}
-				c := input.columns.filter(it.name == source)[0] or {
-					input.columns.filter(it.name == name)[0] or {
-						columns << ColumnEstimate{
-							name: name
-						}
-						continue
-					}
+				mut found := input.column_index(source)
+				if found < 0 {
+					found = input.column_index(names[i])
 				}
+				if found < 0 {
+					columns << ColumnEstimate{
+						name: names[i].clone()
+					}
+					continue
+				}
+				c := unsafe { &input.columns[found] }
 				columns << ColumnEstimate{
-					...c
-					name: name
+					name:  names[i].clone()
+					known: c.known
+					stats: c.stats
+					rows:  c.rows
 				}
-				new_names[c.name] = name
+				new_names[c.name] = names[i].clone()
 			}
 			return StepEstimate{
 				rows:       input.rows
@@ -269,10 +308,11 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 				// The second input of a HASH_JOIN is its HASH_BUILD, which has
 				// the rows of the inner side.
 				inner := input_2.rows or { return StepEstimate{} }
-				return StepEstimate{
-					...joined(input, input_2)
-					rows: e.join_estimate(operation, outer, inner, joined(input, input_2))
-				}
+				// A local, because -autofree does not free a call result that
+				// is an argument.
+				mut both := joined(input, input_2)
+				both.rows = e.join_estimate(operation, outer, inner, both)
+				return both
 			}
 		}
 		'INDEX_NL_JOIN' {
@@ -282,7 +322,14 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 				// The lookup finds the rows of each outer row with its key.
 				// The values are not known, so each condition with = finds
 				// the rows of one value.
-				inner_estimate := e.key_estimate(lookup, lookup.columns().map(it.name.id()))
+				// Locals, because -autofree does not free a call result that is
+				// a receiver or an argument.
+				lookup_columns := lookup.columns()
+				mut lookup_names := []string{cap: lookup_columns.len}
+				for column in lookup_columns {
+					lookup_names << column.name.id()
+				}
+				inner_estimate := e.key_estimate(lookup, lookup_names)
 				inner := inner_estimate.rows or { return StepEstimate{} }
 				rows := outer * inner
 				return StepEstimate{
@@ -349,12 +396,17 @@ fn joined(left StepEstimate, right StepEstimate) StepEstimate {
 // renamed_conditions are the conditions of the columns that a step keeps, with
 // their new names. new_names has the new name of each column that it keeps.
 fn renamed_conditions(conditions []AppliedCondition, new_names map[string]string) []AppliedCondition {
+	// Copies of the names, because the caller frees new_names. An index and a
+	// reference, because -autofree frees the copy of a for-in loop.
 	mut renamed := []AppliedCondition{}
-	for condition in conditions {
-		if name := new_names[condition.column] {
+	for i in 0 .. conditions.len {
+		condition := unsafe { &conditions[i] }
+		if condition.column in new_names {
+			name := unsafe { &new_names[condition.column] }
 			renamed << AppliedCondition{
-				...condition
-				column: name
+				column: (*name).clone()
+				op:     condition.op
+				value:  condition.value
 			}
 		}
 	}
@@ -374,9 +426,14 @@ fn factor_texts(condition BooleanValueExpression, params map[string]Value) []str
 }
 
 // input is the estimate of a step before (none for step 0).
-fn (e Estimator) input(step int) StepEstimate {
-	return if step == 0 { StepEstimate{} } else { e.steps[step - 1].estimate }
+fn (e &Estimator) input(step int) &StepEstimate {
+	if step == 0 {
+		return no_step_estimate
+	}
+	return unsafe { &e.steps[step - 1].estimate }
 }
+
+const no_step_estimate = &StepEstimate{}
 
 // table_statistics are the statistics of a stored table (not a derived table
 // or a correlation name, which is a SUBPLAN). They are none if VACUUM ANALYZE
@@ -437,14 +494,21 @@ fn (e Estimator) column(name string) ?ColumnEstimate {
 // conditions have AND between them. names are the ids of the columns of the
 // step.
 fn (mut e Estimator) key_estimate(operation KeyOperation, names []string) StepEstimate {
-	estimate, _ := e.key_estimate_with_table_rows(operation, names)
-	return estimate
+	result := e.key_estimate_with_table_rows(operation, names)
+	return result.estimate
+}
+
+// KeyEstimate is the result of key_estimate_with_table_rows. It is a struct,
+// because -autofree does not free the values of a multiple return.
+struct KeyEstimate {
+	estimate   StepEstimate
+	table_rows i64
 }
 
 // key_estimate_with_table_rows is key_estimate, and the rows of the table (0
 // if it has no statistics). The estimate has rows when the table has them.
-fn (mut e Estimator) key_estimate_with_table_rows(operation KeyOperation, names []string) (StepEstimate, i64) {
-	s := e.table_statistics(operation.table) or { return StepEstimate{}, 0 }
+fn (mut e Estimator) key_estimate_with_table_rows(operation KeyOperation, names []string) KeyEstimate {
+	s := e.table_statistics(operation.table) or { return KeyEstimate{} }
 	columns := table_column_estimates(s, operation.table, names)
 	key_columns := if index := operation.index {
 		index.columns.map(it.name)
@@ -483,12 +547,16 @@ fn (mut e Estimator) key_estimate_with_table_rows(operation KeyOperation, names 
 		}
 	}
 
-	return StepEstimate{
-		rows:          rows
-		columns:       columns
-		range_columns: range_columns
-		applied:       operation.conditions.map(it.text)
-	}, s.rows
+	applied := operation.conditions.map(it.text)
+	return KeyEstimate{
+		estimate:   StepEstimate{
+			rows:          rows
+			columns:       columns
+			range_columns: range_columns
+			applied:       applied
+		}
+		table_rows: s.rows
+	}
 }
 
 // key_read_cost is the work of reading one row with an index: its index entry
@@ -510,12 +578,14 @@ fn key_reads_more_than_scan(operation &KeyOperation) bool {
 	mut e := Estimator{
 		conn: operation.conn
 	}
-	estimate, table_rows := e.key_estimate_with_table_rows(*operation, operation.table.column_ids())
+	// Locals, because -autofree does not free a call result that is an argument.
+	column_keys := operation.table.column_keys()
+	result := e.key_estimate_with_table_rows(*operation, column_keys.names)
 	// The estimate has no rows only when the table has no statistics (see
 	// key_estimate_with_table_rows), so there is nothing to compare.
-	rows := estimate.rows or { return false }
+	rows := result.estimate.rows or { return false }
 
-	return key_read_cost * rows > scan_read_cost * f64(table_rows)
+	return key_read_cost * rows > scan_read_cost * f64(result.table_rows)
 }
 
 // A ColumnCondition is "column op value". value is none when it is not a
@@ -684,7 +754,9 @@ fn (mut e Estimator) predicate_selectivity(predicate Predicate, tables map[strin
 				return 1
 			}
 			c := e.column(name) or { return e.guess(default_equal_selectivity) }
-			s := e.conditions_selectivity(c.stats, c.rows, [
+			// A local, because -autofree does not free an array literal that is
+			// an argument.
+			bounds := [
 				ColumnCondition{
 					op:    .greater_than_or_equal
 					value: e.constant_number(predicate.left, params)
@@ -693,7 +765,8 @@ fn (mut e Estimator) predicate_selectivity(predicate Predicate, tables map[strin
 					op:    .less_than_or_equal
 					value: e.constant_number(predicate.right, params)
 				},
-			])
+			]
+			s := e.conditions_selectivity(c.stats, c.rows, bounds)
 			return if predicate.not { 1.0 - s } else { s }
 		}
 		NullPredicate {
@@ -767,18 +840,24 @@ fn (mut e Estimator) comparison_selectivity(left RowValueConstructorPredicand, o
 	}
 
 	c := e.column(name) or { return e.guess(default) }
-	return e.conditions_selectivity(c.stats, c.rows, [
+	// A local, because -autofree does not free an array literal that is an
+	// argument.
+	conditions := [
 		ColumnCondition{
 			op:    column_op
 			value: value
 		},
-	])
+	]
+	return e.conditions_selectivity(c.stats, c.rows, conditions)
 }
 
 // find_column is the id of the column that an expression is, if it is only a
 // column of one of the tables.
 fn (mut e Estimator) find_column(expr RowValueConstructorPredicand, tables map[string]&Table, params map[string]Value) ?string {
-	column := new_column_identifier(expr.pstr(params)) or { return none }
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	text := expr.pstr(params)
+	column := new_column_identifier(text) or { return no_value[string](err) }
 	name := e.column_id(column, tables)
 	if name == '' {
 		return none
@@ -810,11 +889,14 @@ fn (mut e Estimator) constant_number(expr RowValueConstructorPredicand, params m
 		conn:   e.conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': no_columns_table
 		}
 	}
-	value := expr.compile(mut c) or { return none }
-	return number_value(value.eval(mut e.conn, Row{}, params) or { return none })
+	value := expr.compile(mut c) or { return no_value[f64](err) }
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	number := value.eval(mut e.conn, Row{}, params) or { return no_value[f64](err) }
+	return number_value(number)
 }
 
 // group_estimate is the number of groups of a GROUP BY: the product of the
@@ -823,7 +905,10 @@ fn (mut e Estimator) constant_number(expr RowValueConstructorPredicand, params m
 fn (mut e Estimator) group_estimate(operation GroupOperation, rows f64) f64 {
 	mut groups := 1.0
 	for column in operation.group_exprs {
-		c := e.column(e.column_id(column, operation.tables)) or { return e.guess(rows) }
+		// A local, because -autofree does not free a call result that is an
+		// argument of a call with an or block.
+		id := e.column_id(column, operation.tables)
+		c := e.column(id) or { return e.guess(rows) }
 		groups *= f64(c.stats.distinct + if c.stats.nulls > 0 { 1 } else { 0 })
 	}
 
@@ -855,7 +940,11 @@ fn (mut e Estimator) value_specification_number(spec ValueSpecification, params 
 		conn:   e.conn
 		params: params
 	}
-	return spec.compile(mut c)!.eval(mut e.conn, Row{}, params)!.as_f64()
+	// Locals, because -autofree does not free a call result that is a
+	// receiver.
+	compiled := spec.compile(mut c)!
+	value := compiled.eval(mut e.conn, Row{}, params)!
+	return value.as_f64()
 }
 
 // join_estimate is the rows of a join of outer rows to inner rows. An outer
@@ -938,7 +1027,16 @@ fn estimate_work(operation PlanOperation, step PlanStep, steps []PlanStep, hash_
 				mut rows_read := 0.0
 				mut pages_read := 0.0
 				for key in operation.keys {
-					key_rows := e.key_estimate(*key, key.table.column_ids()).rows?
+					// A loop, because -autofree does not free the result of
+					// map, or a call result that is an argument.
+					mut key_names := []string{cap: key.table.columns.len}
+					for i in 0 .. key.table.columns.len {
+						key_names << key.table.columns[i].name.id()
+					}
+					// A local, because -autofree does not free a call result that
+					// only one field of is used.
+					key_estimate := e.key_estimate(*key, key_names)
+					key_rows := key_estimate.rows?
 					work := e.key_work(*key, key_rows)?
 					rows_read += work.rows_read
 					pages_read += work.pages_read

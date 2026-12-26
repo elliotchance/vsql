@@ -13,15 +13,14 @@ struct BetweenPredicate {
 }
 
 fn (e BetweenPredicate) pstr(params map[string]Value) string {
-	return '${e.expr.pstr(params)} ' + if e.not {
-		'NOT '
-	} else {
-		''
-	} + 'BETWEEN ' + if e.symmetric {
-		'SYMMETRIC '
-	} else {
-		''
-	} + '${e.left.pstr(params)} AND ${e.right.pstr(params)}'
+	// Locals, because -autofree does not free a call result in an
+	// interpolation.
+	expr := e.expr.pstr(params)
+	left := e.left.pstr(params)
+	right := e.right.pstr(params)
+	not := if e.not { 'NOT ' } else { '' }
+	symmetric := if e.symmetric { 'SYMMETRIC ' } else { '' }
+	return '${expr} ${not}BETWEEN ${symmetric}${left} AND ${right}'
 }
 
 // compile_between compiles the predicate. "X BETWEEN Z AND Y" is the same as
@@ -45,14 +44,13 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Bou
 	mut rows := [untyped_expr, untyped_left, untyped_right]
 	c.set_row_types(mut rows)
 	for i in 1 .. rows.len {
-		c.check_row_comparison(rows[0].map(it.typ), rows[i].map(it.typ), null_parameters(rows[0],
-			rows[i]), false)!
+		c.check_expr_comparison(rows[0], rows[i], false)!
 	}
 
 	// ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.c
 	for i in 0 .. rows.len {
-		for typ in rows[i].map(it.typ) {
-			check_ordering_operand(mut c.conn, typ, 'operand of BETWEEN')!
+		for j in 0 .. rows[i].len {
+			check_ordering_operand(mut c.conn, rows[i][j].typ, 'operand of BETWEEN')!
 		}
 	}
 
@@ -86,14 +84,20 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Bou
 	//     (X BETWEEN ASYMMETRIC Y AND Z) OR (X BETWEEN ASYMMETRIC Z AND Y)
 	mut result := between_asymmetric(x, y, z)
 	if e.symmetric {
-		result = bound_expr('OR', new_type('BOOLEAN', 0, 0), [result, between_asymmetric(x, z, y)],
-			NoData{}, eval_or)
+		// A local, because -autofree does not free an array literal that is an
+		// argument.
+		either := [result, between_asymmetric(x, z, y)]
+		result = bound_expr('OR', new_type('BOOLEAN', 0, 0), either, NoData{}, eval_or)
 	}
 
 	// ISO/IEC 9075-2:2023, 8.3, <between predicate>, Syntax Rules, 3
 	// and 5: X NOT BETWEEN ... is NOT (X BETWEEN ...).
 	if e.not {
-		result = bound_expr('NOT', result.typ, [result], NoData{}, eval_boolean_not)
+		operands := [result]
+		// Not an assignment to result, because -autofree does not free the
+		// value that it replaces when an argument reads result.
+		negated := bound_expr('NOT', result.typ, operands, NoData{}, eval_boolean_not)
+		return wrap_lets(lets, negated)
 	}
 
 	return wrap_lets(lets, result)
@@ -102,10 +106,12 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Bou
 // between_asymmetric is "X >= Y AND X <= Z". x, y and z are the fields of X, Y
 // and Z.
 fn between_asymmetric(x []BoundExpr, y []BoundExpr, z []BoundExpr) BoundExpr {
-	return bound_expr('AND', new_type('BOOLEAN', 0, 0), [
+	// A local, because -autofree does not free an array that is an argument.
+	args := [
 		compare_fields(.greater_than_or_equal, x, y),
 		compare_fields(.less_than_or_equal, x, z),
-	], NoData{}, eval_and)
+	]
+	return bound_expr('AND', new_type('BOOLEAN', 0, 0), args, NoData{}, eval_and)
 }
 
 // Truth is a value of three-valued logic. Unknown is the same as the null value
@@ -175,9 +181,11 @@ fn (mut p Parser) between_predicate_part_2(left RowValueConstructorPredicand) !B
 	} else if p.accept(token_asymmetric) {
 		p.flag('T461')
 	}
-	low := p.row_value_predicand(p.operand()!)!
+	low_operand := p.operand()!
+	low := p.row_value_predicand(low_operand)!
 	p.expect(token_and)!
-	high := p.row_value_predicand(p.operand()!)!
+	high_operand := p.operand()!
+	high := p.row_value_predicand(high_operand)!
 
 	return BetweenPredicate{
 		not:       not

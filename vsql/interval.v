@@ -4,6 +4,7 @@ module vsql
 
 import math.big
 import strconv
+import strings
 
 // The concepts are in:
 //
@@ -336,24 +337,30 @@ fn interval_string(typ Type, x i64) string {
 		return '${sign}${rest / 12}-${rest % 12:02}'
 	}
 
-	mut s := sign
+	// A builder, and not "s +=", because -autofree does not free the old
+	// string of += (https://github.com/vlang/v/issues/33541).
+	mut sb := strings.new_builder(32)
+	sb.write_string(sign)
 	for f := int(q.start); f <= int(q.end); f++ {
 		field := unsafe { IntervalField(f) }
 		n := rest / field.micros()
 		rest = rest % field.micros()
-		if field == q.start {
-			s += '${n}'
-		} else {
-			s += if field == .hour { ' ' } else { ':' }
-			s += '${n:02}'
+		if field != q.start {
+			sb.write_u8(if field == .hour { ` ` } else { `:` })
+			if n < 10 {
+				sb.write_u8(`0`)
+			}
 		}
+		sb.write_decimal(n)
 	}
 
 	if q.end == .second && q.fractional_precision > 0 {
-		s += '.' + '${rest:06}'[..q.fractional_precision]
+		fraction := '${rest:06}'
+		sb.write_u8(`.`)
+		unsafe { sb.write_ptr(fraction.str, q.fractional_precision) }
 	}
 
-	return s
+	return builder_string(mut sb)
 }
 
 // cast_interval converts an interval to a different interval type of the same
@@ -415,7 +422,15 @@ fn (q IntervalQualifier) check_leading(x i64) ! {
 		.month { x }
 		else { x / q.start.micros() }
 	}
-	if '${if leading < 0 { -leading } else { leading }}'.len > q.leading_precision {
+	// The digits are counted, and not the length of a string, because
+	// -autofree does not free a string that is a receiver.
+	mut rest := if leading < 0 { -leading } else { leading }
+	mut digits := 1
+	for rest >= 10 {
+		rest /= 10
+		digits++
+	}
+	if digits > q.leading_precision {
 		return sqlstate_22015()
 	}
 }
@@ -449,6 +464,7 @@ fn cast_character_to_interval(v Value, t Type) !Value {
 		}
 		q := parse_interval_qualifier_string(rest[end + 1..]) or { return sqlstate_22006() }
 		literal := new_interval_value_from_string(sign, rest[1..end], q) or {
+			drop_error(err)
 			return sqlstate_22006()
 		}
 		if literal.typ.typ != t.typ {
@@ -459,6 +475,7 @@ fn cast_character_to_interval(v Value, t Type) !Value {
 	}
 
 	return new_interval_value_from_string('', s, t.interval_qualifier()) or {
+		drop_error(err)
 		return sqlstate_22006()
 	}
 }
@@ -548,7 +565,12 @@ fn cast_interval_to_exact_numeric(v Value) Value {
 		abs := if x < 0 { -x } else { x }
 		mut s := '${sign}${abs / 1_000_000}'
 		if q.fractional_precision > 0 {
-			s += '.' + '${abs % 1_000_000:06}'[..q.fractional_precision]
+			// Locals, and an assignment of append_string (which frees the old
+			// value), because -autofree does not free the old value of "+=", or
+			// a slice of a temporary.
+			micros := '${abs % 1_000_000:06}'
+			fraction := micros.substr(0, q.fractional_precision)
+			s = append_string(s, '.', fraction)
 		}
 
 		return new_numeric_value(s)

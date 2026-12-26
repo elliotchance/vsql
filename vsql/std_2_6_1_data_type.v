@@ -181,11 +181,24 @@ fn check_fractional_seconds_precision(name string, prec string) ! {
 //
 // ISO/IEC 9075-2:2023, 6.1, <data type>, General Rules, 2
 fn check_noncharacters(s string) ! {
-	// runes_iterator does not need 4 bytes for each byte of a long string, but
-	// runes() does.
-	for r in s.runes_iterator() {
-		if (r >= 0xFDD0 && r <= 0xFDEF) || (u32(r) & 0xFFFE) == 0xFFFE {
-			return sqlstate_22029()
+	// vsql examines the UTF-8 bytes, so it makes no runes. With -autofree,
+	// runes_iterator makes a copy of s that is not freed.
+	//
+	// - U+FDD0 to U+FDEF is EF B7 90 to EF B7 AF.
+	// - U+FFFE and U+FFFF are EF BF BE and EF BF BF.
+	// - The last two code points of planes 1 to 16 have 4 bytes. The first is F0
+	//   to F4. Then there is a byte that ends in F, then BF, then BE or BF.
+	for i := 0; i < s.len; i++ {
+		b := s[i]
+		if b == 0xEF && i + 2 < s.len {
+			if (s[i + 1] == 0xB7 && s[i + 2] >= 0x90 && s[i + 2] <= 0xAF)
+				|| (s[i + 1] == 0xBF && s[i + 2] >= 0xBE) {
+				return sqlstate_22029()
+			}
+		} else if b >= 0xF0 && b <= 0xF4 && i + 3 < s.len {
+			if s[i + 1] & 0x0F == 0x0F && s[i + 2] == 0xBF && s[i + 3] >= 0xBE {
+				return sqlstate_22029()
+			}
 		}
 	}
 }
@@ -443,7 +456,9 @@ fn (mut p Parser) large_object_type(name string, is_character bool) !Type {
 	if !p.accept(token_operator_left_paren) {
 		return new_type(name, 0, 0)
 	}
-	mut length := p.unsigned_integer()!
+	// Each length is a new local, because -autofree does not free the value that
+	// an assignment replaces when the new value comes from it.
+	digits := p.unsigned_integer()!
 	multiplier := match p.peek() {
 		token_k { u64(1024) }
 		token_m { u64(1048576) }
@@ -452,16 +467,21 @@ fn (mut p Parser) large_object_type(name string, is_character bool) !Type {
 		token_p { u64(1125899906842624) }
 		else { u64(0) }
 	}
+	mut scaled := ''
 	if multiplier > 0 {
 		p.pos++
-		length = large_object_length(length, multiplier)
+		scaled = large_object_length(digits, multiplier)
+	} else {
+		scaled = digits.clone()
 	}
 	if is_character {
-		length = p.length_units(length)
+		length := p.length_units(scaled)
+		p.expect(token_operator_right_paren)!
+		return parse_large_object_type(name, length)!
 	}
 	p.expect(token_operator_right_paren)!
 
-	return parse_large_object_type(name, length)!
+	return parse_large_object_type(name, scaled)!
 }
 
 // character_length is a <character length>: a length, with units (T062) or

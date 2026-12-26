@@ -78,7 +78,10 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	yn := information_schema_yes_or_no
 
 	// ISO/IEC 9075-11:2006, 5.61, TABLES view
-	catalog.add_information_schema_table('CREATE TABLE TABLES (
+	//
+	// A local, because -autofree does not free an interpolated string that is
+	// an argument of a ! call.
+	create_tables := 'CREATE TABLE TABLES (
 		TABLE_CATALOG ${id} NOT NULL,
 		TABLE_SCHEMA ${id} NOT NULL,
 		TABLE_NAME ${id} NOT NULL,
@@ -91,10 +94,15 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		IS_INSERTABLE_INTO ${yn} NOT NULL,
 		IS_TYPED ${yn} NOT NULL,
 		COMMIT_ACTION ${cd}
-	)',
+	)'
+	catalog.add_information_schema_table(create_tables,
 		fn [c] (mut t VirtualTable) ! {
 			for table in c.information_schema_tables(mut t.conn)! {
-				t.next_values(tables_view_row(c.catalog_name, table))
+				// A local, because -autofree frees a local after next_values,
+				// but not a call result or an array literal (next_values copies
+				// the values).
+				view_row := tables_view_row(c.catalog_name, table)
+				t.next_values(view_row)
 			}
 			t.done()
 		})!
@@ -148,8 +156,18 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	)',
 		fn [c] (mut t VirtualTable) ! {
 			for table in c.information_schema_tables(mut t.conn)! {
-				for i, column in table.columns {
-					t.next_values(columns_view_row(c.catalog_name, table, i, column))
+				// An index, because -autofree copies each column of a for
+				// loop and does not free the copies.
+				for i in 0 .. table.columns.len {
+					// is_known_not_nullable and generation_text are arguments,
+					// so that columns_view_row only reads its parameters, and
+					// -autofree proves its result is new.
+					// A local, because -autofree frees a local after next_values,
+					// but not a call result or an array literal (next_values copies
+					// the values).
+					view_row := columns_view_row(c.catalog_name, table, i, table.columns[i],
+						is_known_not_nullable(table, table.columns[i]), generation_text(table.columns[i]))
+					t.next_values(view_row)
 				}
 			}
 			t.done()
@@ -225,7 +243,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 					}
 				}
 				for key in table.foreign_keys {
-					referenced := c.storage.table(key.referenced_table.storage_id())
+					referenced := c.storage.table_named(key.referenced_table)
 					_, unique_columns := unique_constraint_for(referenced, key.referenced_columns)
 					positions := key.referenced_columns.map(unique_columns.index(it) + 1)
 					for row in key_column_usage_view_rows(c.catalog_name, table, key.name,
@@ -252,8 +270,13 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		fn [c] (mut t VirtualTable) ! {
 			for table in c.information_schema_tables(mut t.conn)! {
 				for i, key in table.foreign_keys {
-					t.next_values(referential_constraints_view_row(c.catalog_name, table,
-						i, c.storage.table(key.referenced_table.storage_id())))
+					// Locals, because -autofree frees a local after next_values,
+					// but not a call result or an array literal (next_values copies
+					// the values).
+					referenced := c.storage.table_named(key.referenced_table)
+					view_row := referential_constraints_view_row(c.catalog_name, table,
+						i, referenced)
+					t.next_values(view_row)
 				}
 			}
 			t.done()
@@ -269,9 +292,15 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		COMMENTS ${cd}
 	)',
 		fn [c] (mut t VirtualTable) ! {
-			for item in sql_implementation_info(c.path, c) {
-				t.next_values(implementation_info_view_row(item.for_connection(t.conn)))
+			items := sql_implementation_info(c.path, c)
+			for item in items {
+				// A local, because -autofree frees a local after next_values,
+				// but not a call result or an array literal (next_values copies
+				// the values).
+				view_row := implementation_info_view_row(item, t.conn)
+				t.next_values(view_row)
 			}
+			free_implementation_info(&items)
 			t.done()
 		})!
 
@@ -284,7 +313,11 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	)',
 		fn (mut t VirtualTable) ! {
 			for item in sql_sizing() {
-				t.next_values(sql_sizing_view_row(item))
+				// A local, because -autofree frees a local after next_values,
+				// but not a call result or an array literal (next_values copies
+				// the values).
+				view_row := sql_sizing_view_row(item)
+				t.next_values(view_row)
 			}
 			t.done()
 		})!
@@ -298,9 +331,11 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for row in sql_packages_view_rows(parse_sql_features(sql_compliance_rst)) {
-				t.next_values(row)
-			}
+			// Locals, because -autofree does not free a call result that is
+			// an argument.
+			rsts := sql_compliance_rsts()
+			features := parse_sql_features(rsts)
+			add_sql_packages_rows(mut t, features)
 			t.done()
 		})!
 
@@ -314,7 +349,11 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	)',
 		fn (mut t VirtualTable) ! {
 			for part in sql_parts {
-				t.next_values(sql_parts_view_row(part))
+				// A local, because -autofree frees a local after next_values,
+				// but not a call result or an array literal (next_values copies
+				// the values).
+				view_row := sql_parts_view_row(part)
+				t.next_values(view_row)
 			}
 			t.done()
 		})!
@@ -485,20 +524,33 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 // identifiers". Each one selects all of the columns of its view, in the same
 // order (ISO/IEC 9075-11:2006, 5.77, Short name views).
 fn (mut catalog CatalogConnection) add_short_name_view(name string, view_name string, renamed map[string]string) ! {
-	view := catalog.virtual_tables[Identifier{
+	// Locals and a pointer, because -autofree does not free a struct literal or
+	// an interpolated string that is used once. It also does not free a copy of
+	// a map value.
+	view_id := Identifier{
 		catalog_name: catalog.catalog_name
 		schema_name:  information_schema_name
 		entity_name:  view_name
-	}.storage_id()] or { return }
+	}
+	storage_id := view_id.storage_id()
+	view := unsafe { &catalog.virtual_tables[storage_id] }
+	// A copy, because add_information_schema_table adds to the map, which can
+	// move its values.
+	data := view.data
 
 	// Each column is on its own line, and its type comes after it.
-	mut create_table := view.create_table_sql.replace_once('CREATE TABLE ${view_name} (',
-		'CREATE TABLE ${name} (')
+	old_header := 'CREATE TABLE ${view_name} ('
+	new_header := 'CREATE TABLE ${name} ('
+	mut create_table := view.create_table_sql.replace_once(old_header, new_header)
 	for column_name, short_name in renamed {
-		create_table = create_table.replace_once('\t${column_name} ', '\t${short_name} ')
+		// Locals, because -autofree does not free an interpolated string that
+		// is an argument in a loop.
+		old_column := '\t${column_name} '
+		new_column := '\t${short_name} '
+		create_table = create_table.replace_once(old_column, new_column)
 	}
 
-	catalog.add_information_schema_table(create_table, view.data)!
+	catalog.add_information_schema_table(create_table, data)!
 }
 
 // add_information_schema_table adds a view of the INFORMATION_SCHEMA from its
@@ -513,9 +565,14 @@ fn (mut catalog CatalogConnection) add_information_schema_table(create_table str
 		}
 		catalog.virtual_tables[table_name.storage_id()] = VirtualTable{
 			create_table_sql:  create_table
+			// Each field, not ...stmt, because -autofree does not free the
+			// table_name of stmt that table_name replaces.
 			create_table_stmt: TableDefinition{
-				...stmt
-				table_name: table_name
+				table_name:     table_name
+				table_elements: stmt.table_elements
+				as_subquery:    stmt.as_subquery
+				if_not_exists:  stmt.if_not_exists
+				is_virtual:     stmt.is_virtual
 			}
 			data:              data
 		}
@@ -602,10 +659,24 @@ fn is_known_not_nullable(table Table, column Column) bool {
 	}
 
 	// The search condition can use the name of the column in any of its forms.
-	mut conditions := ['${requote_identifier(column_name)} IS NOT NULL']
-	conditions << '${requote_identifier(table.name.entity_name)}.${conditions[0]}'
-	return table.check_constraints.any(!it.characteristics.is_deferrable()
-		&& it.search_condition.pstr(map[string]Value{}) in conditions)
+	// Locals, because -autofree does not free a local array literal.
+	column_text := requote_identifier(column_name)
+	table_text := requote_identifier(table.name.entity_name)
+	unqualified := '${column_text} IS NOT NULL'
+	qualified := '${table_text}.${unqualified}'
+	// A loop with a local, because -autofree does not free a call result in
+	// the condition of any().
+	params := map[string]Value{}
+	for constraint in table.check_constraints {
+		if constraint.characteristics.is_deferrable() {
+			continue
+		}
+		condition := constraint.search_condition.pstr(params)
+		if condition == unqualified || condition == qualified {
+			return true
+		}
+	}
+	return false
 }
 
 // columns_view_row returns a row of the COLUMNS view (ISO/IEC 9075-11:2006,
@@ -628,7 +699,7 @@ fn is_known_not_nullable(table Table, column Column) bool {
 // All of the columns are accessible, because there are no privileges (#732).
 // Thus, the view has all of the columns of the catalog (ISO/IEC 9075-11:2006,
 // 5.21, COLUMNS view).
-fn columns_view_row(catalog_name string, table Table, i int, column Column) []Value {
+fn columns_view_row(catalog_name string, table Table, i int, column Column, not_nullable bool, generation string) []Value {
 	column_name := column.name.sub_entity_name
 	mut row := [
 		new_varchar_value(catalog_name), // TABLE_CATALOG
@@ -637,9 +708,12 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 		new_varchar_value(column_name), // COLUMN_NAME
 		new_integer_value(i + 1), // ORDINAL_POSITION
 		column_default(column), // COLUMN_DEFAULT
-		yes_or_no(!is_known_not_nullable(table, column)), // IS_NULLABLE
+		yes_or_no(!not_nullable), // IS_NULLABLE
 	]
 	row << data_type_descriptor(catalog_name, column.typ)
+	// A local, because -autofree does not free an interpolation that is an
+	// argument.
+	dtd_identifier := '${i + 1}'
 	row << [
 		new_null_value(.is_varchar), // DOMAIN_CATALOG
 		new_null_value(.is_varchar), // DOMAIN_SCHEMA
@@ -655,25 +729,38 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 		// the data type of the column in the table. Thus, it is the ordinal
 		// position (ISO/IEC 9075-11:2006, 6.21, DATA_TYPE_DESCRIPTOR base
 		// table, Description, 2).
-		new_varchar_value('${i + 1}'), // DTD_IDENTIFIER
+		new_varchar_value(dtd_identifier), // DTD_IDENTIFIER
 		yes_or_no(false), // IS_SELF_REFERENCING
 	]
 	row << identity_descriptor(column)
 	row << [
 		new_varchar_value(if column.generated != none { 'ALWAYS' } else { 'NEVER' }), // IS_GENERATED
-		generation_expression(column), // GENERATION_EXPRESSION
+		generation_expression(generation), // GENERATION_EXPRESSION
 		yes_or_no(!table.is_virtual || table.updatable), // IS_UPDATABLE
 	]
 
 	return row
 }
 
-// generation_expression returns the GENERATION_EXPRESSION of the COLUMNS view,
-// which is NULL for a column that is not a generated column.
-fn generation_expression(column Column) Value {
-	generated := column.generated or { return new_null_value(.is_varchar) }
+// generation_text is the text of the generation expression of a column, or
+// an empty string for a column that is not a generated column (an expression
+// is never empty). It is a copy, because -autofree frees the argument of
+// columns_view_row.
+fn generation_text(column Column) string {
+	generated := column.generated or { return '' }
+	return generated.text.clone()
+}
 
-	return new_varchar_value(escape_definition_strings(generated.text))
+// generation_expression returns the GENERATION_EXPRESSION of the COLUMNS view
+// from generation_text, which is NULL for a column that is not a generated
+// column.
+fn generation_expression(text string) Value {
+	if text == '' {
+		return new_null_value(.is_varchar)
+	}
+
+	result_text := escape_definition_strings(text)
+	return new_varchar_value(result_text)
 }
 
 // identity_descriptor is IS_IDENTITY to IDENTITY_CYCLE of the COLUMNS view,
@@ -724,7 +811,7 @@ fn check_constraints_view_rows(catalog_name string, table Table) [][]Value {
 	}
 	for constraint in table.check_constraints {
 		rows << check_constraints_view_row(catalog_name, table, constraint.name.entity_name,
-			constraint.search_condition.pstr(map[string]Value{}))
+			constraint.search_condition.pstr(no_params))
 	}
 
 	return rows
@@ -798,6 +885,10 @@ fn table_constraints_view_rows(catalog_name string, table Table) [][]Value {
 fn referential_constraints_view_row(catalog_name string, table Table, i int, referenced Table) []Value {
 	unique_constraint_name, _ := unique_constraint_for(referenced, table.foreign_keys[i].referenced_columns)
 
+	// Locals, because -autofree does not free a call result that is an argument.
+	update_action := table.foreign_keys[i].update_action()
+	delete_action := table.foreign_keys[i].delete_action()
+
 	return [
 		new_varchar_value(catalog_name), // CONSTRAINT_CATALOG
 		new_varchar_value(table.name.schema_name), // CONSTRAINT_SCHEMA
@@ -810,8 +901,8 @@ fn referential_constraints_view_row(catalog_name string, table Table, i int, ref
 		} else {
 			table.foreign_keys[i].match_type
 		}), // MATCH_OPTION
-		new_varchar_value(table.foreign_keys[i].update_action()), // UPDATE_RULE
-		new_varchar_value(table.foreign_keys[i].delete_action()), // DELETE_RULE
+		new_varchar_value(update_action), // UPDATE_RULE
+		new_varchar_value(delete_action), // DELETE_RULE
 	]
 }
 
@@ -825,11 +916,12 @@ fn unique_constraint_for(referenced Table, referenced_columns []string) (string,
 		mut sorted := constraint.columns.clone()
 		sorted.sort()
 		if sorted == columns {
-			return constraint.name, constraint.columns
+			// V requires each value of a multi-return to be a copy, not part of a parameter.
+			return constraint.name.clone(), constraint.columns.clone()
 		}
 	}
 
-	return referenced.primary_key_name, referenced.primary_key
+	return referenced.primary_key_name.clone(), referenced.primary_key.clone()
 }
 
 // key_column_usage_view_rows are the rows of the KEY_COLUMN_USAGE view (ISO/IEC
@@ -1015,10 +1107,12 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 			// has no qualifier (its size is 0), so they are NULL.
 			if t.size != 0 {
 				q := t.interval_qualifier()
-				interval_type = if q.start == q.end {
-					q.start.str()
+				// Assignments, because -autofree does not free a string that an
+				// if expression makes (https://github.com/vlang/v/issues/33536).
+				if q.start == q.end {
+					interval_type = '${q.start}'
 				} else {
-					'${q.start} TO ${q.end}'
+					interval_type = '${q.start} TO ${q.end}'
 				}
 				interval_precision = q.leading_precision
 				datetime_precision = q.fractional_precision
@@ -1029,7 +1123,9 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 	collation_schema, collation_name := t.collation_name()
 	character_set_name := type_character_set(t.character_set)
 
-	return [
+	// A local, because -autofree does not free the locals that are arguments
+	// in a returned literal.
+	row := [
 		new_varchar_value(data_type), // DATA_TYPE
 		optional_integer_value(character_maximum_length), // CHARACTER_MAXIMUM_LENGTH
 		optional_integer_value(character_octet_length), // CHARACTER_OCTET_LENGTH
@@ -1046,6 +1142,7 @@ fn data_type_descriptor(catalog_name string, t Type) []Value {
 		optional_varchar_value(character_set, collation_schema), // COLLATION_SCHEMA
 		optional_varchar_value(character_set, collation_name), // COLLATION_NAME
 	]
+	return row
 }
 
 fn yes_or_no(b bool) Value {

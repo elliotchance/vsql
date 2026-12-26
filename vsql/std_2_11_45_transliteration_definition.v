@@ -26,8 +26,9 @@ fn builtin_transliteration_func(name string) Func {
 	varchar := Type{
 		typ: .is_varchar
 	}
+	// A copy of name, because the caller frees the result and name.
 	return Func{
-		name:             name
+		name:             name.clone()
 		arg_types:        [varchar]
 		func:             match name {
 			'LOWERCASE' { func_lower }
@@ -42,7 +43,8 @@ fn builtin_transliteration_func(name string) Func {
 // func_nfc is the NFC transliteration. Its result is in Unicode Normalization
 // Form C.
 fn func_nfc(_ FunctionContext, args []Value) !Value {
-	return new_varchar_value(normalize_nfc(args[0].string_value()))
+	text := normalize_nfc(args[0].string_value())
+	return new_varchar_value(text)
 }
 
 // A Translation is the descriptor of a transliteration. Its name and character
@@ -99,28 +101,32 @@ fn full_character_set_sql(character_set string) string {
 
 fn new_translation_from_bytes(data []u8, tid u64) !Translation {
 	stmt := parse_definition(data)! as TransliterationDefinition
-	mut translation := Translation{
-		tid:    tid
-		name:   stmt.name
-		source: stmt.source
-		target: stmt.target
-	}
+	// Copies of the parts of stmt, and not struct updates, because -autofree
+	// frees stmt. An if-guard, because -autofree frees the value of
+	// "x := y or { ... }".
+	mut function_schema := ''
+	mut function_name := ''
+	mut arg_types := []Type{}
 	if routine := stmt.routine {
-		translation = Translation{
-			...translation
-			function_schema: routine.name.schema_name
-			function_name:   routine.name.entity_name
-			arg_types:       routine.arg_types or { []Type{} }
+		function_schema = routine.name.schema_name.clone()
+		function_name = routine.name.entity_name.clone()
+		if types := routine.arg_types {
+			arg_types = types.clone()
 		}
 	} else if existing := stmt.existing {
-		translation = Translation{
-			...translation
-			function_schema: information_schema_name
-			function_name:   existing.entity_name
-		}
+		function_schema = information_schema_name
+		function_name = existing.entity_name.clone()
 	}
 
-	return translation
+	return Translation{
+		tid:             tid
+		name:            stmt.name.clone()
+		source:          stmt.source.clone()
+		target:          stmt.target.clone()
+		function_schema: function_schema
+		function_name:   function_name
+		arg_types:       arg_types
+	}
 }
 
 fn translation_key(name Identifier) []u8 {
@@ -156,7 +162,12 @@ fn (mut f Storage) translation(name Identifier) !Translation {
 
 	key := translation_key(name)
 	objects := f.read_objects(key, key)!
-	object := objects[0] or { return sqlstate_42704('translation', name.str()) }
+	if objects.len == 0 {
+		return sqlstate_42704('translation', name.str())
+	}
+	// A reference, because -autofree frees a copy, and objects owns the
+	// object.
+	object := unsafe { &objects[0] }
 
 	return new_translation_from_bytes(object.value, object.tid)!
 }
@@ -228,8 +239,13 @@ fn (stmt TransliterationDefinition) create(mut conn Connection) ! {
 	mut catalog := conn.catalog_for(name)
 
 	// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 2
-	if _ := catalog.storage.translation(name) {
+	if existing := catalog.storage.translation(name) {
+		// A name that is used, because -autofree does not free the value that
+		// "if _ :=" discards.
+		_ = existing
 		return sqlstate_42710('translation', name.str())
+	} else {
+		drop_error(err)
 	}
 
 	// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 3 and 4
@@ -251,11 +267,13 @@ fn (stmt TransliterationDefinition) create(mut conn Connection) ! {
 		if !is_transliteration_function(f, source, target) {
 			return sqlstate_42601('${routine_designator_sql(f)} must have one character string parameter of character set ${full_character_set_sql(source)}, and return a character string of character set ${full_character_set_sql(target)}')
 		}
-		translation = Translation{
-			...translation
-			function_schema: vsql_schema_name
-			function_name:   f.name
-			arg_types:       f.arg_types
+		// Assignments to the fields, and not a struct update of translation,
+		// because the new value would share the fields that the assignment
+		// frees.
+		unsafe {
+			translation.function_schema = vsql_schema_name
+			translation.function_name = f.name.clone()
+			translation.arg_types = f.arg_types.clone()
 		}
 	} else if existing_name := stmt.existing {
 		// Every character set has the same repertoire and form of use, so
@@ -263,11 +281,10 @@ fn (stmt TransliterationDefinition) create(mut conn Connection) ! {
 		//
 		// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 5.a, 5.b and 5.c
 		existing := conn.translation(existing_name)!
-		translation = Translation{
-			...translation
-			function_schema: existing.function_schema
-			function_name:   existing.function_name
-			arg_types:       existing.arg_types
+		unsafe {
+			translation.function_schema = existing.function_schema.clone()
+			translation.function_name = existing.function_name.clone()
+			translation.arg_types = existing.arg_types.clone()
 		}
 	}
 
@@ -280,7 +297,9 @@ fn (stmt TransliterationDefinition) create(mut conn Connection) ! {
 // set is always the same name. The parser checks that a character set exists
 // (see Connection.check_character_sets).
 fn translation_character_set(character_set string) string {
-	return type_character_set(character_set).type_name()
+	// A local, because -autofree does not free a call result that is a receiver.
+	name := type_character_set(character_set)
+	return name.type_name()
 }
 
 // is_transliteration_function is true if the function has one character
@@ -317,6 +336,7 @@ fn (mut conn Connection) translation(identifier Identifier) !Translation {
 		return sqlstate_42704('translation', name.str())
 	}
 	resolved := conn.resolve_schema_identifier(name) or {
+		drop_error(err)
 		return sqlstate_42704('translation', name.str())
 	}
 
@@ -337,15 +357,17 @@ fn (conn &Connection) designated_function(designator SpecificRoutineDesignator) 
 	for routine in conn.vsql_routines() {
 		if designator.specific {
 			if routine.specific_name == designator.name.entity_name {
-				found << routine.func
+				found << own_value(*routine.func)
 			}
 		} else if routine.func.name == designator.name.entity_name {
 			if arg_types := designator.arg_types {
-				if routine.func.arg_types.map(it.str()) == arg_types.map(it.str()) {
-					found << routine.func
+				function_types := routine.func.arg_types.map(it.str())
+				designated_types := arg_types.map(it.str())
+				if function_types == designated_types {
+					found << own_value(*routine.func)
 				}
 			} else {
-				found << routine.func
+				found << own_value(*routine.func)
 			}
 		}
 	}
@@ -354,7 +376,12 @@ fn (conn &Connection) designated_function(designator SpecificRoutineDesignator) 
 		return sqlstate_42601('FUNCTION ${designator.name.entity_name} is ambiguous, it needs its argument types')
 	}
 
-	return found[0] or { return sqlstate_42883('function does not exist: ${designator.name}') }
+	if found.len == 0 {
+		return sqlstate_42883('function does not exist: ${designator.name}')
+	}
+
+	// A copy, because -autofree frees found.
+	return own_value(found[0])
 }
 
 // routine_designator_sql is the <specific routine designator> of a function,
@@ -409,10 +436,7 @@ fn (mut p Parser) transliteration_name(in_schema bool) !Identifier {
 	name := new_table_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	p.flag('F695')
 	if name.schema_name == '' && !in_schema {
-		return Identifier{
-			...name
-			schema_name: information_schema_name
-		}
+		return name.with_schema_name(information_schema_name)
 	}
 
 	return name

@@ -14,8 +14,10 @@ struct SetColumnNotNullClause {}
 //
 // ISO/IEC 9075-2:2023, 11.15, <set column not null clause>, General Rules, 1
 fn (c SetColumnNotNullClause) execute(column Column) Column {
-	return Column{
-		...column
-		not_null: true
-	}
+	// A deep copy, and not a struct update, because with -autofree a struct
+	// update shares the fields of column, and both free them. Each assignment
+	// frees the field that it replaces.
+	mut new_column := column.clone()
+	new_column.not_null = true
+	return new_column
 }

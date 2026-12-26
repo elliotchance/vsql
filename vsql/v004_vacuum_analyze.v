@@ -56,7 +56,11 @@ fn (mut f AnalyzeFill) add(level int, key []u8, length int) bool {
 		f.levels << AnalyzeLevel{}
 	}
 
-	mut l := f.levels[level]
+	// The level is changed in place, and not copied, because -autofree does not
+	// free the keys of a copy. It also does not free a key that an assignment
+	// through a reference replaces. The recursive add can grow levels, so it
+	// reads the level again by index.
+	mut l := unsafe { &f.levels[level] }
 	mut new_page := l.count == 0
 	if !new_page && l.consumed + length > f.max {
 		new_page = true
@@ -76,13 +80,17 @@ fn (mut f AnalyzeFill) add(level int, key []u8, length int) bool {
 	}
 	l.consumed += length
 	l.count++
+	$if autofree {
+		unsafe { l.last_key.free() }
+	}
 	l.last_key = key.clone()
 	l.last_len = length
-	f.levels[level] = l
+	pages := l.pages
 
-	if new_page && l.pages > 1 {
-		if l.pages == 2 {
-			f.add(level + 1, l.first_key, analyze_pointer_length(l.first_key))
+	if new_page && pages > 1 {
+		if pages == 2 {
+			first_key := f.levels[level].first_key.clone()
+			f.add(level + 1, first_key, analyze_pointer_length(first_key))
 		}
 		f.add(level + 1, key, analyze_pointer_length(key))
 	}
@@ -162,6 +170,11 @@ fn (mut a VacuumAnalysis) leaf(number int, first_key []u8, objects []PageObject)
 		if a.counts(id) {
 			mut c := a.objects[id] or { AnalyzeCounts{} }
 			c.pages++
+			// c is a copy of the counts with its own last_key, and -autofree
+			// does not free the key that an assignment to a field replaces.
+			$if autofree {
+				unsafe { c.last_key.free() }
+			}
 			c.last_key = first_key.clone()
 			a.objects[id] = c
 		}
@@ -241,13 +254,16 @@ fn (stmt VacuumStatement) analyze(mut conn Connection, elapsed_parse time.Durati
 // change the database, so it does not collect the statistics.
 fn (stmt VacuumStatement) analyze_objects(mut conn Connection, elapsed_parse time.Duration, collect bool) !Result {
 	t := start_timer()
-	conn.last_vacuum_analyze = [][]Value{}
+	conn.set_last_vacuum([][]Value{}, true)
 
 	run := VacuumRun{
 		stmt:  stmt
 		timer: t
 	}
 	targets := stmt.targets(mut conn)!
+	defer {
+		free_vacuum_targets(targets)
+	}
 
 	mut read := 0
 	mut rows := [][]Value{}
@@ -263,7 +279,10 @@ fn (stmt VacuumStatement) analyze_objects(mut conn Connection, elapsed_parse tim
 		}
 		a.read(mut conn, run, target)!
 		read += a.pages_read
-		rows << a.rows(target.catalog, vacuum_names(mut conn, target.catalog)!)
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		names := vacuum_names(mut conn, target.catalog)!
+		rows << a.rows(target.catalog, names)
 		analyses << a
 	}
 
@@ -276,7 +295,7 @@ fn (stmt VacuumStatement) analyze_objects(mut conn Connection, elapsed_parse tim
 			a.save_statistics(mut conn, targets[i].catalog)!
 		}
 	}
-	conn.last_vacuum_analyze = rows
+	conn.set_last_vacuum(rows, true)
 
 	return new_result_msg('VACUUM ANALYZE ${read}', elapsed_parse, t.elapsed())
 }
@@ -304,11 +323,21 @@ fn (mut a VacuumAnalysis) read(mut conn Connection, run VacuumRun, target Vacuum
 		for !run.timed_out() {
 			done, next := a.batch(mut conn, target.catalog, start, []u8{})!
 			if done {
-				a.file.pages_freed += a.internal.values().filter(!it).len
+				// A loop, because -autofree does not free the arrays of
+				// values() and filter() in a chain.
+				for _, used in a.internal {
+					if !used {
+						a.file.pages_freed++
+					}
+				}
 				a.finished = true
 				return
 			}
 			start = next.clone()
+			// -autofree does not free a value of a multi-return.
+			$if autofree {
+				unsafe { next.free() }
+			}
 		}
 		a.stop = start
 		return
@@ -329,6 +358,10 @@ fn (mut a VacuumAnalysis) read(mut conn Connection, run VacuumRun, target Vacuum
 				break
 			}
 			start = next.clone()
+			// -autofree does not free a value of a multi-return.
+			$if autofree {
+				unsafe { next.free() }
+			}
 		}
 	}
 	a.finished = true
@@ -359,7 +392,10 @@ fn (mut a VacuumAnalysis) add_collectors(mut conn Connection, catalog_name strin
 	}
 
 	for _, table in catalog.storage.tables {
-		if a.counts('TABLE ${table.id}') {
+		// A local, because -autofree does not free an interpolation that is an
+		// argument.
+		id := 'TABLE ${table.id}'
+		if a.counts(id) {
 			a.collectors[table.id] = new_statistics_collector(table)
 		}
 	}
@@ -375,7 +411,11 @@ fn (a VacuumAnalysis) save_statistics(mut conn Connection, catalog_name string) 
 
 	mut catalog := conn.catalog_for(Identifier{ catalog_name: catalog_name })
 	// Each leaf page of the B-tree has the same depth.
-	path, _ := catalog.storage.btree.search_page([]u8{})!
+	// Locals, because search_page fills the arrays (see Btree.search_page).
+	mut path := []int{}
+	mut positions := []int{}
+	empty_key := []u8{}
+	catalog.storage.btree.search_page(empty_key, mut path, mut positions)!
 	for table_id, collector in a.collectors {
 		// A different connection can drop the table while VACUUM ANALYZE reads
 		// it.
@@ -425,7 +465,9 @@ fn (mut p Btree) analyze_leaves(start []u8, end []u8, max_pages int, mut a Vacuu
 	mut read := 0
 	mut key := start.clone()
 	for read < max_pages {
-		path, positions := p.search_page(key)!
+		mut path := []int{}
+		mut positions := []int{}
+		p.search_page(key, mut path, mut positions)!
 		if path.len < 2 {
 			// The root is the only page.
 			root := p.pager.read_page(path.last())!
@@ -522,11 +564,14 @@ fn (a VacuumAnalysis) rows(catalog string, names map[string][]string) [][]Value 
 			id !in a.unfinished
 		}
 		after_compact := c.pages - c.pages_freed
+		// The number before the kind is only for the order. A local, because
+		// -autofree does not free a slice that is an argument.
+		kind := name[3].substr(2, name[3].len)
 		rows << [
 			new_varchar_value(catalog),
 			new_varchar_value(name[0]),
 			new_varchar_value(name[1]),
-			new_varchar_value(name[3][2..]),
+			new_varchar_value(kind),
 			new_integer_value(a.page_size),
 			new_integer_value(c.pages),
 			a.bytes(c.pages),

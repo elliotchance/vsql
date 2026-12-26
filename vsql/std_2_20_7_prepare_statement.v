@@ -18,9 +18,15 @@ module vsql
 fn prepared_statement_names(statements []string) []string {
 	mut names := []string{}
 	for statement in statements {
-		mut t := new_module_tokens(statement) or { continue }
+		mut t := new_module_tokens(statement) or {
+			drop_error(err)
+			continue
+		}
 		if t.accept('PREPARE') {
-			names << t.identifier('statement name') or { continue }
+			names << t.identifier('statement name') or {
+				drop_error(err)
+				continue
+			}
 		}
 	}
 

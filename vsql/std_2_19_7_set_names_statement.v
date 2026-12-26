@@ -35,7 +35,10 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 	// identifier with spaces around it, or a delimited identifier.
 	//
 	// ISO/IEC 9075-2:2023, 19.7, <set names statement>, General Rules, 2
-	name := normalize_identifier(value) or { '' }
+	name := normalize_identifier(value) or {
+		drop_error(err)
+		''
+	}
 	mut names := ?Identifier(none)
 	mut character_set := CharacterSetName{
 		schema: information_schema_name
@@ -43,10 +46,14 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 	}
 	if name !in character_set_names {
 		character_set = character_set_from_text(value.trim_space()) or {
+			drop_error(err)
 			return sqlstate_2c000(value)
 		}
 		if !character_set.is_predefined() {
-			conn.character_set(character_set) or { return sqlstate_2c000(value) }
+			conn.character_set(character_set) or {
+				drop_error(err)
+				return sqlstate_2c000(value)
+			}
 
 			names = Identifier{
 				catalog_name: conn.current_catalog
@@ -60,6 +67,7 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 	// literal> without an introducer in the statements that come after it.
 	//
 	// ISO/IEC 9075-2:2023, 19.7, <set names statement>, General Rules, 3
+	conn.drop_names()
 	conn.names = names
 	conn.literal_character_set = if character_set.type_name() == utf8_character_set_name {
 		''
@@ -83,4 +91,15 @@ fn (mut p Parser) set_names_statement() !Stmt {
 	p.flag('F761')
 
 	return Stmt(SetNamesStatement{p.value_specification()!})
+}
+
+// drop_names removes the character set of SET NAMES, and frees it. -autofree
+// does not free the old value of a field that is assigned through a reference.
+// The function is manualfree, so the old value is freed only one time.
+@[manualfree]
+fn (mut conn Connection) drop_names() {
+	if names := conn.names {
+		drop_identifier(&names)
+	}
+	conn.names = none
 }

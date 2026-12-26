@@ -60,8 +60,10 @@ fn serialize_json_sequence(mut conn Connection, seq [][]u8, wrapper JsonWrapper,
 	if omit_quotes && item[0] in [jsonb_empty_string, jsonb_string] {
 		s := jsonb_scalar_value(item)
 		if to.typ.is_binary_string() {
-			return cast_specification(mut conn, new_binary_value(encode_json_text(s.string_value(),
-				encoding)), to)!
+			// A local, because -autofree does not free a call result that is
+			// an argument.
+			octets := new_binary_value(encode_json_text(s.string_value(), encoding))
+			return cast_specification(mut conn, octets, to)!
 		}
 		return cast_specification(mut conn, s, to)!
 	}
@@ -83,13 +85,17 @@ fn json_text_value(mut conn Connection, text string, to Type, encoding JsonEncod
 		if to.size > 0 && b.len > to.size {
 			return sqlstate_22001(to)
 		}
-		return cast_specification(mut conn, new_binary_value(b), to)!
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		octets := new_binary_value(b)
+		return cast_specification(mut conn, octets, to)!
 	}
 	if to.size > 0 && text.runes().len > to.size {
 		return sqlstate_22001(to)
 	}
 
-	return cast_specification(mut conn, new_varchar_value(text), to)!
+	characters := new_varchar_value(text)
+	return cast_specification(mut conn, characters, to)!
 }
 
 // text_result is the result of the behavior for the string type to, with the
@@ -97,10 +103,13 @@ fn json_text_value(mut conn Connection, text string, to Type, encoding JsonEncod
 // "{}". Its error (such as when "[]" is too long for to) is raised.
 //
 // ISO/IEC 9075-2:2023, 9.49, Serializing an SQL/JSON sequence to an SQL string type, General Rules, 4.c.i, 5.a and 6
+//
+// It owns error: it returns it or frees it (see JsonQueryBehavior.result).
 fn (b JsonQueryBehavior) text_result(mut conn Connection, to Type, encoding JsonEncoding, error IError) !Value {
 	if b == .is_error {
-		return error
+		return move_error(error)
 	}
+	unsafe { free_error(error) }
 	if b == .is_null {
 		return Value{
 			typ:     to

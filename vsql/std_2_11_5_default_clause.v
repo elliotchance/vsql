@@ -141,7 +141,7 @@ fn is_valid_default_literal(mut conn Connection, v Value, t Type) bool {
 // significant digits as type t. For example, 1.50 can be a NUMERIC(3, 1), but
 // 1.5 cannot be an INTEGER, and 100000 cannot be a SMALLINT.
 fn keeps_significant_digits(mut conn Connection, v Value, t Type) bool {
-	stored := cast(mut conn, '', v, t) or { return false }
+	stored := cast(mut conn, v, t) or { return ignored(err, false) }
 
 	return compare(conn, v, stored) or { return false } == .is_equal
 }

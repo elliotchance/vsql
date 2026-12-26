@@ -1,5 +1,7 @@
 module vsql
 
+import strings
+
 // ISO/IEC 9075-2:2023, 7.16, <query specification>
 //
 // This file contains SELECT, which makes a table from a <table expression>.
@@ -43,51 +45,92 @@ struct QuerySpecification {
 	without_from bool
 }
 
-fn new_query_specification_without_from(exprs []SelectSublist, distinct bool) QuerySpecification {
+// The table expression is in a box of the parser, like the table expression of
+// a query with FROM. Thus, vsql frees it with the statement.
+fn (mut p Parser) new_query_specification_without_from(exprs []SelectSublist, distinct bool) QuerySpecification {
+	// A copy, because the caller frees exprs.
 	return QuerySpecification{
-		exprs:            SelectList(exprs)
-		table_expression: &TableExpression{
+		exprs:            SelectList(exprs.clone())
+		table_expression: p.box(TableExpression{
 			from_clause: TablePrimary{
 				body: Identifier{}
 			}
-		}
+		})
 		distinct:         distinct
 		without_from:     true
 	}
 }
 
+// pstr uses a builder, because -autofree does not free an interpolation, a
+// join, or the copy of each item of a for-in loop. Each text of a part is a
+// local that is only an argument, which -autofree also does not free.
 fn (e QuerySpecification) pstr(params map[string]Value) string {
-	mut s := if e.distinct { 'SELECT DISTINCT ' } else { 'SELECT ' }
-
+	mut b := strings.new_builder(128)
+	defer {
+		$if autofree {
+			unsafe { b.free() }
+		}
+	}
+	if e.distinct {
+		b.write_string('SELECT DISTINCT ')
+	} else {
+		b.write_string('SELECT ')
+	}
 	match e.exprs {
 		AsteriskExpr {
-			s += '*'
+			b.write_u8(`*`)
 		}
 		[]SelectSublist {
-			mut items := []string{}
-			for item in e.exprs {
-				items << match item {
-					DerivedColumn {
-						if item.as_clause.sub_entity_name != '' {
-							'${item.expr.pstr(params)} AS ${item.as_clause}'
-						} else {
-							item.expr.pstr(params)
-						}
-					}
-					QualifiedAsteriskExpr {
-						if item.is_bare() { '*' } else { '${item.table_name}.*' }
-					}
+			for i in 0 .. e.exprs.len {
+				if i > 0 {
+					b.write_string(', ')
 				}
+				write_select_sublist(mut b, e.exprs[i], params)
 			}
-			s += items.join(', ')
+		}
+	}
+	if !e.without_from {
+		b.write_u8(` `)
+		table := e.table_expression.pstr(params)
+		b.write_string(table)
+		$if autofree {
+			unsafe { table.free() }
 		}
 	}
 
-	if e.without_from {
-		return s
-	}
+	return b.str()
+}
 
-	return '${s} ${e.table_expression.pstr(params)}'
+// write_select_sublist writes the text of an item of a select list (see
+// QuerySpecification.pstr).
+fn write_select_sublist(mut b strings.Builder, item SelectSublist, params map[string]Value) {
+	mut text := ''
+	match item {
+		DerivedColumn {
+			text = item.expr.pstr(params)
+			b.write_string(text)
+			if item.as_clause.sub_entity_name != '' {
+				b.write_string(' AS ')
+				$if autofree {
+					unsafe { text.free() }
+				}
+				text = item.as_clause.str()
+				b.write_string(text)
+			}
+		}
+		QualifiedAsteriskExpr {
+			if item.is_bare() {
+				b.write_u8(`*`)
+			} else {
+				text = item.table_name.str()
+				b.write_string(text)
+				b.write_string('.*')
+			}
+		}
+	}
+	$if autofree {
+		unsafe { text.free() }
+	}
 }
 
 // A SingleRowOperation is the table of a query without a <from clause>. It has
@@ -185,11 +228,13 @@ fn new_distinct_operation(mut conn Connection, params map[string]Value, select_l
 		clause: .distinct_select_list
 	}
 	for i, expr in expr_operation.exprs {
-		compiled := expr.expr.compile(mut c)!
+		compiled := c.check(expr.expr)!
 		check_grouping_operand(mut conn, compiled.typ, 'column ${i + 1} of SELECT DISTINCT')!
 	}
 
-	return &DistinctOperation{params, columns, tables, conn, expr_operation.exprs, StepStats{}}
+	// A copy, because -autofree moves the field into the result, but still
+	// frees expr_operation at the end.
+	return &DistinctOperation{params, columns, tables, conn, expr_operation.exprs.clone(), StepStats{}}
 }
 
 fn (o &DistinctOperation) str() string {
@@ -278,33 +323,42 @@ fn (s &RowSet) find(conn &Connection, values []Value) !int {
 // - vsql compares datetimes in UTC, which depends on the session. Thus, all
 //   datetimes (and the values of other types) have the same key.
 fn duplicate_key(values []Value) string {
-	mut key := []string{cap: values.len}
-	for value in values {
+	// A builder, because -autofree does not free the result of join that is
+	// then a map key (https://github.com/vlang/v/issues/35015).
+	mut key := strings.new_builder(16)
+	for i, value in values {
+		if i > 0 {
+			key.write_u8(0)
+		}
 		if value.is_null {
-			key << 'N'
+			key.write_string('N')
 		} else if value.typ.typ == .is_decfloat {
 			// Every digit of a DECFLOAT counts, but not its trailing zeros, so 1.5
 			// and 1.50 are the same.
-			key << value.decfloat_value().normalized_str()
+			text := value.decfloat_value().normalized_str()
+			key.write_string(text)
 		} else if value.typ.typ.is_number() {
-			n := value.as_f64() or { 0 }
+			n := value.as_f64() or { ignored(err, f64(0)) }
 			// 0 and -0 are equal, but they are not the same string.
-			key << if n == 0 { '0' } else { n.str() }
+			text := if n == 0 { '0' } else { n.str() }
+			key.write_string(text)
 		} else if value.typ.typ.is_string() {
-			key << fold_case(value.string_value().trim_right(' '))
+			key.write_string(fold_case(value.string_value().trim_right(' ')))
 		} else if value.typ.typ == .is_boolean {
-			key << value.bool_value().str()
+			key.write_string(value.bool_value().str())
 		} else if value.typ.typ == .is_json {
 			// Two JSON values are equal when they have the same key.
 			mut json_key := new_empty_bytes()
-			write_key_json(mut json_key, jsonb_root(value.string_value()))
-			key << json_key.bytes().bytestr()
-		} else {
-			key << ''
+			// Locals, because -autofree does not free a call result that is
+			// an argument.
+			json_text := value.string_value()
+			json_root := jsonb_root(json_text)
+			write_key_json(mut json_key, json_root)
+			key.write(json_key.data) or {}
 		}
 	}
 
-	return key.join('\x00')
+	return key.str()
 }
 
 // is_duplicate_row is true if each value is equal. Unlike =, two NULLs are
@@ -337,8 +391,8 @@ fn (c Compiler) is_same_expr(item ValueExpression, sort_key ValueExpression) boo
 		tables:  c.tables
 		context: c.context
 	}
-	a := item.compile(mut compiler) or { return false }
-	b := sort_key.compile(mut compiler) or { return false }
+	a := item.compile(mut compiler) or { return ignored(err, false) }
+	b := sort_key.compile(mut compiler) or { return ignored(err, false) }
 
 	return same_expr(a, b)
 }
@@ -350,7 +404,7 @@ fn (c Compiler) is_same_expr(item ValueExpression, sort_key ValueExpression) boo
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26.d
 fn (mut c Compiler) set_distinct_columns(body SimpleTable, sort_key ValueExpression) ! {
-	c.distinct_columns = none
+	c.has_distinct_columns = false
 	if body !is QuerySpecification {
 		return
 	}
@@ -361,6 +415,11 @@ fn (mut c Compiler) set_distinct_columns(body SimpleTable, sort_key ValueExpress
 	}
 
 	mut columns := []Column{}
+	// -autofree frees the memory that the array outgrows only if the array has
+	// no slices.
+	unsafe {
+		columns.flags |= .noslices
+	}
 	match query.exprs {
 		AsteriskExpr {
 			// Every column is in the select list.
@@ -388,7 +447,10 @@ fn (mut c Compiler) set_distinct_columns(body SimpleTable, sort_key ValueExpress
 		}
 	}
 
+	// -autofree does not free the array that an assignment to a field replaces.
+	free_columns(&c.distinct_columns)
 	c.distinct_columns = columns
+	c.has_distinct_columns = true
 }
 
 // select_sublist_list is the <select sublist>s of a <select list>, separated by
@@ -428,23 +490,28 @@ fn (mut p Parser) query_specification() !QuerySpecification {
 	distinct := p.set_quantifier() or { false }
 
 	exprs := p.select_sublist_list()!
+	// References and copies, because -autofree frees exprs, and a copy of an
+	// item.
 	if exprs.len == 1 {
-		item := exprs[0]
+		item := unsafe { &exprs[0] }
 		if item is QualifiedAsteriskExpr && item.is_bare() {
+			table_expression := p.table_expression()!
 			return QuerySpecification{
 				exprs:            SelectList(AsteriskExpr(true))
-				table_expression: new_ref(p.table_expression()!)
+				table_expression: p.box(table_expression)
 				distinct:         distinct
 			}
 		}
 	}
 
-	for item in exprs {
+	for i in 0 .. exprs.len {
+		item := unsafe { &exprs[i] }
 		if item is QualifiedAsteriskExpr && item.is_bare() {
 			p.flag(vsql_asterisk_with_other_items)
+			table_expression := p.table_expression()!
 			return QuerySpecification{
-				exprs:            SelectList(exprs)
-				table_expression: new_ref(p.table_expression()!)
+				exprs:            SelectList(exprs.clone())
+				table_expression: p.box(table_expression)
 				distinct:         distinct
 			}
 		}
@@ -452,12 +519,13 @@ fn (mut p Parser) query_specification() !QuerySpecification {
 
 	if p.peek() != token_from {
 		p.flag(vsql_select_without_from)
-		return new_query_specification_without_from(exprs, distinct)
+		return p.new_query_specification_without_from(exprs, distinct)
 	}
 
+	table_expression := p.table_expression()!
 	return QuerySpecification{
-		exprs:            SelectList(exprs)
-		table_expression: new_ref(p.table_expression()!)
+		exprs:            SelectList(exprs.clone())
+		table_expression: p.box(table_expression)
 		distinct:         distinct
 	}
 }

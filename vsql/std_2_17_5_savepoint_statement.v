@@ -61,15 +61,15 @@ fn (stmt SavepointStatement) execute(mut conn Connection, _ map[string]Value, el
 		// it.
 		//
 		// ISO/IEC 9075-2:2023, 17.5, <savepoint statement>, General Rules, 1 and 2
-		conn.savepoints = conn.savepoints.filter(it.name != stmt.name)
+		conn.drop_savepoint(stmt.name)
 
 		// ISO/IEC 9075-2:2023, 17.5, <savepoint statement>, General Rules, 4
 		mut savepoint := Savepoint{
-			name:         stmt.name
+			name:         stmt.name.clone()
 			last_locator: conn.last_locator
 		}
 		for name, mut catalog in conn.catalogs {
-			savepoint.catalogs[name] = catalog.storage.savepoint_state()
+			savepoint.catalogs[name.clone()] = catalog.storage.savepoint_state()
 		}
 		conn.savepoints << savepoint
 	}
@@ -117,38 +117,37 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 	for catalog_name, mut catalog in conn.catalogs {
 		catalog.rollback_to(savepoint.catalogs[catalog_name] or { SavepointState{} })!
 	}
-	conn.savepoints.trim(index + 1)
+	last_locator := conn.savepoints[index].last_locator
+	conn.drop_savepoints(index + 1)
 
 	// ISO/IEC 9075-2:2023, 17.8, <rollback statement>, General Rules, 3.f
-	for locator in conn.locators.keys() {
-		if locator > savepoint.last_locator {
-			conn.locators.delete(locator)
-		}
-	}
+	conn.drop_locators(last_locator)
 
 	for _, mut cursor in conn.cursors {
 		if !cursor.hold {
-			cursor.close()
+			cursor.close(mut conn)
 		}
 	}
 }
 
 fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
 	// If a table (T), schema (S), index (N), view (W) or function (K) changed,
-	// vsql must load the schema again.
-	schema_changed := catalog.storage.undo.entries[state.undo_length..].any(it.obj.key[0] in [
-		`T`,
-		`S`,
-		`N`,
-		`W`,
-		`K`,
-	])
+	// vsql must load the schema again. vsql reads the entries by index, because
+	// -autofree does not free the entries after vsql takes a slice of them (see
+	// array.free).
+	mut schema_changed := false
+	for i in state.undo_length .. catalog.storage.undo.entries.len {
+		if catalog.storage.undo.entries[i].obj.key[0] in [`T`, `S`, `N`, `W`, `K`] {
+			schema_changed = true
+			break
+		}
+	}
 
 	catalog.storage.isolation_start()!
 	catalog.storage.keep_undo_log()
 	catalog.storage.btree.undo_to(state.undo_length)!
 	catalog.storage.isolation_end()!
-	catalog.storage.deferred_checks = state.deferred_checks.clone()
+	catalog.storage.set_deferred_checks(state.deferred_checks)
 
 	if schema_changed {
 		catalog.storage.load_schema(catalog.catalog_name)!
@@ -173,5 +172,41 @@ fn (mut p Parser) savepoint_statement() !Stmt {
 fn (mut p Parser) savepoint_name() !string {
 	identifier := p.identifier()!
 
-	return new_column_identifier(identifier.identifier)!.sub_entity_name
+	// A local and a copy, because -autofree does not free a call result that
+	// only a field is read from.
+	name := new_column_identifier(identifier.identifier)!
+	return name.sub_entity_name.clone()
+}
+
+// With -autofree, this frees the contents of the savepoint.
+fn (mut conn Connection) drop_savepoint(name string) {
+	for i in 0 .. conn.savepoints.len {
+		if conn.savepoints[i].name == name {
+			conn.savepoints.delete(i)
+			return
+		}
+	}
+}
+
+// drop_savepoints destroys the savepoint at index and all of the savepoints
+// after it (see drop_savepoint).
+@[manualfree]
+fn (mut conn Connection) drop_savepoints(index int) {
+	conn.savepoints.trim(index)
+}
+
+// drop_locators makes each locator after last not valid, and frees the value
+// that it identifies (see new_locator).
+fn (mut conn Connection) drop_locators(last i64) {
+	if conn.locators.len == 0 {
+		return
+	}
+	ids := conn.locators.keys()
+	for id in ids {
+		if id > last {
+			// The assignment frees the value, but delete does not.
+			conn.locators[id] = Value{}
+			conn.locators.delete(id)
+		}
+	}
 }

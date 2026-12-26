@@ -7,6 +7,7 @@ import encoding.binary
 import math
 import net
 import sync
+import time
 
 // ConnectFn opens the database for a client of a Server. database is the
 // database name that the client connected with, which may be empty.
@@ -58,6 +59,10 @@ mut:
 	mutex    &sync.Mutex = sync.new_mutex()
 	stopping bool
 	serving  bool
+	// clients is the number of clients that the server handles now (each client
+	// has its own thread, see wait_for_clients). Change it only when you hold
+	// the mutex.
+	clients int
 }
 
 // new_server creates a server. Start it with start(), or with listen() and
@@ -141,7 +146,7 @@ pub fn (mut s Server) serve() ! {
 
 	for {
 		mut conn := s.accept() or {
-			s.log('${err}')
+			s.log_error('cannot accept a client', err)
 			continue
 		}
 
@@ -152,9 +157,15 @@ pub fn (mut s Server) serve() ! {
 		s.mutex.unlock()
 		if stopping {
 			conn.close() or {}
+			$if autofree {
+				unsafe { free(conn) }
+			}
 			break
 		}
 
+		s.mutex.lock()
+		s.clients++
+		s.mutex.unlock()
 		spawn s.handle_client(mut conn)
 	}
 
@@ -176,6 +187,9 @@ fn (mut s Server) accept() !&net.TcpConn {
 
 	fault_point('accept') or {
 		conn.close() or {}
+		$if autofree {
+			unsafe { free(conn) }
+		}
 		return err
 	}
 
@@ -211,34 +225,97 @@ pub fn (mut s Server) stop() ! {
 	// The address is read only now, because a second stop has a closed
 	// listener, which has no address.
 	address := s.address()!
-	mut wake := net.dial_tcp(address.replace('0.0.0.0:', '127.0.0.1:').replace('[::]:', '[::1]:'))!
+	// Locals, because -autofree does not free a call result that is the
+	// receiver of a call, or a local that is only an argument.
+	ipv4 := address.replace('0.0.0.0:', '127.0.0.1:')
+	target := ipv4.replace('[::]:', '[::1]:')
+	defer {
+		$if autofree {
+			unsafe { target.free() }
+		}
+	}
+	mut wake := net.dial_tcp(target)!
 	wake.close()!
+	$if autofree {
+		unsafe { free(wake) }
+	}
 }
 
 // handle_client runs in its own thread for each client. An error only
 // disconnects that client.
 fn (s &Server) handle_client(mut c net.TcpConn) {
+	s.serve_client(mut c)
+	// accept made the connection.
+	$if autofree {
+		unsafe { free(&c) }
+	}
+	// After this, the thread does not use the server (see wait_for_clients).
+	mut server := unsafe { s }
+	server.mutex.lock()
+	server.clients--
+	server.mutex.unlock()
+}
+
+// has_clients is true while a thread uses the server. It waits first, because
+// wait_for_clients calls it again until it is false.
+fn (mut s Server) has_clients() bool {
+	time.sleep(time.millisecond)
+	s.mutex.lock()
+	defer {
+		s.mutex.unlock()
+	}
+	return s.clients > 0
+}
+
+// wait_for_clients waits until all of the clients that the server accepted
+// disconnect, and their threads stop using the server. Then, after the server
+// stops, it is safe to free the server (see stop).
+fn (mut s Server) wait_for_clients() {
+	for s.has_clients() {
+	}
+}
+
+@[manualfree]
+fn (s &Server) serve_client(mut c net.TcpConn) {
 	mut conn := new_pg_conn(c)
+	defer {
+		conn.release()
+		$if autofree {
+			unsafe { free(conn) }
+		}
+	}
 	conn.lower_case_names = s.options.lower_case_names
 	database := conn.accept() or {
-		s.log('error: ${err}')
+		s.log_error('error', err)
 		c.close() or {}
 		return
 	}
+	// The function is manualfree, so it frees the name.
+	defer {
+		$if autofree {
+			unsafe { database.free() }
+		}
+	}
 
 	mut db := s.connect(database) or {
-		s.log('cannot open database: ${err}')
+		s.log_error('cannot open database', err)
 		conn.write_error_result(err) or {}
 		conn.flush() or {}
 		c.close() or {}
 		return
 	}
 
-	s.handle_conn(mut db, mut conn, database) or { s.log('error: ${err}') }
+	s.handle_conn(mut db, mut conn, database) or {
+		s.log_error('error', err)
+		drop_error(err)
+	}
 
 	// If a client disconnects in the middle of a transaction, the server rolls
 	// back the transaction.
-	db.rollback_after_error() or { s.log('error: ${err}') }
+	db.rollback_after_error() or {
+		s.log_error('error', err)
+		drop_error(err)
+	}
 	db.close()
 
 	c.close() or {}
@@ -251,11 +328,19 @@ fn (s &Server) log(message string) {
 	}
 }
 
+// log_error logs an error, if the server is verbose. It checks that first, so
+// that vsql does not make the text of the error when nothing uses it.
+fn (s &Server) log_error(message string, err IError) {
+	if s.options.verbose {
+		s.log('${message}: ${err}')
+	}
+}
+
 // is_empty_query is true if a query has only white space, comments and
 // semicolons. A query that the lexer cannot tokenize is not empty, so the
 // client gets its error.
 fn is_empty_query(query string) bool {
-	tokens := tokenize(query) or { return false }
+	tokens := tokenize(query) or { return ignored(err, false) }
 
 	return tokens.all(it.token == token_operator_semicolon)
 }
@@ -264,7 +349,7 @@ fn is_empty_query(query string) bool {
 // SET [ SESSION | LOCAL ] <name> { TO | = } ... The name is an identifier and
 // not a key word, so the query is never a SET statement of the SQL standard.
 fn is_pg_set(query string) bool {
-	tokens := tokenize(query) or { return false }
+	tokens := tokenize(query) or { return ignored(err, false) }
 	mut i := 0
 	if tokens.len == 0 || tokens[i].token != token_set {
 		return false
@@ -418,39 +503,43 @@ enum PGQueryKind {
 	ignored_set
 }
 
+// PGQuery is the result of rewrite_query. It is a struct, because -autofree
+// does not free the values of a multiple return. text is a copy.
+struct PGQuery {
+	kind PGQueryKind
+	text string
+}
+
 // rewrite_query returns what to do with a query from a client, and the
 // statement to run, with the changes that the ServerOptions make. It is the
 // same for the simple and the extended query protocol.
-fn (s &Server) rewrite_query(query string) (PGQueryKind, string) {
+fn (s &Server) rewrite_query(query string) PGQuery {
 	// Only the reply of the server is different. The standard has no empty
 	// statement, so it is still an error for Connection.query.
 	if is_empty_query(query) {
-		return .empty, query
+		return PGQuery{.empty, query.clone()}
 	}
 
 	if s.options.ignore_pg_set && is_pg_set(query) {
-		return .ignored_set, query
+		return PGQuery{.ignored_set, query.clone()}
 	}
 
 	if s.options.rewrite_pg_syntax {
-		return .statement, rewrite_pg_syntax(query)
+		return PGQuery{.statement, rewrite_pg_syntax(query)}
 	}
 
-	return .statement, query
+	return PGQuery{.statement, query.clone()}
 }
 
-// pg_begin is the result of a query, but the tag of a BEGIN is BEGIN, like
+// is_pg_begin returns true if the result of the query needs the tag BEGIN, like
 // PostgreSQL. vsql runs BEGIN as START TRANSACTION (V114-01). JDBC starts a
 // transaction with BEGIN, and fails if the tag is not BEGIN.
-fn pg_begin(query string, result Result) Result {
-	if result.msg == 'START TRANSACTION'
-		&& query.trim_left(' \t\r\n').to_upper().starts_with('BEGIN') {
-		return Result{
-			msg: 'BEGIN'
-		}
-	}
-
-	return result
+//
+// The caller makes the BEGIN result. A function that returns either a new
+// result or its parameter makes -autofree free the result twice.
+fn is_pg_begin(query string, result Result) bool {
+	return result.msg == 'START TRANSACTION'
+		&& query.trim_left(' \t\r\n').to_upper().starts_with('BEGIN')
 }
 
 fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) ! {
@@ -461,55 +550,88 @@ fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) 
 	conn.write_ready()!
 	s.log('connected')
 
-	mut extended := PGExtendedState{}
-	for {
-		msg_type := conn.read_byte()!
-		match msg_type {
-			`Q` { // Query
-				kind, query := s.rewrite_query(conn.read_query()!)
-				match kind {
-					.empty {
-						s.log('query: ${query}')
-						conn.write_empty_query_response()!
-					}
-					.ignored_set {
-						s.log('ignored: ${query}')
-						conn.write_command_complete('SET')!
-					}
-					.statement {
-						s.log('query: ${query}')
-
-						db.clear_warnings()
-						if result := db.query(query) {
-							for warning in db.warnings {
-								conn.write_notice(warning)!
-							}
-
-							s.log('response: ${result}')
-							conn.write_result(pg_begin(query, result))!
-						} else {
-							s.log('error: ${err}')
-							conn.write_error_result(err)!
-						}
-					}
-				}
-
-				conn.write_ready_for_query()!
-			}
-			`P`, `B`, `D`, `E`, `C`, `H`, `S` {
-				mut msg := conn.read_message()!
-				s.handle_extended(mut db, mut conn, mut extended, msg_type, mut msg)!
-			}
-			`X` { // The Terminate message
-				// Do not read the rest of the message, because the server
-				// disconnects.
-				break
-			}
-			else {
-				return error('unknown message: ${msg_type.str()}')
-			}
+	// extended has the prepared statements and portals of the extended query
+	// protocol, which stay for later messages.
+	mut extended := &PGExtendedState{}
+	defer {
+		extended.release()
+		$if autofree {
+			unsafe { free(extended) }
 		}
 	}
+	for {
+		if !s.handle_message(mut db, mut conn, mut extended)! {
+			break
+		}
+	}
+}
+
+// handle_message handles the next message from the client. It returns false
+// when the client disconnects.
+fn (s &Server) handle_message(mut db Connection, mut conn PGConn, mut extended PGExtendedState) !bool {
+	msg_type := conn.read_byte()!
+	match msg_type {
+		`Q` { // Query
+			text := conn.read_query()!
+			rewritten := s.rewrite_query(text)
+			kind := rewritten.kind
+			query := rewritten.text
+			match kind {
+				.empty {
+					s.log('query: ${query}')
+					conn.write_empty_query_response()!
+				}
+				.ignored_set {
+					s.log('ignored: ${query}')
+					conn.write_command_complete('SET')!
+				}
+				.statement {
+					s.log('query: ${query}')
+
+					if result := pg_query(mut db, query) {
+						for warning in db.warnings {
+							conn.write_notice(warning)!
+						}
+
+						if s.options.verbose { s.log('response: ${result}') }
+						if is_pg_begin(query, result) {
+							begin := Result{
+								msg: 'BEGIN'
+							}
+							conn.write_result(begin)!
+						} else {
+							conn.write_result(result)!
+						}
+					} else {
+						s.log_error('error', err)
+						conn.write_error_result(err)!
+					}
+				}
+			}
+
+			conn.write_ready_for_query()!
+		}
+		`P`, `B`, `D`, `E`, `C`, `H`, `S` {
+			mut msg := conn.read_message()!
+			s.handle_extended(mut db, mut conn, mut extended, msg_type, mut msg)!
+		}
+		`X` { // The Terminate message
+			// Do not read the rest of the message, because the server
+			// disconnects.
+			return false
+		}
+		else {
+			return error('unknown message: ${msg_type.str()}')
+		}
+	}
+
+	return true
+}
+
+// pg_query runs a statement for the client.
+fn pg_query(mut db Connection, query string) !Result {
+	db.clear_warnings()
+	return db.query(query)
 }
 
 // PGExtendedState is the state of a client that uses the extended query
@@ -519,17 +641,41 @@ struct PGExtendedState {
 mut:
 	// statements are the prepared statements that Parse made, by name. The
 	// unnamed statement has an empty name.
-	statements map[string]PGStatement
+	statements map[string]&PGStatement
 	// portals are the prepared statements that Bind gave values to, by name.
 	// The unnamed portal has an empty name.
-	portals map[string]PGPortal
+	portals map[string]&PGPortal
 	// failed is true after an error, until the next Sync. Like PostgreSQL, the
 	// server ignores all of the other messages until then, because they can
 	// depend on the message that failed.
 	failed bool
 }
 
-// PGStatement is a prepared statement of the extended query protocol.
+// release frees the prepared statements and portals, after the client
+// disconnects.
+fn (mut state PGExtendedState) release() {
+	state.clear_portals()
+	for _, mut statement in state.statements {
+		statement.unref()
+	}
+	// Do not use map.free(), because it makes a new map (with -autofree).
+	unsafe {
+		free_map(&state.statements)
+		free_map(&state.portals)
+	}
+}
+
+// clear_portals frees all of the portals.
+fn (mut state PGExtendedState) clear_portals() {
+	for _, mut portal in state.portals {
+		portal.release()
+	}
+	state.portals.clear()
+}
+
+// PGStatement is a prepared statement of the extended query protocol. It stays
+// until the client closes (or replaces) it and no portal uses it.
+@[heap]
 struct PGStatement {
 	// query is the statement after the changes of Server.rewrite_query.
 	query string
@@ -540,12 +686,38 @@ struct PGStatement {
 	// the Parse message, where 0 is no type. There can be fewer of them than
 	// there are parameters.
 	parameter_oids []int
+mut:
+	// refs is the number of portals that use the statement, plus one while
+	// PGExtendedState.statements contains it.
+	refs int
+}
+
+// unref removes a reference to the statement. After it removes the last
+// reference, it frees the statement.
+@[manualfree]
+fn (mut s PGStatement) unref() {
+	s.refs--
+	if s.refs > 0 {
+		return
+	}
+	if stmt := s.stmt {
+		mut prepared := stmt
+		prepared.free()
+	}
+	$if autofree {
+		unsafe {
+			s.query.free()
+			s.parameter_oids.free()
+			free(s)
+		}
+	}
 }
 
 // PGPortal is a prepared statement that has values for its parameters. An
 // Execute runs it.
+@[heap]
 struct PGPortal {
-	statement PGStatement
+	statement &PGStatement
 	params    map[string]Value
 	// formats are the format codes of the columns of its result, see pg_format.
 	formats []int
@@ -558,6 +730,17 @@ mut:
 	next     int
 }
 
+// release frees the portal, and removes its reference to the statement.
+@[manualfree]
+fn (mut p PGPortal) release() {
+	p.result.free()
+	mut statement := p.statement
+	statement.unref()
+	$if autofree {
+		unsafe { free(p) }
+	}
+}
+
 // handle_extended handles a message of the extended query protocol. An error
 // is sent to the client, after which every message is ignored until a Sync.
 fn (s &Server) handle_extended(mut db Connection, mut conn PGConn, mut state PGExtendedState, msg_type u8, mut msg PGMessage) ! {
@@ -568,7 +751,7 @@ fn (s &Server) handle_extended(mut db Connection, mut conn PGConn, mut state PGE
 		s.log('sync')
 		state.failed = false
 		if !db.in_transaction() {
-			state.portals.clear()
+			state.clear_portals()
 		}
 		conn.write_ready_for_query()!
 		return
@@ -580,7 +763,7 @@ fn (s &Server) handle_extended(mut db Connection, mut conn PGConn, mut state PGE
 	}
 
 	s.handle_extended_message(mut db, mut conn, mut state, msg_type, mut msg) or {
-		s.log('error: ${err}')
+		s.log_error('error', err)
 		conn.write_error_result(err)!
 		state.failed = true
 	}
@@ -590,7 +773,10 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 	match msg_type {
 		`P` { // Parse
 			name := msg.read_string()!
-			kind, query := s.rewrite_query(msg.read_string()!)
+			text := msg.read_string()!
+			rewritten := s.rewrite_query(text)
+			kind := rewritten.kind
+			query := rewritten.text
 			mut oids := []int{}
 			for _ in 0 .. msg.read_int16()! {
 				oids << msg.read_int32()!
@@ -600,47 +786,38 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 			}
 
 			s.log('parse ${pg_name(name)}: ${query}')
-			state.statements[name] = PGStatement{
-				query:          query
+			stmt := if kind == .statement {
+				?PreparedStmt(pg_prepare(mut db, query, oids)!)
+			} else {
+				?PreparedStmt(none)
+			}
+			if mut old := state.statements[name] {
+				old.unref()
+			}
+			state.statements[name] = &PGStatement{
+				query:          query.clone()
 				kind:           kind
-				stmt:           if kind == .statement {
-					pg_prepare(mut db, query, oids)!
-				} else {
-					none
-				}
-				parameter_oids: oids
+				stmt:           stmt
+				parameter_oids: oids.clone()
+				refs:           1
 			}
 			conn.write_empty_message(`1`)! // ParseComplete
 		}
 		`B` { // Bind
 			portal_name := msg.read_string()!
-			statement := state.find_statement(msg.read_string()!)!
-			mut parameter_formats := []int{}
-			for _ in 0 .. msg.read_int16()! {
-				parameter_formats << msg.read_int16()!
-			}
-			mut params := map[string]Value{}
-			for i in 0 .. msg.read_int16()! {
-				len := msg.read_int32()!
-				format := if parameter_formats.len == 1 {
-					parameter_formats[0]
-				} else {
-					parameter_formats[i] or { 0 }
-				}
-				oid := statement.parameter_oids[i] or { 0 }
-				params['?${i + 1}'] = if len < 0 {
-					new_null_value(.is_varchar)
-				} else {
-					pg_parameter(msg.read_bytes(len)!, format, oid)!
-				}
-			}
-			mut formats := []int{}
-			for _ in 0 .. msg.read_int16()! {
-				formats << msg.read_int16()!
+			statement_name := msg.read_string()!
+			mut statement := state.find_statement(statement_name)!
+			params, formats := pg_bind(mut msg, statement) or {
+				e := move_error(err)
+				return e
 			}
 
-			s.log('bind ${pg_name(portal_name)}: ${params}')
-			state.portals[portal_name] = PGPortal{
+			if s.options.verbose { s.log('bind ${pg_name(portal_name)}: ${params}') }
+			if mut old := state.portals[portal_name] {
+				old.release()
+			}
+			statement.refs++
+			state.portals[portal_name] = &PGPortal{
 				statement: statement
 				params:    params
 				formats:   formats
@@ -649,7 +826,8 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 		}
 		`D` { // Describe
 			if msg.read_byte()! == `S` {
-				statement := state.find_statement(msg.read_string()!)!
+				statement_name := msg.read_string()!
+				statement := state.find_statement(statement_name)!
 				oids := statement.parameter_types()
 				conn.write_parameter_description(oids)!
 
@@ -661,7 +839,8 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 				}
 				conn.write_columns(statement.columns(params)!, [])!
 			} else {
-				portal := state.find_portal(msg.read_string()!)!
+				portal_name := msg.read_string()!
+				portal := state.find_portal(portal_name)!
 				conn.write_columns(portal.statement.columns(portal.params)!, portal.formats)!
 			}
 		}
@@ -670,13 +849,20 @@ fn (s &Server) handle_extended_message(mut db Connection, mut conn PGConn, mut s
 			max_rows := msg.read_int32()!
 			mut portal := state.find_portal(name)!
 			s.execute_portal(mut db, mut conn, mut portal, max_rows)!
-			state.portals[name] = portal
 		}
 		`C` { // Close
-			if msg.read_byte()! == `S` {
-				state.statements.delete(msg.read_string()!)
+			is_statement := msg.read_byte()! == `S`
+			name := msg.read_string()!
+			if is_statement {
+				if mut statement := state.statements[name] {
+					statement.unref()
+					state.statements.delete(name)
+				}
 			} else {
-				state.portals.delete(msg.read_string()!)
+				if mut portal := state.portals[name] {
+					portal.release()
+					state.portals.delete(name)
+				}
 			}
 			conn.write_empty_message(`3`)! // CloseComplete
 		}
@@ -701,13 +887,43 @@ fn pg_error(code string, msg string) IError {
 	}
 }
 
-fn (state PGExtendedState) find_statement(name string) !PGStatement {
+// pg_bind reads the values of the parameters of a Bind message, and the format
+// codes of the columns of the result.
+fn pg_bind(mut msg PGMessage, statement &PGStatement) !(map[string]Value, []int) {
+	mut parameter_formats := []int{}
+	for _ in 0 .. msg.read_int16()! {
+		parameter_formats << msg.read_int16()!
+	}
+	mut params := map[string]Value{}
+	for i in 0 .. msg.read_int16()! {
+		len := msg.read_int32()!
+		format := if parameter_formats.len == 1 {
+			parameter_formats[0]
+		} else {
+			parameter_formats[i] or { 0 }
+		}
+		oid := statement.parameter_oids[i] or { 0 }
+		params['?${i + 1}'] = if len < 0 {
+			new_null_value(.is_varchar)
+		} else {
+			pg_parameter(msg.read_bytes(len)!, format, oid)!
+		}
+	}
+	mut formats := []int{}
+	for _ in 0 .. msg.read_int16()! {
+		formats << msg.read_int16()!
+	}
+
+	return params, formats
+}
+
+fn (state PGExtendedState) find_statement(name string) !&PGStatement {
 	return state.statements[name] or {
 		return pg_error('26000', 'prepared statement ${pg_name(name)} does not exist')
 	}
 }
 
-fn (state PGExtendedState) find_portal(name string) !PGPortal {
+fn (state PGExtendedState) find_portal(name string) !&PGPortal {
 	return state.portals[name] or { return pg_error('34000', 'portal ${pg_name(name)} does not exist') }
 }
 
@@ -758,11 +974,20 @@ fn pg_cast_parameters(query string, oids []int) !string {
 // type and the pg_binary_types.
 fn pg_parameter(data []u8, format int, oid int) !Value {
 	if format == 0 || oid in [25, 1042, 1043] {
-		return new_varchar_value(data.bytestr())
+		result_text := data.bytestr()
+		return new_varchar_value(result_text)
 	}
 
-	pg_type := pg_types.filter(it.oid == oid)
-	if pg_type.len == 0 || pg_type[0].len != data.len {
+	// A loop, because -autofree does not free the result of filter() in a
+	// variable (https://github.com/vlang/v/issues/33831).
+	mut supported := false
+	for i in 0 .. pg_types.len {
+		if pg_types[i].oid == oid {
+			supported = pg_types[i].len == data.len
+			break
+		}
+	}
+	if !supported {
 		return sqlstate_0a000('binary format of parameter type ${oid} is not supported')
 	}
 
@@ -825,9 +1050,13 @@ fn (s &Server) execute_portal(mut db Connection, mut conn PGConn, mut portal PGP
 		portal.executed = true
 	}
 
-	result := portal.result
+	// A reference, because the portal owns the result.
+	result := &portal.result
 	if result.msg != '' {
-		conn.write_command_complete(pg_command_tag(result))!
+		// A local, because -autofree does not free this call result as an
+		// argument.
+		tag := pg_command_tag(result)
+		conn.write_command_complete(tag)!
 		return
 	}
 
@@ -849,19 +1078,28 @@ fn (s &Server) execute_portal(mut db Connection, mut conn PGConn, mut portal PGP
 	conn.write_command_complete('SELECT ${end - start}')!
 }
 
+fn pg_execute(mut db Connection, mut prepared PreparedStmt, params map[string]Value) !Result {
+	db.clear_warnings()
+	return prepared.query(params)
+}
+
 // run_portal executes the statement of a portal with its values.
 fn (s &Server) run_portal(mut db Connection, mut conn PGConn, portal PGPortal) !Result {
 	if stmt := portal.statement.stmt {
 		mut prepared := stmt
 		s.log('execute: ${portal.statement.query}')
-		db.clear_warnings()
-		result := prepared.query(portal.params)!
+		result := pg_execute(mut db, mut prepared, portal.params)!
 		for warning in db.warnings {
 			conn.write_notice(warning)!
 		}
-		s.log('response: ${result}')
+		if s.options.verbose { s.log('response: ${result}') }
 
-		return pg_begin(portal.statement.query, result)
+		if is_pg_begin(portal.statement.query, result) {
+			return Result{
+				msg: 'BEGIN'
+			}
+		}
+		return result
 	}
 
 	// An ignored SET is the only other statement that an Execute can get.

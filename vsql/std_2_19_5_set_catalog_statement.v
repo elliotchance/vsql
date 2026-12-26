@@ -47,7 +47,11 @@ fn (stmt SetCatalogStatement) explain(mut _ Connection, _ map[string]Value, _ ti
 // spaces at the start and end. NULL is the empty string, which is not a
 // name.
 fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecification, statement string) !string {
-	v := value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!
+	compiled_expr := value.compile(mut c)!
+	// A local, because -autofree does not always free a map literal that
+	// is an argument (as_table_elements leaked it).
+	empty_params := map[string]Value{}
+	v := compiled_expr.eval(mut conn, Row{}, empty_params)!
 	if !v.typ.typ.is_string() {
 		return sqlstate_42804('for ${statement}', 'character string', v.typ.str())
 	}
@@ -67,7 +71,7 @@ fn (conn Connection) catalog_named(value string) ?string {
 		return value
 	}
 
-	name := normalize_identifier(value) or { return none }
+	name := normalize_identifier(value) or { return no_value[string](err) }
 	if name in conn.catalogs {
 		return name
 	}

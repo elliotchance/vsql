@@ -111,28 +111,9 @@ fn register_string_funcs(mut conn Connection) ! {
 	// CHARACTER LARGE OBJECT.
 	$for typ in SQLType.values {
 		if typ.value !in [.is_character, .is_binary] {
-			conn.register_func(Func{
-				name:                 'QUOTE'
-				arg_types:            [
-					match typ.value {
-						// The size of an interval is its qualifier, so 0 is not
-						// valid.
-						.is_interval_year_month { make_interval_year_month }
-						.is_interval_day_time { make_interval_day_time }
-						else { Type{ typ: typ.value } }
-					},
-				]
-				func:                 func_quote
-				return_type:          if typ.value in [.is_clob, .is_blob] {
-					Type{ typ: .is_clob }
-				} else {
-					varchar
-				}
-				called_on_null_input: true
-				is_deterministic:     true
-				features:             [vsql_quote]
-				arg_names:            ['VALUE']
-			})!
+			// The body is a function call, because V does not free the locals of
+			// a $for body under -autofree.
+			register_quote_func(mut conn, typ.value)!
 		}
 	}
 	conn.register_func(Func{'QUOTE_IDENT', [varchar], false, func_quote_ident, varchar, false, true, [
@@ -150,36 +131,49 @@ fn register_string_funcs(mut conn Connection) ! {
 	// characters of a LIKE or SIMILAR TO pattern. The escape character is
 	// optional. The result can be two times longer than the string. Thus, it
 	// is a CHARACTER VARYING without a maximum length, like REPLACE.
-	for name, f in {
-		'LIKE_ESCAPE':    func_like_escape
-		'SIMILAR_ESCAPE': func_similar_escape
-	} {
-		features := [if name == 'LIKE_ESCAPE' { vsql_like_escape } else { vsql_similar_escape }]
-		conn.register_func(Func{name, [varchar], false, f, varchar, false, true, features, [], false})!
-		conn.register_func(Func{name, [varchar, varchar], false, f, varchar, false, true, features, [], false})!
-	}
+	register_escape_funcs(mut conn, varchar)!
 	// LEVENSHTEIN and SOUNDEX (V404-26 and V404-27) are for fuzzy matching of
 	// text. They also accept a CHARACTER LARGE OBJECT, but not a binary string.
 	// A call with a CHARACTER VARYING and a CHARACTER LARGE OBJECT uses the
 	// CHARACTER LARGE OBJECT form. SOUNDEX is a CHARACTER VARYING(4) (see
 	// RoutineInvocation.compile).
-	for t in [varchar, clob] {
-		conn.register_func(Func{'LEVENSHTEIN', [t, t], false, func_levenshtein, integer, false, true, [
-			vsql_levenshtein,
-		], [], false})!
-		conn.register_func(Func{'LEVENSHTEIN', [t, t, bigint], false, func_levenshtein, integer, false, true, [
-			vsql_levenshtein,
-		], [], false})!
-		conn.register_func(Func{'SOUNDEX', [t], false, func_soundex, Type{ typ: SQLType.is_varchar, size: 4 }, false, true, [
-			vsql_soundex,
-		], [], false})!
-	}
+	register_fuzzy_funcs(mut conn, varchar, clob, integer, bigint)!
 	// TRANSLATE (V404-18) is a CHARACTER VARYING with the length of the string,
 	// because it can only remove characters (see RoutineInvocation.compile).
 	// TRANSLATE is a reserved word, so the parser parses it.
 	conn.register_func(Func{'TRANSLATE', [varchar, varchar, varchar], false, func_translate, varchar, false, true, [
 		vsql_translate,
 	], [], false})!
+}
+
+// register_quote_func registers the QUOTE for an argument of type typ (see
+// register_string_funcs).
+fn register_quote_func(mut conn Connection, typ SQLType) ! {
+	// A local, because -autofree does not free a struct literal (with a match
+	// in it) that is an argument of a ! call.
+	func := Func{
+		name:                 'QUOTE'
+		arg_types:            [
+			match typ {
+				// The size of an interval is its qualifier, so 0 is not
+				// valid.
+				.is_interval_year_month { make_interval_year_month }
+				.is_interval_day_time { make_interval_day_time }
+				else { Type{ typ: typ } }
+			},
+		]
+		func:                 func_quote
+		return_type:          if typ in [.is_clob, .is_blob] {
+			Type{ typ: .is_clob }
+		} else {
+			Type{ typ: .is_varchar }
+		}
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_quote]
+		arg_names:            ['VALUE']
+	}
+	conn.register_func(func)!
 }
 
 // QUOTE(any) CHARACTER VARYING
@@ -195,7 +189,7 @@ fn func_quote(_ FunctionContext, args []Value) !Value {
 
 	// The type is a CHARACTER VARYING without a maximum length, like the
 	// declared type, also for NULL.
-	return new_varchar_value(s).with_type(Type{ typ: .is_varchar })
+	return new_typed_string_value(Type{ typ: .is_varchar }, s)
 }
 
 // QUOTE_IDENT(CHARACTER VARYING) CHARACTER VARYING
@@ -329,14 +323,28 @@ fn func_ends_with(_ FunctionContext, args []Value) !Value {
 // many code points (such as a letter and then a combining accent) does not
 // stay together.
 fn func_reverse(_ FunctionContext, args []Value) !Value {
-	return new_varchar_value(args[0].string_value().runes().reverse().string())
+	// Locals, because -autofree does not free the call results of a chain.
+	s := args[0].string_value()
+	mut runes := s.runes()
+	runes.reverse_in_place()
+	reversed := runes_string(runes)
+	value := new_varchar_value(reversed)
+
+	return value
 }
 
 // REVERSE(BINARY VARYING) BINARY VARYING, and for a BINARY LARGE OBJECT
 //
 // The octets in the opposite order.
 fn func_reverse_binary(_ FunctionContext, args []Value) !Value {
-	return new_binary_string_value(args[0].typ.typ, args[0].string_value().bytes().reverse().bytestr())
+	// Locals, because -autofree does not free a call result that is a receiver,
+	// an argument or an operand.
+	text := args[0].string_value()
+	octets := text.bytes()
+	// In place, because -autofree does not free the copy that reverse makes.
+	mut reversed := octets.clone()
+	reversed.reverse_in_place()
+	return new_binary_string_value(args[0].typ.typ, reversed.bytestr())
 }
 
 // TRANSLATE(CHARACTER VARYING, CHARACTER VARYING, CHARACTER VARYING) CHARACTER VARYING
@@ -667,22 +675,26 @@ fn func_initcap(_ FunctionContext, args []Value) !Value {
 	s := args[0].string_value()
 	mut result := strings.new_builder(s.len)
 	mut in_word := false
-	for r in s.runes_iterator() {
+	mut i := 0
+	for i < s.len {
+		r, n := decode_rune_at(s, i)
+		i += n
 		if !utf8.is_letter(r) && !utf8.is_number(r) {
 			result.write_rune(r)
 			in_word = false
 			continue
 		}
 
-		result.write_string(replace_case_mappings(r.str(), if in_word {
-			lower_case_mappings
+		if in_word {
+			write_case_mapping(mut result, r, lower_case_mappings)
 		} else {
-			upper_case_mappings
-		}))
+			write_case_mapping(mut result, r, upper_case_mappings)
+		}
 		in_word = true
 	}
 
-	return new_varchar_value(result.str())
+	text := result.str()
+	return new_varchar_value(text)
 }
 
 // CHR(BIGINT) CHARACTER VARYING(1)
@@ -706,7 +718,9 @@ fn func_chr(_ FunctionContext, args []Value) !Value {
 //
 // The Unicode code point of the first character, or 0 for an empty string.
 fn func_unicode(_ FunctionContext, args []Value) !Value {
-	for r in args[0].string_value().runes_iterator() {
+	s := args[0].string_value()
+	if s.len > 0 {
+		r, _ := decode_rune_at(s, 0)
 		return new_integer_value(int(r))
 	}
 
@@ -729,7 +743,7 @@ fn func_split_part(_ FunctionContext, args []Value) !Value {
 
 	// The delimiter is valid UTF-8, so a split of the bytes cannot split a
 	// character.
-	fields := if delimiter == '' { [s] } else { s.split(delimiter) }
+	fields := if delimiter == '' { [s.clone()] } else { s.split(delimiter) }
 	index := if n > 0 { n - 1 } else { fields.len + n }
 	if index < 0 || index >= fields.len {
 		return new_varchar_value('')
@@ -760,4 +774,34 @@ const string_arg_names = {
 	'TRANSLATE':      ['STRING', 'FROM', 'TO']
 	'UNICODE':        ['STRING']
 	'UNQUOTE_IDENT':  ['NAME', 'N']
+}
+
+// register_escape_funcs registers LIKE_ESCAPE and SIMILAR_ESCAPE (see
+// register_string_funcs). It is a function, because -autofree frees the
+// locals of the loop in a different block, before they are declared.
+fn register_escape_funcs(mut conn Connection, varchar Type) ! {
+	for name, f in {
+		'LIKE_ESCAPE':    func_like_escape
+		'SIMILAR_ESCAPE': func_similar_escape
+	} {
+		features := [if name == 'LIKE_ESCAPE' { vsql_like_escape } else { vsql_similar_escape }]
+		conn.register_func(Func{name, [varchar], false, f, varchar, false, true, features, [], false})!
+		conn.register_func(Func{name, [varchar, varchar], false, f, varchar, false, true, features, [], false})!
+	}
+}
+
+// register_fuzzy_funcs registers LEVENSHTEIN and SOUNDEX, see
+// register_escape_funcs.
+fn register_fuzzy_funcs(mut conn Connection, varchar Type, clob Type, integer Type, bigint Type) ! {
+	for t in [varchar, clob] {
+		conn.register_func(Func{'LEVENSHTEIN', [t, t], false, func_levenshtein, integer, false, true, [
+			vsql_levenshtein,
+		], [], false})!
+		conn.register_func(Func{'LEVENSHTEIN', [t, t, bigint], false, func_levenshtein, integer, false, true, [
+			vsql_levenshtein,
+		], [], false})!
+		conn.register_func(Func{'SOUNDEX', [t], false, func_soundex, Type{ typ: SQLType.is_varchar, size: 4 }, false, true, [
+			vsql_soundex,
+		], [], false})!
+	}
 }

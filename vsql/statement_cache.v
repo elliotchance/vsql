@@ -29,6 +29,8 @@ struct ParsedStmt {
 	dynamic_parameters int
 	features           []string
 	character_sets     []CharacterSetName
+	// ast_boxes are the nodes of stmt on the heap (see AstBoxes).
+	ast_boxes &AstBoxes = unsafe { nil }
 }
 
 // A StatementSlot is one entry of a StatementCache. find sets used each time
@@ -60,14 +62,17 @@ fn (mut c StatementCache) find(sql_stmt string) ?ParsedStmt {
 	return c.slots[i].parsed
 }
 
-fn (mut c StatementCache) add(sql_stmt string, parsed ParsedStmt) {
+@[manualfree]
+fn (mut c StatementCache) add(sql_stmt string, parsed &ParsedStmt) {
 	if sql_stmt.len > statement_cache_max_length {
 		return
 	}
+	// The slot is a user of the nodes of the statement, until it is replaced.
+	acquire_ast_boxes(parsed.ast_boxes)
 
 	slot := StatementSlot{
-		sql_stmt: sql_stmt
-		parsed:   parsed
+		sql_stmt: own_string(sql_stmt)
+		parsed:   own_copy(parsed)
 	}
 	if c.slots.len < statement_cache_size {
 		c.slot_of[sql_stmt] = c.slots.len
@@ -80,7 +85,9 @@ fn (mut c StatementCache) add(sql_stmt string, parsed ParsedStmt) {
 		c.hand = (c.hand + 1) % c.slots.len
 	}
 	c.slot_of.delete(c.slots[c.hand].sql_stmt)
+	release_ast_boxes(c.slots[c.hand].parsed.ast_boxes)
 	c.slot_of[sql_stmt] = c.hand
-	c.slots[c.hand] = slot
+	// The slot is moved, since -autofree would clone it.
+	unsafe { vmemcpy(&c.slots[c.hand], &slot, int(sizeof(StatementSlot))) }
 	c.hand = (c.hand + 1) % c.slots.len
 }

@@ -22,8 +22,13 @@ const character_set_file_format_version = u16(10)
 // definition of an object in the file, so it can be parsed.
 fn character_sets_in(text string) ![]CharacterSetName {
 	tokens, _, mut names := tokenize_all(text, '')!
-	_, _, parsed := parse_statement_all(tokens, text, '')!
-	names << parsed
+	// The nodes are on the heap, so that the function can free them (see
+	// AstBoxes).
+	parsed := parse_statement_boxes(tokens, text, '', true)!
+	defer {
+		free_ast_boxes(parsed.ast_boxes)
+	}
+	names << parsed.character_sets
 
 	return names
 }
@@ -200,8 +205,13 @@ fn (stmt CharacterSetDefinition) create(mut conn Connection) ! {
 	mut catalog := conn.catalog_for(name)
 
 	// ISO/IEC 9075-2:2023, 11.41, <character set definition>, Syntax Rules, 2
-	if _ := catalog.storage.character_set(name) {
+	if existing := catalog.storage.character_set(name) {
+		// A name that is used, because -autofree does not free the value that
+		// "if _ :=" discards.
+		_ = existing
 		return sqlstate_42710('character set', name.str())
+	} else {
+		drop_error(err)
 	}
 
 	// The new character set is a copy of the source (General Rule 3). There
@@ -247,9 +257,13 @@ fn (mut p Parser) character_set_definition() !CharacterSetDefinition {
 	// ISO/IEC 9075-2:2023, 10.5, <character set specification>, Conformance Rules, 1
 	p.flag('F461')
 
+	// A local, because -autofree does not free the fields of a struct when a
+	// later field fails.
+	source := p.character_set_specification()!
+
 	return CharacterSetDefinition{
 		name:   name
-		source: p.character_set_specification()!
+		source: source
 	}
 }
 

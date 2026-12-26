@@ -585,6 +585,8 @@ fn start_extended_query_test() !(&Server, &PGTestClient) {
 			return open(':memory:')
 		}
 		ignore_pg_set: true
+		// This also tests the text of each message in the log.
+		verbose:       true
 	})!
 	mut client := new_pg_test_client(server.port()!, 'db')!
 	client.query('CREATE TABLE t (x INT, y VARCHAR(10))')!

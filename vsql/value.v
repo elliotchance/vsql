@@ -44,7 +44,13 @@ pub:
 
 fn (e Value) compile(mut _ Compiler) !BoundExpr {
 	// vsql does not load a large value (see LargeValue) only to make its op.
-	op := if e.is_large { '' } else { 'VALUE ${e.literal()}' }
+	// A local, not an if expression, because -autofree does not free a call
+	// result in an interpolation, or the string of an if expression.
+	mut op := ''
+	if !e.is_large {
+		literal := e.literal()
+		op = 'VALUE ${literal}'
+	}
 
 	return BoundExpr{
 		eval_fn:      eval_value
@@ -93,6 +99,116 @@ mut:
 	large_value voidptr
 }
 
+// own_string is a copy of s with -autofree, and s without it. Use it for a
+// variable that gets a new value, because -autofree frees the original
+// (https://github.com/vlang/v/issues/32944). The garbage collector does not
+// need the copy.
+fn own_string(s string) string {
+	$if autofree {
+		return s.clone()
+	} $else {
+		return s
+	}
+}
+
+// builder_string is sb.str(). Use it for "return sb.str()", because -autofree
+// then thinks that the result is a part of sb. It moves sb to the heap and
+// leaks it, and a caller copies the result and leaks the original
+// (https://github.com/vlang/v/issues/33769).
+fn builder_string(mut sb strings.Builder) string {
+	return sb.str()
+}
+
+// write_hex4 writes c in upper case hexadecimal with zeros on the left to at
+// least 4 digits, the same as '${c:04X}'. -autofree does not free that string
+// (https://github.com/vlang/v/issues/34234).
+fn write_hex4(mut sb strings.Builder, c u32) {
+	mut digits := 4
+	for digits < 8 && c >> (4 * u32(digits)) != 0 {
+		digits++
+	}
+	for i := digits - 1; i >= 0; i-- {
+		digit := u8((c >> (4 * u32(i))) & 0xf)
+		sb.write_u8(if digit < 10 { `0` + digit } else { `A` + digit - 10 })
+	}
+}
+
+// no_params is for an expression that has no host parameters.
+const no_params = map[string]Value{}
+
+// write_zpad writes n with zeros on the left to width digits, the same as
+// '${n:0W}'. Use it instead of sb.write_string('${n:02}'), because -autofree
+// does not free that string (https://github.com/vlang/v/issues/34234).
+fn write_zpad(mut sb strings.Builder, n i64, width int) {
+	mut digits := 1
+	mut rest := if n < 0 { -n } else { n }
+	for rest >= 10 {
+		rest /= 10
+		digits++
+	}
+	if n < 0 {
+		sb.write_u8(`-`)
+		digits++
+	}
+	for _ in digits .. width {
+		sb.write_u8(`0`)
+	}
+	sb.write_decimal(if n < 0 { -n } else { n })
+}
+
+// runes_string is ra.string(). Use it instead. ra.string() returns sb.str() of
+// a local builder, thus -autofree moves the builder to the heap and leaks it
+// (https://github.com/vlang/v/issues/33769).
+fn runes_string(ra []rune) string {
+	mut sb := strings.new_builder(ra.len)
+	sb.write_runes(ra)
+	return builder_string(mut sb)
+}
+
+// map_value is the value of key in m (a copy), or none. Use it instead of
+// "m[key] or { ... }". -autofree does not copy that value, thus the caller
+// frees the value that is still in m (https://github.com/vlang/v/issues/32937).
+fn map_value[K, V](m map[K]V, key K) ?V {
+	// The "or" form, because -autofree makes a zero value for "m[key]" and
+	// never frees it.
+	v := m[key] or { return none }
+	$if autofree {
+		// own_value for a struct, because own_copy(&v) copies v to the heap
+		// and leaks it. $else, because the address of v, even after the
+		// return, also copies v to the heap.
+		$if V is $struct || V is $sumtype || V is $interface {
+			return own_value(v)
+		} $else {
+			return own_copy(&v)
+		}
+	}
+	return v
+}
+
+// own_array is a copy of a with -autofree, and a without it, like own_string.
+fn own_array[T](a []T) []T {
+	$if autofree {
+		return a.clone()
+	} $else {
+		return a
+	}
+}
+
+// copy_strings is a copy of a that has its own strings. The clone of an array
+// shares the strings.
+fn copy_strings(a []string) []string {
+	return a.map(it.clone())
+}
+
+// free_string_list frees the strings of a, and makes a empty. With -autofree,
+// free() of a []string also frees its strings.
+fn free_string_list(mut a []string) {
+	$if autofree {
+		unsafe { a.free() }
+	}
+	a = []string{}
+}
+
 // box_time is t on the heap, for InternalValue.time_value.
 fn box_time(t Time) voidptr {
 	return voidptr(&Time{
@@ -101,10 +217,78 @@ fn box_time(t Time) voidptr {
 }
 
 // box_numeric is n on the heap, for InternalValue.numeric_value.
-fn box_numeric(n Numeric) voidptr {
+fn box_numeric(n &Numeric) voidptr {
+	// The integers are copied with -autofree, see own_integer.
 	return voidptr(&Numeric{
-		...n
+		typ:         n.typ
+		numerator:   own_integer(n.numerator)
+		denominator: own_integer(n.denominator)
 	})
+}
+
+// A ValueHeap is what a Value has on the heap, in its InternalValue.
+enum ValueHeap {
+	nothing
+	text
+	time
+	numeric
+	decfloat
+	large
+}
+
+// clone is a copy of v that has its own string or value (see free).
+fn (v Value) clone() Value {
+	$if autofree {
+		mut iv := InternalValue{}
+		match v.heap() {
+			.nothing {
+				iv = v.v
+			}
+			.text {
+				iv.string_value = unsafe { v.v.string_value }.clone()
+			}
+			.time {
+				p := unsafe { v.v.time_value }
+				if !v.is_null {
+					iv.time_value = box_time(unsafe { *(&Time(p)) })
+				}
+			}
+			.numeric {
+				if !isnil(unsafe { v.v.numeric_value }) {
+					iv.numeric_value = box_numeric(v.numeric_in_place())
+				}
+			}
+			.decfloat {
+				if !isnil(unsafe { v.v.decfloat_value }) {
+					iv.decfloat_value = box_decfloat(*v.decfloat_in_place())
+				}
+			}
+			.large {
+				p := unsafe { v.v.large_value }
+				if !v.is_null {
+					lv := unsafe { &LargeValue(p) }
+					iv.large_value = voidptr(&LargeValue{
+						table_id:   lv.table_id
+						value_id:   lv.value_id
+						octets:     lv.octets
+						characters: lv.characters
+						chunk_size: lv.chunk_size
+						storage:    lv.storage
+						loaded:     lv.loaded
+						data:       lv.data.clone()
+					})
+				}
+			}
+		}
+		return Value{
+			is_large: v.is_large
+			typ:      v.typ
+			is_null:  v.is_null
+			v:        iv
+		}
+	} $else {
+		return v
+	}
 }
 
 // new_null_value creates a NULL value of a specific type. In SQL, all NULL
@@ -116,13 +300,23 @@ pub fn new_null_value(typ SQLType) Value {
 	}
 }
 
+// set_type is with_type in place. A local uses it, because a struct update
+// of the local (with_type) shares its memory, and -autofree frees the local.
+fn (mut v Value) set_type(typ Type) {
+	unsafe {
+		v.typ = typ
+	}
+}
+
 // with_type returns the value with a different declared type, such as the type
 // of the expression that made it. It does not convert the value.
+//
+// It is a copy, and not a struct update of v, because -autofree frees v (see
+// Value.free), and the result would share its heap value.
 fn (v Value) with_type(typ Type) Value {
-	return Value{
-		...v
-		typ: typ
-	}
+	mut result := v.clone()
+	result.set_type(typ)
+	return result
 }
 
 // new_boolean_value creates a ``TRUE`` or ``FALSE`` value. For ``UNKNOWN`` (the
@@ -279,11 +473,14 @@ fn char_count(s string) int {
 }
 
 // new_varchar_value creates a ``CHARACTER VARYING`` value.
+//
+// The value has a copy of x. If x is the result of a call, put it in a local
+// first. -autofree does not free a call result that is an argument.
 pub fn new_varchar_value(x string) Value {
 	return Value{
 		typ: Type{ typ: .is_varchar, size: char_count(x) }
 		v:   InternalValue{
-			string_value: x
+			string_value: own_string(x)
 		}
 	}
 }
@@ -294,7 +491,20 @@ pub fn new_character_value(x string) Value {
 	return Value{
 		typ: Type{ typ: .is_character, size: char_count(x) }
 		v:   InternalValue{
-			string_value: x
+			string_value: own_string(x)
+		}
+	}
+}
+
+// new_typed_string_value is a character or binary string value with the type
+// typ. It is new_varchar_value(x).with_type(typ), without the copy that
+// with_type makes, which -autofree does not free when the value is a call
+// result.
+fn new_typed_string_value(typ Type, x string) Value {
+	return Value{
+		typ: typ
+		v:   InternalValue{
+			string_value: own_string(x)
 		}
 	}
 }
@@ -304,7 +514,7 @@ pub fn new_clob_value(x string) Value {
 	return Value{
 		typ: Type{ typ: .is_clob, size: char_count(x) }
 		v:   InternalValue{
-			string_value: x
+			string_value: own_string(x)
 		}
 	}
 }
@@ -321,7 +531,7 @@ fn new_binary_string_value(typ SQLType, x string) Value {
 	return Value{
 		typ: Type{ typ: typ, size: x.len }
 		v:   InternalValue{
-			string_value: x
+			string_value: own_string(x)
 		}
 	}
 }
@@ -337,11 +547,13 @@ fn new_binary_string_value(typ SQLType, x string) Value {
 //
 pub fn new_numeric_value(x string) Value {
 	n := new_numeric_from_string(x)
+	// A local, because box_numeric only reads its argument.
+	normalized := n.normalize_denominator(n.typ)
 
 	return Value{
 		typ: n.typ
 		v:   InternalValue{
-			numeric_value: box_numeric(n.normalize_denominator(n.typ))
+			numeric_value: box_numeric(normalized)
 		}
 	}
 }
@@ -368,21 +580,26 @@ pub fn new_decimal_value(x string) Value {
 }
 
 fn new_numeric_value_from_numeric(n Numeric) Value {
+	// A local, because box_numeric only reads its argument.
+	normalized := n.normalize_denominator(n.typ)
+
 	return Value{
 		typ: n.typ
 		v:   InternalValue{
-			numeric_value: box_numeric(n.normalize_denominator(n.typ))
+			numeric_value: box_numeric(normalized)
 		}
 	}
 }
 
 fn new_decimal_value_from_numeric(n Numeric) Value {
 	typ := new_type('DECIMAL', n.typ.size, n.typ.scale)
+	// A local, because box_numeric only reads its argument.
+	normalized := n.normalize_denominator(n.typ)
 
 	return Value{
 		typ: typ
 		v:   InternalValue{
-			numeric_value: box_numeric(n.normalize_denominator(n.typ))
+			numeric_value: box_numeric(normalized)
 		}
 	}
 }
@@ -464,11 +681,14 @@ fn (v Value) as_f64() !f64 {
 
 	// A NUMERIC or DECFLOAT may be too large for a DOUBLE PRECISION.
 	if v.typ.typ == .is_numeric || v.typ.typ == .is_decimal {
-		return finite_f64(v.numeric_value().f64())
+		return finite_f64(v.numeric_in_place().f64())
 	}
 
 	if v.typ.typ == .is_decfloat {
-		return finite_f64(v.decfloat_value().str().f64())
+		// A local, because -autofree does not free a call result that is the
+		// receiver of a call.
+		text := v.decfloat_in_place().str()
+		return finite_f64(text.f64())
 	}
 
 	if v.typ.uses_int() {
@@ -488,7 +708,8 @@ fn (v Value) as_numeric() !Numeric {
 	}
 
 	if v.typ.typ == .is_decfloat {
-		return new_numeric_from_string(v.decfloat_value().exact_str())
+		text := v.decfloat_in_place().exact_str()
+		return new_numeric_from_string(text)
 	}
 
 	s := v.str()
@@ -594,9 +815,16 @@ fn sql_string_literal(s string) string {
 
 	mut sb := strings.new_builder(s.len + 10)
 	sb.write_string("U&'")
-	for c in s.runes() {
+	// An index, and a local for each escape, because -autofree does not free
+	// the result of runes() in a for-in loop. It also does not free an
+	// interpolation that is an argument.
+	mut i := 0
+	for i < s.len {
+		c, n := decode_rune_at(s, i)
+		i += n
 		if is_escaped_literal_character(c) {
-			sb.write_string('\\${u32(c):04X}')
+			sb.write_u8(`\\`)
+			write_hex4(mut sb, u32(c))
 		} else if c == `\\` {
 			sb.write_string('\\\\')
 		} else if c == `'` {
@@ -607,7 +835,7 @@ fn sql_string_literal(s string) string {
 	}
 	sb.write_u8(`'`)
 
-	return sb.str()
+	return builder_string(mut sb)
 }
 
 // is_escaped_literal_character is true for a character that sql_string_literal
@@ -619,6 +847,13 @@ fn is_escaped_literal_character(c rune) bool {
 
 fn approximate_numeric_literal(s string) string {
 	return if s.contains('e') { s } else { s + 'e0' }
+}
+
+// numeric_text is the text of a NUMERIC or DECIMAL value. The Numeric is a
+// local, because -autofree does not free a call result that is a receiver.
+fn numeric_text(v Value) string {
+	n := v.numeric_value()
+	return n.str()
 }
 
 // str is the string representation of the value. Each type has its own
@@ -655,7 +890,7 @@ pub fn (v Value) str() string {
 			// does not become 12.
 			//
 			// ISO/IEC 9075-2:2023, 6.13, <cast specification>, General Rules, 11.a.i
-			v.numeric_value().str()
+			numeric_text(v)
 		}
 		.is_clob {
 			v.string_value()
@@ -663,19 +898,54 @@ pub fn (v Value) str() string {
 		// A binary string is shown as the hexadecimal digits of each octet, like
 		// a <binary string literal>.
 		.is_binary, .is_varbinary, .is_blob {
-			v.string_value().bytes().hex().to_upper()
+			binary_value_str(v)
 		}
 		.is_decfloat {
-			v.decfloat_value().str()
+			decfloat_value_str(v)
 		}
 		.is_interval_year_month, .is_interval_day_time {
 			interval_string(v.typ, v.int_value())
 		}
 		// A JSON is shown as JSON text.
 		.is_json {
-			serialize_json(v.string_value())
+			json_value_str(v)
 		}
 	}
+}
+
+// binary_value_str is Value.str of a binary string. The functions for the
+// types of Value.str use locals, because -autofree does not free a call result
+// that is a receiver or an argument.
+//
+// It is manualfree, because -autofree does not free a local when the function
+// returns a result of a method of it
+// (https://github.com/vlang/v/issues/33890).
+@[manualfree]
+fn binary_value_str(v Value) string {
+	text := v.string_value()
+	octets := text.bytes()
+	digits := octets.hex()
+	upper := digits.to_upper()
+	$if autofree {
+		unsafe {
+			text.free()
+			octets.free()
+			digits.free()
+		}
+	}
+	return upper
+}
+
+// decfloat_value_str is Value.str of a DECFLOAT (see binary_value_str).
+fn decfloat_value_str(v Value) string {
+	d := v.decfloat_value()
+	return d.str()
+}
+
+// json_value_str is Value.str of a JSON (see binary_value_str).
+fn json_value_str(v Value) string {
+	text := v.string_value()
+	return serialize_json(text)
 }
 
 // bool_value is the value of a BOOLEAN. It is not defined for UNKNOWN (a NULL),
@@ -719,13 +989,18 @@ pub fn (v Value) f64_value() f64 {
 // committed before the read. Row.get_string and Row.get_lob return that error
 // instead.
 pub fn (v Value) string_value() string {
+	// With -autofree, the caller owns the string that it gets (see free).
 	if v.is_large {
 		mut lv := v.large_value()
-		return lv.load() or { '' }
+		// load returns a copy with -autofree, so the caller owns it. A local,
+		// because -autofree does not free the result of an "or" that is an
+		// argument.
+		s := lv.load() or { return '' }
+		return s
 	}
 
 	unsafe {
-		return v.v.string_value
+		return own_string(v.v.string_value)
 	}
 }
 
@@ -734,18 +1009,52 @@ pub fn (v Value) string_value() string {
 pub fn (v Value) time_value() Time {
 	// A NULL has the zero Time.
 	p := unsafe { v.v.time_value }
-	return if isnil(p) { Time{} } else { unsafe { *(&Time(p)) } }
+	return if v.is_null { Time{} } else { unsafe { *(&Time(p)) } }
 }
 
 fn (v Value) decfloat_value() DecFloat {
 	// A NULL has the zero DecFloat.
+	// With -autofree, the caller owns the coefficient (see free).
 	p := unsafe { v.v.decfloat_value }
-	return if isnil(p) { DecFloat{} } else { unsafe { *(&DecFloat(p)) } }
+	if v.is_null {
+		return DecFloat{}
+	}
+	d := unsafe { &DecFloat(p) }
+	return DecFloat{
+		coefficient: own_integer(d.coefficient)
+		exponent:    d.exponent
+	}
+}
+
+// zero_numeric and zero_decfloat are what a NULL has in place.
+const zero_numeric = Numeric{}
+const zero_decfloat = DecFloat{}
+
+// numeric_in_place is numeric_value without a copy. v owns the result, so use it
+// only while v exists.
+fn (v Value) numeric_in_place() &Numeric {
+	p := unsafe { v.v.numeric_value }
+	return if v.is_null { unsafe { &zero_numeric } } else { unsafe { &Numeric(p) } }
+}
+
+// decfloat_in_place is decfloat_value without a copy (see numeric_in_place).
+fn (v Value) decfloat_in_place() &DecFloat {
+	p := unsafe { v.v.decfloat_value }
+	return if v.is_null { unsafe { &zero_decfloat } } else { unsafe { &DecFloat(p) } }
 }
 
 // numeric_value is the value of a NUMERIC or DECIMAL, or zero for NULL.
 pub fn (v Value) numeric_value() Numeric {
 	// A NULL has the zero Numeric.
+	// With -autofree, the caller owns the integers (see free).
 	p := unsafe { v.v.numeric_value }
-	return if isnil(p) { Numeric{} } else { unsafe { *(&Numeric(p)) } }
+	if v.is_null {
+		return Numeric{}
+	}
+	n := unsafe { &Numeric(p) }
+	return Numeric{
+		typ:         n.typ
+		numerator:   own_integer(n.numerator)
+		denominator: own_integer(n.denominator)
+	}
 }

@@ -121,22 +121,54 @@ fn (mut p MemoryPager) read_page(page_number int) !Page {
 
 fn (mut p MemoryPager) peek_page(page_number int) !Page {
 	p.pages_read++
-	if page := p.dirty[page_number] {
-		return page
+	page := if page_number in p.dirty {
+		unsafe { &p.dirty[page_number] }
+	} else {
+		unsafe { &p.pages[page_number] }
 	}
 
-	return p.pages[page_number]
+	// The page is a view of the page of the pager (as with page_view of
+	// FilePager). Thus, this function does not copy it. The data of the page is
+	// a slice, and V never frees a slice. Thus, -autofree cannot free the page
+	// of the pager through the view (https://github.com/vlang/v/issues/32937).
+	return Page{
+		kind: page.kind
+		used: page.used
+		data: unsafe { page.data[0..page.data.len] }
+	}
 }
 
 // store_page keeps the page in owned only if it is the page that fetch_page
 // gave. A different page can be a page that something else uses.
+// The pages that MemoryPager keeps are copies (see own_copy). The reason is
+// that -autofree frees the page that the caller gives. It also frees the old
+// pages when store_page replaces them.
 fn (mut p MemoryPager) store_page(page_number int, page Page) ! {
-	p.dirty[page_number] = page
+	// page can be a view of the page that it replaces (see read_page). Thus,
+	// copy page before the old page is free.
+	copy := own_page(page)
+	free_dirty_page(mut p.dirty, page_number)
+	p.dirty[page_number] = copy
 	if data := p.owned[page_number] {
-		if data != page.data.data {
+		if data != copy.data.data {
 			p.owned.delete(page_number)
 		}
 	}
+}
+
+// free_dirty_pages frees each page that the current statement changed (see
+// free_dirty_page). Then it removes all pages from dirty.
+@[manualfree]
+fn free_dirty_pages(mut dirty map[int]Page) {
+	$if autofree {
+		for page_number, _ in dirty {
+			free_dirty_page(mut dirty, page_number)
+		}
+		// free() leaves a map that you can read but not change, so it is
+		// replaced. The replaced map has nothing to free.
+		unsafe { dirty.free() }
+	}
+	dirty = map[int]Page{}
 }
 
 fn (mut p MemoryPager) total_pages() int {
@@ -147,11 +179,11 @@ fn (mut p MemoryPager) append_page(page Page) !int {
 	if p.free >= 0 {
 		page_number := p.free
 		p.free = next_free_page(p.read_page(page_number)!)
-		p.dirty[page_number] = page
+		p.dirty[page_number] = own_page(page)
 		return page_number
 	}
 
-	p.dirty[p.total] = page
+	p.dirty[p.total] = own_page(page)
 	if p.owned.len > 0 {
 		p.owned.delete(p.total)
 	}
@@ -169,7 +201,10 @@ fn (mut p MemoryPager) set_root_page(page_number int) ! {
 }
 
 fn (mut p MemoryPager) free_page(page_number int) ! {
-	p.store_page(page_number, new_free_page(p.free, p.read_page(page_number)!.page_size()))!
+	// A local, because -autofree does not free a call result that is an
+	// argument.
+	page := new_free_page(p.free, p.read_page(page_number)!.page_size())
+	p.store_page(page_number, page)!
 	p.free = page_number
 }
 
@@ -184,6 +219,7 @@ fn (mut p MemoryPager) set_first_free_page(page_number int) {
 fn (mut p MemoryPager) truncate(total_pages int) {
 	for page_number, _ in p.dirty {
 		if page_number >= total_pages {
+			free_dirty_page(mut p.dirty, page_number)
 			p.dirty.delete(page_number)
 			p.owned.delete(page_number)
 		}
@@ -192,28 +228,46 @@ fn (mut p MemoryPager) truncate(total_pages int) {
 }
 
 fn (mut p MemoryPager) replace_pages(pages []Page, root int) ! {
-	p.dirty = map[int]Page{}
+	free_dirty_pages(mut p.dirty)
 	p.forget_owned()
-	for i, page in pages {
-		p.dirty[i] = page
+	for i in 0 .. pages.len {
+		p.dirty[i] = pages[i].clone()
 	}
 	p.total = pages.len
 	p.root_page = root
 	p.free = -1
 }
 
-// commit keeps the pages changed by the current statement.
+// commit keeps the pages that the current statement changed. It moves the
+// pages and does not copy them. It frees the pages that they replace, because
+// -autofree does not free an element of an array when you replace it.
+@[manualfree]
 fn (mut p MemoryPager) commit() {
-	// Replace only the pages that changed. Do not copy all of them, because
-	// nothing changes a stored page in place.
+	// The pager stays after the statement ends. Replace only the pages that
+	// changed. Do not copy all of them, because nothing changes a stored page
+	// in place.
 	for p.pages.len < p.total {
 		p.pages << Page{}
 	}
 	p.pages.trim(p.total)
-	for i, page in p.dirty {
-		p.pages[i] = page
+	for i, _ in p.dirty {
+		$if autofree {
+			unsafe { p.pages[i].data.free() }
+		}
+		// Move the page with vmemcpy, because -autofree clones a page that you
+		// assign (with Page.clone). This is also true for a pointer.
+		mut page := unsafe { &p.dirty[i] }
+		unsafe { vmemcpy(&p.pages[i], page, int(sizeof(Page))) }
+		// The page moved. Thus, when the code below frees the map, it must not
+		// free the page.
+		page.data.flags |= .nofree
 	}
 
+	$if autofree {
+		// free() leaves a map that you can read but not change, so it is
+		// replaced. The replaced map has nothing to free.
+		unsafe { p.dirty.free() }
+	}
 	p.dirty = map[int]Page{}
 	p.forget_owned()
 	p.saved_root_page = p.root_page
@@ -221,7 +275,7 @@ fn (mut p MemoryPager) commit() {
 }
 
 fn (mut p MemoryPager) discard() {
-	p.dirty = map[int]Page{}
+	free_dirty_pages(mut p.dirty)
 	p.forget_owned()
 	p.total = p.pages.len
 	p.root_page = p.saved_root_page
@@ -265,6 +319,11 @@ mut:
 	cache       map[int][]u8
 	cache_order []int
 	cache_next  int
+	// retired is the data of the pages that this statement removed from the
+	// cache (with -autofree). The next statement frees them (see begin). A
+	// page that the pager read is a view of the data in the cache (see
+	// page_view), and the statement can still use the page.
+	retired []voidptr
 	// undo has each page that the current statement changed, as it was before
 	// the statement. If the page was not dirty, it is in undo_new instead.
 	// The other undo fields are the values from before the statement. Thus
@@ -355,31 +414,57 @@ fn (mut p FilePager) peek_page(page_number int) !Page {
 	}
 
 	mut buf := []u8{len: p.page_size}
-	p.file.read(mut buf) or { return sqlstate_58030('unable to read from file: ${err}') }
+	p.file.read(mut buf) or {
+		return sqlstate_58030('unable to read from file: ${err}')
+	}
 	p.io_ns += io_ns_since(start)
-	p.cache_page(page_number, buf)
+	if !p.make_room_in_cache(page_number) {
+		return page_view(buf)
+	}
+	// Keep buf here. Do not give it to cache_page. With -autofree,
+	// cache_page keeps a copy of buf, and then vsql does not free buf.
+	p.cache[page_number] = buf
 
-	return page_view(buf)
+	// An if guard borrows the data. Thus, read the data with an if guard.
+	// With -autofree, "p.cache[page_number]" moves the data out of the map.
+	if data := p.cache[page_number] {
+		return page_view(data)
+	}
+	return error('page ${page_number} is not cached')
 }
 
-// cache_page keeps data (that the pager read from the file) in the cache. If
-// the cache is full, it removes the oldest page.
+// cache_page keeps a copy of data in the cache. If the cache is full, it
+// removes the oldest page.
 fn (mut p FilePager) cache_page(page_number int, data []u8) {
+	if p.make_room_in_cache(page_number) {
+		p.cache[page_number] = data
+	}
+}
+
+// make_room_in_cache makes room in the cache for page_number. If the cache is
+// full, it removes the oldest page. It is false if there is no cache.
+fn (mut p FilePager) make_room_in_cache(page_number int) bool {
 	if p.cache_size <= 0 {
-		return
+		return false
 	}
 
 	if p.cache_order.len < p.cache_size {
 		p.cache_order << page_number
 	} else {
+		$if autofree {
+			p.retire_cached(p.cache_order[p.cache_next])
+		}
 		p.cache.delete(p.cache_order[p.cache_next])
 		p.cache_order[p.cache_next] = page_number
 		p.cache_next = (p.cache_next + 1) % p.cache_size
 	}
-	p.cache[page_number] = data
+	return true
 }
 
-fn (page Page) clone() Page {
+// The receiver is a pointer. Thus, V does not copy it to the heap (and leak
+// it).
+
+fn (page &Page) clone() Page {
 	return Page{
 		kind: page.kind
 		used: page.used
@@ -404,7 +489,7 @@ fn (page Page) bytes() []u8 {
 	b.write_u8(0) // flags
 	b.write_u16(page.used)
 	// The checksum (u32) and log sequence number (u64) are not used yet.
-	b.write_u8s([]u8{len: 12})
+	b.write_zeros(12)
 	b.write_u8s(page.data)
 
 	return b.bytes()
@@ -425,24 +510,34 @@ fn (mut p FilePager) store_page(page_number int, page Page) ! {
 
 	if page_number !in p.undo && page_number !in p.undo_new {
 		if data := p.dirty[page_number] {
-			p.undo[page_number] = data
+			// -autofree frees the page in dirty when the code below replaces
+			// it. Thus, undo must have a different copy.
+			$if autofree {
+				p.undo[page_number] = data.clone()
+			} $else {
+				p.undo[page_number] = data
+			}
 		} else {
 			p.undo_new[page_number] = true
 		}
 	}
 	data := page.bytes()
 	p.dirty[page_number] = data
-	p.owned[page_number] = data.data
+	// See MemoryPager.fetch_page.
+	$if !autofree {
+		p.owned[page_number] = data.data
+	}
 }
 
 // begin starts each statement that changes the database. Call it at the
 // start of the statement, so that discard knows what to put back.
 fn (mut p FilePager) begin() {
+	p.undo.clear()
+	p.undo_new.clear()
+	p.free_retired()
 	// A page that an earlier statement made goes into undo when the statement
 	// stores it, so the statement must not change it in place.
 	p.forget_owned()
-	p.undo = map[int][]u8{}
-	p.undo_new = map[int]bool{}
 	p.undo_total_pages = p.total_pages
 	p.undo_root_page = p.root_page
 	p.undo_free_page = p.free
@@ -464,9 +559,15 @@ fn (mut p FilePager) discard() {
 
 	// A page that a statement committed before (see wal_prepare) can be
 	// different from the page in the cache, which the pager read before the
-	// change.
+	// change. free() leaves a map that you can read but not change, so it is
+	// replaced. The replaced map has nothing to free.
+	$if autofree {
+		unsafe { p.cache.free() }
+		p.cache_order.clear()
+	} $else {
+		p.cache_order = []int{}
+	}
 	p.cache = map[int][]u8{}
-	p.cache_order = []int{}
 	p.cache_next = 0
 }
 
@@ -577,8 +678,15 @@ fn (mut p FilePager) replace_pages(pages []Page, root int) ! {
 
 // new_free_page is a kind_free page. On the free list, next is after it (-1 if
 // there is no next page).
+//
+// The page is a value, not made by new_page. A copy of the page that new_page
+// puts on the heap would not be freed.
 fn new_free_page(next int, page_size int) Page {
-	mut page := new_page(kind_free, page_size)
+	mut page := Page{
+		kind: kind_free
+		used: page_header_size
+		data: []u8{len: page_size - page_header_size}
+	}
 	binary.big_endian_put_u32(mut page.data, u32(next))
 
 	return page

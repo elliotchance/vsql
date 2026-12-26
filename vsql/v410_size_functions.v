@@ -23,24 +23,30 @@ fn register_size_funcs(mut conn Connection) ! {
 	// A NULL significant figures, unit or base is the default. Thus, vsql calls
 	// the functions that have them also for a NULL argument. These functions
 	// get the names of their parameters (see register_func).
+	// The names are locals, because -autofree does not free the copy that an
+	// index of a constant map or a slice makes for an argument.
+	format_names := size_arg_names['FORMAT_SIZE']
+	parse_names := size_arg_names['PARSE_SIZE']
+	format_names2 := format_names[..2].clone()
+	format_names3 := format_names[..3].clone()
 	conn.register_func(Func{'FORMAT_SIZE', [numeric], false, func_format_size, varchar, false, true, [
 		vsql_format_size,
 	], [], false})!
 	conn.register_func(Func{'FORMAT_SIZE', [numeric, bigint], false, func_format_size, varchar, true, true, [
 		vsql_format_size,
-	], size_arg_names['FORMAT_SIZE'][..2], false})!
+	], format_names2, false})!
 	conn.register_func(Func{'FORMAT_SIZE', [numeric, bigint, varchar], false, func_format_size, varchar, true, true, [
 		vsql_format_size,
-	], size_arg_names['FORMAT_SIZE'][..3], false})!
+	], format_names3, false})!
 	conn.register_func(Func{'FORMAT_SIZE', [numeric, bigint, varchar, bigint], false, func_format_size, varchar, true, true, [
 		vsql_format_size,
-	], size_arg_names['FORMAT_SIZE'], false})!
+	], format_names, false})!
 	conn.register_func(Func{'PARSE_SIZE', [varchar], false, func_parse_size, bigint, false, true, [
 		vsql_parse_size,
 	], [], false})!
 	conn.register_func(Func{'PARSE_SIZE', [varchar, bigint], false, func_parse_size, bigint, true, true, [
 		vsql_parse_size,
-	], size_arg_names['PARSE_SIZE'], false})!
+	], parse_names, false})!
 }
 
 // SizeUnit is bytes (exponent 0), or 1024 (binary) or 1000 to the power of
@@ -70,21 +76,29 @@ fn parse_size_unit(text string) ?SizeUnit {
 	}
 	u := unit.bytestr()
 
-	if u in ['', 'b', 'byte', 'bytes'] {
+	if u == '' || u == 'b' || u == 'byte' || u == 'bytes' {
 		return SizeUnit{}
 	}
 	for i, name in size_decimal_names {
-		p := size_prefixes[i..i + 1].to_lower()
-		if u in [p, p + 'b', name + 'byte', name + 'bytes'] {
+		prefix := size_prefixes[i..i + 1]
+		p := prefix.to_lower()
+		if u == p || size_unit_is(u, p, 'b') || size_unit_is(u, name, 'byte')
+			|| size_unit_is(u, name, 'bytes') {
 			return SizeUnit{i + 1, false}
 		}
 		binary_name := size_binary_names[i]
-		if u in [p + 'i', p + 'ib', binary_name + 'byte', binary_name + 'bytes'] {
+		if size_unit_is(u, p, 'i') || size_unit_is(u, p, 'ib')
+			|| size_unit_is(u, binary_name, 'byte') || size_unit_is(u, binary_name, 'bytes') {
 			return SizeUnit{i + 1, true}
 		}
 	}
 
 	return none
+}
+
+// size_unit_is is true if u is start followed by end.
+fn size_unit_is(u string, start string, end string) bool {
+	return u.len == start.len + end.len && u.starts_with(start) && u.ends_with(end)
 }
 
 // label is the text that vsql writes for the unit: B, KiB to YiB, or kB to YB
@@ -93,14 +107,18 @@ fn (u SizeUnit) label() string {
 	if u.exponent == 0 {
 		return 'B'
 	}
+	// The prefix is a local, because -autofree does not free a substring that is
+	// an operand.
 	if u.binary {
-		return size_prefixes[u.exponent - 1..u.exponent] + 'iB'
+		prefix := size_prefixes[u.exponent - 1..u.exponent]
+		return prefix + 'iB'
 	}
 	if u.exponent == 1 {
 		return 'kB'
 	}
 
-	return size_prefixes[u.exponent - 1..u.exponent] + 'B'
+	prefix := size_prefixes[u.exponent - 1..u.exponent]
+	return prefix + 'B'
 }
 
 // step is the number of the unit before it in one of the unit. It is 1024 for
@@ -119,7 +137,10 @@ fn (u SizeUnit) step(base int) int {
 // bytes is the number of bytes in one of the unit, which is the step to the
 // power of the exponent (so it is always 1 for bytes).
 fn (u SizeUnit) bytes(base int) big.Integer {
-	return big.integer_from_int(u.step(base)).pow(u32(u.exponent))
+	// A local, because -autofree does not free a call result that is a
+	// receiver.
+	step := big.integer_from_int(u.step(base))
+	return step.pow(u32(u.exponent))
 }
 
 // size_base is the base argument of FORMAT_SIZE or PARSE_SIZE: 0 (also for a
@@ -229,18 +250,31 @@ fn format_size_number(bytes big.Integer, unit SizeUnit, base int, figures int) (
 	}
 
 	scale := pow10(places)
-	rounded := round_half_away(bytes * scale, denominator)
-	carried := !(rounded < big.integer_from_int(unit.step(base)) * scale)
+	// Locals, because -autofree does not free the operands of an operator.
+	scaled := bytes * scale
+	rounded := round_half_away(scaled, denominator)
+	step := big.integer_from_int(unit.step(base))
+	limit := step * scale
+	carried := !(rounded < limit)
 
-	mut digits := rounded.str()
-	if places > 0 {
-		if digits.len <= places {
-			digits = '0'.repeat(places + 1 - digits.len) + digits
-		}
-		digits = (digits[..digits.len - places] + '.' + digits[digits.len - places..]).trim_right('0').trim_right('.')
+	digits := rounded.str()
+	if places == 0 {
+		return digits, carried
 	}
 
-	return digits, carried
+	// Locals, because -autofree does not free the old value of an
+	// assignment or the result of a chain.
+	zeros := if digits.len <= places { '0'.repeat(places + 1 - digits.len) } else { '' }
+	padded := '${zeros}${digits}'
+	whole := padded[..padded.len - places]
+	fraction := padded[padded.len - places..]
+	trimmed := fraction.trim_right('0')
+	if trimmed.len == 0 {
+		return whole, carried
+	}
+	result := '${whole}.${trimmed}'
+
+	return result, carried
 }
 
 // size_whole_digits is the number of digits of numerator / denominator (which
@@ -301,8 +335,10 @@ fn parse_size(text string, base int) !i64 {
 
 	// The whole number. The commas must be between groups of three digits,
 	// after the first group of one to three digits.
-	mut digits := []u8{}
-	mut groups := []int{}
+	// The capacity, because -autofree does not free the buffer that an array
+	// outgrows.
+	mut digits := []u8{cap: s.len}
+	mut groups := []int{cap: s.len}
 	mut group := 0
 	for i < s.len {
 		c := s[i]
@@ -351,16 +387,20 @@ fn parse_size(text string, base int) !i64 {
 			exponent_negative = s[j] == `-`
 			j++
 		}
-		mut exponent_digits := ''
+		// The exponent is from each digit, and not from a string, because
+		// -autofree does not free the old value of "+=".
+		mut exponent_digits := 0
 		for j < s.len && s[j].is_digit() {
-			exponent_digits += s[j..j + 1]
+			if exponent_digits < 5 {
+				exponent = exponent * 10 + int(s[j] - `0`)
+			}
+			exponent_digits++
 			j++
 		}
-		if exponent_digits.len > 0 {
-			if exponent_digits.len > 4 {
+		if exponent_digits > 0 {
+			if exponent_digits > 4 {
 				return sqlstate_22003()
 			}
-			exponent = exponent_digits.int()
 			if exponent_negative {
 				exponent = -exponent
 			}
@@ -370,16 +410,25 @@ fn parse_size(text string, base int) !i64 {
 
 	unit := parse_size_unit(s[i..]) or { return sqlstate_22018() }
 
-	mut numerator := (big.integer_from_string(digits.bytestr())!) * unit.bytes(base)
-	mut denominator := pow10(places)
-	if exponent > 0 {
-		numerator = numerator * pow10(exponent)
+	// Locals, because -autofree does not free the operands of an operator or
+	// the old value of an assignment.
+	digit_text := digits.bytestr()
+	value := big.integer_from_string(digit_text)!
+	unit_bytes := unit.bytes(base)
+	places_scale := pow10(places)
+	exponent_scale := pow10(if exponent > 0 { exponent } else { -exponent })
+	product := value * unit_bytes
+	// A product with one is a copy, so that each branch gives a new integer.
+	numerator := if exponent > 0 { product * exponent_scale } else { product * big.one_int }
+	denominator := if exponent > 0 {
+		places_scale * big.one_int
 	} else {
-		denominator = denominator * pow10(-exponent)
+		places_scale * exponent_scale
 	}
 
 	bytes := round_half_away(numerator, denominator)
-	if big.integer_from_i64(max_i64) < bytes {
+	max_bytes := big.integer_from_i64(max_i64)
+	if max_bytes < bytes {
 		return sqlstate_22003()
 	}
 

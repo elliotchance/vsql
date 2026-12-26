@@ -59,7 +59,7 @@ fn (mut p Parser) json_behavior() !JsonBehavior {
 
 	return JsonBehavior{
 		kind:  .is_default
-		value: new_ref[ValueExpression](value)
+		value: p.box[ValueExpression](value)
 	}
 }
 
@@ -89,24 +89,52 @@ struct CompiledJsonBehavior {
 fn compile_json_behavior(mut c Compiler, b ?JsonBehavior, to Type) !CompiledJsonBehavior {
 	behavior := b or { return CompiledJsonBehavior{} }
 	value := behavior.value or { return CompiledJsonBehavior{behavior.kind, none} }
-	compiled := c.with_type(value.compile(mut c)!, to)
+
+	return CompiledJsonBehavior{behavior.kind, compile_json_default(mut c, value, to)!}
+}
+
+// compile_json_behavior_arg compiles the behavior b, as compile_json_behavior
+// does, and adds its DEFAULT to args. The index is the index of the DEFAULT
+// in args, or -1 if it does not have one.
+fn compile_json_behavior_arg(mut c Compiler, b ?JsonBehavior, to Type, mut args []BoundExpr) !(JsonBehaviorKind, int) {
+	behavior := b or { return CompiledJsonBehavior{}.kind, -1 }
+	value := behavior.value or { return behavior.kind, -1 }
+	args << compile_json_default(mut c, value, to)!
+
+	return behavior.kind, args.len - 1
+}
+
+// compile_json_default compiles value, the DEFAULT of a behavior. It must be a
+// value that can be cast to to, the type of the result.
+fn compile_json_default(mut c Compiler, value &ValueExpression, to Type) !BoundExpr {
+	mut compiled := value.compile(mut c)!
+	c.set_type(mut compiled, to)
 	if !compiled.null_parameter {
 		check_cast(compiled.typ, to)!
 	}
 
-	return CompiledJsonBehavior{behavior.kind, compiled}
+	return compiled
 }
 
 // result is the result of the behavior: the error, NULL or the DEFAULT cast to
 // the type to.
 //
 // ISO/IEC 9075-2:2023, 9.48, Casting an SQL/JSON sequence to an SQL type, General Rules, 4.b and 5
+//
+// It owns error: it returns it or frees it (see JsonQueryBehavior.result).
 fn (b CompiledJsonBehavior) result(mut conn Connection, data Row, params map[string]Value, to Type, error IError) !Value {
-	if value := b.value {
-		return cast_specification(mut conn, value.eval(mut conn, data, params)!, to)!
+	if b.kind == .is_error && b.value == none {
+		return move_error(error)
 	}
-	if b.kind == .is_error {
-		return error
+	unsafe { free_error(error) }
+	if value := b.value {
+		// An array, because V moves the value of an if-unwrap to the heap when
+		// a method needs a reference to it. -autofree does not free it.
+		values := [value]
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		v := values[0].eval(mut conn, data, params)!
+		return cast_specification(mut conn, v, to)!
 	}
 
 	return Value{
@@ -124,11 +152,15 @@ struct JsonBehaviorRef {
 
 // result is CompiledJsonBehavior.result.
 fn (b JsonBehaviorRef) result(mut conn Connection, data Row, params map[string]Value, to Type, error IError) !Value {
-	if !isnil(b.value) {
-		return cast_specification(mut conn, b.value.eval(mut conn, data, params)!, to)!
+	if b.kind == .is_error && isnil(b.value) {
+		return move_error(error)
 	}
-	if b.kind == .is_error {
-		return error
+	unsafe { free_error(error) }
+	if !isnil(b.value) {
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		v := b.value.eval(mut conn, data, params)!
+		return cast_specification(mut conn, v, to)!
 	}
 
 	return Value{
@@ -166,8 +198,22 @@ fn cast_json_sequence(mut conn Connection, seq [][]u8, to Type) !Value {
 		}
 	}
 
-	value := jsonb_scalar_value(item)
-	check_cast(value.typ, to) or { return sqlstate_2203g() }
+	// -autofree does not free the heap memory of a Value.
+	mut value := jsonb_scalar_value(item)
+	check_cast(value.typ, to) or {
+		drop_error(err)
+		$if autofree {
+			unsafe { value.free() }
+		}
+		return sqlstate_2203g()
+	}
+	result := cast_specification(mut conn, value, to) or {
+		$if autofree {
+			unsafe { value.free() }
+		}
+		return err
+	}
+	value.free_unless_shared(result)
 
-	return cast_specification(mut conn, value, to)!
+	return result
 }

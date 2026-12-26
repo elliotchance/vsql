@@ -21,14 +21,17 @@ fn (e UniquePredicate) compile(mut c Compiler) !BoundExpr {
 	plan := e.subquery.plan(mut c)!
 
 	// ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 1.h
-	for i, column in plan.plan.columns() {
-		check_grouping_operand(mut c.conn, column.typ, 'column ${i + 1} of UNIQUE')!
+	//
+	// An index, because V copies the element of a for-in loop.
+	columns := plan.plan.columns()
+	for i in 0 .. columns.len {
+		check_grouping_operand(mut c.conn, columns[i].typ, 'column ${i + 1} of UNIQUE')!
 	}
 
 	// The op is empty, because it has a subquery.
 	return BoundExpr{
 		eval_fn:      eval_unique
-		data:         UniqueData{&SubqueryPlan{ ...plan }, e.nulls_not_distinct}
+		data:         UniqueData{box_subquery_plan(plan), e.nulls_not_distinct}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: plan.contains_agg
 	}
@@ -98,5 +101,5 @@ fn (mut p Parser) unique_predicate() !UniquePredicate {
 	}
 	subquery := p.table_subquery()!
 
-	return UniquePredicate{new_subquery(subquery.body as QueryExpression), nulls_not_distinct}
+	return UniquePredicate{p.new_subquery(subquery.body as QueryExpression), nulls_not_distinct}
 }

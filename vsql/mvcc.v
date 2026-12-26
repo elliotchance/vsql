@@ -228,8 +228,16 @@ fn retained_key(xid u64, key []u8) []u8 {
 // creates the Snapshot Object, so recover removes it if the process stops.
 // end_snapshot also removes it.
 fn (mut f Storage) take_snapshot() ! {
-	f.transaction_snapshot = new_transaction_snapshot(f.transaction_id, f.other_transaction_ids(f.header),
-		f.header.schema_version)
+	// The snapshot outlives the statement, but what adding its object makes is
+	// freed with the statement (the pager keeps its own copy of the pages, see
+	// Pager.store_page). The list of active transactions that it replaces is
+	// freed, because -autofree does not free a field that is replaced.
+	others := f.other_transaction_ids(f.header)
+	$if autofree {
+		unsafe { f.transaction_snapshot.active.free() }
+	}
+	// new_transaction_snapshot keeps its own copy of others (with -autofree).
+	f.transaction_snapshot = new_transaction_snapshot(f.transaction_id, others, f.header.schema_version)
 	f.snapshot_isolation = true
 
 	// vsql never decreases the Write Version.
@@ -324,6 +332,12 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 	snapshots := f.published_snapshots(f.header.active_transaction_ids, f.transaction_id)!
 	mut blob_refs := []PageObject{}
 	mut retained := []PageObject{}
+	// The objects have their own copies of the key and value, which -autofree
+	// does not free.
+	defer {
+		free_object_copies(blob_refs)
+		free_object_copies(retained)
+	}
 	mut schema_changed := false
 	// shrunk has a key from each page that is now empty, or less than a quarter
 	// full. vsql uses the key to find the page again, and then removes the page
@@ -354,10 +368,12 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 		first_key := expired[0].key.clone()
 		mut page := f.btree.pager.fetch_page(page_number)!
 		for i := expired.len - 1; i >= 0; i-- {
-			obj := expired[i]
+			// A reference, because a copy of the element is a deep copy that
+			// nothing frees.
+			obj := unsafe { &expired[i] }
 			if obj.tid != f.transaction_id && snapshots.any(it.is_committed(obj.tid)) {
 				retained << PageObject{
-					...obj
+					...*obj
 					key:   obj.key.clone()
 					value: []u8{}
 				}
@@ -366,24 +382,37 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 
 			if obj.is_blob_ref {
 				blob_refs << PageObject{
-					...obj
+					...*obj
 					key:   obj.key.clone()
 					value: obj.value.clone()
 				}
 			}
-			page.delete(obj.key.clone(), obj.tid)
+			// A local, because -autofree does not free a call result that is
+			// an argument.
+			key := obj.key.clone()
+			page.delete(key, obj.tid)
+			$if autofree {
+				unsafe { key.free() }
+			}
 		}
 
 		f.btree.pager.store_page(page_number, page)!
 		if page.used < f.btree.page_size / 4 {
 			shrunk[page_number] = first_key
 		}
+		// The objects are slices of page_in_place, so only the list is freed.
+		// -autofree does not free the list, because it cannot see that
+		// expired_objects makes a new list
+		// (https://github.com/vlang/v/issues/35119).
+		$if autofree {
+			unsafe { expired.free() }
+		}
 	}
 
 	// vsql removes or merges pages only after it reads all of the pages,
 	// because a remove or a merge changes their parents and other pages.
 	for page_number, key in shrunk {
-		path, _ := f.btree.search_page(key)!
+		path := f.btree.search_path(key)!
 		if path.last() == page_number {
 			f.btree.store_leaf(path, f.btree.pager.read_page(page_number)!)!
 		}
@@ -427,7 +456,7 @@ fn (mut f Storage) remove_retained_versions(active &TransactionIDs) ! {
 // delete_object removes the object with key that the transaction tid created,
 // and its blob objects. If the object does not exist, it does nothing.
 fn (mut f Storage) delete_object(key []u8, tid u64) ! {
-	path, _ := f.btree.search_page(key)!
+	path := f.btree.search_path(key)!
 	page_number := path.last()
 	mut page := f.btree.pager.fetch_page(page_number)!
 	obj := page.get(key, tid)

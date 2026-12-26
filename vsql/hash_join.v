@@ -55,22 +55,53 @@ fn join_hash_keys(specification BooleanValueExpression, outer_columns Columns, i
 // a column of only the inner side. Otherwise, it is 0. The type is the type of
 // the column.
 fn join_side(p RowValueConstructorPredicand, outer_columns Columns, inner_columns Columns, params map[string]Value) (int, Type) {
-	id := new_column_identifier(p.pstr(params)) or { return 0, Type{} }
-	outer := matching_join_columns(id, outer_columns)
-	inner := matching_join_columns(id, inner_columns)
-	if outer.len == 1 && inner.len == 0 {
-		return 1, outer[0].typ
+	// A local, because -autofree does not free the argument of new_*_identifier.
+	// The other part is in join_side_of_text, because -autofree does not free
+	// the local when an "or" returns.
+	text := p.pstr(params)
+	side, typ := join_side_of_text(text, outer_columns, inner_columns)
+	// If V frees it later, this is a double free, which the leak test finds.
+	$if autofree {
+		unsafe { text.free() }
 	}
-	if inner.len == 1 && outer.len == 0 {
-		return 2, inner[0].typ
+	return side, typ
+}
+
+// join_side_of_text is join_side for the text of the predicand.
+fn join_side_of_text(text string, outer_columns Columns, inner_columns Columns) (int, Type) {
+	id := new_column_identifier(text) or {
+		drop_error(err)
+		return 0, Type{}
+	}
+	outer, outer_type := matching_join_columns(id, outer_columns)
+	inner, inner_type := matching_join_columns(id, inner_columns)
+	if outer == 1 && inner == 0 {
+		return 1, outer_type
+	}
+	if inner == 1 && outer == 0 {
+		return 2, inner_type
 	}
 
 	return 0, Type{}
 }
 
-fn matching_join_columns(id Identifier, columns Columns) []Column {
-	return columns.filter(it.name.sub_entity_name == id.sub_entity_name
-		&& (id.entity_name == '' || it.name.entity_name == id.entity_name))
+// matching_join_columns is the number of columns that id can refer to, and the
+// type of the first one. It counts, and does not filter, because -autofree
+// does not free the array that filter returns.
+fn matching_join_columns(id Identifier, columns Columns) (int, Type) {
+	mut count := 0
+	mut typ := Type{}
+	for i in 0 .. columns.len {
+		name := unsafe { &columns[i].name }
+		if name.sub_entity_name == id.sub_entity_name
+			&& (id.entity_name == '' || name.entity_name == id.entity_name) {
+			if count == 0 {
+				typ = columns[i].typ
+			}
+			count++
+		}
+	}
+	return count, typ
 }
 
 // hash_comparable is true when equal values of the types always have the same
@@ -91,19 +122,29 @@ fn hash_comparable(a Type, b Type) bool {
 // equal with any collation have the same hash value. It is an error when it cannot make the hash value
 // (such as a NUMERIC too large for a DOUBLE PRECISION). The hash join then
 // compares each pair of rows.
-fn join_hash_value(v Value) !(string, bool) {
+//
+// It returns a HashValue, and not a string and a bool, because -autofree does
+// not free the values of a multi-return. The locals are for the same reason as
+// the calls of a chain.
+fn join_hash_value(v Value) !HashValue {
 	if v.is_null {
-		return '', false
+		return HashValue{}
 	}
 	if v.typ.typ.is_number() {
 		n := v.as_f64()!
-		// 0 and -0 are equal, but they are not the same string.
-		return if n == 0 { '0' } else { n.str() }, true
+		// 0 and -0 are equal, but they are not the same string. Not an if
+		// expression in a local, because -autofree does not free it.
+		if n == 0 {
+			return HashValue{'0', true}
+		}
+		return HashValue{n.str(), true}
 	}
 	if v.typ.typ in [.is_character, .is_varchar] {
-		return fold_case(v.string_value().trim_right(' ')), true
+		text := v.string_value()
+		trimmed := text.trim_right(' ')
+		return HashValue{fold_case(trimmed), true}
 	}
-	return v.str(), true
+	return HashValue{v.str(), true}
 }
 
 // join_hash_row is the hash value of the keys of a row (one side of keys). It
@@ -113,11 +154,11 @@ fn join_hash_row(mut conn Connection, row Row, keys []BoundExpr, params map[stri
 	conn.add_evaluations(keys.len)
 	for i in 0 .. keys.len {
 		value := keys[i].eval(mut conn, row, params)!
-		part, ok := join_hash_value(value)!
-		if !ok {
+		part := join_hash_value(value)!
+		if !part.ok {
 			return HashValue{}
 		}
-		parts << part
+		parts << part.hash.clone()
 	}
 	return HashValue{parts.join('\x00'), true}
 }
@@ -133,7 +174,7 @@ struct HashValue {
 // of the inner rows that each outer row matches instead.
 struct HashTable {
 mut:
-	rows  map[string][]int
+	rows  HashChains
 	outer []BoundExpr
 	// per_outer has the indexes of the inner rows (in their order) for each
 	// outer row, when vsql hashed the outer rows. unhashed is true for an outer
@@ -144,36 +185,80 @@ mut:
 	by_outer  bool
 }
 
+// HashChains has the indexes of the rows (in their order) for each hash value.
+// It is not a map of lists, because -autofree copies the list for "m[key] <<
+// i", and does not free the copy. Each row is in the chain of its hash value.
+// first and last are the first and last row of each chain. next is the next row
+// in the chain of each row (or -1).
+struct HashChains {
+mut:
+	first map[string]int
+	last  map[string]int
+	next  []int
+}
+
+// new_hash_chains has no chains, for rows rows.
+fn new_hash_chains(rows int) HashChains {
+	return HashChains{
+		next: []int{len: rows, init: -1}
+	}
+}
+
+// add puts row i in the chain of hash. The rows must be added in their order.
+fn (mut h HashChains) add(hash string, i int) {
+	if last := h.last[hash] {
+		h.next[last] = i
+	} else {
+		h.first[hash] = i
+	}
+	h.last[hash] = i
+}
+
+// indexes are the rows of the chain of hash, in their order.
+fn (h &HashChains) indexes(hash string) []int {
+	mut found := []int{}
+	mut i := h.first[hash] or { -1 }
+	for i >= 0 {
+		found << i
+		i = h.next[i]
+	}
+	return found
+}
+
 // build_hash_table makes the hash table of the inner rows. It returns an error
-// when it cannot (see join_hash_value).
-fn (mut o JoinOperation) build_hash_table(keys []JoinHashKey, inner_rows []Row) !HashTable {
+// when it cannot (see join_hash_value). It fills table, which the caller owns.
+fn (mut o JoinOperation) build_hash_table(mut table HashTable, keys []JoinHashKey, inner_rows []Row) !bool {
 	mut c := Compiler{
 		conn:   o.conn
 		params: o.params
 		tables: o.tables
 	}
-	mut table := HashTable{}
 	mut inner := []BoundExpr{}
 	for key in keys {
 		inner << key.inner.compile(mut c)!
 		table.outer << key.outer.compile(mut c)!
 	}
-	for i, row in inner_rows {
-		value := join_hash_row(mut o.conn, row, inner, o.params)!
+	// Only next, because -autofree does not free the maps that an assignment
+	// of rows replaces.
+	table.rows.next = []int{len: inner_rows.len, init: -1}
+	// Indexes, because -autofree does not free the copy of each row of a
+	// for-in loop.
+	for i in 0 .. inner_rows.len {
+		value := join_hash_row(mut o.conn, inner_rows[i], inner, o.params)!
 		if value.ok {
-			table.rows[value.hash] << i
+			table.rows.add(value.hash, i)
 		}
 	}
-
-	return table
+	return true
 }
 
 // build_outer_hash_table hashes the outer rows instead of the inner rows. It
 // is used when there are fewer outer rows, because the hash table is smaller.
 // Each inner row (in their order) finds the outer rows that it matches. Thus,
 // each outer row gets the same inner rows in the same order as with
-// build_hash_table. It returns an error when it cannot hash an inner row.
-fn (mut o JoinOperation) build_outer_hash_table(keys []JoinHashKey, outer_rows []Row, inner_rows []Row) !HashTable {
+// build_hash_table. It returns true, or an error when it cannot hash an
+// inner row.
+fn (mut o JoinOperation) build_outer_hash_table(mut table HashTable, keys []JoinHashKey, outer_rows []Row, inner_rows []Row) !bool {
 	mut c := Compiler{
 		conn:   o.conn
 		params: o.params
@@ -186,30 +271,31 @@ fn (mut o JoinOperation) build_outer_hash_table(keys []JoinHashKey, outer_rows [
 		outer << key.outer.compile(mut c)!
 	}
 
-	mut table := HashTable{
-		by_outer:  true
-		per_outer: [][]int{len: outer_rows.len}
-		unhashed:  []bool{len: outer_rows.len}
-	}
-	mut outer_of := map[string][]int{}
-	for i, row in outer_rows {
-		value := join_hash_row(mut o.conn, row, outer, o.params) or {
+	table.by_outer = true
+	table.per_outer = [][]int{len: outer_rows.len}
+	table.unhashed = []bool{len: outer_rows.len}
+	mut outer_of := new_hash_chains(outer_rows.len)
+	// Indexes, because -autofree does not free the copy of each row of a
+	// for-in loop.
+	for i in 0 .. outer_rows.len {
+		value := join_hash_row(mut o.conn, outer_rows[i], outer, o.params) or {
+			drop_error(err)
 			table.unhashed[i] = true
 			continue
 		}
 		if value.ok {
-			outer_of[value.hash] << i
+			outer_of.add(value.hash, i)
 		}
 	}
-	for j, row in inner_rows {
-		value := join_hash_row(mut o.conn, row, inner, o.params)!
+	for j in 0 .. inner_rows.len {
+		value := join_hash_row(mut o.conn, inner_rows[j], inner, o.params)!
 		if value.ok {
 			o.conn.add_hash_probe()
-			for i in outer_of[value.hash] or { continue } {
-				table.per_outer[i] << j
+			matched := outer_of.indexes(value.hash)
+			for k in 0 .. matched.len {
+				table.per_outer[matched[k]] << j
 			}
 		}
 	}
-
-	return table
+	return true
 }

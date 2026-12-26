@@ -18,8 +18,10 @@ fn (c DropColumnNotNullClause) execute(table Table, column Column) !Column {
 		return sqlstate_42601('column ${column.name.sub_entity_name} is in the PRIMARY KEY, so its NOT NULL cannot be dropped')
 	}
 
-	return Column{
-		...column
-		not_null: false
-	}
+	// A deep copy, and not a struct update, because with -autofree a struct
+	// update shares the fields of column, and both free them. Each assignment
+	// frees the field that it replaces.
+	mut new_column := column.clone()
+	new_column.not_null = false
+	return new_column
 }

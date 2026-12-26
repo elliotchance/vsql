@@ -119,19 +119,9 @@ fn register_math_funcs(mut conn Connection) ! {
 	// The inverse hyperbolic functions have the same overloads as SINH, COSH
 	// and TANH, also a DECFLOAT version (see register_decfloat_funcs).
 	decfloat := Type{ typ: .is_decfloat, size: max_decfloat_precision }
-	inverse_hyperbolic := {
-		'ASINH': InverseHyperbolic{func_asinh, vsql_asinh}
-		'ACOSH': InverseHyperbolic{func_acosh, vsql_acosh}
-		'ATANH': InverseHyperbolic{func_atanh, vsql_atanh}
-	}
-	for name, h in inverse_hyperbolic {
-		conn.register_func(Func{name, [double_precision], false, h.f, double_precision, false, true, [
-			h.feature,
-		], [], false})!
-		conn.register_func(Func{name, [decfloat], false, with_double_precision(h.f), decfloat, false, true, [
-			h.feature,
-		], [], false})!
-	}
+	register_inverse_hyperbolic(mut conn, 'ASINH', func_asinh, vsql_asinh, decfloat)!
+	register_inverse_hyperbolic(mut conn, 'ACOSH', func_acosh, vsql_acosh, decfloat)!
+	register_inverse_hyperbolic(mut conn, 'ATANH', func_atanh, vsql_atanh, decfloat)!
 
 	// TRIM_SCALE and MIN_SCALE come from PostgreSQL. vsql casts each exact
 	// number to a NUMERIC with the same precision and scale. The result of
@@ -449,9 +439,16 @@ fn func_erfc(_ FunctionContext, args []Value) !Value {
 	return new_double_precision_value(math.erfc(args[0].f64_value()))
 }
 
-struct InverseHyperbolic {
-	f       fn (FunctionContext, []Value) !Value @[required]
-	feature string @[required]
+// register_inverse_hyperbolic registers the DOUBLE PRECISION and the DECFLOAT
+// version of an inverse hyperbolic function.
+fn register_inverse_hyperbolic(mut conn Connection, name string, f fn (FunctionContext, []Value) !Value, feature string, decfloat Type) ! {
+	double_precision := Type{ typ: .is_double_precision }
+	conn.register_func(Func{name, [double_precision], false, f, double_precision, false, true, [
+		feature,
+	], [], false})!
+	conn.register_func(Func{name, [decfloat], false, with_double_precision(f), decfloat, false, true, [
+		feature,
+	], [], false})!
 }
 
 // ASINH(DOUBLE PRECISION) DOUBLE PRECISION

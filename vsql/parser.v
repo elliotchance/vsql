@@ -48,6 +48,8 @@ mut:
 	// parsing_recursive_query is the RecursiveQuery whose query the parser
 	// reads now, if there is one (see add_recursive_query_name).
 	parsing_recursive_query &RecursiveQuery = unsafe { nil }
+	// ast_boxes are the nodes that the parser put on the heap (see box).
+	ast_boxes &AstBoxes = unsafe { nil }
 	// furthest is the furthest token that the parser looked at. A syntax error
 	// is at that token (see syntax_error). expected is the tokens that the
 	// parser tried there with accept or expect. expected_all is false if the
@@ -65,9 +67,14 @@ struct ParseUnhandled {
 	Error
 }
 
+// parse_unhandled is the only ParseUnhandled. The parser makes a lot of them,
+// and drops most, but V never frees an error
+// (https://github.com/vlang/v/issues/33843).
+const parse_unhandled = &ParseUnhandled{}
+
 // unhandled is a syntax error (see ParseUnhandled).
 fn unhandled() IError {
-	return ParseUnhandled{}
+	return parse_unhandled
 }
 
 // look records that the parser looks at the next token (see furthest). token
@@ -151,6 +158,10 @@ fn (mut p Parser) expect(token int) ! {
 // lists the tokens that the parser expected only if the list is complete (see
 // look), and has four or fewer tokens. source is the text, if the error must
 // tell where it is (see describe_syntax_error).
+//
+// It is manualfree, and frees its parts, because -autofree does not free the
+// temporary values of a chain or of +=. sqlstate_42601 makes its own message.
+@[manualfree]
 fn (mut p Parser) syntax_error(source string) IError {
 	index := if p.furthest < p.tokens.len { p.furthest } else { p.tokens.len }
 	unexpected := if index < p.tokens.len {
@@ -159,14 +170,41 @@ fn (mut p Parser) syntax_error(source string) IError {
 		'end of statement'
 	}
 	mut msg := 'unexpected ${unexpected}'
+	// token_display_name makes some of the names. free() does nothing to a
+	// string literal.
+	$if autofree {
+		unsafe { unexpected.free() }
+	}
 	if p.expected_all && p.expected.len > 0 && p.expected.len <= 4 {
-		msg += ', expecting ' + p.expected.map(token_display_name(it)).join(' or ')
+		names := p.expected.map(token_display_name(it))
+		expected := names.join(' or ')
+		unexpected_msg := msg
+		msg = '${unexpected_msg}, expecting ${expected}'
+		$if autofree {
+			unsafe {
+				names.free()
+				expected.free()
+				unexpected_msg.free()
+			}
+		}
 	}
 	if source == '' {
-		return sqlstate_42601(msg)
+		err := sqlstate_42601(msg)
+		$if autofree {
+			unsafe { msg.free() }
+		}
+		return err
 	}
 
-	return sqlstate_42601(describe_syntax_error(msg, source, p.tokens, index))
+	described := describe_syntax_error(msg, source, p.tokens, index)
+	err := sqlstate_42601(described)
+	$if autofree {
+		unsafe {
+			msg.free()
+			described.free()
+		}
+	}
+	return err
 }
 
 // token_display_name is how a token is shown in a syntax error: a key word, an
@@ -321,10 +359,17 @@ fn (mut p Parser) start() !Stmt {
 }
 
 // identifier is an <identifier>: a regular or delimited identifier, or a
-// <non-reserved word>, as an IdentifierChain (see Token.identifier).
+// <non-reserved word>, as an IdentifierChain (see identifier_name).
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers
 fn (mut p Parser) identifier() !IdentifierChain {
+	return IdentifierChain{p.identifier_name()!}
+}
+
+// identifier_name is the text of an <identifier> (see Token.identifier). Use
+// it, not identifier(), when only the text is needed: -autofree does not free
+// the IdentifierChain of p.identifier_name()!.
+fn (mut p Parser) identifier_name() !string {
 	token := p.peek()
 	if token == token_literal_identifier {
 		name := p.tokens[p.pos].identifier(p.text)
@@ -332,11 +377,11 @@ fn (mut p Parser) identifier() !IdentifierChain {
 		if is_long_identifier(name) {
 			p.flag('F391')
 		}
-		return IdentifierChain{name}
+		return name
 	}
 	if is_non_reserved_word(token) {
 		p.pos++
-		return IdentifierChain{token_labels[token]}
+		return token_labels[token]
 	}
 
 	return unhandled()
@@ -364,9 +409,13 @@ fn is_non_reserved_word(token int) bool {
 	return token > 0 && token < non_reserved_words.len && non_reserved_words[token]
 }
 
-// keyword is the name of the next token, which is a keyword.
+// keyword is the name of the next token, which is a keyword. It is the
+// constant label itself, marked as a literal, so that freeing it does nothing.
+// A copy would leak when the caller fails (-autofree does not free the locals
+// of a function that returns an error).
 fn (mut p Parser) keyword() string {
-	return token_labels[p.peek()]
+	token := p.peek()
+	return unsafe { token_labels[token].str.vstring_literal_with_len(token_labels[token].len) }
 }
 
 // at_identifier reports whether the next token is an identifier (see

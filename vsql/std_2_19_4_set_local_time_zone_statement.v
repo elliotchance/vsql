@@ -28,7 +28,8 @@ fn (stmt SetLocalTimeZoneStatement) execute(mut conn Connection, params map[stri
 		conn:   conn
 		params: params
 	}
-	compiled := c.with_type(expr.compile(mut c)!, hour_to_minute_type)
+	mut compiled := expr.compile(mut c)!
+	c.set_type(mut compiled, hour_to_minute_type)
 	if !compiled.null_parameter && (compiled.typ.typ != .is_interval_day_time
 		|| compiled.typ.interval_qualifier().start != .hour
 		|| compiled.typ.interval_qualifier().end != .minute) {

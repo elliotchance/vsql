@@ -35,12 +35,16 @@ fn (stmt UpdateStatementPositioned) execute(mut conn Connection, params map[stri
 	// The cursor stays on its current row.
 	//
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 12
-	return UpdateStatementSearched{
+	//
+	// A local, because -autofree does not free a struct literal that is the
+	// receiver of a call.
+	searched := UpdateStatementSearched{
 		table_name:       stmt.table_name
 		correlation_name: stmt.correlation_name
 		set:              stmt.set
 		current_of:       cursor
-	}.execute(mut conn, params, elapsed_parse)
+	}
+	return searched.execute(mut conn, params, elapsed_parse)
 }
 
 fn (stmt UpdateStatementPositioned) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

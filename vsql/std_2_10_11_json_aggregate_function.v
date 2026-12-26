@@ -30,12 +30,11 @@ fn (e JsonObjectAggregate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 4.a and 4.d
 fn (e JsonObjectAggregate) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
+	aggregated_start := c.begin_aggregated_columns()
 	c.in_aggregate = true
-	c.aggregated_columns = []
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregated_columns(aggregated_start)
 	}
 
 	name := e.pstr(c.params)
@@ -49,8 +48,10 @@ fn (e JsonObjectAggregate) compile(mut c Compiler) !BoundExpr {
 	// The key has each option that changes the result.
 	returning := if r := e.returning { r.str() } else { '' }
 	options := '${e.member.value.format}${e.null_clause}${e.uniqueness}${returning}'
-	agg_key := aggregate_key('JSON_OBJECTAGG${options}', [key, value.value], filter,
-		name)
+	// Locals, because -autofree does not free them as arguments.
+	key_name := 'JSON_OBJECTAGG${options}'
+	key_args := [key, value.value]
+	agg_key := aggregate_key(key_name, key_args, filter, name)
 
 	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, agg_key)!
 }
@@ -86,15 +87,20 @@ fn (e JsonObjectAggregate) eval(mut c Compiler, rows []Row) !Value {
 		if k.is_null {
 			return sqlstate_22004('key of a JSON object member')
 		}
-		check_unique_json_key(mut keys, unique, k.string_value())!
+		// A local, because -autofree does not free a call result that is an
+		// argument.
+		key_text := k.string_value()
+		check_unique_json_key(mut keys, unique, key_text)!
 		v := value.value.eval(mut c.conn, row, c.params)!
 		item := json_constructor_item(mut c.conn, v, value.format, value.encoding, unique)!
 		if null_on_null || item[0] != jsonb_null {
-			members << JsonbMember{k.string_value(), item}
+			members << JsonbMember{key_text, item}
 		}
 	}
 
-	return json_constructor_result(mut c.conn, jsonb_object_node(members), to,
+	// A local, because -autofree does not free a call result that is an argument.
+	node := jsonb_object_node(members)
+	return json_constructor_result(mut c.conn, node, to,
 		json_output_encoding(e.returning))!
 }
 
@@ -151,12 +157,11 @@ fn (e JsonArrayAggregate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 5.a and 5.b
 fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
+	aggregated_start := c.begin_aggregated_columns()
 	c.in_aggregate = true
-	c.aggregated_columns = []
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregated_columns(aggregated_start)
 	}
 
 	name := e.pstr(c.params)
@@ -172,7 +177,9 @@ fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42601('nested set function: ${name}')
 	}
 	for i, spec in e.order {
-		check_ordering_operand(mut c.conn, keys[i].typ, '${spec.expr.pstr(c.params)} in JSON_ARRAYAGG')!
+		text := spec.expr.pstr(c.params)
+		subject := '${text} in JSON_ARRAYAGG'
+		check_ordering_operand(mut c.conn, keys[i].typ, subject)!
 	}
 	to := c.json_constructor_type(e.returning, value.value.typ.typ == .is_json)!
 	filter := compile_filter(mut c, e.filter, name)!
@@ -180,8 +187,10 @@ fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 	// The key has each option that changes the result.
 	returning := if r := e.returning { r.str() } else { '' }
 	options := '${e.value.format}${e.null_clause}${returning}'
-	agg_key := sorted_aggregate_key('JSON_ARRAYAGG${options}', [value.value], e.order,
-		keys, filter, name)
+	// Locals, because -autofree does not free them as arguments.
+	key_name := 'JSON_ARRAYAGG${options}'
+	key_args := [value.value]
+	agg_key := sorted_aggregate_key(key_name, key_args, e.order, keys, filter, name)
 
 	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, agg_key)!
 }
@@ -212,8 +221,13 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 	// - GR 5.a to 5.e
 	mut sorted := rows.clone()
 	if e.order.len > 0 {
-		mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
-			map[string][]ValueExpression{})
+		mut order := new_aggregate_order_operation(e.order, mut c)
+		// -autofree does not free a reference, so the defer frees it.
+		defer {
+			$if autofree {
+				free_order_operation(order)
+			}
+		}
 		sorted = order.execute(rows)!
 	}
 
@@ -228,7 +242,9 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 		}
 	}
 
-	return json_constructor_result(mut c.conn, jsonb_array_node(items), to, json_output_encoding(e.returning))!
+	// A local, because -autofree does not free a call result that is an argument.
+	node := jsonb_array_node(items)
+	return json_constructor_result(mut c.conn, node, to, json_output_encoding(e.returning))!
 }
 
 // json_array_aggregate is a <JSON array aggregate constructor>, after the

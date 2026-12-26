@@ -151,7 +151,7 @@ fn (mut l WalLog) position(page_size int) ?WalPosition {
 // - The log already has a synced frame for the page.
 // - The page number is equal to or more than the number of pages at the last
 //   sync. The file never becomes smaller, so this is a new page.
-fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
+fn (l WalLog) can_skip_sync(prepared &WalPrepared) bool {
 	if !l.knows(prepared) {
 		return false
 	}
@@ -167,12 +167,12 @@ fn (l WalLog) can_skip_sync(prepared WalPrepared) bool {
 
 // knows returns true if the data that this connection has about the log is
 // for the log of the statement.
-fn (l WalLog) knows(prepared WalPrepared) bool {
+fn (l WalLog) knows(prepared &WalPrepared) bool {
 	return l.known && !prepared.new_log && prepared.salt == l.salt && prepared.tail >= l.tail
 }
 
 // finished records a statement that wal_finish added to the log.
-fn (mut l WalLog) finished(prepared WalPrepared) {
+fn (mut l WalLog) finished(prepared &WalPrepared) {
 	if !l.knows(prepared) {
 		l.known = false
 		l.synced_pages.clear()
@@ -253,11 +253,23 @@ mut:
 //
 // After wal_prepare, call wal_finish, or discard the WalPrepared to stop.
 // wal_read ignores frames that do not have a commit frame after them.
-fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pager &FilePager, in_transaction bool) !WalPrepared {
-	mut page_numbers := pager.dirty.keys().filter(it < pager.total_pages)
+fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pager &FilePager, in_transaction bool) !&WalPrepared {
+	// A local, because -autofree does not free a call result that the code
+	// calls a method of.
+	dirty_pages := pager.dirty.keys()
+	// A loop, because -autofree does not free the result of filter() in a
+	// variable (https://github.com/vlang/v/issues/33831).
+	mut page_numbers := []int{cap: dirty_pages.len}
+	for page_number in dirty_pages {
+		if page_number < pager.total_pages {
+			page_numbers << page_number
+		}
+	}
 	page_numbers.sort()
 
-	mut prepared := WalPrepared{
+	// It is a reference, thus -autofree does not copy it (with all of its
+	// pages) when Storage.wal_prepared keeps it.
+	mut prepared := &WalPrepared{
 		log_path:     wal.path
 		page_size:    pager.page_size
 		header_bytes: header.bytes()
@@ -267,23 +279,25 @@ fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pag
 
 	prepared.size = wal_frame_header_size + prepared.header_bytes.len
 	for page_number in page_numbers {
-		prepared.pages[page_number] = pager.dirty[page_number]
-		prepared.size += wal_frame_header_size + prepared.pages[page_number].len
+		share_page(mut prepared.pages, page_number, pager.dirty[page_number])
+		prepared.size += wal_frame_header_size + pager.dirty[page_number].len
 	}
 
-	log_path := prepared.log_path
 	is_new := !wal.file.is_opened
 	// vsql uses the same log file again, because a new file takes more time.
 	// Frames from the previous log are never valid, because each log has a new
 	// salt.
 	if is_new {
 		start := time.sys_mono_now()
-		wal.create() or { return sqlstate_58030('unable to create ${log_path}: ${err}') }
+		wal.create() or { return sqlstate_58030('unable to create ${prepared.log_path}: ${err}') }
 		wal.io_ns += io_ns_since(start)
 	}
 	prepared.log = wal.file
 
-	wal_write_pages(mut file, path, is_new, page_numbers, mut prepared, mut wal)!
+	wal_write_pages(mut file, path, is_new, page_numbers, mut prepared, mut wal) or {
+		free_wal_prepared(prepared)
+		return err
+	}
 	prepared.sync = !in_transaction || !wal.can_skip_sync(prepared)
 
 	return prepared
@@ -313,14 +327,21 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 		prepared.new_log = true
 		start = time.sys_mono_now()
 		log.seek(0, .start)!
-		log.write(wal_header(salt, prepared.page_size, wal_state_committed, tail, checksum))!
+		// A local, because -autofree does not free a call result that is an
+		// argument of a call with "!".
+		header := wal_header(salt, prepared.page_size, wal_state_committed, tail, checksum)
+		log.write(header)!
 		log.flush()
 		fsync(log, log_path, prepared.full_fsync)!
 
 		// vsql must also sync the directory of a new file. If not, the file
 		// possibly does not exist after a crash.
 		if is_new {
-			fsync_dir(os.dir(os.real_path(log_path)))!
+			// Locals, because -autofree does not free a call result that is
+			// an argument.
+			real_path := os.real_path(log_path)
+			dir := os.dir(real_path)
+			fsync_dir(dir)!
 		}
 		wal.io_ns += io_ns_since(start)
 	}
@@ -332,7 +353,10 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 	// this statement in the log.
 	start = time.sys_mono_now()
 	log.seek(wal_state_offset, .start)!
-	log.write([wal_state_committed])!
+	// A local, because -autofree does not free a new array that is an
+	// argument of os.File.write.
+	committed := [wal_state_committed]
+	log.write(committed)!
 
 	log.seek(tail, .start)!
 	wal.io_ns += io_ns_since(start)
@@ -395,14 +419,20 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 		prepared.io_ns += io_ns_since(start)
 	}
 	wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
-		prepared.total_pages) or { return }
+		prepared.total_pages) or {
+		drop_error(err)
+		return
+	}
 
 	// This is one write, so the state and the tail always agree. It does not
 	// need to get to the disk, because vsql copies all of the log after a power
 	// failure (see wal_has_statements). If vsql cannot write it, the State
 	// stays Committed, so vsql copies the log again.
-	wal_write_header(mut log, wal_header(prepared.salt, prepared.page_size, wal_state_checkpointed,
-		prepared.tail + prepared.size, commit_checksum)) or {}
+	// A local, because -autofree does not free a new array that is an
+	// argument of a function that writes it to a file.
+	header := wal_header(prepared.salt, prepared.page_size, wal_state_checkpointed,
+		prepared.tail + prepared.size, commit_checksum)
+	wal_write_header(mut log, header) or {}
 }
 
 // wal_write_header replaces the header of the log.
@@ -417,7 +447,10 @@ fn wal_write_header(mut log os.File, header []u8) ! {
 // all current positions of the file.
 fn wal_tail(mut log os.File, page_size int) (u32, int, u32) {
 	mut header := []u8{len: wal_header_size}
-	read := log.read_from(0, mut header) or { 0 }
+	read := log.read_from(0, mut header) or {
+		free_eof(err)
+		0
+	}
 	if read != wal_header_size || !wal_header_is_valid(header)
 		|| binary.big_endian_u16_at(header, wal_magic.len) != wal_version
 		|| int(binary.big_endian_u32_at(header, 12)) != page_size {
@@ -461,10 +494,10 @@ fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]u8, header_bytes []u8, total_pages int) ! {
 	fault_point('checkpoint')!
 
-	for page_number, data in pages {
+	for page_number, _ in pages {
 		crash_point()
 		file.seek(i64(header_size) + i64(page_size) * page_number, .start)!
-		file.write(data)!
+		file.write(pages[page_number])!
 	}
 
 	crash_point()
@@ -478,9 +511,14 @@ fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]
 // wal_read_header returns the header of the log. It returns none if the log
 // does not exist, or if the log is too short to have a header.
 fn wal_read_header(mut wal WalLog) ?[]u8 {
+	// A check before read_from, because V never frees its error
+	// (https://github.com/vlang/v/issues/33843).
+	if !wal.file.is_opened {
+		return none
+	}
 	mut header := []u8{len: wal_header_size}
 	start := time.sys_mono_now()
-	read := wal.file.read_from(0, mut header) or { return none }
+	read := wal.file.read_from(0, mut header) or { return no_value[[]u8](err) }
 	wal.io_ns += io_ns_since(start)
 
 	return if read == wal_header_size { header } else { none }
@@ -489,8 +527,14 @@ fn wal_read_header(mut wal WalLog) ?[]u8 {
 // wal_needs_recovery returns true if a process stopped before it copied a
 // statement in the log into the database file. It does not need a lock, but
 // wal_recover needs one.
+@[manualfree]
 fn wal_needs_recovery(mut wal WalLog) bool {
 	header := wal_read_header(mut wal) or { return false }
+	defer {
+		$if autofree {
+			unsafe { header.free() }
+		}
+	}
 
 	return header[wal_state_offset] != wal_state_checkpointed
 }
@@ -499,8 +543,14 @@ fn wal_needs_recovery(mut wal WalLog) bool {
 // not on the disk in the database file. If the power did not fail, the database
 // file has all of them. The power can fail only before the first connection to
 // the file (see CatalogConnection.recover_log).
+@[manualfree]
 fn wal_has_statements(mut wal WalLog) bool {
 	header := wal_read_header(mut wal) or { return false }
+	defer {
+		$if autofree {
+			unsafe { header.free() }
+		}
+	}
 
 	return header[wal_state_offset] != wal_state_checkpointed
 		|| int(binary.big_endian_u32_at(header, wal_tail_offset)) > wal_header_size
@@ -541,7 +591,14 @@ fn wal_replay(mut file os.File, path string, mut wal WalLog) ! {
 		}
 	}
 
-	if commit := wal_read(data) {
+	// An or block, and not "if commit := ...", because -autofree does not
+	// free the value of an if guard.
+	mut committed := true
+	commit := wal_read(data) or {
+		committed = false
+		WalCommit{}
+	}
+	if committed {
 		wal_checkpoint(mut file, path, commit.page_size, commit.pages, commit.header_bytes,
 			commit.total_pages)!
 		fsync(file, path, wal.full_fsync)!
@@ -553,9 +610,15 @@ fn wal_replay(mut file os.File, path string, mut wal WalLog) ! {
 	// A tail of zero tells the next statement to start a new log. vsql writes it
 	// first, so nothing is added to the log if the process stops here.
 	log.seek(wal_tail_offset, .start)!
-	log.write([]u8{len: 8})!
+	// A local, because -autofree does not free a new array that is an
+	// argument of os.File.write.
+	zeros := []u8{len: 8}
+	log.write(zeros)!
 	log.seek(wal_state_offset, .start)!
-	log.write([wal_state_checkpointed])!
+	// A local, because -autofree does not free a new array that is an
+	// argument of os.File.write.
+	checkpointed := [wal_state_checkpointed]
+	log.write(checkpointed)!
 }
 
 struct WalCommit {
@@ -576,9 +639,12 @@ fn wal_read(data []u8) ?WalCommit {
 	page_size := int(binary.big_endian_u32_at(data, 12))
 	salt := binary.big_endian_u32_at(data, 16)
 
-	mut pages := map[int][]u8{}
-	mut pending := map[int][]u8{}
-	mut header_bytes := []u8{}
+	// The frames are positions in data, and only the pages of the last commit
+	// are copied, at the end. -autofree does not free a value that a map
+	// assignment replaces.
+	mut pages := map[int]WalSpan{}
+	mut pending := map[int]WalSpan{}
+	mut header := WalSpan{}
 	mut total_pages := 0
 	mut committed := false
 	mut checksum := salt
@@ -593,8 +659,8 @@ fn wal_read(data []u8) ?WalCommit {
 			break
 		}
 
-		frame_data := data[start..start + len]
-		if wal_checksum(checksum, data[offset..offset + 12], frame_data) != frame_checksum {
+		// Not a local, because -autofree copies a slice in a local.
+		if wal_checksum(checksum, data, offset, data[start..start + len]) != frame_checksum {
 			break
 		}
 
@@ -603,14 +669,14 @@ fn wal_read(data []u8) ?WalCommit {
 
 		match kind {
 			wal_frame_page {
-				pending[number] = frame_data
+				pending[number] = WalSpan{start, len}
 			}
 			wal_frame_commit {
-				for page_number, page in pending {
-					pages[page_number] = page
+				for page_number, span in pending {
+					pages[page_number] = span
 				}
-				pending = map[int][]u8{}
-				header_bytes = frame_data.clone()
+				pending.clear()
+				header = WalSpan{start, len}
 				total_pages = number
 				committed = true
 			}
@@ -624,7 +690,18 @@ fn wal_read(data []u8) ?WalCommit {
 		return none
 	}
 
-	return WalCommit{page_size, pages, header_bytes, total_pages}
+	mut page_bytes := map[int][]u8{}
+	for page_number, span in pages {
+		page_bytes[page_number] = data[span.start..span.start + span.len].clone()
+	}
+	header_bytes := data[header.start..header.start + header.len].clone()
+	return WalCommit{page_size, page_bytes, header_bytes, total_pages}
+}
+
+// WalSpan is the position of the data of a frame in the log.
+struct WalSpan {
+	start int
+	len   int
 }
 
 fn wal_header(salt u32, page_size int, state u8, tail int, tail_checksum u32) []u8 {
@@ -681,20 +758,39 @@ fn wal_put_frame(mut frame []u8, kind u8, number int, data []u8, previous_checks
 	frame[0] = kind
 	binary.big_endian_put_u32_at(mut frame, u32(number), 4)
 	binary.big_endian_put_u32_at(mut frame, u32(data.len), 8)
-	checksum := wal_checksum(previous_checksum, frame[..12], data)
+	checksum := wal_checksum(previous_checksum, frame, 0, data)
 	binary.big_endian_put_u32_at(mut frame, checksum, 12)
 	frame << data
 
 	return checksum
 }
 
-// wal_checksum is the CRC-32 of the previous checksum, the frame header and the
-// data, one after the other. It calculates each part separately, so it does
-// not copy the data.
-fn wal_checksum(previous_checksum u32, frame_header []u8, data []u8) u32 {
-	checksum := crc32_update(0, binary.big_endian_get_u32(previous_checksum))
+// share_page puts data in pages, but does not copy data. -autofree copies a
+// value when the code assigns it to a map, so the map gets the value directly.
+// The pages of a WalPrepared are the dirty pages of the pager. The pager
+// releases them only after wal_finish (see FilePager.committed), and until
+// then, vsql only reads them.
+fn share_page(mut pages map[int][]u8, page_number int, data []u8) {
+	$if autofree {
+		unsafe { C.map__set(&pages, &page_number, &data) }
+	} $else {
+		pages[page_number] = data
+	}
+}
 
-	return crc32_update(crc32_update(checksum, frame_header), data)
+// wal_checksum is the CRC-32 of the previous checksum, the frame header and the
+// data, one after the other. The frame header is the 12 bytes of buf from
+// header_start. It calculates each part separately, so it does not copy the
+// data or make a slice.
+fn wal_checksum(previous_checksum u32, buf []u8, header_start int, data []u8) u32 {
+	// The bytes are put in a new array. -autofree does not free the result of
+	// big_endian_get_u32 (https://github.com/vlang/v/issues/33525).
+	mut previous := []u8{len: 4}
+	binary.big_endian_put_u32(mut previous, previous_checksum)
+	checksum := crc32_update(0, previous)
+
+	return crc32_update(crc32_update_range(checksum, buf, header_start, header_start + 12),
+		data)
 }
 
 // crash_point stops the process (without a flush of the files) at the call

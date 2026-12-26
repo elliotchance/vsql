@@ -147,6 +147,7 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 				return StepEstimate{
 					rows:    if rows < f64(table_rows) { rows } else { f64(table_rows) }
 					columns: estimate.columns
+					applied: [operation.text]
 				}
 			}
 		}
@@ -616,6 +617,9 @@ fn number_value(v Value) ?f64 {
 // step before already has a range of (see StepEstimate).
 fn (mut e Estimator) selectivity(condition BooleanValueExpression, tables map[string]&Table, params map[string]Value, input StepEstimate) f64 {
 	if expr := condition.expr {
+		if input.applied.len > 0 && BooleanPredicand(condition).pstr(params) in input.applied {
+			return 1.0
+		}
 		e.nested++
 		term := e.term_selectivity(condition.term, tables, params, input)
 		other := e.selectivity(expr, tables, params, input)

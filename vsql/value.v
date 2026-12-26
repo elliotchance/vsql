@@ -732,20 +732,20 @@ pub fn (v Value) string_value() string {
 // time_value is the value of a DATE, TIME or TIMESTAMP, or the zero Time for
 // NULL.
 pub fn (v Value) time_value() Time {
-	// A NULL has the zero Time.
+	// A NULL does not set InternalValue, so p can be any address.
 	p := unsafe { v.v.time_value }
-	return if isnil(p) { Time{} } else { unsafe { *(&Time(p)) } }
+	return if v.is_null { Time{} } else { unsafe { *(&Time(p)) } }
 }
 
 fn (v Value) decfloat_value() DecFloat {
-	// A NULL has the zero DecFloat.
+	// A NULL does not set InternalValue, so p can be any address.
 	p := unsafe { v.v.decfloat_value }
-	return if isnil(p) { DecFloat{} } else { unsafe { *(&DecFloat(p)) } }
+	return if v.is_null { DecFloat{} } else { unsafe { *(&DecFloat(p)) } }
 }
 
 // numeric_value is the value of a NUMERIC or DECIMAL, or zero for NULL.
 pub fn (v Value) numeric_value() Numeric {
-	// A NULL has the zero Numeric.
+	// A NULL does not set InternalValue, so p can be any address.
 	p := unsafe { v.v.numeric_value }
-	return if isnil(p) { Numeric{} } else { unsafe { *(&Numeric(p)) } }
+	return if v.is_null { Numeric{} } else { unsafe { *(&Numeric(p)) } }
 }

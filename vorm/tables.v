@@ -16,6 +16,9 @@ import vsql
 // The fields with @[index] (and the fields named by @[index: 'a, b'] on the
 // struct) get one index called "idx_<table>" on those columns, in the same way
 // that V's ORM does for PostgreSQL and SQLite.
+//
+// The @[comment: '...'] of the struct and of each field are the comments of the
+// table and its columns (see add_comments).
 pub fn (mut db DB) create(table orm.Table, fields []orm.TableField) ! {
 	if table.name in db.tables()! {
 		return
@@ -31,10 +34,46 @@ pub fn (mut db DB) create(table orm.Table, fields []orm.TableField) ! {
 		}
 	}
 
-	columns := index_columns(db.tables()![table.name].column_names(), table, fields)
+	table_columns := db.tables()![table.name].column_names()
+	columns := index_columns(table_columns, table, fields)
 	if columns.len > 0 {
 		db.conn.query('CREATE INDEX ${quote}idx_${table.name}${quote} ON ${quote}${table.name}${quote} (${columns.map(quote + it + quote).join(', ')})')!
 	}
+
+	db.add_comments(table_columns, table, fields)!
+}
+
+// add_comments runs a COMMENT for the @[comment: '...'] of the struct, and
+// of each field. orm_table_gen only has the comments for MySQL, PostgreSQL and
+// H2. A field that is not a column of the table (such as a field with
+// @[sql: '-']) does not get a comment, and a struct field uses its "_id"
+// column.
+fn (mut db DB) add_comments(table_columns []string, table orm.Table, fields []orm.TableField) ! {
+	name := '${quote}${table.name}${quote}'
+	if comment := comment_attribute(table.attrs) {
+		db.conn.query('COMMENT ON TABLE ${name} IS ${comment}')!
+	}
+	for field in fields {
+		comment := comment_attribute(field.attrs) or { continue }
+		for column in [column_name(field), '${column_name(field)}_id'] {
+			if column in table_columns {
+				db.conn.query('COMMENT ON COLUMN ${name}.${quote}${column}${quote} IS ${comment}')!
+				break
+			}
+		}
+	}
+}
+
+// comment_attribute returns the text of @[comment: '...'] as a string literal,
+// or none if there is no such attribute.
+fn comment_attribute(attrs []VAttribute) ?string {
+	for attr in attrs {
+		if attr.name == 'comment' && attr.kind == .string {
+			return "'${attr.arg.replace("'", "''")}'"
+		}
+	}
+
+	return none
 }
 
 // index_columns returns the columns of the table that have an index, in the

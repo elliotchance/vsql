@@ -162,6 +162,11 @@ Attributes
   * - ``@[skip]`` or ``@[sql: '-']``
     - The field is not stored.
 
+  * - ``@[comment: 'text']``
+    - Sets the comment of the table (on the struct), or of the column (on a
+      field), see :doc:`comment`. A field that is not stored does not get a
+      comment.
+
 Indexes
 -------
 
@@ -209,8 +214,3 @@ Transactions
 TRANSACTION``, ``COMMIT`` and ``ROLLBACK``. ``orm_savepoint()``,
 ``orm_rollback_to()`` and ``orm_release_savepoint()`` use :doc:`savepoint`, which
 is how nested transactions work.
-
-Limitations
------------
-
-Comments (``@[comment]``) are ignored.

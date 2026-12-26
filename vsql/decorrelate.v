@@ -16,7 +16,7 @@ struct DecorrelatedExists {
 	inner []BoundExpr
 	outer []BoundExpr
 mut:
-	plan      Plan
+	plan      &Plan
 	statement u64
 	built     bool
 	failed    bool
@@ -171,8 +171,9 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 			where_clause: where_clause
 		}
 	}
-	plan, tables := create_basic_plan(uncorrelated_body, c.params, mut c.conn, true,
+	plan_id, tables := create_basic_plan(uncorrelated_body, c.params, mut c.conn, true,
 		Correlation{})!
+	plan := c.conn.plan(plan_id)
 
 	mut inner_compiler := Compiler{
 		conn:   c.conn

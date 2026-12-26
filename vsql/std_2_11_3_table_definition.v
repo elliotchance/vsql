@@ -244,12 +244,13 @@ fn (stmt TableDefinition) as_table_elements(mut conn Connection) !TableDefinitio
 	// without parameters, because the query cannot use them.
 	//
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 4 and 16
-	plan := create_plan(as_subquery.query, map[string]Value{}, mut conn) or {
+	plan_id := create_plan(as_subquery.query, map[string]Value{}, mut conn) or {
 		if err is SQLState42P02 {
 			return sqlstate_42601('parameter ${err.parameter_name} cannot be used in CREATE TABLE')
 		}
 		return err
 	}
+	plan := conn.plan(plan_id)
 	query_columns := plan.columns()
 
 	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 10.e

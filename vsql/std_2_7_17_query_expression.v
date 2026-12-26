@@ -444,12 +444,12 @@ fn (element WithListElement) check(params map[string]Value, mut conn Connection)
 		conn.in_derived_table = in_derived_table
 	}
 
-	plan := if element.recursive_query != unsafe { nil } && element.recursive_query.recursive {
+	plan_id := if element.recursive_query != unsafe { nil } && element.recursive_query.recursive {
 		recursive_query_plan(element.recursive_query, params, mut conn)!
 	} else {
 		create_query_expression_plan(element.query, params, mut conn, Correlation{})!
 	}
-	columns := plan.columns()
+	columns := conn.plan(plan_id).columns()
 	name := element.name.sub_entity_name
 
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.d.ii
@@ -610,7 +610,7 @@ fn (stmt QueryExpression) execute(mut conn Connection, params map[string]Value, 
 	defer {
 		conn.end_kept_plan_scope(outer_running)
 	}
-	mut plan := conn.cached_plan(stmt, params)!
+	mut plan := conn.plan(conn.cached_plan(stmt, params)!)
 	conn.set_last_explain(plan)
 
 	rows := plan.execute([]Row{})!
@@ -624,7 +624,7 @@ fn (stmt QueryExpression) explain(mut conn Connection, params map[string]Value, 
 		conn.release_read_connection()
 	}
 
-	mut plan := create_plan(stmt, params, mut conn)!
+	mut plan := conn.plan(create_plan(stmt, params, mut conn)!)
 	conn.set_last_explain(plan)
 
 	return plan.explain(elapsed_parse, conn.cost_weights()!)
@@ -1115,8 +1115,8 @@ struct SetOperationOperation {
 	columns Columns
 mut:
 	conn  &Connection
-	left  Plan
-	right Plan
+	left  &Plan
+	right &Plan
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 }
@@ -1129,7 +1129,7 @@ fn (o &SetOperationOperation) connection() &Connection {
 	return o.conn
 }
 
-fn new_set_operation_operation(op SetOperation, left Plan, right Plan, mut conn Connection) !&SetOperationOperation {
+fn new_set_operation_operation(op SetOperation, left &Plan, right &Plan, mut conn Connection) !&SetOperationOperation {
 	left_columns := left.columns()
 	right_columns := right.columns()
 	if left_columns.len != right_columns.len {
@@ -1283,7 +1283,7 @@ mut:
 // recursive_query_plan returns the plan of a RecursiveQuery that reads itself.
 // The reads in its own query are not reads of the query that reads it (see
 // Connection.recursive_reads).
-fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn Connection) !Plan {
+fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn Connection) !PlanId {
 	recursive_reads := conn.recursive_reads
 	conn.recursive_query = query
 	defer {
@@ -1317,7 +1317,7 @@ fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.5.A and
 // 3.j.ix.5.B
-fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
+fn working_table_plan(query &RecursiveQuery, mut conn Connection) !PlanId {
 	name := query.name.sub_entity_name
 	mut state := conn.recursive_queries[voidptr(query)] or {
 		RecursiveQueryState{
@@ -1333,9 +1333,7 @@ fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
 	}
 	conn.recursive_reads++
 
-	return Plan{
-		operations: [&WorkingTableOperation{voidptr(query), state.columns, conn, StepStats{}}]
-	}
+	return conn.new_operation_plan(&WorkingTableOperation{voidptr(query), state.columns, conn, StepStats{}}).id
 }
 
 // create_recursive_union_plan returns the plan of a RecursiveQuery that reads
@@ -1350,7 +1348,7 @@ fn working_table_plan(query &RecursiveQuery, mut conn Connection) !Plan {
 // 3.j.vii.1, 3.j.vii.1.A, 3.j.vii.1.B, 3.j.vii.2 and 3.j.viii
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 19.b.ii.2,
 // 19.b.ii.2.B, 19.b.ii.2.C.I, 19.b.ii.2.C.II.1 and 19.b.ii.2.C.II.2
-fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, mut conn Connection) !Plan {
+fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, mut conn Connection) !PlanId {
 	stratum := query.stratum
 	defer {
 		for member in stratum {
@@ -1367,31 +1365,31 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 	for member in stratum {
 		body := member.query.body
 		mut recursive_side := member.query
-		mut anchor := Plan{}
-		mut has_anchor := false
+		mut anchor_id := no_plan_id
 		mut all := match body {
 			SetOperation { body.all }
 			QuerySpecification { !body.distinct }
 			else { true }
 		}
 		if body is SetOperation && body.op == 'UNION' {
-			anchor, has_anchor = plan_recursive_anchor(stratum, *body.left, params, mut
+			anchor_id = plan_recursive_anchor(stratum, *body.left, params, mut
 				conn)!
-			if has_anchor {
+			if anchor_id != no_plan_id {
 				recursive_side = *body.right
 			} else {
-				anchor, has_anchor = plan_recursive_anchor(stratum, *body.right, params, mut
+				anchor_id = plan_recursive_anchor(stratum, *body.right, params, mut
 					conn)!
-				if has_anchor {
+				if anchor_id != no_plan_id {
 					recursive_side = *body.left
 				}
 			}
 		}
+		has_anchor := anchor_id != no_plan_id
 		members << RecursiveMember{
 			key:        voidptr(member)
 			all:        all
 			has_anchor: has_anchor
-			anchor:     anchor
+			anchor:     if has_anchor { conn.plan(anchor_id) } else { unsafe { nil } }
 		}
 		recursive_sides << recursive_side
 	}
@@ -1416,16 +1414,16 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		}
 	}
 	for i in order {
-		members[i].recursive = plan_recursive_member(members, recursive_sides[i], params, mut
-			conn)!
+		members[i].recursive = conn.plan(plan_recursive_member(members, recursive_sides[i], params, mut
+			conn)!)
 		members[i].columns = working_columns(stratum[i], members[i].recursive.columns())!
 	}
 	changed := plan_recursive_sides(stratum, mut members, recursive_sides, params, mut
 		conn)!
 	if changed {
 		for i in order {
-			members[i].recursive = plan_recursive_member(members, recursive_sides[i], params, mut
-				conn)!
+			members[i].recursive = conn.plan(plan_recursive_member(members, recursive_sides[i], params, mut
+				conn)!)
 			members[i].columns = working_columns(stratum[i], members[i].recursive.columns())!
 		}
 		plan_recursive_sides(stratum, mut members, recursive_sides, params, mut conn)!
@@ -1439,23 +1437,19 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		})
 	}
 
-	mut plan := Plan{}
+	mut plan := conn.new_plan()
 	mut n := 1
 	for member in members {
 		if member.has_anchor {
-			plan.subplans['\$${n}'] = &Plan{
-				...member.anchor
-			}
+			plan.subplans['\$${n}'] = member.anchor
 			n++
 		}
-		plan.subplans['\$${n}'] = &Plan{
-			...member.recursive
-		}
+		plan.subplans['\$${n}'] = member.recursive
 		n++
 	}
 	plan.operations << &RecursiveUnionOperation{members, 0, conn, StepStats{}}
 
-	return plan
+	return plan.id
 }
 
 // RecursiveMember is a query of a recursive stratum (by its key). When it is an
@@ -1469,8 +1463,8 @@ struct RecursiveMember {
 	has_anchor bool
 mut:
 	columns   Columns
-	anchor    Plan
-	recursive Plan
+	anchor    &Plan = unsafe { nil }
+	recursive &Plan = unsafe { nil }
 }
 
 // recursive_order adds query i of stratum (which is not an anchor expression)
@@ -1540,8 +1534,8 @@ fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember
 			continue
 		}
 		before := conn.recursive_reads
-		recursive := plan_recursive_member(members, recursive_sides[i], params, mut
-			conn)!
+		recursive := conn.plan(plan_recursive_member(members, recursive_sides[i], params, mut
+			conn)!)
 		if conn.recursive_reads == before {
 			return recursive_anchor_error(stratum)
 		}
@@ -1582,7 +1576,7 @@ fn plan_recursive_sides(stratum []&RecursiveQuery, mut members []RecursiveMember
 // plan_recursive_member plans side, the query of a member (or the side of its
 // UNION) that reads the working tables. The working tables have the columns of
 // members (when vsql knows them).
-fn plan_recursive_member(members []RecursiveMember, side QueryExpression, params map[string]Value, mut conn Connection) !Plan {
+fn plan_recursive_member(members []RecursiveMember, side QueryExpression, params map[string]Value, mut conn Connection) !PlanId {
 	for member in members {
 		if member.columns.len > 0 {
 			conn.recursive_queries[member.key] = RecursiveQueryState{
@@ -1598,23 +1592,23 @@ fn plan_recursive_member(members []RecursiveMember, side QueryExpression, params
 }
 
 // plan_recursive_anchor plans side of a UNION of a query of stratum as its
-// anchor. It returns false if side reads the stratum, because then it is not
-// the anchor.
-fn plan_recursive_anchor(stratum []&RecursiveQuery, side QueryExpression, params map[string]Value, mut conn Connection) !(Plan, bool) {
+// anchor. It returns no_plan_id if side reads the stratum, because then it is
+// not the anchor.
+fn plan_recursive_anchor(stratum []&RecursiveQuery, side QueryExpression, params map[string]Value, mut conn Connection) !PlanId {
 	for member in stratum {
 		conn.recursive_queries[voidptr(member)] = RecursiveQueryState{
 			anchor: true
 			depth:  conn.subquery_scopes.len
 		}
 	}
-	plan := create_query_expression_plan(side, params, mut conn, Correlation{}) or {
+	plan_id := create_query_expression_plan(side, params, mut conn, Correlation{}) or {
 		if stratum_anchor_read(stratum, conn) {
-			return Plan{}, false
+			return no_plan_id
 		}
 		return err
 	}
 
-	return plan, !stratum_anchor_read(stratum, conn)
+	return if stratum_anchor_read(stratum, conn) { no_plan_id } else { plan_id }
 }
 
 // stratum_anchor_read is true if a query of stratum was read while the side of

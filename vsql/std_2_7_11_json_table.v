@@ -721,9 +721,7 @@ fn json_table_plan(mut plan Plan, table JsonTable, correlation Correlation, para
 	conn.lateral_tables = map[string]&Table{}
 	operation := new_json_table_operation(table, tables, params, mut conn)!
 
-	return add_correlation_plan(mut plan, correlation.name, Plan{
-		operations: [PlanOperation(operation)]
-	}, correlation, params, mut conn)!
+	return add_correlation_plan(mut plan, correlation.name, conn.new_operation_plan(operation), correlation, params, mut conn)!
 }
 
 // new_json_table_operation compiles the JSON_TABLE. EMPTY ON ERROR is implicit.

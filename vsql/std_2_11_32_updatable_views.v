@@ -112,7 +112,7 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 		return UpdatableView{}, false
 	}
 
-	plan := create_query_expression_plan(query, params, mut conn, Correlation{})!
+	plan := conn.plan(create_query_expression_plan(query, params, mut conn, Correlation{})!)
 	for operation in plan.operations {
 		if operation is GroupOperation || operation is DistinctOperation
 			|| operation is VirtualTableOperation {
@@ -147,7 +147,7 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 		}
 		QueryExpression {
 			derived := table_primary.body
-			from_columns = create_query_expression_plan(derived, params, mut conn, Correlation{})!.columns().map(it.name.sub_entity_name)
+			from_columns = conn.plan(create_query_expression_plan(derived, params, mut conn, Correlation{})!).columns().map(it.name.sub_entity_name)
 			updatable, ok := conn.updatable_query(derived, from_columns, params)!
 			if !ok {
 				return UpdatableView{}, false

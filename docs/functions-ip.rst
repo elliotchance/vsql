@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 IP Address Functions
 ====================
 

@@ -314,8 +314,6 @@ fn main() {
 		}
 	}
 
-	println('.. vernacular: checked')
-	println('')
 	println('.. scripts/generate-v-client-library-docs.vsh makes this file. Do not edit')
 	println('.. it.')
 	println('')

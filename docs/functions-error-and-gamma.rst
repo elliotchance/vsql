@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Error and Gamma Functions
 =========================
 

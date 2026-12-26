@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 ISO/IEC 9075-2:2023 (Foundation)
 ================================
 

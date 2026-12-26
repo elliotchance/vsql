@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Q3XX: Joins
 ===========
 

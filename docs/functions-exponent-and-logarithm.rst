@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Exponent and Logarithm Functions
 ================================
 

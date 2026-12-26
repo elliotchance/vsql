@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Q5XX: Caching
 =============
 

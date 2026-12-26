@@ -134,8 +134,7 @@ fn is_name(s string) bool {
 }
 
 // page_title is the title of a page: the first line that is underlined with =.
-// The title is not the first line when the page starts with a comment, such as
-// ".. vernacular: checked".
+// The title is not the first line when the page starts with a comment.
 fn page_title(lines []string) string {
 	for i := 0; i + 1 < lines.len; i++ {
 		if lines[i] != '' && lines[i + 1] != '' && lines[i + 1].trim('=') == '' {

@@ -59,8 +59,6 @@ fn main() {
 		decls << ds
 	}
 
-	println('.. vernacular: checked')
-	println('')
 	println('.. scripts/generate-libvsql-docs.vsh makes this file from')
 	println('.. libvsql/libvsql.h. Do not edit it.')
 	println('')

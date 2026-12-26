@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 SQL-Client Modules
 ==================
 

@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Q1XX: Rewrites
 ==============
 

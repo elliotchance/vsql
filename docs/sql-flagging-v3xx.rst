@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 V3XX: Operators and Predicates
 ==============================
 

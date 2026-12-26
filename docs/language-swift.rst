@@ -1,5 +1,3 @@
-.. vernacular: checked
-
 Swift
 =====
 

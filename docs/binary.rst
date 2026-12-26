@@ -87,7 +87,8 @@ octets (see :doc:`functions-ip`).
 (see :doc:`functions-compression`).
 ``TEXT_TO_BINARY`` converts text to its UTF-8 octets, and ``BINARY_TO_TEXT``
 converts them back. ``HASH`` returns the digest of a value as a binary string
-(see :doc:`functions-hash`).
+(see :doc:`functions-hash`), and ``ENCRYPT`` and ``DECRYPT`` encrypt and
+decrypt a value as one (see :doc:`functions-encryption`).
 
 .. code-block:: sql
 

@@ -2943,7 +2943,7 @@ such as ``err is vsql.SQLState42P01``. All of the types embed
       }
 
    :vtype:`SQLState22021` is SQLSTATE 22021, character not in repertoire: READ_FILE read
-   a file that is not UTF-8.
+   a file that is not UTF-8, or DECRYPT_AES decrypted a value that is not UTF-8.
 
    See :ref:`22021 <sqlstate:\`\`22021\`\` character not in repertoire>` for its causes.
 
@@ -3240,6 +3240,20 @@ such as ``err is vsql.SQLState42P01``. All of the types embed
    :vtype:`SQLState2203G` is SQLSTATE 2203G, SQL/JSON item cannot be cast to target type.
 
    See :ref:`2203G <sqlstate:\`\`2203G\`\` SQL/JSON item cannot be cast to target type>` for its causes.
+
+.. vtype:: pub struct SQLState22V01
+
+   .. code-block:: v
+
+      pub struct SQLState22V01 {
+      	// ... private fields
+      }
+
+   :vtype:`SQLState22V01` is SQLSTATE 22V01, decryption failed (a vsql extension): the
+   data was not encrypted with the key and method, or it was changed after it
+   was encrypted.
+
+   See :ref:`22V01 <sqlstate:\`\`22V01\`\` decryption failed>` for its causes.
 
 .. vtype:: pub struct SQLState23001
 

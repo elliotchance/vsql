@@ -290,6 +290,9 @@ mut:
 	// extensions are the extensions that the connection has (see
 	// add_extension).
 	extensions []ExtensionInfo
+	// pending_extension is the extension that the SET EXTENSIONS that runs now
+	// enables when it ends (see enable_pending_extension).
+	pending_extension ?string
 	// last_calibration are the rows of VSQL.LAST_CALIBRATION, from the last
 	// SET COSTS ... TO CALIBRATED of this connection (see
 	// CostCalibration.rows).

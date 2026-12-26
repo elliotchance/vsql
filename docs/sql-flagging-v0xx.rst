@@ -236,6 +236,12 @@ A statement that is not in the standard, such as ``EXPLAIN``. See
    * - ``V021-01``
      - ``SHOW EXTENSIONS`` (see :doc:`show-extensions`).
 
+   * - ``V022``
+     - ``SET EXTENSIONS``.
+
+   * - ``V022-01``
+     - ``SET EXTENSIONS`` (see :doc:`set-extensions`).
+
 V001: EXPLAIN
 -------------
 
@@ -853,3 +859,18 @@ is V021.
    .. code-block:: sql
 
       SHOW EXTENSIONS;
+
+V022: SET EXTENSIONS
+--------------------
+
+``SET EXTENSIONS`` enables an extension on the connection (see
+:doc:`set-extensions`).
+
+**Conformance Rules**
+
+1. Without Feature V022-01, "``SET EXTENSIONS``", conforming SQL language shall
+   not contain ``SET EXTENSIONS``.
+
+   .. code-block:: sql
+
+      SET EXTENSIONS ENABLE 'greeting';

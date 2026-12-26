@@ -3247,9 +3247,9 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * ----------
  *
  * An extension is C code that adds functions and virtual tables to the
- * connections of a program. vsql calls the extension for each connection, and
- * the extension registers its objects on it. Thus, the objects are ready to use
- * in SQL, and the program does not have to register them.
+ * connections of a program. A connection enables the extension, and vsql then
+ * calls the extension to register the objects on that connection. Thus, the
+ * program does not have to register them.
  *
  * Extension example
  * ~~~~~~~~~~~~~~~~~
@@ -3304,17 +3304,20 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * no connection then, so it can only set options. Name is the name of the
  * extension. Each option has a default, so the block can be empty:
  *
- * ========================  =======  ==========================================
- * Option                    Default  Value
- * ========================  =======  ==========================================
- * VSQLExtensionVersion      "0.0.0"  The version, which is a semantic version
- *                                    (such as "1.2.3")
- * VSQLExtensionDescription  ""       What the extension does
- * ========================  =======  ==========================================
+ * ================================  =======  ==================================
+ * Option                            Default  Value
+ * ================================  =======  ==================================
+ * VSQLExtensionVersion              "0.0.0"  The version, which is a semantic
+ *                                            version (such as "1.2.3")
+ * VSQLExtensionDescription          ""       What the extension does
+ * VSQLExtensionEnabledOnConnection  0        1 enables the extension on each
+ *                                            connection when it starts
+ * ================================  =======  ==================================
  *
  * VSQL_EXTENSION_GET(Option, Variable) puts the value of an option (or its
- * default) into a variable, which is a ``const char *``. Both blocks can use it,
- * but only VSQL_EXTENSION can set an option::
+ * default) into a variable. The variable is a ``const char *`` for a string and
+ * an SQLINTEGER for a number. Both blocks can use it, but only VSQL_EXTENSION
+ * can set an option::
  *
  *   VSQL_EXTENSION_ENABLE(greeting) {
  *     const char *version;
@@ -3324,17 +3327,28 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *   }
  *
  * The version and the description are only information. SHOW EXTENSIONS and the
- * view VSQL.EXTENSIONS show the extensions of the connection and their options.
+ * view VSQL.EXTENSIONS show the extensions, their options and if each one is
+ * enabled on the connection.
  *
- * Extension objects
- * ~~~~~~~~~~~~~~~~~
+ * Enable an extension
+ * ~~~~~~~~~~~~~~~~~~~
  *
- * VSQL_EXTENSION_ENABLE runs on each connection when it is established, with the
- * handle of the connection (ConnectionHandle). It registers the objects of the
- * extension with the routines of this header, and returns 0. It can also use the
- * other routines on the connection, such as SQLExecDirect to run a statement.
+ * VSQL_EXTENSION_ENABLE runs on each connection that enables the extension,
+ * with the handle of the connection (ConnectionHandle). It registers the
+ * objects of the extension with the routines of this header, and returns 0. It
+ * can also use the other routines on the connection, such as SQLExecDirect to
+ * run a statement.
  *
- * Any other result is an error 08004, and the connection is not established.
+ * It runs when the connection starts, if VSQLExtensionEnabledOnConnection is 1.
+ * If not, it runs when the connection uses SET EXTENSIONS ENABLE with the name of
+ * the extension::
+ *
+ *   SET EXTENSIONS ENABLE 'greeting';
+ *   VALUES hello();
+ *
+ * Any other result is an error. When the connection starts, it is 08004, and the
+ * connection is not established. For SET EXTENSIONS, it is 38000, and the
+ * connection does not keep the objects that the extension registered.
  *
  * Build an extension into vsql
  * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -3343,8 +3357,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * the vsql command. You need only a C compiler::
  *
  *   make vsql EXTENSIONS=greeting.c
- *   echo "VALUES hello();" | bin/vsql cli :memory:
- *   echo "SELECT * FROM produce;" | bin/vsql cli :memory:
+ *   echo "SET EXTENSIONS ENABLE 'greeting'; VALUES hello();" | bin/vsql cli :memory:
  *
  * To use more than one file, put spaces between them, such as
  * ``EXTENSIONS="greeting.c geo.c"``. This can be more than one extension, or
@@ -3373,9 +3386,12 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *
  * An extension can also be a shared library that your program links.
  *
+ * The program has the extension when it starts, but a connection has the
+ * objects of the extension only when the extension is enabled on it.
+ *
  * The objects of an extension stay until the connection closes. vsql does not
- * know which extension added an object. You cannot unload an extension, and
- * there are no privileges on it.
+ * know which extension added an object. You cannot disable or unload an
+ * extension, and there are no privileges on it.
  *
  * Extension macros
  * ~~~~~~~~~~~~~~~~
@@ -3424,14 +3440,15 @@ struct VSQLExtension {
   const char *Name;
   const char *Version;
   const char *Description;
+  SQLINTEGER EnabledOnConnection;
   int (*Enable)(const struct VSQLExtension *Extension,
                 SQLINTEGER ConnectionHandle);
   struct VSQLExtension *Next;
 };
 
 /*
- * VSQLRegisterExtension adds an extension to the list of extensions that
- * vsql runs for each connection, in the sequence that they registered.
+ * VSQLRegisterExtension adds an extension to the list of extensions that a
+ * connection can enable, in the sequence that they registered.
  * VSQL_EXTENSION calls it, so an extension does not usually call it directly.
  * It does not allocate, and it does not need V's runtime, because a constructor
  * can run before vsql initializes it.
@@ -3439,8 +3456,9 @@ struct VSQLExtension {
 void VSQLRegisterExtension(struct VSQLExtension *Extension);
 
 /* The options of VSQL_EXTENSION_SET. */
-#define VSQLExtensionVersion     1 /* a string, "0.0.0" */
-#define VSQLExtensionDescription 2 /* a string, "" */
+#define VSQLExtensionVersion             1 /* a string, "0.0.0" */
+#define VSQLExtensionDescription         2 /* a string, "" */
+#define VSQLExtensionEnabledOnConnection 3 /* 0 or 1, 0 */
 
 /*
  * VSQLSetExtensionOption sets an option of the extension. An extension uses it
@@ -3456,9 +3474,9 @@ SQLRETURN VSQLSetExtensionOption(
 /*
  * VSQLGetExtensionOption puts the value of an option of the extension into the
  * variable that Value points to. An extension uses it with
- * VSQL_EXTENSION_GET(Option, Variable). The variable is a ``const char *``. For
- * an option that does not exist, it returns SQL_ERROR and does not change the
- * variable.
+ * VSQL_EXTENSION_GET(Option, Variable). The variable is a ``const char *`` for a
+ * string and an SQLINTEGER for a number. For an option that does not exist, it
+ * returns SQL_ERROR and does not change the variable.
  */
 SQLRETURN VSQLGetExtensionOption(
     const struct VSQLExtension *Extension,
@@ -3503,7 +3521,7 @@ SQLRETURN VSQLGetExtensionOption(
                                      SQLINTEGER ConnectionHandle);             \
   static void Name##_extension_options(struct VSQLExtension *Extension);       \
   static struct VSQLExtension Name##_extension = {                             \
-      #Name, "0.0.0", "", Name##_extension_enable, 0};
+      #Name, "0.0.0", "", 0, Name##_extension_enable, 0};
 
 /*
  * VSQL_EXTENSION declares an extension, and registers it when the program loads

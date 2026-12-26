@@ -127,9 +127,8 @@ example, how to build an extension into vsql, and a description of each macro.
 
 An extension is compiled into the program, into the library that the program
 uses, or into the ``vsql`` command. Thus, it is loaded when the program starts.
-There is nothing to install in the database and nothing to call. Each
-connection gets the objects of the extension, and they stay until the
-connection closes.
+There is nothing to install in the database. Each connection that enables the
+extension gets its objects, and they stay until the connection closes.
 
 ``libvsql/greeting.c`` is a small extension, with a function ``hello()`` and a
 virtual table ``produce``:
@@ -156,17 +155,24 @@ virtual table ``produce``:
     - ``""``
     - What the extension does. It is only information.
 
+  * - ``VSQLExtensionEnabledOnConnection``
+    - ``0``
+    - ``1`` enables the extension on each connection when it starts. With ``0``,
+      a connection enables it with ``SET EXTENSIONS ENABLE`` (see
+      :doc:`set-extensions`).
+
 ``VSQL_EXTENSION_GET`` puts the value of an option into a variable.
 
-``VSQL_EXTENSION_ENABLE(greeting)`` runs on each connection when it is
-established, with the connection handle. It registers the objects with
+``VSQL_EXTENSION_ENABLE(greeting)`` runs on each connection that enables the
+extension, with the connection handle. It registers the objects with
 ``VSQL_CREATE_FUNCTION`` and ``VSQL_CREATE_VIRTUAL_TABLE``.
 
 The connection handle is an SQL-connection. Thus, ``VSQL_EXTENSION_ENABLE`` can
 also use the other routines of the SQL/CLI on it, such as ``SQLExecDirect`` to
 run a statement.
 
-:doc:`show-extensions` shows the extensions of a connection.
+:doc:`show-extensions` shows the extensions of a connection, and if each one is
+enabled.
 
 The amalgamation (``vsql-VERSION-amalgamation.zip`` of the release) has
 ``greeting.c``. Its Makefile compiles the extensions in ``EXTENSIONS`` into the
@@ -175,11 +181,11 @@ The amalgamation (``vsql-VERSION-amalgamation.zip`` of the release) has
 .. code-block:: sh
 
    make vsql EXTENSIONS=greeting.c
-   echo "VALUES hello();" | bin/vsql cli :memory:
+   echo "SET EXTENSIONS ENABLE 'greeting'; VALUES hello();" | bin/vsql cli :memory:
 
    make libvsql EXTENSIONS=greeting.c
 
-Each program that uses that libvsql then has the extension on each connection.
+Each program that uses that libvsql then has the extension.
 ``EXTENSIONS`` is a list of files separated by spaces, such as
 ``EXTENSIONS="greeting.c geo.c"``. An extension can have more than one file, and
 one of its files has its ``VSQL_EXTENSION`` and ``VSQL_EXTENSION_ENABLE``. A

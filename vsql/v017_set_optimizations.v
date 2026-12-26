@@ -28,18 +28,7 @@ fn (stmt SetOptimizationsStatement) execute(mut conn Connection, params map[stri
 
 	mut codes := []string{}
 	if value := stmt.codes {
-		mut c := Compiler{
-			conn:   conn
-			params: params
-		}
-		v := value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!
-		if !v.typ.typ.is_string() {
-			return sqlstate_42804('for SET OPTIMIZATIONS', 'character string', v.typ.str())
-		}
-		if v.is_null {
-			return sqlstate_22004('SET OPTIMIZATIONS cannot be NULL')
-		}
-		codes = optimization_codes(v.string_value())!
+		codes = optimization_codes(value.setting_string(mut conn, params, 'SET OPTIMIZATIONS')!)!
 	} else {
 		codes = optimization_codes('ALL')!
 	}
@@ -51,6 +40,24 @@ fn (stmt SetOptimizationsStatement) execute(mut conn Connection, params map[stri
 
 fn (stmt SetOptimizationsStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
 	return sqlstate_42601('Cannot EXPLAIN SET OPTIMIZATIONS')
+}
+
+// setting_string is the character string of the value of a statement, such as
+// SET OPTIMIZATIONS. A different type or NULL is an error.
+fn (value ValueSpecification) setting_string(mut conn Connection, params map[string]Value, statement string) !string {
+	mut c := Compiler{
+		conn:   conn
+		params: params
+	}
+	v := value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!
+	if !v.typ.typ.is_string() {
+		return sqlstate_42804('for ${statement}', 'character string', v.typ.str())
+	}
+	if v.is_null {
+		return sqlstate_22004('${statement} cannot be NULL')
+	}
+
+	return v.string_value()
 }
 
 // set_optimizations turns each code off, or on again if enable is true.

@@ -276,7 +276,8 @@ TRANSLATION``), see :doc:`sql-flagging-v0xx`. ``VSQL.OBJECT_PROPERTIES`` is flag
 as ``V606-01`` (see :doc:`sql-flagging-v6xx`).
 
 PostgreSQL, Oracle and H2 also have ``COMMENT``, with the same syntax for
-tables and columns.
+tables and columns. V's ORM uses ``COMMENT`` for the ``@[comment]`` attribute
+(see :doc:`v-orm`).
 
 A comment does not change the version of the file format (see
 :doc:`file-format`). An older version of vsql ignores the comments. If it changes

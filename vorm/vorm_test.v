@@ -583,6 +583,30 @@ fn test_attributes() {
 	}]
 }
 
+@[comment: "The products that we sell, and who's selling them"]
+struct Commented {
+	id      int    @[primary; sql: serial]
+	name    string @[comment: 'The name of the product']
+	price   f64
+	skipped string  @[comment: 'Not a column'; sql: '-']
+	parent  Product @[comment: 'The seller']
+}
+
+fn test_comments() {
+	mut db := open(':memory:')!
+
+	sql db {
+		create table Commented
+	}!
+
+	mut rows := []string{}
+	for row in db.conn.query("SELECT object_type, character_value FROM vsql.object_properties WHERE property_name = 'COMMENT'")! {
+		rows << '${row.get('OBJECT_TYPE')!.str()}: ${row.get('CHARACTER_VALUE')!.str()}'
+	}
+	assert rows == ["TABLE: The products that we sell, and who's selling them",
+		'COLUMN: The name of the product', 'COLUMN: The seller']
+}
+
 @[index: 'kind, sku']
 struct Indexed {
 	id       int @[primary; sql: serial]

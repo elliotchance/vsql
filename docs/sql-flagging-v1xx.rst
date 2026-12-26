@@ -175,6 +175,12 @@ for how the language is flagged.
    * - ``V123-01``
      - ``CREATE TEMPORARY VIEW`` (see :doc:`create-view`).
 
+   * - ``V124``
+     - ``CREATE DOMAIN``.
+
+   * - ``V124-01``
+     - ``CREATE TEMPORARY DOMAIN`` (see :doc:`domains`).
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -665,3 +671,19 @@ The ``CREATE VIEW`` of the standard always creates a view for all connections.
    .. code-block:: sql
 
       CREATE TEMPORARY VIEW cheap AS SELECT name FROM products WHERE price < 5;
+
+V124: CREATE DOMAIN
+-------------------
+
+The ``CREATE DOMAIN`` of the standard always creates a domain for all
+connections.
+
+**Conformance Rules**
+
+1. Without Feature V124-01, "``CREATE TEMPORARY DOMAIN``", conforming SQL
+   language shall not contain a ``<domain definition>`` that contains
+   ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY DOMAIN email AS VARCHAR(100);

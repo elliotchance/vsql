@@ -71,6 +71,9 @@ fn (mut catalog CatalogConnection) temporary_name_lines() ![]string {
 	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
 		lines << temporary_name_line(`K`, function.name)
 	}
+	for _, domain in catalog.storage.domains {
+		lines << temporary_name_line(`D`, domain.name)
+	}
 	lines.sort()
 
 	return lines
@@ -183,6 +186,7 @@ fn duplicate_object(kind u8, message string) IError {
 		`N` { sqlstate_42p07('index', message) }
 		`Q` { sqlstate_42p07('sequence', message) }
 		`K` { sqlstate_42723(message) }
+		`D` { sqlstate_42710('domain', message) }
 		else { sqlstate_42p07('table', message) }
 	}
 }

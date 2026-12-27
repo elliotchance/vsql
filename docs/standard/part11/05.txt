@@ -10,27 +10,27 @@
 5.2/CR/1                 implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 5.2/CR/2                 implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 # 5.3, CARDINAL_NUMBER domain
-5.3                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, there are no domains (F251)
+5.3                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, the INFORMATION_SCHEMA has no domains (F251)
 5.3/DE/1                 implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql INTEGER, which vsql only sets to non-negative values
-5.3/CR/1                 n/a          - - a domain can't be referenced, there are no domains (F251)
+5.3/CR/1                 n/a          - - a domain can't be referenced, the INFORMATION_SCHEMA has no domains (F251)
 # 5.4, CHARACTER_DATA domain
-5.4                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, there are no domains (F251)
+5.4                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, the INFORMATION_SCHEMA has no domains (F251)
 5.4/DE/1                 implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql UTF8, not SQL_TEXT
 5.4/DE/2                 impl-defined vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql max_character_length (10485760)
-5.4/CR/1                 n/a          - - a domain can't be referenced, there are no domains (F251)
+5.4/CR/1                 n/a          - - a domain can't be referenced, the INFORMATION_SCHEMA has no domains (F251)
 # 5.5, SQL_IDENTIFIER domain
-5.5                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, there are no domains (F251)
+5.5                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, the INFORMATION_SCHEMA has no domains (F251)
 5.5/DE/1                 implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql UTF8, not SQL_IDENTIFIER
 5.5/DE/2                 impl-defined vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql max_identifier_length (128)
-5.5/CR/1                 n/a          - - a domain can't be referenced, there are no domains (F251)
+5.5/CR/1                 n/a          - - a domain can't be referenced, the INFORMATION_SCHEMA has no domains (F251)
 # 5.6, TIME_STAMP domain
 5.6                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_49_routines.sql as its data type, only ROUTINES uses it
 5.6/DE/1                 implemented  vsql/std_11_5_information_schema.v tests/std_11_5_49_routines.sql TIMESTAMP(2) WITH TIME ZONE
-5.6/CR/1                 n/a          - - a domain can't be referenced, there are no domains (F251)
+5.6/CR/1                 n/a          - - a domain can't be referenced, the INFORMATION_SCHEMA has no domains (F251)
 # 5.7, YES_OR_NO domain
-5.7                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, there are no domains (F251)
+5.7                      implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql as its data type, the INFORMATION_SCHEMA has no domains (F251)
 5.7/DE/1                 implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql only vsql sets them, to YES or NO
-5.7/CR/1                 n/a          - - a domain can't be referenced, there are no domains (F251)
+5.7/CR/1                 n/a          - - a domain can't be referenced, the INFORMATION_SCHEMA has no domains (F251)
 # 5.8, ADMINISTRABLE_ROLE_AUTHORIZATIONS view
 5.8                      n/a          - - roles (T331)
 5.8/CR/1                 n/a          - - roles (T331)
@@ -68,10 +68,10 @@
 5.17/CR/2                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 5.17/CR/3                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 # 5.18, COLUMN_DOMAIN_USAGE view
-5.18                     n/a          - - domains (F251)
-5.18/CR/1                n/a          - - domains (F251)
-5.18/CR/2                n/a          - - domains (F251)
-5.18/CR/3                n/a          - - domains (F251)
+5.18                     n/a          - - a domain has no constraints (F251)
+5.18/CR/1                n/a          - - a domain has no constraints (F251)
+5.18/CR/2                n/a          - - a domain has no constraints (F251)
+5.18/CR/3                n/a          - - a domain has no constraints (F251)
 # 5.19, COLUMN_PRIVILEGES view
 5.19                     missing      - - authorization identifiers and privileges (#732)
 5.19/CR/1                missing      - - authorization identifiers and privileges (#732)
@@ -105,9 +105,9 @@
 5.27                     n/a          - - domains (F251)
 5.27/CR/1                n/a          - - domains (F251)
 # 5.28, DOMAINS view
-5.28                     n/a          - - domains (F251)
-5.28/CR/1                n/a          - - domains (F251)
-5.28/CR/2                n/a          - - domains (F251)
+5.28                     implemented  vsql/std_11_5_28_domains.v tests/std_11_5_28_domains.sql
+5.28/CR/1                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_28_domains.sql
+5.28/CR/2                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_28_domains.sql
 # 5.29, ELEMENT_TYPES view
 5.29                     n/a          - - arrays and multisets (S091, S271)
 5.29/CR/1                n/a          - - arrays and multisets (S091, S271)

@@ -1766,6 +1766,7 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 // ISO/IEC 9075-11:2006, 5.21, COLUMNS view, Conformance Rules, 1, 2, 3 and 4
 // ISO/IEC 9075-11:2006, 5.22, CONSTRAINT_COLUMN_USAGE view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.23, CONSTRAINT_TABLE_USAGE view, Conformance Rules, 1 and 2
+// ISO/IEC 9075-11:2006, 5.28, DOMAINS view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.32, KEY_COLUMN_USAGE view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.35, PARAMETERS view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.37, REFERENTIAL_CONSTRAINTS view, Conformance Rules, 1
@@ -1800,6 +1801,7 @@ const information_schema_features = {
 	'CONSTR_TABLE_USAGE':                      ['F341']
 	'CONSTRAINT_COLUMN_USAGE':                 ['F341', 'F391']
 	'CONSTRAINT_TABLE_USAGE':                  ['F341', 'F391']
+	'DOMAINS':                                 ['F251', 'F391']
 	'INFORMATION_SCHEMA_CATALOG_NAME':         ['F391', 'F651']
 	'KEY_COLUMN_USAGE':                        ['F341', 'F391']
 	'KEY_COLUMN_USAGE_S':                      ['F341']

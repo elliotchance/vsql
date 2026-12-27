@@ -82,6 +82,9 @@ mut:
 	// SQL-transaction starts. Thus, a commit fails, and does not report success
 	// when it committed nothing (see EndTran).
 	rolled_back ?CLIError
+	// enabled_extensions are the extensions that ran on the connection. They
+	// stop when it closes (see disable_extensions).
+	enabled_extensions []&EnabledExtension
 }
 
 // An allocated SQL-statement.

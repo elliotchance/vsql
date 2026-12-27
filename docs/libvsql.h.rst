@@ -4614,7 +4614,9 @@ https://vsql.readthedocs.io/en/latest/install.html#amalgamation)::
   }
 
 An extension has two blocks. :c:macro:`VSQL_EXTENSION` sets the options of the extension,
-and :c:macro:`VSQL_EXTENSION_ENABLE` registers its objects on a connection.
+and :c:macro:`VSQL_EXTENSION_ENABLE` registers its objects on a connection. An extension
+that keeps memory for a connection also has a :c:macro:`VSQL_EXTENSION_DISABLE`, which
+frees it.
 
 Extension options
 ~~~~~~~~~~~~~~~~~
@@ -4677,6 +4679,59 @@ connection does not keep the objects that the extension registered.
 
 :c:func:`VSQLLoadExtension` also enables the extension that it loads. For that routine,
 it is an error HY000 and the connection stays established.
+
+Keep state for a connection
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An extension can keep memory for each connection, such as a cache.
+:c:macro:`VSQL_EXTENSION_ENABLE` allocates it and puts the pointer into ``*State``.
+:c:macro:`VSQL_EXTENSION_DISABLE` gets the same pointer, and frees it. The functions and
+virtual tables of the extension can all use it as their UserData::
+
+  struct counter {
+    SQLINTEGER calls;
+  };
+
+  static VSQL_FUNCTION(next_number) {
+    struct counter *c = (struct counter *)UserData;
+    VSQL_RETURN_INTEGER(++c->calls);
+  }
+
+  VSQL_EXTENSION(counter) {}
+
+  VSQL_EXTENSION_ENABLE(counter) {
+    struct counter *c = (struct counter *)calloc(1, sizeof(struct counter));
+    if (c == NULL) {
+      return 1;
+    }
+    *State = c;
+
+    return VSQLCreateFunction(
+        ConnectionHandle,
+        (SQLCHAR *)"CREATE FUNCTION next_number() RETURNS INTEGER "
+                   "LANGUAGE C NO SQL EXTERNAL",
+        SQL_NTS, next_number, c);
+  }
+
+  VSQL_EXTENSION_DISABLE(counter) {
+    free(State);
+  }
+
+Each connection has its own State, which is NULL when :c:macro:`VSQL_EXTENSION_ENABLE`
+starts. :c:macro:`VSQL_EXTENSION_DISABLE` runs one time for each :c:macro:`VSQL_EXTENSION_ENABLE`
+that ran:
+
+- It runs when the connection closes, such as with :c:func:`SQLDisconnect`. vsql does
+  not call the functions and virtual tables of the connection again. Thus, it
+  has no ConnectionHandle.
+- It also runs if the :c:macro:`VSQL_EXTENSION_ENABLE` failed, or if a different extension
+  stopped the connection. Thus, :c:macro:`VSQL_EXTENSION_ENABLE` does not free ``*State``
+  before it returns an error.
+- The extension that ran last is the first that it runs for.
+- It does not run if the program ends and does not close the connection.
+
+Different connections can run on different threads. Thus, memory that they
+share needs a lock.
 
 Build an extension into vsql
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -4742,7 +4797,7 @@ extension links against libvsql.dll. Thus, only a program that uses
 libvsql.dll can load it there, and not the vsql command.
 
 The objects of an extension stay until the connection closes. vsql does not
-know which extension added an object. You cannot disable or unload an
+know which extension added an object. A statement cannot disable or unload an
 extension, and there are no privileges on it.
 
 Extension macros
@@ -4763,6 +4818,8 @@ An extension uses these macros:
      - Puts the value of an option into a variable.
    * - :c:macro:`VSQL_EXTENSION_ENABLE`
      - Declares the C function that registers the objects of the extension on a connection.
+   * - :c:macro:`VSQL_EXTENSION_DISABLE`
+     - Declares the C function that frees the State of the extension after the connection closes.
    * - :c:macro:`VSQL_FUNCTION`
      - Declares the C function of an SQL function.
    * - :c:macro:`VSQL_CREATE_FUNCTION`
@@ -4803,13 +4860,15 @@ macro, and `Virtual table macros`_ shows each ``VSQL_COLUMN_*`` macro.
         const char *Description;
         SQLINTEGER EnabledOnConnection;
         int (*Enable)(const struct VSQLExtension *Extension,
-                      SQLINTEGER ConnectionHandle);
+                      SQLINTEGER ConnectionHandle, SQLPOINTER *State);
+        void (*Disable)(const struct VSQLExtension *Extension, SQLPOINTER State);
         struct VSQLExtension *Next;
       };
 
-   :c:struct:`VSQLExtension` is an extension, with its options and the C function of its
-   :c:macro:`VSQL_EXTENSION_ENABLE` (Enable). :c:macro:`VSQL_EXTENSION` declares it, so an extension
-   does not usually use it directly. vsql sets Next.
+   :c:struct:`VSQLExtension` is an extension, with its options and the C functions of its
+   :c:macro:`VSQL_EXTENSION_ENABLE` (Enable) and :c:macro:`VSQL_EXTENSION_DISABLE` (Disable, which can
+   be NULL). :c:macro:`VSQL_EXTENSION` declares it, so an extension does not usually use it
+   directly. vsql sets Next.
 
 .. c:function:: void VSQLRegisterExtension(struct VSQLExtension *Extension)
 
@@ -4884,8 +4943,8 @@ The options of :c:macro:`VSQL_EXTENSION_SET`.
 
    :c:macro:`VSQL_EXTENSION_ENABLE` declares the C function that registers the objects of an
    extension on a connection. After the macro, write the body of the function,
-   which has the parameter ConnectionHandle and returns an int (0 if it was
-   successful). Name is the same as in the :c:macro:`VSQL_EXTENSION` of the extension.
+   which has the parameters ConnectionHandle and State and returns an int (0 if it
+   was successful). Name is the same as in the :c:macro:`VSQL_EXTENSION` of the extension.
 
 .. c:macro:: VSQL_EXTENSION(Name)
 
@@ -4902,6 +4961,14 @@ The options of :c:macro:`VSQL_EXTENSION_SET`.
      VSQL_EXTENSION_ENABLE(greeting) {
        return 0;
      }
+
+.. c:macro:: VSQL_EXTENSION_DISABLE(Name)
+
+   :c:macro:`VSQL_EXTENSION_DISABLE` declares the C function that frees the State of an
+   extension after a connection closes. After the macro, write the body of the
+   function, which has the parameter State and returns nothing. Name is the same
+   as in the :c:macro:`VSQL_EXTENSION` of the extension, which must be before it in the same
+   file. An extension that has nothing to free does not need it.
 
 .. c:function:: void **vsql_module_agent(void)
 

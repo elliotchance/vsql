@@ -835,6 +835,7 @@ fn test_module_national() ! {
 	assert m.features == ['B112', 'F421', 'T046']
 
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NATIONAL DATE); COMMIT;') == 'syntax error: expected CHAR near DATE'
+	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NATIONAL CHAR LARGE OBJECT(6)); COMMIT;') == 'syntax error: host parameter :a: NATIONAL CHAR LARGE OBJECT must be NATIONAL CHARACTER LARGE OBJECT'
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NCHAR VARYING); COMMIT;') == 'syntax error: host parameter :a: CHARACTER VARYING must have a length'
 	assert module_error(module_header + 'PROCEDURE p (SQLSTATE, :a NCLOB); COMMIT;') == 'syntax error: host parameter :a: CHARACTER LARGE OBJECT must have a length'
 }

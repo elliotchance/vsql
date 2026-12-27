@@ -358,6 +358,9 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 			.catalog {
 				name := conn.resolve_catalog_identifier(object.name)!
 				vacuum_target(mut targets, name.catalog_name).whole = true
+				if temporary := conn.temporary_catalog(name) {
+					vacuum_target(mut targets, temporary.catalog_name).whole = true
+				}
 			}
 			.schema {
 				name := conn.resolve_schema_identifier(object.name)!
@@ -366,6 +369,14 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 				for _, table in catalog.storage.tables {
 					if table.name.schema_name == name.schema_name {
 						target.add_table(catalog.storage, table, true, true)!
+					}
+				}
+				if temporary := conn.temporary_catalog(name) {
+					mut temporary_target := vacuum_target(mut targets, temporary.catalog_name)
+					for _, table in temporary.storage.tables {
+						if table.name.schema_name == name.schema_name {
+							temporary_target.add_table(temporary.storage, table, true, true)!
+						}
 					}
 				}
 			}
@@ -377,7 +388,7 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 					object.indexes, object.large_objects)!
 			}
 			.index {
-				name := conn.resolve_schema_identifier(object.name)!
+				name := conn.resolve_index_identifier(object.name)!
 				catalog := conn.catalog_for(name)
 				index := catalog.storage.all_indexes()![name.storage_id()] or {
 					return sqlstate_42704('index', name.str())

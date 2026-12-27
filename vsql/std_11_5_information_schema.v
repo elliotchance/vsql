@@ -556,9 +556,10 @@ fn (catalog &CatalogConnection) information_schema_tables(mut conn Connection) !
 
 // tables_view_row returns a row of the TABLES view (ISO/IEC 9075-11:2006,
 // 6.50, TABLES base table). Each table is a persistent base table, except for
-// the views (that CREATE VIEW made, or of the INFORMATION_SCHEMA). There are
-// no temporary tables (F531) or typed tables (S081). Thus, the COMMIT_ACTION,
-// the self-referencing column and the structured type are NULL, and IS_TYPED
+// the views (that CREATE VIEW made, or of the INFORMATION_SCHEMA), and a table
+// of CREATE TEMPORARY TABLE, which keeps its rows after a COMMIT. There are no
+// typed tables (S081). Thus, the self-referencing column and the structured type
+// are NULL, and IS_TYPED
 // is NO (Description, 3-6 and 8).
 //
 // A base table is always insertable-into. Without Feature T111, a view is
@@ -574,7 +575,13 @@ fn tables_view_row(catalog_name string, table Table) []Value {
 		new_varchar_value(catalog_name), // TABLE_CATALOG
 		new_varchar_value(table.name.schema_name), // TABLE_SCHEMA
 		new_varchar_value(table.name.entity_name), // TABLE_NAME
-		new_varchar_value(if table.is_virtual { 'VIEW' } else { 'BASE TABLE' }), // TABLE_TYPE
+		new_varchar_value(if table.is_virtual {
+			'VIEW'
+		} else if is_temporary_catalog(catalog_name) {
+			'LOCAL TEMPORARY'
+		} else {
+			'BASE TABLE'
+		}), // TABLE_TYPE
 		new_null_value(.is_varchar), // SELF_REFERENCING_COLUMN_NAME
 		new_null_value(.is_varchar), // REFERENCE_GENERATION
 		new_null_value(.is_varchar), // USER_DEFINED_TYPE_CATALOG
@@ -582,7 +589,11 @@ fn tables_view_row(catalog_name string, table Table) []Value {
 		new_null_value(.is_varchar), // USER_DEFINED_TYPE_NAME
 		yes_or_no(!table.is_virtual || table.updatable), // IS_INSERTABLE_INTO
 		yes_or_no(false), // IS_TYPED
-		new_null_value(.is_varchar), // COMMIT_ACTION
+		if !table.is_virtual && is_temporary_catalog(catalog_name) {
+			new_varchar_value('PRESERVE')
+		} else {
+			new_null_value(.is_varchar)
+		}, // COMMIT_ACTION
 	]
 }
 

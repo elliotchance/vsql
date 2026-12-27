@@ -299,7 +299,7 @@ fn test_virtual_table_operation_str() ! {
 
 	mut texts := []string{}
 	for id, table in db.catalog().virtual_tables {
-		texts << VirtualTableOperation{id, table, db, StepStats{}}.str()
+		texts << VirtualTableOperation{id, table, none, db, StepStats{}}.str()
 	}
 	assert texts.filter(it.starts_with('VIRTUAL TABLE ') && it.contains('FOO')).len == 1
 }

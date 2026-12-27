@@ -36,6 +36,51 @@ fn (mut v VirtualTable) reset() {
 	v.column_names = v.create_table_stmt.columns().map(it.name.sub_entity_name)
 }
 
+// read calls data until the table has all of its rows.
+fn (mut v VirtualTable) read(mut conn Connection) ! {
+	v.reset()
+	v.conn = conn
+	for !v.is_done {
+		v.data(mut v)!
+	}
+}
+
+// add_temporary_rows adds the rows of the same view of the temporary objects (see
+// Connection.temporary_view). Some rows are the same in each catalog, such as the
+// rows about the INFORMATION_SCHEMA, so it does not add them again.
+fn (mut v VirtualTable) add_temporary_rows(temporary VirtualTable) {
+	mut seen := map[string]bool{}
+	for row in v.rows {
+		seen[v.row_key(row)] = true
+	}
+	for row in temporary.rows {
+		mut data := map[string]Value{}
+		for name in v.column_names {
+			value := row.data.get(name) or { continue }
+			data[name] = if !value.is_null && value.typ.typ.is_string()
+				&& is_temporary_catalog(value.string_value()) {
+				new_varchar_value(permanent_catalog_name(value.string_value()))
+			} else {
+				value
+			}
+		}
+		new := new_row(data)
+		if v.row_key(new) !in seen {
+			v.rows << new
+		}
+	}
+}
+
+// row_key is different for rows that have different values.
+fn (v &VirtualTable) row_key(row Row) string {
+	return v.column_names.map(fn [row] (name string) string {
+		value := row.data.get(name) or { return '' }
+		text := value.str()
+
+		return '${text.len}:${text}'
+	}).join(',')
+}
+
 // next_values adds a row, with a value for each column, in order. vsql casts
 // each value to the type of its column, like an INSERT (see
 // VirtualTableOperation). If the number of values is not the number of
@@ -93,6 +138,9 @@ pub fn (v VirtualTable) table() Table {
 struct VirtualTableOperation {
 	table_name string
 	table      VirtualTable
+	// temporary is the same view of the temporary objects, see
+	// Connection.temporary_view.
+	temporary ?VirtualTable
 mut:
 	conn &Connection
 	// stats are counted when the step runs, see StepStats.
@@ -117,10 +165,11 @@ fn (o VirtualTableOperation) columns() Columns {
 
 fn (mut o VirtualTableOperation) execute(_ []Row) ![]Row {
 	mut vt := o.table
-	vt.reset()
-	vt.conn = o.conn
-	for !vt.is_done {
-		vt.data(mut vt)!
+	vt.read(mut o.conn)!
+	if view := o.temporary {
+		mut temporary := view
+		temporary.read(mut o.conn)!
+		vt.add_temporary_rows(temporary)
 	}
 
 	columns := o.columns()

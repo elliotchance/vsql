@@ -199,7 +199,10 @@ fn (stmt ShowCreateStatement) execute(mut conn Connection, _ map[string]Value, e
 
 // definition is the SQL that creates the object again.
 fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
-	name := conn.resolve_schema_identifier(stmt.name)!
+	mut name := conn.resolve_schema_identifier(stmt.name)!
+	if stmt.kind !in [.sequence, .view] {
+		name = conn.temporary_table(name) or { name }
+	}
 	id := name.storage_id()
 	mut catalog := conn.catalog_for(name)
 	match stmt.kind {
@@ -237,7 +240,13 @@ fn (stmt ShowCreateStatement) definition(mut conn Connection) !string {
 			}
 			indexes.sort(a.sort_key() < b.sort_key())
 
-			return table_definition(table, indexes, stmt.parts)!
+			definition := table_definition(table, indexes, stmt.parts)!
+
+			return if name.is_temporary() && stmt.parts.has(.columns) {
+				'CREATE TEMPORARY TABLE' + definition.trim_string_left('CREATE TABLE')
+			} else {
+				definition
+			}
 		}
 	}
 }

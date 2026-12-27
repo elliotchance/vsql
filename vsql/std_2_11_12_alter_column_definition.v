@@ -102,8 +102,8 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 		// ISO/IEC 9075-2:2023, 11.16, <drop column not null clause>, General Rules, 1.b and 1.c
 		new_table.not_null_names = table.not_null_names.clone()
 		new_table.not_null_names.delete(column.name.sub_entity_name)
-		new_table.name_constraints(catalog.storage.schema_constraint_names(table.name),
-			catalog.storage.schema_index_names(table.name)!)!
+		new_table.name_constraints(conn.schema_constraint_names(table.name),
+			conn.schema_index_names(table.name)!)!
 	}
 	if new_column.typ != column.typ || new_column.not_null != column.not_null {
 		replace_table_definition(mut conn, mut catalog, table, new_table)!

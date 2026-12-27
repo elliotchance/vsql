@@ -41,6 +41,9 @@ for how the language is flagged.
      - ``CREATE TABLE AS`` without ``WITH DATA`` or ``WITH NO DATA`` (it is
        ``WITH DATA``).
 
+   * - ``V103-04``
+     - ``CREATE TEMPORARY TABLE`` (see :doc:`create-table`).
+
    * - ``V104``
      - ``DROP TABLE``.
 
@@ -236,6 +239,14 @@ vsql can skip a table that already exists. A ``CREATE TABLE`` with ``AS`` (the
    ``CREATE TABLE v AS (SELECT x FROM t) WITH DATA`` is the same in standard
    SQL. ``CREATE TABLE v AS SELECT x FROM t`` is flagged with V103-02 and
    V103-03.
+
+4. Without Feature V103-04, "``CREATE TEMPORARY TABLE``", conforming SQL language
+   shall not contain a ``<table definition>`` that contains ``TEMPORARY`` without
+   a ``<global or local>``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY TABLE basket (id INT);
 
 V104: DROP TABLE
 ----------------

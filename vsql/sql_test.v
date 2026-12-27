@@ -1449,3 +1449,46 @@ fn check_sql_test_getters(row Row, col Column, value Value) ! {
 		return error('get_bool(${name}) is not ${value.str()}')
 	}
 }
+
+// A process that stopped leaves the files with the names of its temporary
+// objects (see v103_temporary_names.v). Nothing has a lock on them, so the names
+// are not in use, and the next connection that reads them deletes the files.
+fn test_temporary_names_of_a_stopped_process() {
+	path := os.join_path(os.vtmp_dir(), 'temporary_names_${os.getpid()}.vsql')
+	names := '${path}.temporary.1.stopped'
+	mut conn := open(path) or { panic(err) }
+	defer {
+		conn.close()
+		os.rm(path) or {}
+	}
+	os.write_file(names, 'T PUBLIC PUBLIC.T') or { panic(err) }
+	os.write_file('${names}.lock', '') or { panic(err) }
+
+	conn.query('CREATE TABLE t (x INTEGER)') or { panic(err) }
+	assert !os.exists(names)
+	assert !os.exists('${names}.lock')
+
+	// The files of this connection exist only while it is open.
+	conn.query('CREATE TEMPORARY TABLE u (x INTEGER)') or { panic(err) }
+	own := os.ls(os.dir(path)) or { panic(err) }.filter(it.starts_with('${os.base(path)}.temporary.'))
+	assert own.len == 2
+
+	// The statement fails if the other connections cannot know the name.
+	new_names := os.join_path(os.dir(path), own.filter(!it.ends_with('.lock'))[0]) + '.new'
+	os.mkdir(new_names) or { panic(err) }
+	if _ := conn.query('CREATE TEMPORARY TABLE v (x INTEGER)') {
+		assert false
+	} else {
+		assert err.msg().contains('unable to write')
+	}
+	os.rmdir(new_names) or { panic(err) }
+	if _ := conn.query('SELECT * FROM v') {
+		assert false
+	}
+	conn.query('CREATE TEMPORARY TABLE v (x INTEGER)') or { panic(err) }
+	conn.close()
+	for file in own {
+		assert !os.exists(os.join_path(os.dir(path), file))
+	}
+	conn = open(path) or { panic(err) }
+}

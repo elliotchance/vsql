@@ -108,6 +108,9 @@ mut:
 // dynamic parameter (see dynamic_parameter_count).
 pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	mut c := p.c
+	if name := p.new_temporary_object() {
+		c.add_temporary_catalog(name)!
+	}
 
 	// You can cancel the outermost statement (see Connection.cancel) until it
 	// ends. A statement that a different statement runs is part of it.
@@ -150,6 +153,17 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	c.end_diagnostics(result.row_count(), none)
 
 	return result.with_waits(c.end_statement_clock(started_clock))
+}
+
+// new_temporary_object is the name of the object of a CREATE TEMPORARY.
+fn (p PreparedStmt) new_temporary_object() ?Identifier {
+	stmt := p.stmt
+	is_temporary, name := match stmt {
+		TableDefinition { stmt.is_temporary, stmt.table_name }
+		else { false, Identifier{} }
+	}
+
+	return if is_temporary { name } else { none }
 }
 
 // query_frame runs the statement in a frame of the lifetime when it can (see

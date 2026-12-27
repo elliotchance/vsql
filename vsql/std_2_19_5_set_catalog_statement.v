@@ -63,6 +63,9 @@ fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecificat
 // or a lower case name. Thus a value that is exactly the name of a catalog is
 // that catalog. If not, the value is an identifier.
 fn (conn Connection) catalog_named(value string) ?string {
+	if is_temporary_catalog(value) {
+		return none
+	}
 	if value in conn.catalogs {
 		return value
 	}

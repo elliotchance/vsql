@@ -844,6 +844,13 @@ fn (mut f Storage) recover(mut header Header) ! {
 	header.schema_version++
 }
 
+// is_schema_snapshot_old is true if a different transaction changed the schema
+// after the snapshot of a REPEATABLE READ transaction (see schema_changed).
+fn (f &Storage) is_schema_snapshot_old() bool {
+	return f.snapshot_isolation
+		&& f.header.schema_version != f.transaction_snapshot.schema_version
+}
+
 // schema_changed increases the Schema Version, so other connections load the
 // schema again. Call it when the schema changes.
 //
@@ -856,7 +863,7 @@ fn (mut f Storage) recover(mut header Header) ! {
 fn (mut f Storage) schema_changed() ! {
 	f.schema_loads++
 	if f.snapshot_isolation {
-		if f.header.schema_version != f.transaction_snapshot.schema_version {
+		if f.is_schema_snapshot_old() {
 			return sqlstate_40001('avoiding concurrent change to the schema')
 		}
 		f.transaction_snapshot.schema_version = f.header.schema_version + 1

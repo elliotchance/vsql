@@ -70,10 +70,10 @@ fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	// A view has the same names as tables.
 	//
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 4
-	if name.storage_id() in catalog.storage.tables || catalog.storage.is_view(name.storage_id())!
-		|| name.storage_id() in catalog.virtual_tables {
+	if conn.has_table(name)! {
 		return sqlstate_42p07_table(name) // duplicate table
 	}
+	conn.check_name_of_other_connections([`T`, `W`], name)!
 
 	// ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 2
 	for token in tokenize(stmt.text)! {
@@ -209,16 +209,18 @@ struct ViewScope {
 	schema                 string
 	next_value_not_allowed string
 	in_derived_table       bool
+	in_saved_definition    bool
 }
 
 // enter_view resolves the names that follow in the schema of the view called
 // name, until leave_view.
 fn (mut conn Connection) enter_view(name Identifier) ViewScope {
-	scope := ViewScope{conn.current_catalog, conn.current_schema, conn.next_value_not_allowed, conn.in_derived_table}
+	scope := ViewScope{conn.current_catalog, conn.current_schema, conn.next_value_not_allowed, conn.in_derived_table, conn.in_saved_definition}
 	conn.current_catalog = if name.catalog_name != '' { name.catalog_name } else { scope.catalog }
 	conn.current_schema = name.schema_name
 	conn.next_value_not_allowed = 'a view'
 	conn.in_derived_table = true
+	conn.in_saved_definition = true
 
 	return scope
 }
@@ -228,6 +230,7 @@ fn (mut conn Connection) leave_view(scope ViewScope) {
 	conn.current_schema = scope.schema
 	conn.next_value_not_allowed = scope.next_value_not_allowed
 	conn.in_derived_table = scope.in_derived_table
+	conn.in_saved_definition = scope.in_saved_definition
 }
 
 // view_table returns a view as a virtual table, for the INFORMATION_SCHEMA. The
@@ -278,6 +281,10 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 // find_view returns the view that a table name refers to, if it is one, and the
 // name of its catalog.
 fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
+	if _ := conn.temporary_table(identifier) {
+		return none
+	}
+
 	name := conn.resolve_schema_identifier(identifier) or { return none }
 	catalog := conn.catalogs[name.catalog_name] or { return none }
 	// A view that vsql cannot read is not found. The statement then fails when
@@ -364,7 +371,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	// the warnings and recursive_reads from that time.
 	if push {
 		same_names := name.catalog_name == conn.current_catalog
-			&& name.schema_name == conn.current_schema
+			&& name.schema_name == conn.current_schema && conn.temporary_catalog(name) == none
 		if pushed, all_pushed, pushed_factors := pushed_down_query(query, subplan, body, table, same_names,
 			params, mut conn)
 		{

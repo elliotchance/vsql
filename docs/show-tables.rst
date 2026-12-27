@@ -5,9 +5,10 @@ SHOW TABLES
 
   SHOW TABLES [ IN <schema> ] [ LIKE <pattern> ]
 
-``SHOW TABLES`` gives the ``TABLE_NAME`` of each base table of a schema. A view
-is not a base table (see :doc:`show-views`). It is a query of
-``INFORMATION_SCHEMA.TABLES`` (see :doc:`information-schema`).
+``SHOW TABLES`` gives the ``TABLE_NAME`` of each base table of a schema, also of
+the temporary tables of the connection. A view is not a base table (see
+:doc:`show-views`). It is a query of ``INFORMATION_SCHEMA.TABLES`` (see
+:doc:`information-schema`).
 
 .. list-table::
   :header-rows: 1
@@ -42,7 +43,7 @@ For example, ``SHOW TABLES IN s1 LIKE 'a%'`` is the same as this query:
    FROM information_schema.tables
    WHERE table_catalog = CURRENT_CATALOG
      AND table_schema = 'S1'
-     AND table_type = 'BASE TABLE'
+     AND table_type IN ('BASE TABLE', 'LOCAL TEMPORARY')
      AND table_name ILIKE 'a%'
    ORDER BY table_name
 

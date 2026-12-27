@@ -139,6 +139,7 @@ import arrays
 // - V103-02: CREATE TABLE AS with a query that is not in parentheses.
 // - V103-03: CREATE TABLE AS without WITH DATA or WITH NO DATA (it is WITH
 //   DATA).
+// - V103-04: CREATE TEMPORARY TABLE.
 //
 // V104: DROP TABLE.
 // - V104-01: DROP TABLE without a <drop behavior> (it is RESTRICT).
@@ -580,6 +581,7 @@ const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'
 const vsql_create_table_as_query = 'V103-02'
 const vsql_create_table_as_with_data = 'V103-03'
+const vsql_create_temporary_table = 'V103-04'
 const vsql_drop_table_behavior = 'V104-01'
 const vsql_drop_table_if_exists = 'V104-02'
 const vsql_drop_column_behavior = 'V105-01'
@@ -1865,7 +1867,8 @@ fn (mut conn Connection) flag_asterisk(table Table) {
 // ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Conformance Rules, 1.a
 // ISO/IEC 9075-2:2023, 14.15, <set clause list>, Conformance Rules, 1.a
 fn (mut conn Connection) flag_self_reference(table_name Identifier) {
-	if conn.resolve_identifier(table_name).id() in conn.flagged_tables {
+	name := conn.temporary_table(table_name) or { conn.resolve_identifier(table_name) }
+	if name.id() in conn.flagged_tables {
 		conn.flag('F781')
 	}
 }
@@ -1876,7 +1879,7 @@ fn (mut conn Connection) flag_set_clauses(table_name Identifier, set []SetClause
 	mut c := Compiler{
 		conn:    conn
 		params:  params
-		context: conn.resolve_identifier(table_name)
+		context: conn.temporary_table(table_name) or { conn.resolve_identifier(table_name) }
 	}
 	for clause in set {
 		clause.source.compile(mut c) or {}

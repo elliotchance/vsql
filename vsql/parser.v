@@ -472,6 +472,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_table {
 			return Stmt(p.table_definition()!)
 		}
+		token_temporary {
+			return Stmt(p.table_definition()!)
+		}
 		token_view, token_recursive {
 			return Stmt(p.view_definition()!)
 		}

@@ -78,9 +78,10 @@ bytes) is also a ``54000`` error.
 In-Memory Catalogs
 ------------------
 
-You can also add an in-memory database to a connection as another catalog. For
-example, use it for temporary tables next to a database file. It starts with
-its ``PUBLIC`` schema, and it is gone when the connection closes:
+You can also add an in-memory database to a connection as another catalog. It
+starts with its ``PUBLIC`` schema, and it is gone when the connection closes. For
+only some temporary tables, ``CREATE TEMPORARY TABLE`` is easier (see
+:doc:`create-table`):
 
 .. code-block:: v
 

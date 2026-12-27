@@ -34,130 +34,25 @@ fn (stmt DropSchemaStatement) execute(mut conn Connection, _ map[string]Value, e
 		return sqlstate_3f000(schema_name) // schema does not exist
 	}
 
-	// Find all dependencies. A schema can only contain tables, views,
-	// sequences, collations, character sets, translations and functions.
-	// RESTRICT checks only for these objects.
-	//
+	catalog.temporary_names.check_schema(schema_name)!
+
+	// The connection can have temporary objects in the schema. Only they can
+	// depend on the permanent objects, so they are first.
+	mut parts := []SchemaObjects{}
+	if mut temporary := conn.temporary_catalog(stmt.schema_name) {
+		if schema_name in temporary.storage.schemas {
+			parts << conn.schema_objects(mut temporary, schema_name)!
+		}
+	}
+	parts << conn.schema_objects(mut catalog, schema_name)!
+
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, Syntax Rules, 4.d, 4.g, 4.i, 4.l and 4.n
-	mut table_names := []string{}
-	for table_name, table in catalog.storage.tables {
-		if table.name.schema_name == schema_name {
-			table_names << table_name
-		}
-	}
-
-	mut sequences := []Sequence{}
-	for sequence in catalog.storage.sequences()! {
-		if sequence.name.schema_name == schema_name {
-			sequences << sequence
-		}
-	}
-
-	domains := catalog.storage.domains.values().filter(it.name.schema_name == schema_name)
-
-	mut views := []View{}
-	for _, view in catalog.storage.all_views()! {
-		if view.name.schema_name == schema_name {
-			views << view
-		}
-	}
-
-	mut collations := []CollationObject{}
-	for _, collation in catalog.storage.collations {
-		if collation.name.schema_name == schema_name {
-			collations << collation
-		}
-	}
-
-	character_sets := catalog.storage.character_sets()!.filter(it.name.schema_name == schema_name)
-	translations := catalog.storage.translations()!.filter(it.name.schema_name == schema_name)
-
-	functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
-
-	if stmt.behavior == 'RESTRICT' && (table_names.len > 0 || sequences.len > 0
-		|| domains.len > 0 || views.len > 0 || collations.len > 0 || character_sets.len > 0
-		|| translations.len > 0 || functions.len > 0) {
+	if stmt.behavior == 'RESTRICT' && parts.any(!it.is_empty()) {
 		return sqlstate_2bp01(schema_name)
 	}
-
-	if functions.len > 0 {
-		mut routines := functions.map(it.routine_id())
-		_, callers := conn.dependents(catalog, [], [], routines)!
-		routines << callers.map(it.routine_id())
-		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names)!
+	for mut objects in parts {
+		objects.drop(mut conn)!
 	}
-
-	// Each table is dropped like a DROP TABLE CASCADE, so the FOREIGN KEYs of
-	// the tables in other schemas that reference the tables are dropped. Then
-	// each sequence and the schema itself are dropped.
-	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 1.b, 12.b and 13
-	catalog.storage.drop_foreign_keys_referencing(table_names)!
-
-	// A view or function in another schema that uses a table, view or function
-	// of the schema is dropped too, like DROP VIEW CASCADE and DROP FUNCTION
-	// CASCADE.
-	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
-	mut used := table_names.clone()
-	used << views.map(it.name.storage_id())
-	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
-	for dependent in dependent_views {
-		catalog.storage.delete_view(dependent)!
-	}
-	for dependent in dependent_functions {
-		if dependent.name.schema_name != schema_name {
-			catalog.storage.delete_sql_function(dependent)!
-		}
-	}
-
-	for table_name in table_names {
-		catalog.storage.delete_table(table_name, catalog.storage.table(table_name).tid)!
-	}
-
-	for view in views {
-		catalog.storage.delete_view(view)!
-	}
-
-	for sequence in sequences {
-		catalog.storage.delete_sequence(sequence.name, sequence.tid)!
-	}
-
-	for function in functions {
-		catalog.storage.delete_sql_function(function)!
-	}
-
-	// A domain is dropped like a DROP DOMAIN CASCADE, which fails if a CAST in
-	// another schema uses it.
-	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 3
-	for domain in domains {
-		drop_domain(mut catalog, domain, 'CASCADE')!
-	}
-
-	// A collation is dropped like a DROP COLLATION CASCADE. Thus, the columns
-	// of the collation in other schemas get the default collation.
-	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 5
-	for collation in collations {
-		drop_collation(mut conn, mut catalog, collation, 'CASCADE')!
-	}
-
-	// Each translation, and then each character set, is dropped like a DROP
-	// TRANSLATION and a DROP CHARACTER SET, which fail if an object in another
-	// schema uses it.
-	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 6, 6.a and 6.b
-	for translation in translations {
-		drop_translation(mut catalog, translation)!
-	}
-	//
-	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 7, 7.a and 7.b
-	for character_set in character_sets {
-		conn.drop_character_set(mut catalog, character_set, schema_name)!
-	}
-
-	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!
 
 	return new_result_msg('DROP SCHEMA 1', elapsed_parse, t.elapsed())
 }
@@ -207,4 +102,165 @@ fn (mut p Parser) optional_drop_behavior() ?string {
 	}
 
 	return none
+}
+
+// SchemaObjects are the permanent objects of a schema, or its temporary objects,
+// which are in different catalogs (see v103_temporary_objects.v).
+struct SchemaObjects {
+	schema_name    string
+	table_names    []string
+	sequences      []Sequence
+	domains        []Domain
+	views          []View
+	collations     []CollationObject
+	character_sets []CharacterSet
+	translations   []Translation
+	functions      []SqlFunction
+mut:
+	catalog &CatalogConnection
+}
+
+fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_name string) !SchemaObjects {
+	// Find all dependencies. A schema can only contain tables, views,
+	// sequences, domains, collations, character sets, translations and functions.
+	mut table_names := []string{}
+	for table_name, table in catalog.storage.tables {
+		if table.name.schema_name == schema_name {
+			table_names << table_name
+		}
+	}
+
+	mut sequences := []Sequence{}
+	for sequence in catalog.storage.sequences()! {
+		if sequence.name.schema_name == schema_name {
+			sequences << sequence
+		}
+	}
+
+	domains := catalog.storage.domains.values().filter(it.name.schema_name == schema_name)
+
+	mut views := []View{}
+	for _, view in catalog.storage.all_views()! {
+		if view.name.schema_name == schema_name {
+			views << view
+		}
+	}
+
+	mut collations := []CollationObject{}
+	for _, collation in catalog.storage.collations {
+		if collation.name.schema_name == schema_name {
+			collations << collation
+		}
+	}
+
+	character_sets := catalog.storage.character_sets()!.filter(it.name.schema_name == schema_name)
+	translations := catalog.storage.translations()!.filter(it.name.schema_name == schema_name)
+
+	functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
+
+	return SchemaObjects{
+		schema_name:    schema_name
+		table_names:    table_names
+		sequences:      sequences
+		domains:        domains
+		views:          views
+		collations:     collations
+		character_sets: character_sets
+		translations:   translations
+		functions:      functions
+		catalog:        catalog
+	}
+}
+
+fn (o SchemaObjects) is_empty() bool {
+	return o.table_names.len == 0 && o.sequences.len == 0 && o.domains.len == 0
+		&& o.views.len == 0 && o.collations.len == 0 && o.character_sets.len == 0 && o.translations.len == 0
+		&& o.functions.len == 0
+}
+
+// drop drops the objects, and then the schema.
+fn (mut o SchemaObjects) drop(mut conn Connection) ! {
+	mut catalog := o.catalog
+	schema_name := o.schema_name
+	table_names := o.table_names
+	views := o.views
+	functions := o.functions
+	if functions.len > 0 {
+		mut routines := functions.map(it.routine_id())
+		_, callers := conn.dependents(catalog, [], [], routines)!
+		routines << callers.map(it.routine_id())
+		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names)!
+	}
+
+	// Each table is dropped like a DROP TABLE CASCADE, so the FOREIGN KEYs of
+	// the tables in other schemas that reference the tables are dropped. Then
+	// each sequence and the schema itself are dropped.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 1.b, 12.b and 13
+	catalog.storage.drop_foreign_keys_referencing(table_names)!
+
+	// A view or function in another schema that uses a table, view or function
+	// of the schema is dropped too, like DROP VIEW CASCADE and DROP FUNCTION
+	// CASCADE.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
+	mut used := table_names.clone()
+	used << views.map(it.name.storage_id())
+	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
+	for dependent in dependent_views {
+		catalog.storage.delete_view(dependent)!
+	}
+	for dependent in dependent_functions {
+		if dependent.name.schema_name != schema_name {
+			catalog.storage.delete_sql_function(dependent)!
+		}
+	}
+
+	for table_name in table_names {
+		catalog.storage.delete_table(table_name, catalog.storage.table(table_name).tid)!
+	}
+
+	for view in views {
+		catalog.storage.delete_view(view)!
+	}
+
+	for sequence in o.sequences {
+		catalog.storage.delete_sequence(sequence.name, sequence.tid)!
+	}
+
+	for function in functions {
+		catalog.storage.delete_sql_function(function)!
+	}
+
+	// A domain is dropped like a DROP DOMAIN CASCADE, which fails if a CAST in
+	// another schema uses it.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 3
+	for domain in o.domains {
+		drop_domain(mut catalog, domain, 'CASCADE')!
+	}
+
+	// A collation is dropped like a DROP COLLATION CASCADE. Thus, the columns
+	// of the collation in other schemas get the default collation.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 5
+	for collation in o.collations {
+		drop_collation(mut conn, mut catalog, collation, 'CASCADE')!
+	}
+
+	// Each translation, and then each character set, is dropped like a DROP
+	// TRANSLATION and a DROP CHARACTER SET, which fail if an object in another
+	// schema uses it.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 6, 6.a and 6.b
+	for translation in o.translations {
+		drop_translation(mut catalog, translation)!
+	}
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 7, 7.a and 7.b
+	for character_set in o.character_sets {
+		conn.drop_character_set(mut catalog, character_set, schema_name)!
+	}
+
+	catalog.storage.delete_schema(schema_name, catalog.storage.schemas[schema_name].tid)!
 }

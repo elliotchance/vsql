@@ -72,17 +72,17 @@ fn (stmt SetConstraintsModeStatement) explain(mut _ Connection, _ map[string]Val
 //
 // ISO/IEC 9075-2:2023, 17.4, <set constraints mode statement>, Syntax Rules, 1
 fn (mut conn Connection) find_constraint(name Identifier) !(&CatalogConnection, Table, ConstraintCharacteristics) {
-	resolved := conn.resolve_identifier(name)
-	mut catalog := conn.catalogs[resolved.catalog_name] or {
-		return sqlstate_42704('constraint', name.str())
-	}
-	for _, table in catalog.storage.tables {
-		if table.name.schema_name != resolved.schema_name {
-			continue
-		}
+	permanent := conn.resolve_identifier(name)
+	for resolved in [permanent, permanent.as_temporary()] {
+		mut catalog := conn.catalogs[resolved.catalog_name] or { continue }
+		for _, table in catalog.storage.tables {
+			if table.name.schema_name != resolved.schema_name {
+				continue
+			}
 
-		kind, i := table.find_constraint(resolved) or { continue }
-		return catalog, table, table.constraint_characteristics(kind, i)
+			kind, i := table.find_constraint(resolved) or { continue }
+			return catalog, table, table.constraint_characteristics(kind, i)
+		}
 	}
 
 	return sqlstate_42704('constraint', name.str())

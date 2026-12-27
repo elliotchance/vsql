@@ -100,7 +100,7 @@ const show_queries = {
 		view:           'information_schema.tables'
 		catalog_column: 'table_catalog'
 		schema_column:  'table_schema'
-		condition:      "table_type = 'BASE TABLE'"
+		condition:      "table_type IN ('BASE TABLE', 'LOCAL TEMPORARY')"
 	}
 	'VIEWS':     ShowQuery{
 		feature:        vsql_show_views

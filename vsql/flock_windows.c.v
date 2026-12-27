@@ -58,6 +58,14 @@ mut:
 	lock filelock.FileLock
 }
 
+// new_session_lock is a SessionLock that does not have the lock yet.
+fn new_session_lock(path string) SessionLock {
+	return SessionLock{
+		path: path
+		lock: filelock.new_file(path, mode: .shared)
+	}
+}
+
 fn session_lock(path string) !SessionLock {
 	// Make sure that the file exists, but do not truncate it.
 	mut file := os.open_append(path) or { return sqlstate_58030('unable to open ${path}: ${err}') }

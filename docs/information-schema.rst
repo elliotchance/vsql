@@ -89,8 +89,10 @@ of the ``INFORMATION_SCHEMA`` (which are a ``VIEW``). Rows are ordered by schema
     - The fully qualified name of the table.
 
   * - ``TABLE_TYPE``
-    - ``BASE TABLE``, or ``VIEW`` for a view and the tables of the
-      ``INFORMATION_SCHEMA``.
+    - ``BASE TABLE``, ``LOCAL TEMPORARY`` for the table of a
+      ``CREATE TEMPORARY TABLE``, or ``VIEW`` for a view and the tables of the
+      ``INFORMATION_SCHEMA``. Only the temporary tables of this connection are in
+      the table (see :ref:`catalogs-and-schemas:Temporary Objects`).
 
   * - ``IS_INSERTABLE_INTO``
     - ``YES``, or ``NO`` for a view that is not updatable (see :doc:`create-view`)
@@ -101,8 +103,11 @@ of the ``INFORMATION_SCHEMA`` (which are a ``VIEW``). Rows are ordered by schema
 
   * - ``SELF_REFERENCING_COLUMN_NAME``, ``REFERENCE_GENERATION``,
       ``USER_DEFINED_TYPE_CATALOG``, ``USER_DEFINED_TYPE_SCHEMA``,
-      ``USER_DEFINED_TYPE_NAME``, ``COMMIT_ACTION``
-    - Always ``NULL`` (typed tables and temporary tables are not supported).
+      ``USER_DEFINED_TYPE_NAME``
+    - Always ``NULL`` (typed tables are not supported).
+
+  * - ``COMMIT_ACTION``
+    - ``PRESERVE`` for a temporary table, otherwise ``NULL``.
 
 ``VIEWS``
 ---------

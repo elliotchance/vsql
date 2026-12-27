@@ -11,7 +11,7 @@ Syntax
 
 .. code-block:: text
 
-  CREATE [ OR REPLACE ] FUNCTION <function_name> ( [ <parameter_name> <type> , ... ] )
+  CREATE [ OR REPLACE ] [ TEMPORARY ] FUNCTION <function_name> ( [ <parameter_name> <type> , ... ] )
     RETURNS <type>
     [ LANGUAGE SQL ]
     [ DETERMINISTIC | NOT DETERMINISTIC ]
@@ -161,6 +161,34 @@ because the function would then call itself (``0A000``).
 You can replace only a function with ``RETURN``. A function that is written in
 another language is registered with the V API, not created by a statement.
 
+Temporary Functions
+-------------------
+
+``CREATE TEMPORARY FUNCTION`` creates a function that only this connection can
+use. vsql drops the function when the connection closes, and does not write it to
+a file.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY FUNCTION twice(x INTEGER) RETURNS INTEGER
+    CONTAINS SQL RETURN x * 2;
+  VALUES twice(4);
+  -- msg: CREATE FUNCTION 1
+  -- COL1: 8
+
+- The function is in a schema, the same as a different function. The schema cannot
+  have a permanent function with the same name (``42723``). No connection can
+  create one while the temporary function exists (see
+  :ref:`catalogs-and-schemas:Temporary Objects`).
+- The expression can call temporary functions and permanent functions.
+- Temporary views, temporary functions and temporary tables can call the
+  function. A permanent view, function or table cannot.
+- A ``DROP FUNCTION`` of a permanent function does not look for
+  temporary objects. What calls the function is then an error.
+
+``CREATE TEMPORARY FUNCTION`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V122-02`` (see :doc:`sql-flagging`).
+
 Finding a Function
 ------------------
 
@@ -168,7 +196,7 @@ vsql finds a function without a schema with the SQL path:
 
 #. A function of the SQL standard (such as ``ABS``) always comes first. To call
    a function that has the same name, put its schema before its name.
-#. Then a function of the current schema.
+#. Then a function of the current schema, which can be a temporary function.
 #. Then a routine of the ``VSQL`` schema (see :doc:`vsql-schema`).
 
 A view or a different function that calls a function depends on it. Thus, you

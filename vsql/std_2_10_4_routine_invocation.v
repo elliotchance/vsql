@@ -323,10 +323,9 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 // routine_schema returns the schema of the qualified name of a function (see
 // enter_definition_schema).
 fn (mut c Compiler) routine_schema(e RoutineInvocation) !string {
-	catalog, schema := c.enter_definition_schema()
+	scope := c.enter_definition_schema()
 	defer {
-		c.conn.current_catalog = catalog
-		c.conn.current_schema = schema
+		c.leave_definition_schema(scope)
 	}
 
 	return c.conn.resolve_schema_identifier(Identifier{
@@ -338,30 +337,43 @@ fn (mut c Compiler) routine_schema(e RoutineInvocation) !string {
 // find_function finds the function that a call uses, see
 // Connection.find_function_in and enter_definition_schema.
 fn (mut c Compiler) find_function(schema_name string, func_name string, arg_types []Type) !(Func, SqlFunction, bool) {
-	catalog, schema := c.enter_definition_schema()
+	scope := c.enter_definition_schema()
 	defer {
-		c.conn.current_catalog = catalog
-		c.conn.current_schema = schema
+		c.leave_definition_schema(scope)
 	}
 
 	return c.conn.find_function_in(schema_name, func_name, arg_types)
 }
 
+// DefinitionScope is how the connection resolved names before
+// enter_definition_schema.
+struct DefinitionScope {
+	catalog             string
+	schema              string
+	in_saved_definition bool
+}
+
 // enter_definition_schema makes the schema of the table the current schema for
-// a CHECK constraint or a generation expression. This is the same as for the
-// body of an SQL function. Thus, the name of a function without a schema does
-// not depend on the statement that writes to the table. It returns the current
-// catalog and schema, which the caller must set again.
-fn (mut c Compiler) enter_definition_schema() (string, string) {
-	catalog := c.conn.current_catalog
-	schema := c.conn.current_schema
+// a CHECK constraint or a generation expression, until leave_definition_schema.
+// This is the same as for the body of an SQL function. Thus, the name of a
+// function without a schema does not depend on the statement that writes to the
+// table. A name in a permanent table also does not find a temporary object.
+fn (mut c Compiler) enter_definition_schema() DefinitionScope {
+	scope := DefinitionScope{c.conn.current_catalog, c.conn.current_schema, c.conn.in_saved_definition}
 	if c.clause in [.check_condition, .check_constraint, .retrospective_comparand,
 		.generation_expression] {
 		c.conn.current_catalog = permanent_catalog_name(c.context.catalog_name)
 		c.conn.current_schema = c.context.schema_name
+		c.conn.in_saved_definition = !c.context.is_temporary()
 	}
 
-	return catalog, schema
+	return scope
+}
+
+fn (mut c Compiler) leave_definition_schema(scope DefinitionScope) {
+	c.conn.current_catalog = scope.catalog
+	c.conn.current_schema = scope.schema
+	c.conn.in_saved_definition = scope.in_saved_definition
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).

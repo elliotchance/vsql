@@ -166,6 +166,9 @@ for how the language is flagged.
    * - ``V122-01``
      - ``CREATE OR REPLACE FUNCTION``.
 
+   * - ``V122-02``
+     - ``CREATE TEMPORARY FUNCTION`` (see :doc:`create-function`).
+
    * - ``V123``
      - ``CREATE VIEW``.
 
@@ -639,6 +642,15 @@ also replace a function that already exists.
 
    In standard SQL, ``DROP FUNCTION add_tax RESTRICT`` and then ``CREATE
    FUNCTION`` is the same, if no view or function calls ``add_tax``.
+
+2. Without Feature V122-02, "``CREATE TEMPORARY FUNCTION``", conforming SQL
+   language shall not contain a ``<schema function>`` that contains
+   ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY FUNCTION add_tax(amount NUMERIC(10, 2))
+        RETURNS NUMERIC(10, 2) CONTAINS SQL RETURN amount * 1.1;
 
 V123: CREATE VIEW
 -----------------

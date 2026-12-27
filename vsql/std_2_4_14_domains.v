@@ -113,10 +113,9 @@ fn (c Column) uses_domain(id string) bool {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 16
 fn (mut c Compiler) domain_type(name Identifier) !Type {
-	catalog, schema := c.enter_definition_schema()
+	scope := c.enter_definition_schema()
 	defer {
-		c.conn.current_catalog = catalog
-		c.conn.current_schema = schema
+		c.leave_definition_schema(scope)
 	}
 
 	return c.conn.domain(name)!.typ

@@ -330,15 +330,22 @@ fn (mut f Storage) delete_sql_function(function SqlFunction) ! {
 	f.schema_changed()!
 }
 
+// resolve_function_identifier returns the full name of an SQL function, which can
+// be temporary.
+fn (mut conn Connection) resolve_function_identifier(name Identifier) !Identifier {
+	return conn.temporary_object(`K`, name) or { conn.resolve_schema_identifier(name)! }
+}
+
 // find_sql_function_call returns the function in the schema (the current
 // schema when schema_name is empty) that a call with the name and arguments
 // uses. It is none when the schema does not have a function with the name,
 // or when the arguments cannot be cast to its parameters (see function_cost).
 fn (mut conn Connection) find_sql_function_call(schema_name string, func_name string, arg_types []Type) !(SqlFunction, bool) {
-	name := conn.resolve_schema_identifier(Identifier{
+	called := Identifier{
 		schema_name: schema_name
 		entity_name: func_name
-	}) or { return SqlFunction{}, false }
+	}
+	name := conn.resolve_function_identifier(called) or { return SqlFunction{}, false }
 	if name.schema_name in system_schema_names {
 		return SqlFunction{}, false
 	}

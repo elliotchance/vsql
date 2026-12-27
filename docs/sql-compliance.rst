@@ -17,18 +17,18 @@ of them. Each part has its own page:
 
    * - :doc:`sql-compliance-9075-2`
      - The SQL language
-     - 143 of 163
-     - 212 of 408
+     - :features:`2 mandatory`
+     - :features:`2 optional`
 
    * - :doc:`sql-compliance-9075-3`
      - The C API
-     - 0 of 1
+     - :features:`3 mandatory`
      - None
 
    * - :doc:`sql-compliance-9075-11`
      - The tables that describe a database
-     - 13 of 15
-     - 5 of 24
+     - :features:`11 mandatory`
+     - :features:`11 optional`
 
 The counts include subfeatures, and count only the features that vsql fully
 supports (✅ on the page of the part). Part 3 is the SQL:2003 working draft

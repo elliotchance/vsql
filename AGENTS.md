@@ -154,9 +154,8 @@ request of the same type: `git log --oneline -- tests/v414_typeof.sql`, and then
       Core form does not have it.
 - [ ] `docs/sql-compliance-9075-N.rst`: ✅ only if all of the feature works, with
       the features that it implies. If not, ⭕ or ❌, with what is missing.
-- [ ] If the number of ✅ changes, count them again. Change the "supports N of the
-      M mandatory features" line (mandatory only), and the table in
-      `docs/sql-compliance.rst` (mandatory and optional).
+- [ ] Do not write the number of ✅ in the docs. The `:features:` role counts them
+      (see `docs/compliance_counts.py`).
 - [ ] The page of the statement, type or expression has the syntax, a description,
       the errors and an example.
 

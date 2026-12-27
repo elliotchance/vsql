@@ -95,12 +95,17 @@ class VLexer(GoLexer):
 # ".. vfunc:: pub fn (mut c Connection) query(stmt string) !Result", which can
 # be linked with :vconst:, :vfunc: (such as :vfunc:`Connection.query`),
 # :vtype: and :vfield: (such as :vfield:`Connection.warnings`).
+import os
 import re
+import sys
 
 from docutils import nodes
 from sphinx import addnodes
 from sphinx.roles import XRefRole
 from sphinx.util import logging
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import compliance_counts
 
 V_NAME = re.compile(
     r'\b(?:fn\s+(?:\((?P<receiver>[^)]*)\)\s*)?|struct\s+|enum\s+|type\s+'
@@ -209,7 +214,24 @@ class AliasRole(XRefRole):
         return super().run()
 
 
+def features_role(name, rawtext, text, lineno, inliner, options={}, content=[]):
+    """:features:`2 mandatory` is the number of mandatory features of Part 2 that
+    vsql supports, such as "143 of 163". It counts the rows of the page of the
+    part (see docs/compliance_counts.py)."""
+    part, _, kind = text.partition(' ')
+    if part not in compliance_counts.PARTS or kind not in compliance_counts.KINDS:
+        message = inliner.reporter.error(
+            f'"{text}" is not a part and "mandatory" or "optional"', line=lineno)
+        return [inliner.problematic(rawtext, rawtext, message)], [message]
+    # The page with the count is built again when the table changes.
+    inliner.document.settings.env.note_dependency(str(compliance_counts.page(part)))
+    supported, total = compliance_counts.count(part, kind)
+    count = f'{supported} of {total}'
+    return [nodes.strong(count, count)], []
+
+
 def setup(app):
+    app.add_role('features', features_role)
     app.add_role('alias', AliasRole(lowercase=True, innernodeclass=nodes.emphasis,
                                     warn_dangling=True))
     app.add_lexer('v', VLexer)

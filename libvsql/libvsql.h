@@ -3295,7 +3295,9 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *   }
  *
  * An extension has two blocks. VSQL_EXTENSION sets the options of the extension,
- * and VSQL_EXTENSION_ENABLE registers its objects on a connection.
+ * and VSQL_EXTENSION_ENABLE registers its objects on a connection. An extension
+ * that keeps memory for a connection also has a VSQL_EXTENSION_DISABLE, which
+ * frees it.
  *
  * Extension options
  * ~~~~~~~~~~~~~~~~~
@@ -3352,6 +3354,59 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *
  * VSQLLoadExtension also enables the extension that it loads. For that routine,
  * it is an error HY000 and the connection stays established.
+ *
+ * Keep state for a connection
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * An extension can keep memory for each connection, such as a cache.
+ * VSQL_EXTENSION_ENABLE allocates it and puts the pointer into ``*State``.
+ * VSQL_EXTENSION_DISABLE gets the same pointer, and frees it. The functions and
+ * virtual tables of the extension can all use it as their UserData::
+ *
+ *   struct counter {
+ *     SQLINTEGER calls;
+ *   };
+ *
+ *   static VSQL_FUNCTION(next_number) {
+ *     struct counter *c = (struct counter *)UserData;
+ *     VSQL_RETURN_INTEGER(++c->calls);
+ *   }
+ *
+ *   VSQL_EXTENSION(counter) {}
+ *
+ *   VSQL_EXTENSION_ENABLE(counter) {
+ *     struct counter *c = (struct counter *)calloc(1, sizeof(struct counter));
+ *     if (c == NULL) {
+ *       return 1;
+ *     }
+ *     *State = c;
+ *
+ *     return VSQLCreateFunction(
+ *         ConnectionHandle,
+ *         (SQLCHAR *)"CREATE FUNCTION next_number() RETURNS INTEGER "
+ *                    "LANGUAGE C NO SQL EXTERNAL",
+ *         SQL_NTS, next_number, c);
+ *   }
+ *
+ *   VSQL_EXTENSION_DISABLE(counter) {
+ *     free(State);
+ *   }
+ *
+ * Each connection has its own State, which is NULL when VSQL_EXTENSION_ENABLE
+ * starts. VSQL_EXTENSION_DISABLE runs one time for each VSQL_EXTENSION_ENABLE
+ * that ran:
+ *
+ * - It runs when the connection closes, such as with SQLDisconnect. vsql does
+ *   not call the functions and virtual tables of the connection again. Thus, it
+ *   has no ConnectionHandle.
+ * - It also runs if the VSQL_EXTENSION_ENABLE failed, or if a different extension
+ *   stopped the connection. Thus, VSQL_EXTENSION_ENABLE does not free ``*State``
+ *   before it returns an error.
+ * - The extension that ran last is the first that it runs for.
+ * - It does not run if the program ends and does not close the connection.
+ *
+ * Different connections can run on different threads. Thus, memory that they
+ * share needs a lock.
  *
  * Build an extension into vsql
  * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -3415,7 +3470,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * libvsql.dll can load it there, and not the vsql command.
  *
  * The objects of an extension stay until the connection closes. vsql does not
- * know which extension added an object. You cannot disable or unload an
+ * know which extension added an object. A statement cannot disable or unload an
  * extension, and there are no privileges on it.
  *
  * Extension macros
@@ -3432,6 +3487,8 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * VSQL_EXTENSION_GET         Puts the value of an option into a variable.
  * VSQL_EXTENSION_ENABLE      Declares the C function that registers the objects
  *                            of the extension on a connection.
+ * VSQL_EXTENSION_DISABLE     Declares the C function that frees the State of the
+ *                            extension after the connection closes.
  * VSQL_FUNCTION              Declares the C function of an SQL function.
  * VSQL_CREATE_FUNCTION       Registers a VSQL_FUNCTION on the connection.
  * ``VSQL_ARG_*``             Declares a variable with the value of an argument,
@@ -3457,9 +3514,10 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  */
 
 /*
- * VSQLExtension is an extension, with its options and the C function of its
- * VSQL_EXTENSION_ENABLE (Enable). VSQL_EXTENSION declares it, so an extension
- * does not usually use it directly. vsql sets Next.
+ * VSQLExtension is an extension, with its options and the C functions of its
+ * VSQL_EXTENSION_ENABLE (Enable) and VSQL_EXTENSION_DISABLE (Disable, which can
+ * be NULL). VSQL_EXTENSION declares it, so an extension does not usually use it
+ * directly. vsql sets Next.
  */
 struct VSQLExtension {
   const char *Name;
@@ -3467,7 +3525,8 @@ struct VSQLExtension {
   const char *Description;
   SQLINTEGER EnabledOnConnection;
   int (*Enable)(const struct VSQLExtension *Extension,
-                SQLINTEGER ConnectionHandle);
+                SQLINTEGER ConnectionHandle, SQLPOINTER *State);
+  void (*Disable)(const struct VSQLExtension *Extension, SQLPOINTER State);
   struct VSQLExtension *Next;
 };
 
@@ -3549,22 +3608,38 @@ SQLRETURN VSQLGetExtensionOption(
 /*
  * VSQL_EXTENSION_ENABLE declares the C function that registers the objects of an
  * extension on a connection. After the macro, write the body of the function,
- * which has the parameter ConnectionHandle and returns an int (0 if it was
- * successful). Name is the same as in the VSQL_EXTENSION of the extension.
+ * which has the parameters ConnectionHandle and State and returns an int (0 if it
+ * was successful). Name is the same as in the VSQL_EXTENSION of the extension.
  */
 #define VSQL_EXTENSION_ENABLE(Name)                                            \
   static int Name##_extension_enable(                                          \
       VSQL_MAYBE_UNUSED const struct VSQLExtension *Extension,                 \
-      VSQL_MAYBE_UNUSED SQLINTEGER ConnectionHandle)
+      VSQL_MAYBE_UNUSED SQLINTEGER ConnectionHandle,                           \
+      VSQL_MAYBE_UNUSED SQLPOINTER *State)
 
-/* VSQL_EXTENSION_DECLARE_ has the parts of VSQL_EXTENSION that are the same for
- * each compiler. */
+/* VSQL_CONSTRUCTOR_ declares a function that runs when the program loads the
+ * code. */
+#if defined(_MSC_VER)
+#define VSQL_CONSTRUCTOR_(Function)                                            \
+  static void __cdecl Function(void);                                          \
+  __pragma(section(".CRT$XCU", read))                                          \
+      __declspec(allocate(".CRT$XCU")) static void(__cdecl * Function##_)(     \
+          void) = Function;                                                    \
+  static void __cdecl Function(void)
+#else
+#define VSQL_CONSTRUCTOR_(Function)                                            \
+  static void __attribute__((constructor)) Function(void)
+#endif
+
+/* VSQL_EXTENSION_DECLARE_ declares the struct VSQLExtension and the functions
+ * that it uses. */
 #define VSQL_EXTENSION_DECLARE_(Name)                                          \
   static int Name##_extension_enable(const struct VSQLExtension *Extension,    \
-                                     SQLINTEGER ConnectionHandle);             \
+                                     SQLINTEGER ConnectionHandle,              \
+                                     SQLPOINTER *State);                       \
   static void Name##_extension_options(struct VSQLExtension *Extension);       \
   static struct VSQLExtension Name##_extension = {                             \
-      #Name, "0.0.0", "", 0, Name##_extension_enable, 0};
+      #Name, "0.0.0", "", 0, Name##_extension_enable, 0, 0};
 
 /*
  * VSQL_EXTENSION declares an extension, and registers it when the program loads
@@ -3581,29 +3656,31 @@ SQLRETURN VSQLGetExtensionOption(
  *     return 0;
  *   }
  */
-#if defined(_MSC_VER)
 #define VSQL_EXTENSION(Name)                                                   \
   VSQL_EXTENSION_DECLARE_(Name)                                                \
-  static void __cdecl Name##_extension_register(void) {                        \
-    Name##_extension_options(&Name##_extension);                               \
-    VSQLRegisterExtension(&Name##_extension);                                  \
-  }                                                                            \
-  __pragma(section(".CRT$XCU", read))                                          \
-      __declspec(allocate(".CRT$XCU")) static void(__cdecl *                   \
-                                               Name##_extension_register_)(    \
-          void) = Name##_extension_register;                                   \
-  static void Name##_extension_options(                                        \
-      VSQL_MAYBE_UNUSED struct VSQLExtension *Extension)
-#else
-#define VSQL_EXTENSION(Name)                                                   \
-  VSQL_EXTENSION_DECLARE_(Name)                                                \
-  static void __attribute__((constructor)) Name##_extension_register(void) {   \
+  VSQL_CONSTRUCTOR_(Name##_extension_register) {                               \
     Name##_extension_options(&Name##_extension);                               \
     VSQLRegisterExtension(&Name##_extension);                                  \
   }                                                                            \
   static void Name##_extension_options(                                        \
       VSQL_MAYBE_UNUSED struct VSQLExtension *Extension)
-#endif
+
+/*
+ * VSQL_EXTENSION_DISABLE declares the C function that frees the State of an
+ * extension after a connection closes. After the macro, write the body of the
+ * function, which has the parameter State and returns nothing. Name is the same
+ * as in the VSQL_EXTENSION of the extension, which must be before it in the same
+ * file. An extension that has nothing to free does not need it.
+ */
+#define VSQL_EXTENSION_DISABLE(Name)                                           \
+  static void Name##_extension_disable(const struct VSQLExtension *Extension,  \
+                                       SQLPOINTER State);                      \
+  VSQL_CONSTRUCTOR_(Name##_extension_set_disable) {                            \
+    Name##_extension.Disable = Name##_extension_disable;                       \
+  }                                                                            \
+  static void Name##_extension_disable(                                        \
+      VSQL_MAYBE_UNUSED const struct VSQLExtension *Extension,                 \
+      VSQL_MAYBE_UNUSED SQLPOINTER State)
 
 /*
  * vsql_module_agent is not part of the SQL/CLI. The C that "vsql module" makes

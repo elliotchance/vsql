@@ -171,6 +171,11 @@ The connection handle is an SQL-connection. Thus, ``VSQL_EXTENSION_ENABLE`` can
 also use the other routines of the SQL/CLI on it, such as ``SQLExecDirect`` to
 run a statement.
 
+If the extension needs memory for each connection, ``VSQL_EXTENSION_ENABLE``
+allocates it and puts the pointer into ``*State``. Then the extension also has a
+``VSQL_EXTENSION_DISABLE``, which frees ``State`` when the connection closes (see
+:ref:`libvsql.h:Keep state for a connection`).
+
 :doc:`show-extensions` shows the extensions of a connection, and if each one is
 enabled.
 

@@ -88,6 +88,7 @@ fn connect(mut dbc Dbc, h i64, server_name &char, name_length1 i16, user_name &c
 		init_extensions(h, mut conn) or {
 			db_close(mut conn)
 			dbc.conn = none
+			dbc.disable_extensions()
 			dbc.is_default = false
 			set_current_connection(dbc.env, 0)
 

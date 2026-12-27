@@ -29,8 +29,17 @@ mut:
 	version               &char = unsafe { nil }
 	description           &char = unsafe { nil }
 	enabled_on_connection SQLInteger
-	enable                fn (extension &Extension, connection SQLInteger) int = unsafe { nil }
+	enable                fn (extension &Extension, connection SQLInteger, state &voidptr) int = unsafe { nil }
+	disable               fn (extension &Extension, state voidptr) = unsafe { nil }
 	next                  &Extension
+}
+
+// EnabledExtension is an extension that ran on a connection, with the State
+// that its VSQL_EXTENSION_ENABLE set for that connection.
+struct EnabledExtension {
+	extension &Extension
+mut:
+	state voidptr
 }
 
 // The options of VSQLSetExtensionOption, which have the same names in
@@ -152,6 +161,34 @@ fn init_extensions(connection_handle i64, mut conn vsql.Connection) ! {
 	run_extensions(unsafe { cli_extensions }, connection_handle, mut conn, false, '08004')!
 }
 
+// enable_on runs the VSQL_EXTENSION_ENABLE of the extension on the connection. The
+// connection keeps the State also if the extension fails, because the extension
+// can have objects that use it (see Dbc.disable_extensions).
+fn (extension &Extension) enable_on(connection_handle i64) int {
+	mut enabled := &EnabledExtension{
+		extension: unsafe { extension }
+	}
+	if mut dbc := cli_dbcs[connection_handle] {
+		dbc.enabled_extensions << enabled
+	}
+
+	return extension.enable(extension, SQLInteger(connection_handle), &enabled.state)
+}
+
+// disable_extensions runs the VSQL_EXTENSION_DISABLE of each extension that ran
+// on the connection, one time for each VSQL_EXTENSION_ENABLE. The last one that
+// ran is the first. The connection is closed, so vsql does not call the objects
+// of the extensions again.
+fn (mut dbc Dbc) disable_extensions() {
+	enabled := dbc.enabled_extensions.reverse()
+	dbc.enabled_extensions = []
+	for e in enabled {
+		if e.extension.disable != unsafe { nil } {
+			e.extension.disable(e.extension, e.state)
+		}
+	}
+}
+
 // run_extensions adds each extension of a list to a connection, and enables it
 // if it is dynamic or enabled on each connection. The connection of the
 // extension is the one of the handle, so the extension registers its objects
@@ -164,7 +201,7 @@ fn run_extensions(first &Extension, connection_handle i64, mut conn vsql.Connect
 		enabled_on_connection := extension.enabled_on_connection != 0
 		enabled := is_dynamic || enabled_on_connection
 		if enabled {
-			rc := extension.enable(extension, SQLInteger(connection_handle))
+			rc := extension.enable_on(connection_handle)
 			if rc != 0 {
 				return cli_error(sqlstate, 'an extension failed with the result code ${rc}')
 			}
@@ -207,7 +244,7 @@ fn enable_extension(mut conn vsql.Connection, name string) ! {
 	mut extension := unsafe { cli_extensions }
 	for extension != unsafe { nil } {
 		if extension_string(extension.name, '') == name {
-			rc := extension.enable(extension, SQLInteger(handle))
+			rc := extension.enable_on(handle)
 			if rc != 0 {
 				return cli_error('38000', 'the extension ${name} failed with the result code ${rc}')
 			}
@@ -294,7 +331,8 @@ fn extension_string(s &char, default string) string {
 // for the connection, which the extensions get as their handle. The static
 // extensions run first, and then the dynamic extensions of
 // load_extensions_on_open.
-// detach_connection frees them when the connection closes.
+// detach_connection disables the extensions and frees the handles when the
+// connection closes.
 pub fn attach_connection(mut conn vsql.Connection) ! {
 	entry := enter(0, 0)
 	env_handle := new_handle()
@@ -321,7 +359,8 @@ pub fn detach_connection(mut conn vsql.Connection) ! {
 	}
 	h := cli_attached[voidptr(conn)] or { return }
 	cli_attached.delete(voidptr(conn))
-	if dbc := cli_dbcs[h] {
+	if mut dbc := cli_dbcs[h] {
+		dbc.disable_extensions()
 		cli_envs.delete(dbc.env)
 	}
 	cli_dbcs.delete(h)

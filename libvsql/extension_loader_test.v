@@ -9,8 +9,9 @@ import vsql
 
 struct LoaderExtension {
 mut:
-	calls  int
-	result int
+	calls    int
+	disabled int
+	result   int
 }
 
 @[unsafe]
@@ -19,15 +20,23 @@ fn loader_extension() &LoaderExtension {
 	return &state
 }
 
-fn loader_extension_enable(_ &Extension, connection SQLInteger) int {
+fn loader_extension_enable(_ &Extension, connection SQLInteger, extension_state &voidptr) int {
 	mut state := unsafe { loader_extension() }
 	state.calls++
+	unsafe {
+		*extension_state = voidptr(state)
+	}
 	// The handle is an SQL-connection.
 	if i64(connection) !in cli_dbcs {
 		return 99
 	}
 
 	return state.result
+}
+
+fn loader_extension_disable(_ &Extension, extension_state voidptr) {
+	mut state := unsafe { &LoaderExtension(extension_state) }
+	state.disabled++
 }
 
 // enabled_states is IS_ENABLED and IS_ENABLED_ON_CONNECTION of each extension.
@@ -46,13 +55,15 @@ fn test_connection_hooks() ! {
 	mut extension := &Extension{
 		enabled_on_connection: 1
 		enable:                loader_extension_enable
+		disable:               loader_extension_disable
 		next:                  unsafe { nil }
 	}
 	vsql_register_extension(mut extension)
 	use_connection_hooks()
 
 	// Each connection gets an SQL-connection, and the extensions run on it.
-	// close removes the SQL-connection and its SQL-environment.
+	// close removes the SQL-connection and its SQL-environment, and it disables
+	// the extensions.
 	envs := cli_envs.len
 	dbcs := cli_dbcs.len
 	mut conn := vsql.open(':memory:')!
@@ -66,7 +77,9 @@ fn test_connection_hooks() ! {
 	assert cli_envs.len == envs + 1
 	assert cli_dbcs.len == dbcs + 1
 	assert cli_attached.len == 1
+	assert state.disabled == 0
 	conn.close()
+	assert state.disabled == 1
 	assert cli_envs.len == envs
 	assert cli_dbcs.len == dbcs
 	assert cli_attached.len == 0
@@ -88,6 +101,7 @@ fn test_connection_hooks() ! {
 	assert state.calls == calls + 1
 	assert enabled_states(mut conn)! == ['YES NO']
 	conn.close()
+	assert state.disabled == state.calls
 	extension.enabled_on_connection = 1
 
 	// If an extension fails, the connection is not established.
@@ -98,6 +112,7 @@ fn test_connection_hooks() ! {
 		assert err is CLIError
 		assert err.msg() == 'an extension failed with the result code 7'
 	}
+	assert state.disabled == state.calls
 	assert cli_dbcs.len == dbcs
 	state.result = 0
 

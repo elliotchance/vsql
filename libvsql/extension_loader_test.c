@@ -8,28 +8,47 @@
 static int extension_calls = 0;
 static int extension_fail = 0;
 
+/* The number of times that vsql disabled each extension, and the extension that
+ * it disabled last. */
+static int extension_disabled[2] = {0, 0};
+static const char *extension_last_disabled = "";
+
+static void count_disabled(const struct VSQLExtension *Extension,
+                           SQLPOINTER State) {
+  (*(int *)State)++;
+  extension_last_disabled = Extension->Name;
+}
+
 static int counting_extension_enable(const struct VSQLExtension *Extension,
-                                     SQLINTEGER ConnectionHandle) {
+                                     SQLINTEGER ConnectionHandle,
+                                     SQLPOINTER *State) {
   (void)Extension;
   (void)ConnectionHandle;
   extension_calls++;
+  *State = &extension_disabled[0];
   return 0;
 }
 
 static int failing_extension_enable(const struct VSQLExtension *Extension,
-                                    SQLINTEGER ConnectionHandle) {
+                                    SQLINTEGER ConnectionHandle,
+                                    SQLPOINTER *State) {
   (void)Extension;
   (void)ConnectionHandle;
+  *State = &extension_disabled[1];
   return extension_fail;
 }
 
 /* An extension that VSQL_EXTENSION does not declare can have no version and
  * no description. */
-static struct VSQLExtension counting_extension = {
-    "counting", "1.2.3", "Counts the connections", 1, counting_extension_enable,
-    0};
+static struct VSQLExtension counting_extension = {"counting",
+                                                  "1.2.3",
+                                                  "Counts the connections",
+                                                  1,
+                                                  counting_extension_enable,
+                                                  count_disabled,
+                                                  0};
 static struct VSQLExtension failing_extension = {
-    "failing", 0, 0, 1, failing_extension_enable, 0};
+    "failing", 0, 0, 1, failing_extension_enable, count_disabled, 0};
 
 /* An extension that sets all of its options, and reads them. */
 static SQLINTEGER options_enabled = -1;
@@ -90,7 +109,8 @@ UTEST_F(env, extension_register_and_connect) {
   VSQLRegisterExtension(&counting_extension);
   VSQLRegisterExtension(&failing_extension);
 
-  /* If an extension fails, the connection is not established. */
+  /* If an extension fails, the connection is not established. vsql disables
+   * the extension that failed, and the one that ran before it. */
   extension_calls = 0;
   extension_fail = 7;
   EXPECT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)":memory:", SQL_NTS, NULL,
@@ -98,6 +118,9 @@ UTEST_F(env, extension_register_and_connect) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "08004");
   EXPECT_EQ(extension_calls, 1);
+  EXPECT_EQ(extension_disabled[0], 1);
+  EXPECT_EQ(extension_disabled[1], 1);
+  EXPECT_STREQ(extension_last_disabled, "counting");
   extension_fail = 0;
 
   /* The extensions run again for each connection that the handle makes:
@@ -106,7 +129,10 @@ UTEST_F(env, extension_register_and_connect) {
                        0, NULL, 0),
             SQL_SUCCESS);
   EXPECT_EQ(extension_calls, 2);
+  EXPECT_EQ(extension_disabled[0], 1);
   ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  EXPECT_EQ(extension_disabled[0], 2);
+  EXPECT_EQ(extension_disabled[1], 2);
   ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)":memory:", SQL_NTS, NULL,
                        0, NULL, 0),
             SQL_SUCCESS);
@@ -169,7 +195,7 @@ UTEST_F(db, extension_options) {
 /* The defaults are also there for a struct VSQLExtension that has no version
  * and no description. */
 UTEST(extension, get_and_set_option) {
-  struct VSQLExtension extension = {"plain", 0, 0, 0, 0, 0};
+  struct VSQLExtension extension = {"plain", 0, 0, 0, 0, 0, 0};
   const char *text = 0;
   SQLINTEGER number = -1;
 
@@ -231,4 +257,107 @@ UTEST_F(db, extension_enable_fails) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42883");
   EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
+}
+
+/* An extension with memory for each connection, which its functions share. */
+struct counter {
+  SQLINTEGER calls;
+};
+
+static int counter_live = 0;
+static int counter_result = 0;
+
+static VSQL_FUNCTION(next_number) {
+  VSQL_RETURN_INTEGER(++((struct counter *)UserData)->calls);
+}
+
+VSQL_EXTENSION(counter) {}
+
+VSQL_EXTENSION_ENABLE(counter) {
+  struct counter *c;
+
+  if (*State != NULL) {
+    return 1;
+  }
+  c = (struct counter *)calloc(1, sizeof(struct counter));
+  if (c == NULL) {
+    return 2;
+  }
+  counter_live++;
+  *State = c;
+  if (VSQLCreateFunction(ConnectionHandle,
+                         (SQLCHAR *)"CREATE FUNCTION next_number() RETURNS "
+                                    "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         SQL_NTS, next_number, c) != SQL_SUCCESS ||
+      VSQLCreateFunction(ConnectionHandle,
+                         (SQLCHAR *)"CREATE FUNCTION next_number2() RETURNS "
+                                    "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         SQL_NTS, next_number, c) != SQL_SUCCESS) {
+    return 3;
+  }
+
+  return counter_result;
+}
+
+VSQL_EXTENSION_DISABLE(counter) {
+  counter_live--;
+  free(State);
+}
+
+/* Each connection has its own State, and SQLDisconnect frees only that one. */
+UTEST_F(db, extension_state) {
+  SQLHDBC dbc2;
+  SQLHSTMT stmt2;
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "SET EXTENSIONS ENABLE 'counter'"),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES next_number()"), SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "1");
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES next_number2()"), SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "2");
+
+  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &dbc2),
+            SQL_SUCCESS);
+  ASSERT_EQ(connect_memory(dbc2), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, dbc2, &stmt2), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt2, "SET EXTENSIONS ENABLE 'counter'"), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(stmt2, "VALUES next_number()"), SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(stmt2, 1), "1");
+  EXPECT_EQ(counter_live, 2);
+
+  /* SQLDisconnect fails in a transaction. Then the connection stays, and so
+   * does the State. */
+  EXPECT_EQ(SQLDisconnect(dbc2), SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_DBC, dbc2, "25001");
+  EXPECT_EQ(counter_live, 2);
+  ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, dbc2, SQL_ROLLBACK), SQL_SUCCESS);
+  ASSERT_EQ(SQLDisconnect(dbc2), SQL_SUCCESS);
+  EXPECT_EQ(counter_live, 1);
+  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_DBC, dbc2), SQL_SUCCESS);
+
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES next_number()"), SQL_SUCCESS);
+  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "3");
+}
+
+/* If SET EXTENSIONS fails, vsql frees the State when the connection closes. */
+UTEST_F(env, extension_state_enable_fails) {
+  SQLHSTMT stmt;
+  int live = counter_live;
+
+  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
+            SQL_SUCCESS);
+  counter_result = 4;
+  EXPECT_EQ(run_sql(stmt, "SET EXTENSIONS ENABLE 'counter'"), SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_STMT, stmt, "38000");
+  counter_result = 0;
+  EXPECT_EQ(counter_live, live + 1);
+
+  /* The next one has a new State. */
+  EXPECT_EQ(run_sql(stmt, "SET EXTENSIONS ENABLE 'counter'"), SQL_SUCCESS);
+  EXPECT_EQ(counter_live, live + 2);
+  ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
+            SQL_SUCCESS);
+  ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  EXPECT_EQ(counter_live, live);
 }

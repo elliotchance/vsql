@@ -17,10 +17,11 @@ AMALGAMATION="$(echo "$DIR"/vsql-*-amalgamation)"
 
 make -C "$AMALGAMATION" vsql libvsql EXTENSIONS=greeting.c
 
-printf "VALUES hello();\nSELECT price FROM produce;\n" | "$AMALGAMATION/bin/vsql" cli :memory: > "$DIR/out.txt"
+printf "VALUES hello();\nSELECT price FROM produce;\nSHOW EXTENSIONS;\n" | "$AMALGAMATION/bin/vsql" cli :memory: > "$DIR/out.txt"
 cat "$DIR/out.txt"
 grep -q '^hello$' "$DIR/out.txt"
 grep -q '^ *42$' "$DIR/out.txt"
+grep -q 'greeting *| *1\.0\.0' "$DIR/out.txt"
 
 cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$AMALGAMATION" \
   libvsql/test.c libvsql/greeting_test.c -pthread \

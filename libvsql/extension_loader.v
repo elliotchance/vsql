@@ -5,10 +5,10 @@ import vsql
 // An extension is native code that adds functions and virtual tables to the
 // connections of a program (see libvsql.h). It is compiled into the program,
 // the library or the vsql command, so the program loads it when it starts. A
-// constructor in the extension registers its entry point
-// (VSQLRegisterExtension), and vsql calls the entry points
-// for each connection. Thus, the program does not call anything, and vsql does
-// not know which extension provided an object.
+// constructor in the extension sets its options (VSQLSetExtensionOption) and
+// registers it (VSQLRegisterExtension), and vsql runs it for each connection.
+// Thus, the program does not call anything, and vsql does not know which
+// extension provided an object.
 //
 // The code of an extension stays loaded until the process ends, because the
 // functions that it registered point into it. Thus, there is nothing to
@@ -16,10 +16,18 @@ import vsql
 
 // Extension has the layout of struct VSQLExtension in libvsql.h.
 struct Extension {
-	init fn (connection SQLInteger) int = unsafe { nil }
+	name &char = unsafe { nil }
 mut:
-	next &Extension
+	version     &char = unsafe { nil }
+	description &char = unsafe { nil }
+	enable      fn (extension &Extension, connection SQLInteger) int = unsafe { nil }
+	next        &Extension
 }
+
+// The options of VSQLSetExtensionOption, which have the same names in
+// libvsql.h.
+const vsql_extension_version = 1
+const vsql_extension_description = 2
 
 // cli_extensions is the first extension that registered. It has no value in
 // V, so it is zero in static memory. Thus, V does not set it when V initializes
@@ -59,19 +67,76 @@ fn vsql_register_extension(mut extension Extension) {
 	}
 }
 
-// init_extensions calls the entry point of each extension for a connection
-// that just opened. The connection of the extension is the one of the handle,
-// so the extension registers its objects with the SQL/CLI routines. It stops
-// at the first extension that fails.
-fn init_extensions(connection_handle i64) ! {
+// VSQLSetExtensionOption sets an option of an extension before it registers. As
+// with VSQLRegisterExtension, V's runtime can be missing, so it only keeps the
+// value in the static memory of the extension.
+@[export: 'VSQLSetExtensionOption']
+@[markused]
+fn vsql_set_extension_option(mut extension Extension, option SQLInteger, value voidptr) i16 {
+	unsafe {
+		if option == vsql_extension_version {
+			extension.version = &char(value)
+		} else if option == vsql_extension_description {
+			extension.description = &char(value)
+		} else {
+			return sql_error
+		}
+	}
+
+	return sql_success
+}
+
+// VSQLGetExtensionOption puts the value of an option (or its default) into the
+// variable of the extension, which is a pointer to a string.
+@[export: 'VSQLGetExtensionOption']
+@[markused]
+fn vsql_get_extension_option(extension &Extension, option SQLInteger, value voidptr) i16 {
+	unsafe {
+		if option == vsql_extension_version {
+			*(&&char(value)) = if extension.version == nil { c'0.0.0' } else { extension.version }
+		} else if option == vsql_extension_description {
+			*(&&char(value)) = if extension.description == nil {
+				c''
+			} else {
+				extension.description
+			}
+		} else {
+			return sql_error
+		}
+	}
+
+	return sql_success
+}
+
+// init_extensions runs each extension for a connection that just opened. The
+// connection of the extension is the one of the handle, so the extension
+// registers its objects with the SQL/CLI routines. It stops at the first
+// extension that fails. The connection also gets the information of the
+// extensions (see SHOW EXTENSIONS).
+fn init_extensions(connection_handle i64, mut conn vsql.Connection) ! {
 	mut extension := unsafe { cli_extensions }
 	for extension != unsafe { nil } {
-		rc := extension.init(SQLInteger(connection_handle))
+		rc := extension.enable(extension, SQLInteger(connection_handle))
 		if rc != 0 {
 			return cli_error('08004', 'an extension failed with the result code ${rc}')
 		}
+		conn.add_extension(vsql.ExtensionInfo{
+			name:        extension_string(extension.name, '')
+			version:     extension_string(extension.version, '0.0.0')
+			description: extension_string(extension.description, '')
+		})
 		extension = extension.next
 	}
+}
+
+// extension_string is a string of a struct VSQLExtension, or the default if
+// the extension does not have it.
+fn extension_string(s &char, default string) string {
+	if s == unsafe { nil } {
+		return default
+	}
+
+	return unsafe { cstring_to_vstring(s) }
 }
 
 // attach_connection runs the extensions on a connection that the program
@@ -92,7 +157,7 @@ pub fn attach_connection(mut conn vsql.Connection) ! {
 	cli_attached[voidptr(conn)] = dbc_handle
 	entry.leave()
 
-	init_extensions(dbc_handle)!
+	init_extensions(dbc_handle, mut conn)!
 }
 
 pub fn detach_connection(mut conn vsql.Connection) ! {

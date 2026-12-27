@@ -125,6 +125,9 @@ import arrays
 // - V020-09: COMMENT ON COLLATION.
 // - V020-10: COMMENT ON TRANSLATION.
 //
+// V021: SHOW EXTENSIONS.
+// - V021-01: SHOW EXTENSIONS.
+//
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
 //
@@ -500,6 +503,9 @@ import arrays
 // - V604-01: VSQL.COSTS.
 // - V604-02: VSQL.LAST_CALIBRATION.
 //
+// V605: The view of the extensions in the VSQL schema.
+// - V605-01: VSQL.EXTENSIONS.
+//
 // V606: The views of the properties of the objects in the VSQL schema.
 // - V606-01: VSQL.OBJECT_PROPERTIES.
 // - V606-02: VSQL.OBJECT_PROPERTY_TYPES.
@@ -531,6 +537,7 @@ const vsql_last_explain = 'V603-01'
 const vsql_optimizations = 'V603-02'
 const vsql_costs_view = 'V604-01'
 const vsql_last_calibration = 'V604-02'
+const vsql_extensions_view = 'V605-01'
 const vsql_object_properties = 'V606-01'
 const vsql_object_property_types = 'V606-02'
 const vsql_bool_type = 'V701-01'
@@ -567,6 +574,7 @@ const vsql_comment_on_function = 'V020-07'
 const vsql_comment_on_character_set = 'V020-08'
 const vsql_comment_on_collation = 'V020-09'
 const vsql_comment_on_translation = 'V020-10'
+const vsql_show_extensions = 'V021-01'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'

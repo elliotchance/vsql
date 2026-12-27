@@ -163,6 +163,12 @@ for how the language is flagged.
    * - ``V122-01``
      - ``CREATE OR REPLACE FUNCTION``.
 
+   * - ``V123``
+     - ``CREATE VIEW``.
+
+   * - ``V123-01``
+     - ``CREATE TEMPORARY VIEW`` (see :doc:`create-view`).
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -622,3 +628,17 @@ also replace a function that already exists.
 
    In standard SQL, ``DROP FUNCTION add_tax RESTRICT`` and then ``CREATE
    FUNCTION`` is the same, if no view or function calls ``add_tax``.
+
+V123: CREATE VIEW
+-----------------
+
+The ``CREATE VIEW`` of the standard always creates a view for all connections.
+
+**Conformance Rules**
+
+1. Without Feature V123-01, "``CREATE TEMPORARY VIEW``", conforming SQL language
+   shall not contain a ``<view definition>`` that contains ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY VIEW cheap AS SELECT name FROM products WHERE price < 5;

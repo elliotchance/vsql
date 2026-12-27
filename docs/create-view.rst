@@ -10,10 +10,10 @@ Syntax
 
 .. code-block:: text
 
-  CREATE VIEW <view_name> [ ( <column_name> , ... ) ] AS <query>
+  CREATE [ TEMPORARY ] VIEW <view_name> [ ( <column_name> , ... ) ] AS <query>
     [ WITH [ CASCADED | LOCAL ] CHECK OPTION ]
 
-  CREATE RECURSIVE VIEW <view_name> ( <column_name> , ... ) AS <query>
+  CREATE [ TEMPORARY ] RECURSIVE VIEW <view_name> ( <column_name> , ... ) AS <query>
 
 You can read a view in all of the places where you can read a table (such as
 a ``SELECT``, a join or a subquery). A view can also read a different view.
@@ -60,6 +60,33 @@ table with ``*`` and you add columns to the table, the view has only its
 initial columns.
 
 A :doc:`create-schema` can also create a view.
+
+Temporary Views
+^^^^^^^^^^^^^^^
+
+``CREATE TEMPORARY VIEW`` creates a view that only this connection can use. vsql
+drops the view when the connection closes, and does not write it to a file.
+
+.. code-block:: sql
+
+  CREATE TABLE products (name VARCHAR(20), price DECIMAL(10, 2));
+  INSERT INTO products VALUES ('Bread', 2.50), ('Cheese', 7.00);
+  CREATE TEMPORARY VIEW tmp_expensive AS SELECT name FROM products WHERE price > 5;
+
+  SELECT * FROM tmp_expensive;
+  -- NAME: Cheese
+
+- The view is in a schema, the same as a different view. The schema cannot have a
+  permanent table or view with the same name (``42P07``). No connection can create
+  one while the temporary view exists (see
+  :ref:`catalogs-and-schemas:Temporary Objects`).
+- The query can use temporary objects and permanent objects.
+- A ``DROP`` of a temporary table or view with ``CASCADE`` also drops the
+  temporary views that use it. A ``DROP`` of a permanent object does not look for
+  temporary views. The query of the view is then an error.
+
+``CREATE TEMPORARY VIEW`` is a vsql extension, not standard SQL. The SQL flagger
+flags it with ``V123-01`` (see :doc:`sql-flagging`).
 
 Updatable Views
 ^^^^^^^^^^^^^^^

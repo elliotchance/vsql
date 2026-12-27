@@ -161,6 +161,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 	stmt := p.stmt
 	is_temporary, name := match stmt {
 		TableDefinition { stmt.is_temporary, stmt.table_name }
+		ViewDefinition { stmt.is_temporary, stmt.table_name }
 		else { false, Identifier{} }
 	}
 

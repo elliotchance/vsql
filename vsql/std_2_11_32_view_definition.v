@@ -32,6 +32,9 @@ struct ViewDefinition {
 	query        QueryExpression
 	text         string
 	check_option string
+	// is_temporary is a CREATE TEMPORARY VIEW (V123-01), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 // View is a view that CREATE VIEW created.
@@ -63,8 +66,7 @@ fn (stmt ViewDefinition) execute(mut conn Connection, _ map[string]Value, elapse
 
 // create creates the view. The caller must have the write connection open.
 fn (stmt ViewDefinition) create(mut conn Connection) ! {
-	name := conn.resolve_schema_identifier(stmt.table_name)!
-	check_writable_schema(name)!
+	name := conn.new_object_name(stmt.table_name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)
 
 	// A view has the same names as tables.
@@ -216,11 +218,15 @@ struct ViewScope {
 // name, until leave_view.
 fn (mut conn Connection) enter_view(name Identifier) ViewScope {
 	scope := ViewScope{conn.current_catalog, conn.current_schema, conn.next_value_not_allowed, conn.in_derived_table, conn.in_saved_definition}
-	conn.current_catalog = if name.catalog_name != '' { name.catalog_name } else { scope.catalog }
+	conn.current_catalog = if name.catalog_name != '' {
+		permanent_catalog_name(name.catalog_name)
+	} else {
+		scope.catalog
+	}
 	conn.current_schema = name.schema_name
 	conn.next_value_not_allowed = 'a view'
 	conn.in_derived_table = true
-	conn.in_saved_definition = true
+	conn.in_saved_definition = !name.is_temporary()
 
 	return scope
 }
@@ -281,11 +287,9 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 // find_view returns the view that a table name refers to, if it is one, and the
 // name of its catalog.
 fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
-	if _ := conn.temporary_table(identifier) {
-		return none
+	name := conn.temporary_relation(identifier) or {
+		conn.resolve_schema_identifier(identifier) or { return none }
 	}
-
-	name := conn.resolve_schema_identifier(identifier) or { return none }
 	catalog := conn.catalogs[name.catalog_name] or { return none }
 	// A view that vsql cannot read is not found. The statement then fails when
 	// it reads the table of the same name.
@@ -340,7 +344,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	}
 
 	mut correlation := Correlation{
-		name:    view.name
+		name:    if name.is_temporary() { name } else { view.name }
 		columns: view.columns.map(Identifier{
 			sub_entity_name: it
 		})
@@ -363,7 +367,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	mut table := add_correlation_plan(mut &plan, correlation.name, subplan, correlation,
 		params, mut conn)!
 	if !isnil(conn.view_usage) {
-		conn.view_usage.add_correlation(table, view.name, view.columns)
+		conn.view_usage.add_correlation(table, name, view.columns)
 	}
 
 	// The query can use a key of its table for the WHERE clause, see
@@ -564,6 +568,21 @@ fn (mut p Parser) recursive_view_definition(head RecursiveViewHead, query QueryE
 // a WITH RECURSIVE (see recursive_view_definition).
 fn (mut p Parser) view_definition() !ViewDefinition {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_view)
+	}
+	definition := p.view_definition_body()!
+
+	return ViewDefinition{
+		...definition
+		is_temporary: is_temporary
+	}
+}
+
+// view_definition_body is the rest of a view_definition, after CREATE and
+// TEMPORARY.
+fn (mut p Parser) view_definition_body() !ViewDefinition {
 	recursive := p.accept(token_recursive)
 	p.expect(token_view)!
 	table_name := p.table_name()!

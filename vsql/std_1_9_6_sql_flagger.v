@@ -128,6 +128,9 @@ import arrays
 // V021: SHOW EXTENSIONS.
 // - V021-01: SHOW EXTENSIONS.
 //
+// V022: SET EXTENSIONS.
+// - V022-01: SET EXTENSIONS.
+//
 // V101: CREATE SCHEMA.
 // - V101-01: CREATE SCHEMA IF NOT EXISTS.
 //
@@ -576,6 +579,7 @@ const vsql_comment_on_character_set = 'V020-08'
 const vsql_comment_on_collation = 'V020-09'
 const vsql_comment_on_translation = 'V020-10'
 const vsql_show_extensions = 'V021-01'
+const vsql_set_extensions = 'V022-01'
 const vsql_create_schema_if_not_exists = 'V101-01'
 const vsql_drop_schema_if_exists = 'V102-01'
 const vsql_create_table_if_not_exists = 'V103-01'

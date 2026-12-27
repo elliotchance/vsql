@@ -4,7 +4,7 @@
 # (libvsql/greeting.c) compiled into them, from the amalgamation zip, as
 # docs/language-c.rst shows. Then it checks that the connections of the vsql
 # command and of a C program have the function and the virtual table of the
-# extension, without calling anything.
+# extension after SET EXTENSIONS enables it.
 
 set -e
 
@@ -17,7 +17,7 @@ AMALGAMATION="$(echo "$DIR"/vsql-*-amalgamation)"
 
 make -C "$AMALGAMATION" vsql libvsql EXTENSIONS=greeting.c
 
-printf "VALUES hello();\nSELECT price FROM produce;\nSHOW EXTENSIONS;\n" | "$AMALGAMATION/bin/vsql" cli :memory: > "$DIR/out.txt"
+printf "SET EXTENSIONS ENABLE 'greeting';\nVALUES hello();\nSELECT price FROM produce;\nSHOW EXTENSIONS;\n" | "$AMALGAMATION/bin/vsql" cli :memory: > "$DIR/out.txt"
 cat "$DIR/out.txt"
 grep -q '^hello$' "$DIR/out.txt"
 grep -q '^ *42$' "$DIR/out.txt"

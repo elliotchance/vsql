@@ -7,15 +7,17 @@ SHOW EXTENSIONS;
 -- #flags V021-01
 
 -- # An extension has a name. Its version is 0.0.0 and its description is
--- # empty, unless it gives them.
+-- # empty, unless it gives them. IS_ENABLED is if the connection has the
+-- # functions and tables of the extension now. IS_ENABLED_ON_CONNECTION is if
+-- # each connection enables it when it starts.
 /* extensions V021-01 */
-/* extension greeting 1.2.3 Says hello to each connection */
-/* extension basic */
-/* extension later 0.1.0 */
+/* extension greeting enabled_on_connection 1.2.3 Says hello to each connection */
+/* extension basic disabled */
+/* extension later enabled 0.1.0 */
 show extensions;
--- NAME: basic VERSION: 0.0.0 DESCRIPTION:
--- NAME: greeting VERSION: 1.2.3 DESCRIPTION: Says hello to each connection
--- NAME: later VERSION: 0.1.0 DESCRIPTION:
+-- NAME: basic VERSION: 0.0.0 DESCRIPTION:  IS_ENABLED: NO IS_ENABLED_ON_CONNECTION: NO
+-- NAME: greeting VERSION: 1.2.3 DESCRIPTION: Says hello to each connection IS_ENABLED: YES IS_ENABLED_ON_CONNECTION: YES
+-- NAME: later VERSION: 0.1.0 DESCRIPTION:  IS_ENABLED: YES IS_ENABLED_ON_CONNECTION: NO
 
 -- # It has no options.
 SHOW EXTENSIONS LIKE 'g%';

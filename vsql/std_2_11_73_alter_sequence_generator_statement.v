@@ -21,7 +21,9 @@ fn (stmt AlterSequenceGeneratorStatement) execute(mut conn Connection, params ma
 		conn.release_write_connection()
 	}
 
-	name := conn.resolve_schema_identifier(stmt.name)!
+	name := conn.temporary_object(`Q`, stmt.name) or {
+		conn.resolve_schema_identifier(stmt.name)!
+	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 	// ISO/IEC 9075-2:2023, 11.73, <alter sequence generator statement>, Syntax Rules, 2

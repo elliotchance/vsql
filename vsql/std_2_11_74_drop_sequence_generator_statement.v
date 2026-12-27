@@ -25,12 +25,14 @@ fn (stmt DropSequenceGeneratorStatement) execute(mut conn Connection, _ map[stri
 	}
 
 	// A sequence cannot be in a schema that does not exist.
-	name := conn.resolve_schema_identifier(stmt.sequence_name) or {
-		if stmt.if_exists && err is SQLState3F000 {
-			return new_result_msg('DROP SEQUENCE 0', elapsed_parse, t.elapsed())
-		}
+	name := conn.temporary_object(`Q`, stmt.sequence_name) or {
+		conn.resolve_schema_identifier(stmt.sequence_name) or {
+			if stmt.if_exists && err is SQLState3F000 {
+				return new_result_msg('DROP SEQUENCE 0', elapsed_parse, t.elapsed())
+			}
 
-		return err
+			return err
+		}
 	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)

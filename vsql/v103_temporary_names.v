@@ -65,6 +65,9 @@ fn (mut catalog CatalogConnection) temporary_name_lines() ![]string {
 			entity_name: index.name.entity_name
 		})
 	}
+	for sequence in catalog.storage.sequences()! {
+		lines << temporary_name_line(`Q`, sequence.name)
+	}
 	lines.sort()
 
 	return lines
@@ -175,6 +178,7 @@ fn (n &TemporaryNames) check_name(kinds []u8, name Identifier) ! {
 fn duplicate_object(kind u8, message string) IError {
 	return match kind {
 		`N` { sqlstate_42p07('index', message) }
+		`Q` { sqlstate_42p07('sequence', message) }
 		else { sqlstate_42p07('table', message) }
 	}
 }

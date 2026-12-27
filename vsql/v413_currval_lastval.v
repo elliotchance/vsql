@@ -34,7 +34,8 @@ const currval_lastval_arg_names = {
 // name before it. A name without a schema is in the current schema.
 fn func_currval(ctx FunctionContext, args []Value) !Value {
 	mut conn := unsafe { ctx.conn }
-	name := conn.resolve_catalog_identifier(new_table_identifier(args[0].string_value())!)!
+	sequence := new_table_identifier(args[0].string_value())!
+	name := conn.temporary_object(`Q`, sequence) or { conn.resolve_catalog_identifier(sequence)! }
 	mut catalog := conn.catalog_for(name)
 	catalog.storage.sequence(name)!
 

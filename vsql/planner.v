@@ -1055,115 +1055,19 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			// "t AS x (c1, c2)", like a derived table, so that its rows use the
 			// new names.
 			if from_clause.correlation.name.sub_entity_name != '' {
-				subplan, base_table := create_select_plan_without_join(body, TablePrimary{
-					body: from_clause.body
-				}, params, mut conn, allow_virtual, false, false)!
-				table = add_correlation_plan(mut &plan, from_clause.correlation.name,
-					subplan, from_clause.correlation, params, mut conn)!
-				if !isnil(conn.view_usage) {
-					conn.view_usage.add_correlation(table, base_table.name, base_table.column_names())
-				}
-
-				// vsql can find the primary key only after the columns have
-				// their new names. It then reads the table again with the
-				// lookup.
-				if filter {
-					mut covered := []bool{}
-					choice := key_operation(body, base_table, table, params, mut conn)
-					if operation := choice.read_operation() {
-						plan = Plan{}
-						table = add_correlation_plan(mut &plan, from_clause.correlation.name,
-							Plan{
-								operations: [operation]
-							}, from_clause.correlation, params, mut conn)!
-						covered = choice.covered()
-					}
-					plan.add_scan_choice(choice, from_clause.correlation.name)
-
-					add_where_plan(mut &plan, body, params, conn, {
-						table.name.id(): &Table{
-							...table
-						}
-					}, covered)!
-				}
-
-				return plan, table
+				return create_correlated_table_plan(body, from_clause, params, mut conn,
+					allow_virtual, filter)
 			}
 
-			mut table_name := conn.resolve_table_identifier(from_clause.body, allow_virtual)!
-			table_name_id := table_name.storage_id()
-			mut catalog := conn.catalogs[table_name.catalog_name] or {
-				return sqlstate_3d000(table_name.catalog_name)
-			}
-
-			if conn.collect_subquery_tables && conn.subquery_scopes.len > 0 {
-				conn.subquery_tables << table_name.id()
-			}
-			// A virtual table (see Connection.create_virtual_table) is not part
-			// of the catalog, so the view usage does not include it.
-			if !isnil(conn.view_usage) && (table_name_id in catalog.storage.tables
-				|| table_name.schema_name in system_schema_names) {
-				conn.view_usage.add_table(table_name)
-			}
-
-			if allow_virtual && table_name_id in catalog.virtual_tables {
-				// The condition above shows that the table is there.
-				virtual_table := unsafe { catalog.virtual_tables[table_name_id] }
-				plan.operations << VirtualTableOperation{table_name_id, virtual_table, conn.temporary_view(table_name), conn, StepStats{}}
-				table = virtual_table.table()
-				conn.flag_information_schema_view(table_name)
-				if conn.flagging {
-					conn.flag(...virtual_table.features)
-				}
-				if filter {
-					add_where_plan(mut &plan, body, params, conn, {
-						table.name.id(): &Table{
-							...table
-						}
-					}, [])!
-				}
-			} else if table_name_id in catalog.storage.tables {
-				table = catalog.storage.table(table_name_id)
-				conn.flag_subquery_table(table_name)
-
-				mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false, false})
-				mut covered := []bool{}
-				mut scan_instead_of_index := false
-				if filter {
-					choice := key_operation(body, table, table, params, mut conn)
-					if key := choice.read_operation() {
-						operation = key
-						covered = choice.covered()
-					} else {
-						scan_instead_of_index = choice.scan_instead_of_index
-					}
-				}
-				plan.operations << operation
-				if scan_instead_of_index {
-					plan.add_optimization(plan.operations.len - 1, optimization_scan_instead_of_index)
-				}
-
-				if filter {
-					add_where_plan(mut &plan, body, params, conn, {
-						table.name.id(): &Table{
-							...table
-						}
-					}, covered)!
-				}
-			} else {
-				return sqlstate_42p01_table(table_name)
-			}
+			table = add_table_plan(mut plan, body, from_clause.body, params, mut conn,
+				allow_virtual, filter)!
 		}
 		JsonTable {
 			table = json_table_plan(mut &plan, from_clause.body, from_clause.correlation,
 				params, mut conn)!
 
 			if filter {
-				add_where_plan(mut &plan, body, params, conn, {
-					table.name.id(): &Table{
-						...table
-					}
-				}, [])!
+				add_only_table_where_plan(mut plan, body, table, params, conn, [])!
 			}
 		}
 		TableFunction {
@@ -1171,94 +1075,214 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				params, mut conn)!
 
 			if filter {
-				add_where_plan(mut &plan, body, params, conn, {
-					table.name.id(): &Table{
-						...table
-					}
-				}, [])!
+				add_only_table_where_plan(mut plan, body, table, params, conn, [])!
 			}
 		}
 		QueryExpression {
-			mut table_name := Identifier{
-				custom_id: '\$1'
-			}
-
-			if from_clause.correlation.name.sub_entity_name != '' {
-				table_name = from_clause.correlation.name
-			}
-
-			// A derived table also cannot contain a NEXT VALUE FOR.
-			//
-			// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
-			next_value_not_allowed := conn.next_value_not_allowed
-			if next_value_not_allowed == '' {
-				conn.next_value_not_allowed = 'a derived table'
-			}
-			defer {
-				conn.next_value_not_allowed = next_value_not_allowed
-			}
-
-			in_derived_table := conn.in_derived_table
-			conn.in_derived_table = true
-			defer {
-				conn.in_derived_table = in_derived_table
-			}
-
-			mut subplan := create_query_expression_plan(from_clause.body, params, mut
-				conn, from_clause.correlation)!
-			subplan.with_result = conn.with_results[from_clause.with_query] or { unsafe { nil } }
-			table = add_correlation_plan(mut &plan, table_name, subplan, from_clause.correlation,
-				params, mut conn)!
-
-			// The query can use a key of its table for the WHERE clause, see
-			// pushed_down_query. vsql already planned the query one time, so it
-			// keeps the warnings and recursive_reads from that time. The WHERE
-			// clause cannot change the result of a WITH query that other
-			// <query name>s also read (see WithResult.single_read).
-			if push && !subplan.shares_result() {
-				if pushed, all_pushed, pushed_factors := pushed_down_query(from_clause.body, subplan,
-					body, table, true, params, mut conn)
-				{
-					warnings := conn.warnings.clone()
-					warning_count := conn.warning_count
-					recursive_reads := conn.recursive_reads
-					mut pushed_subplan := create_query_expression_plan(pushed, params, mut
-						conn, from_clause.correlation)!
-					conn.warnings = warnings
-					conn.warning_count = warning_count
-					conn.recursive_reads = recursive_reads
-					pushed_subplan.with_result = subplan.with_result
-
-					plan = Plan{
-						where_pushed:   all_pushed
-						pushed_factors: pushed_factors
-					}
-					table = add_correlation_plan(mut &plan, table_name, pushed_subplan,
-						from_clause.correlation, params, mut conn)!
-				}
-			}
-
-			// A subquery that reads a WITH query by an outer reference reads
-			// only the rows of the result that match it (Q103-06).
-			if filter && subplan.with_result != unsafe { nil }
-				&& conn.optimization_enabled(optimization_with_lookup) {
-				mut read := plan.subplans[table_name.id()] or { &Plan{} }
-				read.with_lookup = with_lookup(body, table, read.columns(), params, mut
-					conn)
-			}
-
-			if filter {
-				add_where_plan(mut &plan, body, params, conn, {
-					table.name.id(): &Table{
-						...table
-					}
-				}, [])!
-			}
+			return create_derived_table_plan(body, from_clause, from_clause.body, params, mut
+				conn, filter, push)
 		}
 		RecursiveQueryReference {
 			table = add_recursive_query_plan(mut plan, body, from_clause, from_clause.body,
 				params, mut conn, filter)!
 		}
+	}
+
+	return plan, table
+}
+
+// add_only_table_where_plan adds the operations of the WHERE clause of body to
+// plan, when table is the whole FROM clause.
+fn add_only_table_where_plan(mut plan Plan, body QuerySpecification, table Table, params map[string]Value, conn &Connection, covered []bool) ! {
+	add_where_plan(mut plan, body, params, conn, {
+		table.name.id(): &Table{
+			...table
+		}
+	}, covered)!
+}
+
+// create_correlated_table_plan returns the plan that reads a table with a
+// correlation name, such as "t AS x (c1, c2)", and the table with its new names.
+//
+// This is a separate function to keep the stack frame of
+// create_select_plan_without_join small, because it calls that function again
+// (see add_order_plan).
+fn create_correlated_table_plan(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool) !(Plan, Table) {
+	mut plan := Plan{}
+	subplan, base_table := create_select_plan_without_join(body, TablePrimary{
+		body: from_clause.body
+	}, params, mut conn, allow_virtual, false, false)!
+	mut table := add_correlation_plan(mut &plan, from_clause.correlation.name,
+		subplan, from_clause.correlation, params, mut conn)!
+	if !isnil(conn.view_usage) {
+		conn.view_usage.add_correlation(table, base_table.name, base_table.column_names())
+	}
+
+	// vsql can find the primary key only after the columns have
+	// their new names. It then reads the table again with the
+	// lookup.
+	if filter {
+		mut covered := []bool{}
+		choice := key_operation(body, base_table, table, params, mut conn)
+		if operation := choice.read_operation() {
+			plan = Plan{}
+			table = add_correlation_plan(mut &plan, from_clause.correlation.name,
+				Plan{
+					operations: [operation]
+				}, from_clause.correlation, params, mut conn)!
+			covered = choice.covered()
+		}
+		plan.add_scan_choice(choice, from_clause.correlation.name)
+
+		add_only_table_where_plan(mut plan, body, table, params, conn, covered)!
+	}
+
+	return plan, table
+}
+
+// add_table_plan adds the operations that read the table with name to plan, and
+// returns the table. It is not a view.
+//
+// This is a separate function to keep the stack frame of
+// create_select_plan_without_join small (see add_order_plan).
+fn add_table_plan(mut plan Plan, body QuerySpecification, name Identifier, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool) !Table {
+	mut table := Table{}
+	mut table_name := conn.resolve_table_identifier(name, allow_virtual)!
+	table_name_id := table_name.storage_id()
+	mut catalog := conn.catalogs[table_name.catalog_name] or {
+		return sqlstate_3d000(table_name.catalog_name)
+	}
+
+	if conn.collect_subquery_tables && conn.subquery_scopes.len > 0 {
+		conn.subquery_tables << table_name.id()
+	}
+	// A virtual table (see Connection.create_virtual_table) is not part
+	// of the catalog, so the view usage does not include it.
+	if !isnil(conn.view_usage) && (table_name_id in catalog.storage.tables
+		|| table_name.schema_name in system_schema_names) {
+		conn.view_usage.add_table(table_name)
+	}
+
+	if allow_virtual && table_name_id in catalog.virtual_tables {
+		// The condition above shows that the table is there.
+		virtual_table := unsafe { catalog.virtual_tables[table_name_id] }
+		plan.operations << VirtualTableOperation{table_name_id, virtual_table, conn.temporary_view(table_name), conn, StepStats{}}
+		table = virtual_table.table()
+		conn.flag_information_schema_view(table_name)
+		if conn.flagging {
+			conn.flag(...virtual_table.features)
+		}
+		if filter {
+			add_only_table_where_plan(mut plan, body, table, params, conn, [])!
+		}
+	} else if table_name_id in catalog.storage.tables {
+		table = catalog.storage.table(table_name_id)
+		conn.flag_subquery_table(table_name)
+
+		mut operation := PlanOperation(TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false, false})
+		mut covered := []bool{}
+		mut scan_instead_of_index := false
+		if filter {
+			choice := key_operation(body, table, table, params, mut conn)
+			if key := choice.read_operation() {
+				operation = key
+				covered = choice.covered()
+			} else {
+				scan_instead_of_index = choice.scan_instead_of_index
+			}
+		}
+		plan.operations << operation
+		if scan_instead_of_index {
+			plan.add_optimization(plan.operations.len - 1, optimization_scan_instead_of_index)
+		}
+
+		if filter {
+			add_only_table_where_plan(mut plan, body, table, params, conn, covered)!
+		}
+	} else {
+		return sqlstate_42p01_table(table_name)
+	}
+
+	return table
+}
+
+// create_derived_table_plan returns the plan that reads query as a derived
+// table (or as a WITH query), and the table of its columns.
+//
+// This is a separate function to keep the stack frame of
+// create_select_plan_without_join small (see add_order_plan).
+fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, query QueryExpression, params map[string]Value, mut conn Connection, filter bool, push bool) !(Plan, Table) {
+	mut plan := Plan{}
+	mut table_name := Identifier{
+		custom_id: '\$1'
+	}
+
+	if from_clause.correlation.name.sub_entity_name != '' {
+		table_name = from_clause.correlation.name
+	}
+
+	// A derived table also cannot contain a NEXT VALUE FOR.
+	//
+	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
+	next_value_not_allowed := conn.next_value_not_allowed
+	if next_value_not_allowed == '' {
+		conn.next_value_not_allowed = 'a derived table'
+	}
+	defer {
+		conn.next_value_not_allowed = next_value_not_allowed
+	}
+
+	in_derived_table := conn.in_derived_table
+	conn.in_derived_table = true
+	defer {
+		conn.in_derived_table = in_derived_table
+	}
+
+	mut subplan := create_query_expression_plan(query, params, mut
+		conn, from_clause.correlation)!
+	subplan.with_result = conn.with_results[from_clause.with_query] or { unsafe { nil } }
+	mut table := add_correlation_plan(mut &plan, table_name, subplan, from_clause.correlation,
+		params, mut conn)!
+
+	// The query can use a key of its table for the WHERE clause, see
+	// pushed_down_query. vsql already planned the query one time, so it
+	// keeps the warnings and recursive_reads from that time. The WHERE
+	// clause cannot change the result of a WITH query that other
+	// <query name>s also read (see WithResult.single_read).
+	if push && !subplan.shares_result() {
+		if pushed, all_pushed, pushed_factors := pushed_down_query(query, subplan,
+			body, table, true, params, mut conn)
+		{
+			warnings := conn.warnings.clone()
+			warning_count := conn.warning_count
+			recursive_reads := conn.recursive_reads
+			mut pushed_subplan := create_query_expression_plan(pushed, params, mut
+				conn, from_clause.correlation)!
+			conn.warnings = warnings
+			conn.warning_count = warning_count
+			conn.recursive_reads = recursive_reads
+			pushed_subplan.with_result = subplan.with_result
+
+			plan = Plan{
+				where_pushed:   all_pushed
+				pushed_factors: pushed_factors
+			}
+			table = add_correlation_plan(mut &plan, table_name, pushed_subplan,
+				from_clause.correlation, params, mut conn)!
+		}
+	}
+
+	// A subquery that reads a WITH query by an outer reference reads
+	// only the rows of the result that match it (Q103-06).
+	if filter && subplan.with_result != unsafe { nil }
+		&& conn.optimization_enabled(optimization_with_lookup) {
+		mut read := plan.subplans[table_name.id()] or { &Plan{} }
+		read.with_lookup = with_lookup(body, table, read.columns(), params, mut
+			conn)
+	}
+
+	if filter {
+		add_only_table_where_plan(mut plan, body, table, params, conn, [])!
 	}
 
 	return plan, table
@@ -1311,11 +1335,7 @@ fn add_recursive_query_plan(mut plan Plan, body QuerySpecification, from_clause 
 		params, mut conn)!
 
 	if filter {
-		add_where_plan(mut plan, body, params, conn, {
-			table.name.id(): &Table{
-				...table
-			}
-		}, [])!
+		add_only_table_where_plan(mut plan, body, table, params, conn, [])!
 	}
 
 	return table
@@ -1673,7 +1693,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	}
 
 	recursive_reads := conn.recursive_reads
-	mut plan, mut tables := if recursive_query != unsafe { nil } {
+	mut plan, tables := if recursive_query != unsafe { nil } {
 		create_recursive_union_plan(recursive_query, params, mut conn)!, map[string]&Table{}
 	} else {
 		create_basic_plan(stmt.body, params, mut conn, true, correlation)!
@@ -1685,6 +1705,24 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		|| conn.recursive_reads > recursive_reads) {
 		return sqlstate_42601('a query that reads a WITH RECURSIVE query in its own query cannot have FETCH FIRST')
 	}
+
+	plan.add_query_expression_operations(stmt, tables, params, mut conn)!
+	plan.with_results = with_results
+	if with_results.len > 0 {
+		plan.with_keys = with_keys
+		plan.with_conn = conn
+	}
+
+	return plan
+}
+
+// add_query_expression_operations adds the operations that come after the body of
+// stmt, such as ORDER BY and FETCH FIRST. body_tables are the tables of the body.
+//
+// This is a separate function so that its variables are not on the stack while
+// vsql plans the body (see add_order_plan).
+fn (mut plan Plan) add_query_expression_operations(stmt QueryExpression, body_tables map[string]&Table, params map[string]Value, mut conn Connection) ! {
+	mut tables := body_tables.clone()
 
 	// Only a query specification has its own tables. For all other queries,
 	// the ORDER BY can use only the columns of the result. A sort key can have
@@ -1748,21 +1786,10 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	plan.read_only_needed_columns()!
 	plan.count_rows_in_scan()!
 	use_join_drive(mut plan, mut conn)
-	plan.with_results = with_results
-	if with_results.len > 0 {
-		plan.with_keys = with_keys
-		plan.with_conn = conn
-	}
-
-	return plan
 }
 
 // limited_next_value_exprs returns the expressions of the select list that have a
 // NEXT VALUE FOR, if stmt has an OFFSET or a FETCH.
-//
-// create_query_expression_plan calls it after it plans the body. It is a
-// separate function so that its variables are not on the stack while vsql plans
-// the body (see add_order_plan).
 fn limited_next_value_exprs(stmt QueryExpression, tables map[string]&Table, params map[string]Value, mut conn Connection) ![]ValueExpression {
 	mut next_value_exprs := []ValueExpression{}
 	if stmt.body is QuerySpecification && (stmt.fetch != none || stmt.offset != none) {
@@ -1786,7 +1813,7 @@ fn limited_next_value_exprs(stmt QueryExpression, tables map[string]&Table, para
 // the expression for each column name of the result that a sort key can use.
 //
 // This is a separate function to keep the stack frame of
-// create_query_expression_plan small. A build without optimization reserves
+// add_query_expression_operations small. A build without optimization reserves
 // stack for every variable of a function. A thread on macOS has only 512 KB of
 // stack, and a query with a join needed almost all of it (#2519).
 fn add_order_plan(mut plan Plan, stmt QueryExpression, tables map[string]&Table, next_value_exprs []ValueExpression, params map[string]Value, mut conn Connection) !map[string][]ValueExpression {

@@ -453,30 +453,25 @@ fn test_server_ignore_pg_set() ! {
 	assert plain_client.query('SET LOCAL search_path TO public')!.error.starts_with('error 42601: ')
 }
 
-// rewrite_pg_syntax changes the PostgreSQL type of a cast into an SQL type, and
-// removes "pg_catalog." before a name. It also gives a type to a NULL column
+// rewrite_pg_syntax removes "pg_catalog." before a name. It also gives a type to a NULL column
 // without a type, and changes current_schema() into CURRENT_SCHEMA. It does not
 // change text in quotes or comments.
 fn test_rewrite_pg_syntax() {
 	for query, expected in {
-		'SELECT reltuples::int8 FROM pg_class':                           'SELECT reltuples::BIGINT FROM pg_class'
-		'SELECT c.x :: pg_catalog.int2, 1::int, 2::int4, 3::oid':         'SELECT c.x ::SMALLINT, 1::INTEGER, 2::INTEGER, 3::INTEGER'
-		'VALUES 1.5::float4 + 2::float8, true::bool':                     'VALUES 1.5::REAL + 2::DOUBLE PRECISION, true::BOOLEAN'
-		"VALUES 'it''s'::text, 'x'::name, (1 + (2))::numeric":            "VALUES 'it''s'::VARCHAR(255), 'x'::VARCHAR(255), (1 + (2))::NUMERIC"
-		"VALUES count(*)::regclass, 'a'::regproc, 'b'::regnamespace":     "VALUES count(*)::VARCHAR(255), 'a'::VARCHAR(255), 'b'::VARCHAR(255)"
-		"x = 'pg_catalog.trigger'::pg_catalog.regtype":                   "x = 'pg_catalog.trigger'::VARCHAR(255)"
-		'SELECT "a::b"::int8, "x""y"::int8 FROM PG_CATALOG.pg_class':     'SELECT "a::b"::BIGINT, "x""y"::BIGINT FROM pg_class'
+		'SELECT reltuples::int8 FROM pg_class':                           'SELECT reltuples::int8 FROM pg_class'
+		'SELECT c.x :: pg_catalog.int2, 1::int, 2::int4, 3::oid':         'SELECT c.x :: int2, 1::int, 2::int4, 3::oid'
+		"x = 'pg_catalog.trigger'::pg_catalog.regtype":                   "x = 'pg_catalog.trigger'::regtype"
+		'SELECT "a::b"::int8, "x""y"::int8 FROM PG_CATALOG.pg_class':     'SELECT "a::b"::int8, "x""y"::int8 FROM pg_class'
 		'SELECT pg_catalog.f(x), my_pg_catalog.t, "pg_catalog.x"':        'SELECT f(x), my_pg_catalog.t, "pg_catalog.x"'
 		"SELECT 'unterminated::int":                                      "SELECT 'unterminated::int"
 		'SELECT 1 -- pg_catalog.x::int\nFROM pg_catalog.t':               'SELECT 1 -- pg_catalog.x::int\nFROM t'
 		'SELECT 1 -- x::int':                                             'SELECT 1 -- x::int'
-		'SELECT /* pg_catalog.x::int */ 1::int8':                         'SELECT /* pg_catalog.x::int */ 1::BIGINT'
+		'SELECT /* pg_catalog.x::int */ 1::int8':                         'SELECT /* pg_catalog.x::int */ 1::int8'
 		'SELECT /* x::int':                                               'SELECT /* x::int'
 		'SELECT NULL AS a, 1, null as b UNION SELECT 1,NULL\tAS c':       'SELECT CAST(NULL AS BIGINT) AS a, 1, CAST(NULL AS BIGINT) as b UNION SELECT 1,CAST(NULL AS BIGINT)\tAS c'
 		'SELECT x IS NULL AS a, NULLS AS b, NULL ASC, NULL AS':           'SELECT x IS NULL AS a, NULLS AS b, NULL ASC, CAST(NULL AS BIGINT) AS'
 		'NULL AS a, NULL':                                                'NULL AS a, NULL'
 		'XSELECT NULL AS a':                                              'XSELECT NULL AS a'
-		'::int':                                                          '::INTEGER'
 		'SELECT current_schema(), my_current_schema(), CURRENT_SCHEMA()': 'SELECT CURRENT_SCHEMA, my_current_schema(), CURRENT_SCHEMA'
 		'current_schema()':                                               'CURRENT_SCHEMA'
 	} {
@@ -487,7 +482,9 @@ fn test_rewrite_pg_syntax() {
 // With rewrite_pg_syntax, the server changes a query before it runs it.
 fn test_server_rewrite_pg_syntax() ! {
 	connect := fn (database string) !&Connection {
-		return open(':memory:')
+		mut conn := open(':memory:')!
+		add_pg_extension(mut conn)!
+		return conn
 	}
 	mut server := start_sql_test_server_with(ServerOptions{
 		rewrite_pg_syntax: true
@@ -507,7 +504,8 @@ fn test_server_rewrite_pg_syntax() ! {
 		'X: 1',
 	]
 
-	// Without the option, it is an error.
+	// Without the option, it is an error. The types are in the extension, so they
+	// do not need the option.
 	mut plain := start_sql_test_server_with(ServerOptions{
 		connect: connect
 	})!
@@ -518,7 +516,8 @@ fn test_server_rewrite_pg_syntax() ! {
 	defer {
 		plain_client.close()
 	}
-	assert plain_client.query('VALUES 1::int8')!.error != ''
+	assert plain_client.query('VALUES 1::pg_catalog.int8')!.error != ''
+	assert plain_client.query('VALUES 1::int8')!.rows == ['COL1: 1']
 }
 
 // With lower_case_names, the server sends a column name without lower case
@@ -555,14 +554,19 @@ fn test_pg_objects_only_for_server() ! {
 		assert err is SQLState42P01
 	}
 	if _ := db.query('VALUES version()') {
-		assert false, 'version() is registered'
+		assert false, 'version() exists'
 	} else {
 		assert err is SQLState42883
 	}
 
 	mut server := start_sql_test_server_with(ServerOptions{
 		connect: fn (database string) !&Connection {
-			return open(':memory:')
+			mut conn := open(':memory:')!
+			// The functions are in the extension pg.
+			if database == 'db' {
+				add_pg_extension(mut conn)!
+			}
+			return conn
 		}
 	})!
 	defer {
@@ -574,6 +578,15 @@ fn test_pg_objects_only_for_server() ! {
 	}
 	assert client.query('SELECT COUNT(*) FROM pg_class')!.rows.len == 1
 	assert client.query('VALUES version()')!.rows.len == 1
+	assert client.query('VALUES current_database()')!.rows == ['COL1: db']
+
+	// Without the extension, a client has only the tables.
+	mut without := new_pg_test_client(server.port()!, 'other')!
+	defer {
+		without.close()
+	}
+	assert without.query('SELECT datname FROM pg_database')!.rows == ['DATNAME: other']
+	assert without.query('VALUES version()')!.error == 'error 42883: function does not exist: VERSION()'
 }
 
 // start_extended_query_test starts a server for a test of the extended query

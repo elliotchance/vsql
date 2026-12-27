@@ -348,13 +348,12 @@ fn most_specific_type(t1 Type, t2 Type) !Type {
 }
 
 // new_type is the type with a name that is known to exist, such as from the
-// parser. See type_from_name.
+// parser.
 fn new_type(name string, size int, scale i16) Type {
 	return type_from_name(name, size, scale) or { panic(err) }
 }
 
-// type_from_name returns an error if there is no type with the name, such as
-// for a prototype of a PostgreSQL function (see register_flagged_function).
+// type_from_name returns an error if there is no type with the name.
 fn type_from_name(name string, size int, scale i16) !Type {
 	// The size may appear in the middle of the name, such as
 	// "TIME(6) WITH TIME ZONE".

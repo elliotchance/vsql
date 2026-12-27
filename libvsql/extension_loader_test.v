@@ -12,6 +12,8 @@ mut:
 	calls    int
 	disabled int
 	result   int
+	// sql is what the extension executes.
+	sql []string
 }
 
 @[unsafe]
@@ -27,8 +29,10 @@ fn loader_extension_enable(_ &Extension, connection SQLInteger, extension_state 
 		*extension_state = voidptr(state)
 	}
 	// The handle is an SQL-connection.
-	if i64(connection) !in cli_dbcs {
-		return 99
+	dbc := cli_dbcs[i64(connection)] or { return 99 }
+	mut conn := dbc.conn or { return 99 }
+	for sql in state.sql {
+		conn.query(sql) or { return 98 }
 	}
 
 	return state.result
@@ -130,4 +134,51 @@ fn test_connection_hooks() ! {
 	assert state.calls == calls_before + 1
 	assert cli_dbcs.len == dbcs
 	cli_extension_paths.clear()
+}
+
+// An SQL-transaction that an extension starts ends with the extension: with a
+// commit, or with a rollback if the extension fails. An SQL-transaction that was
+// active before continues.
+fn test_extension_transaction() ! {
+	mut state := unsafe { loader_extension() }
+	mut extension := unsafe { cli_extensions }
+	extension.enabled_on_connection = 0
+	state.sql = ['START TRANSACTION', 'CREATE TABLE t (x INTEGER)']
+
+	mut conn := vsql.open(':memory:')!
+	conn.query("SET EXTENSIONS ENABLE ''")!
+	assert !conn.in_transaction()
+	conn.query('SELECT * FROM t')!
+	conn.close()
+
+	state.result = 7
+	conn = vsql.open(':memory:')!
+	if _ := conn.query("SET EXTENSIONS ENABLE ''") {
+		assert false
+	} else {
+		assert err.msg() == 'the extension  failed with the result code 7'
+	}
+	assert !conn.in_transaction()
+	if _ := conn.query('SELECT * FROM t') {
+		assert false
+	} else {
+		assert err is vsql.SQLState42P01
+	}
+	conn.close()
+
+	state.result = 0
+	state.sql = ['CREATE TABLE t (x INTEGER)']
+	conn = vsql.open(':memory:')!
+	conn.query('START TRANSACTION')!
+	conn.query("SET EXTENSIONS ENABLE ''")!
+	assert conn.in_transaction()
+	conn.query('ROLLBACK')!
+	if _ := conn.query('SELECT * FROM t') {
+		assert false
+	} else {
+		assert err is vsql.SQLState42P01
+	}
+	conn.close()
+	state.sql = []
+	extension.enabled_on_connection = 1
 }

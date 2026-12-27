@@ -1,5 +1,6 @@
-// pg.v has the PostgreSQL protocol, and the functions and tables that
-// PostgreSQL clients use when they connect.
+// pg.v has the PostgreSQL protocol, and the tables that PostgreSQL clients use
+// when they connect. The functions that they use are in an extension (see
+// register_pg_functions).
 
 module vsql
 
@@ -562,27 +563,42 @@ fn (mut c PGConn) close() ! {
 	c.conn.close() or { return error('cannot close connection: ${err}') }
 }
 
-// register_pg_functions registers the functions that PostgreSQL clients use,
-// if the connection does not have them already (such as from
-// ServerOptions.connect). Only the clients of the server (and the SQL tests
-// with the "postgresql" directive) get them, through
-// Connection.register_postgresql. The flagger reports each one as a
-// PostgreSQL function (see pg_functions).
-fn register_pg_functions(mut db Connection, database string) ! {
-	// current_database() is the database that the client connected with.
+// pg_extension_name is the extension with the functions of PostgreSQL (see
+// libvsql/pg.c).
+const pg_extension_name = 'pg'
+
+// register_pg_functions registers the functions that PostgreSQL clients use.
+// Almost all of them are in the extension pg, which the vsql command has. A
+// program that embeds the server has the extension only if it compiles it in
+// (see docs/server.rst). Without the extension, a client has none of the
+// functions.
+//
+// current_database() is not in the extension, because the extension does not
+// know the name that the client connected with. ServerOptions.connect can give
+// a connection that already has it.
+fn register_pg_functions(mut conn Connection, database string) ! {
+	if !conn.extensions.any(it.name == pg_extension_name) {
+		return
+	}
+
 	datname := pg_database_name(database)
-	mut functions := pg_functions.clone()
-	functions['current_database() varchar'] = PGFunction{fn [datname] (_ FunctionContext, _ []Value) !Value {
-		return new_varchar_value(datname)
-	}, vsql_pg_current_database}
-	for prototype, func in functions {
-		features := [func.feature]
-		db.register_flagged_function(prototype, func.func, features) or {
-			if err !is SQLState42723 {
-				return err
-			}
+	first := conn.funcs.len
+	conn.create_function('CREATE FUNCTION current_database() RETURNS VARCHAR LANGUAGE C NO SQL DETERMINISTIC EXTERNAL',
+		fn [datname] (_ FunctionContext, _ []Value) !Value {
+			return new_varchar_value(datname)
+		}) or {
+		if err !is SQLState42723 {
+			return err
 		}
 	}
+	for i in first .. conn.funcs.len {
+		// CREATE FUNCTION cannot set the features of a function.
+		conn.funcs[i] = Func{
+			...conn.funcs[i]
+			features: [vsql_pg_current_database]
+		}
+	}
+	conn.enable_extension(pg_extension_name)!
 }
 
 // pg_database_name is the name of the only database (see pg_database). It is
@@ -592,86 +608,9 @@ fn pg_database_name(database string) string {
 	return if database == '' { 'vsql' } else { database }
 }
 
-struct PGFunction {
-	func    fn (FunctionContext, []Value) !Value @[required]
-	feature string
-}
-
-// pg_functions are the PostgreSQL functions, by prototype. The values that
-// they return are fixed:
-//
-// - The only user (see pg_get_userbyid) owns all of the objects.
-// - There are no comments (NULL).
-// - The sizes and statistics are not known (NULL).
-// - pg_proc is empty, so there are no arguments to describe.
-// - A definition (such as of an index or constraint) is empty.
-const pg_functions = {
-	'version() varchar':                                                             PGFunction{pg_version, vsql_pg_version}
-	'current_setting(setting_name varchar) varchar':                                 PGFunction{pg_current_setting, vsql_pg_current_setting}
-	'pg_get_userbyid(role_oid integer) varchar':                                     PGFunction{pg_get_userbyid, vsql_pg_get_userbyid}
-	'obj_description(object integer, catalog_name varchar) varchar':                 PGFunction{pg_obj_description, vsql_pg_obj_description}
-	'pg_total_relation_size(relation integer) bigint':                               PGFunction{pg_size, vsql_pg_total_relation_size}
-	'pg_table_size(relation integer) bigint':                                        PGFunction{pg_size, vsql_pg_table_size}
-	'pg_indexes_size(relation integer) bigint':                                      PGFunction{pg_size, vsql_pg_indexes_size}
-	'pg_get_function_identity_arguments(func_oid integer) varchar':                  PGFunction{pg_get_function_identity_arguments, vsql_pg_get_function_identity_arguments}
-	'pg_database_size(database_oid integer) bigint':                                 PGFunction{pg_size, vsql_pg_database_size}
-	'format_type(type_oid integer, typemod integer) varchar':                        PGFunction{pg_format_type_func, vsql_pg_format_type}
-	'pg_get_expr(expr varchar, relation integer) varchar':                           PGFunction{pg_get_expr, vsql_pg_get_expr}
-	'pg_get_expr(expr varchar, relation integer, pretty boolean) varchar':           PGFunction{pg_get_expr, vsql_pg_get_expr}
-	'pg_tablespace_location(tablespace_oid integer) varchar':                        PGFunction{pg_empty_string, vsql_pg_tablespace_location}
-	'pg_encoding_to_char(encoding integer) varchar':                                 PGFunction{pg_encoding_to_char, vsql_pg_encoding_to_char}
-	'pg_relation_size(relation integer) bigint':                                     PGFunction{pg_size, vsql_pg_relation_size}
-	'pg_stat_get_numscans(relation integer) bigint':                                 PGFunction{pg_size, vsql_pg_stat_get_numscans}
-	'pg_get_indexdef(index_oid integer, column_no integer, pretty boolean) varchar': PGFunction{pg_empty_string, vsql_pg_get_indexdef}
-	'pg_get_constraintdef(constraint_oid integer) varchar':                          PGFunction{pg_empty_string, vsql_pg_get_constraintdef}
-	'pg_get_constraintdef(constraint_oid integer, pretty boolean) varchar':          PGFunction{pg_empty_string, vsql_pg_get_constraintdef}
-	'pg_get_ruledef(rule_oid integer) varchar':                                      PGFunction{pg_empty_string, vsql_pg_get_ruledef}
-	'shobj_description(object integer, catalog_name varchar) varchar':               PGFunction{pg_obj_description, vsql_shobj_description}
-}
-
-fn pg_format_type_func(_ FunctionContext, args []Value) !Value {
-	if args[0].is_null {
-		return new_null_value(.is_varchar)
-	}
-	typmod := if args[1].is_null { -1 } else { int(args[1].as_int()) }
-
-	return new_varchar_value(pg_format_type(int(args[0].as_int()), typmod))
-}
-
-// pg_get_expr returns the expression (see pg_attrdef) with no change.
-fn pg_get_expr(_ FunctionContext, args []Value) !Value {
-	return args[0]
-}
-
-fn pg_obj_description(_ FunctionContext, _ []Value) !Value {
-	return new_null_value(.is_varchar)
-}
-
-fn pg_size(_ FunctionContext, _ []Value) !Value {
-	return new_null_value(.is_bigint)
-}
-
-fn pg_get_userbyid(_ FunctionContext, _ []Value) !Value {
-	return new_varchar_value('vsql')
-}
-
-fn pg_get_function_identity_arguments(_ FunctionContext, _ []Value) !Value {
-	return new_varchar_value('')
-}
-
-fn pg_version(_ FunctionContext, _ []Value) !Value {
-	return new_varchar_value('PostgreSQL 9.3.10 on x86_64-unknown-linux-gnu, compiled by gcc (Ubuntu 4.8.2-19ubuntu1) 4.8.2, 64-bit')
-}
-
-// pg_current_setting returns server_version_num (90310, see pg_parameters)
-// for all of the settings.
-fn pg_current_setting(_ FunctionContext, _ []Value) !Value {
-	return new_varchar_value('90310')
-}
-
 // register_pg_virtual_tables registers the tables that PostgreSQL clients
 // read, if the connection does not have a table with the same name already.
-// Like register_pg_functions, only PostgreSQL clients get them. The flagger
+// Only PostgreSQL clients get them. The flagger
 // reports each table (see pg_table_features).
 fn register_pg_virtual_tables(mut db Connection, database string) ! {
 	datname := pg_database_name(database)
@@ -982,10 +921,11 @@ fn pg_typmod(t Type) int {
 	}
 }
 
-// pg_format_type is format_type(): the SQL name of a type of pg_type, with the
-// type modifier.
-fn pg_format_type(oid int, typmod int) string {
-	name := match oid {
+// pg_oid_type_name is the SQL name of a type of pg_type, or "???" for a type that
+// does not exist. It is the same as format_type() with no type modifier (see
+// libvsql/pg.c).
+fn pg_oid_type_name(oid int) string {
+	return match oid {
 		16 { 'boolean' }
 		20 { 'bigint' }
 		21 { 'smallint' }
@@ -1003,20 +943,6 @@ fn pg_format_type(oid int, typmod int) string {
 		1700 { 'numeric' }
 		else { '???' }
 	}
-	if oid in [1083, 1114, 1184, 1266] && typmod >= 0 {
-		// The precision goes before "with time zone" or "without time zone",
-		// and it is not plus 4.
-		words := name.split_nth(' ', 2)
-		return '${words[0]}(${typmod}) ${words[1]}'
-	}
-	if typmod < 4 {
-		return name
-	}
-	if oid == 1700 {
-		return '${name}(${(typmod - 4) >> 16},${(typmod - 4) & 0xffff})'
-	}
-
-	return '${name}(${typmod - 4})'
 }
 
 // pg_table_features are the features of the tables of
@@ -1109,12 +1035,4 @@ fn pg_oids(c &CatalogConnection, mut conn Connection) !(map[string]int, map[stri
 
 fn pg_empty_table(mut t VirtualTable) ! {
 	t.done()
-}
-
-fn pg_empty_string(_ FunctionContext, _ []Value) !Value {
-	return new_varchar_value('')
-}
-
-fn pg_encoding_to_char(_ FunctionContext, _ []Value) !Value {
-	return new_varchar_value('UTF8')
 }

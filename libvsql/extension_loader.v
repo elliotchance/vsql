@@ -201,7 +201,7 @@ fn run_extensions(first &Extension, connection_handle i64, mut conn vsql.Connect
 		enabled_on_connection := extension.enabled_on_connection != 0
 		enabled := is_dynamic || enabled_on_connection
 		if enabled {
-			rc := extension.enable_on(connection_handle)
+			rc := run_extension(extension, connection_handle, mut conn)!
 			if rc != 0 {
 				return cli_error(sqlstate, 'an extension failed with the result code ${rc}')
 			}
@@ -217,6 +217,21 @@ fn run_extensions(first &Extension, connection_handle i64, mut conn vsql.Connect
 		})
 		extension = extension.next
 	}
+}
+
+// run_extension runs the VSQL_EXTENSION_ENABLE of an extension, and returns its
+// result. The first SQL-statement that the extension executes can start an
+// SQL-transaction (see execute_statement). The program did not start it, so it
+// ends here: with a commit, or with a rollback if the extension failed. An
+// SQL-transaction that was already active continues.
+fn run_extension(extension &Extension, connection_handle i64, mut conn vsql.Connection) !int {
+	was_active := conn.in_transaction()
+	rc := extension.enable_on(connection_handle)
+	if !was_active && conn.in_transaction() {
+		db_query(mut conn, if rc == 0 { 'COMMIT' } else { 'ROLLBACK' })!
+	}
+
+	return rc
 }
 
 // enable_extension enables the extension with the name on a connection that is
@@ -244,7 +259,7 @@ fn enable_extension(mut conn vsql.Connection, name string) ! {
 	mut extension := unsafe { cli_extensions }
 	for extension != unsafe { nil } {
 		if extension_string(extension.name, '') == name {
-			rc := extension.enable_on(handle)
+			rc := run_extension(extension, handle, mut conn)!
 			if rc != 0 {
 				return cli_error('38000', 'the extension ${name} failed with the result code ${rc}')
 			}

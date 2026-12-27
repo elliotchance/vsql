@@ -73,7 +73,7 @@ SOURCES = $(filter-out vsql/all_test.v,$(wildcard vsql/*.v vsql/*.c cmd/vsql-cli
 # replaced when they're different, so changing libvsql doesn't build vsql
 # again.
 AMALGAMATION_FILES = amalgamation/Makefile amalgamation/gc.h amalgamation/libvsql.exports amalgamation/libvsql.map
-AMALGAMATION_SOURCES = $(SOURCES) $(wildcard libvsql/*.v libvsql/lib/*.v) libvsql/greeting.c libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c scripts/amalgamation.sh scripts/amalgamation-merge.py $(AMALGAMATION_FILES)
+AMALGAMATION_SOURCES = $(SOURCES) $(wildcard libvsql/*.v libvsql/lib/*.v) libvsql/greeting.c libvsql/pg.c libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c scripts/amalgamation.sh scripts/amalgamation-merge.py $(AMALGAMATION_FILES)
 
 # TARGET_ARCH (arm64 or amd64) builds the binaries for the other architecture
 # on macOS, where the C compiler can build for both: V generates the C for that
@@ -315,8 +315,10 @@ endif
 endif
 
 # VSQL_TEST_OPTIONS build the SQL tests and the V tests in vsql/ with the
-# helpers that they share (vsql/testing_d_vsqltest.v).
-VSQL_TEST_OPTIONS = -d vsqltest
+# helpers that they share (vsql/testing_d_vsqltest.v). The helpers import
+# libvsql, which has globals, for the functions of PostgreSQL clients
+# (libvsql/pg.c).
+VSQL_TEST_OPTIONS = -d vsqltest -enable-globals
 
 # COVERAGE_OPTIONS build a test that records which lines it runs into the
 # folder $(1). -no-skip-unused keeps functions that are never called, otherwise

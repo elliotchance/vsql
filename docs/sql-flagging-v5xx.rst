@@ -5,17 +5,19 @@ V5XX: PostgreSQL Compatibility
    :local:
    :depth: 1
 
-The functions and tables that PostgreSQL clients use, such as to describe the
-database. Only the connections of the clients of the server have them (see
-:doc:`server`). Thus, SQL language with them cannot run on another connection.
+The tables that PostgreSQL clients use to describe the database, and
+``current_database()``. Only the connections of the clients of the server have
+them (see :doc:`server`). The types and the other functions that PostgreSQL
+clients use are in the extension ``pg`` (see :doc:`set-extensions`). vsql does
+not flag them, the same as those of all other extensions.
+
 Each ``VXXX`` is the section of the PostgreSQL docs that has them. See
 :doc:`sql-flagging` for how the language is flagged.
 
 ``vsql server`` removes ``pg_catalog.`` before a name, so
-``pg_catalog.pg_class`` and ``pg_catalog.version()`` are flagged the same as
-``pg_class`` and ``version()``. The connection can already have a table with
-the same name, or a function with the same name and parameters. Then the server
-does not replace it, and vsql does not flag it.
+``pg_catalog.pg_class`` is flagged the same as ``pg_class``. The connection can
+already have a table with the same name, or its own ``current_database()``. Then
+the server does not replace it, and vsql does not flag it.
 
 .. list-table::
    :header-rows: 1
@@ -28,9 +30,6 @@ does not replace it, and vsql does not flag it.
 
    * - ``V501-01``
      - ``current_database()``.
-
-   * - ``V501-02``
-     - ``version()``.
 
    * - ``V502``
      - System Catalogs.
@@ -131,80 +130,14 @@ does not replace it, and vsql does not flag it.
    * - ``V504``
      - Statistics.
 
-   * - ``V504-01``
-     - ``pg_stat_get_numscans()``.
-
    * - ``V504-02``
      - ``pg_statio_user_tables``.
-
-   * - ``V505``
-     - System Catalog Information Functions.
-
-   * - ``V505-01``
-     - ``format_type()``.
-
-   * - ``V505-02``
-     - ``pg_encoding_to_char()``.
-
-   * - ``V505-03``
-     - ``pg_get_constraintdef()``.
-
-   * - ``V505-04``
-     - ``pg_get_expr()``.
-
-   * - ``V505-05``
-     - ``pg_get_function_identity_arguments()``.
-
-   * - ``V505-06``
-     - ``pg_get_indexdef()``.
-
-   * - ``V505-07``
-     - ``pg_get_ruledef()``.
-
-   * - ``V505-08``
-     - ``pg_get_userbyid()``.
-
-   * - ``V505-09``
-     - ``pg_tablespace_location()``.
-
-   * - ``V506``
-     - Comment Information Functions.
-
-   * - ``V506-01``
-     - ``obj_description()``.
-
-   * - ``V506-02``
-     - ``shobj_description()``.
-
-   * - ``V507``
-     - Configuration Settings Functions.
-
-   * - ``V507-01``
-     - ``current_setting()``.
-
-   * - ``V508``
-     - Database Object Size Functions.
-
-   * - ``V508-01``
-     - ``pg_database_size()``.
-
-   * - ``V508-02``
-     - ``pg_indexes_size()``.
-
-   * - ``V508-03``
-     - ``pg_relation_size()``.
-
-   * - ``V508-04``
-     - ``pg_table_size()``.
-
-   * - ``V508-05``
-     - ``pg_total_relation_size()``.
 
 V501: Session Information Functions
 -----------------------------------
 
-The functions of "Session Information Functions" in PostgreSQL's docs. vsql
-flags a ``<routine invocation>`` when it resolves to one of these functions.
+A function of "Session Information Functions" in PostgreSQL's docs. vsql flags a
+``<routine invocation>`` when it resolves to this function.
 
 **Conformance Rules**
 
@@ -214,13 +147,6 @@ flags a ``<routine invocation>`` when it resolves to one of these functions.
    .. code-block:: sql
 
       VALUES current_database();
-
-2. Without Feature V501-02, "``version()``", conforming SQL language shall not
-   contain a ``<routine invocation>`` of ``version``.
-
-   .. code-block:: sql
-
-      VALUES version();
 
 V502: System Catalogs
 ---------------------
@@ -458,190 +384,16 @@ They are virtual tables in the default schema.
 V504: Statistics
 ----------------
 
-The views and functions of the cumulative statistics system, in the "Monitoring
-Database Activity" chapter of PostgreSQL's docs. A view is flagged like a table
-of V502, and a function like a function of V501. PostgreSQL does not document
-``pg_stat_get_numscans``, but it uses it for the ``seq_scan`` column of
-``pg_stat_user_tables``.
+The views of the cumulative statistics system, in the "Monitoring Database
+Activity" chapter of PostgreSQL's docs. A view is flagged like a table of
+V502.
 
 **Conformance Rules**
 
-1. Without Feature V504-01, "``pg_stat_get_numscans()``", conforming SQL
-   language shall not contain a ``<routine invocation>`` of
-   ``pg_stat_get_numscans``.
-
-   .. code-block:: sql
-
-      VALUES pg_stat_get_numscans(1);
-
-2. Without Feature V504-02, "``pg_statio_user_tables``", conforming SQL language
+1. Without Feature V504-02, "``pg_statio_user_tables``", conforming SQL language
    shall not contain a ``<table reference>`` that resolves to
    ``pg_statio_user_tables``.
 
    .. code-block:: sql
 
       SELECT * FROM pg_statio_user_tables;
-
-V505: System Catalog Information Functions
-------------------------------------------
-
-The functions of "System Catalog Information Functions" in PostgreSQL's docs.
-PostgreSQL does not document ``pg_encoding_to_char``, but ``psql`` uses it to
-show the encoding of a database. vsql flags a ``<routine invocation>`` when it
-resolves to one of these functions.
-
-**Conformance Rules**
-
-1. Without Feature V505-01, "``format_type()``", conforming SQL language shall
-   not contain a ``<routine invocation>`` of ``format_type``.
-
-   .. code-block:: sql
-
-      VALUES format_type(23, -1);
-
-2. Without Feature V505-02, "``pg_encoding_to_char()``", conforming SQL
-   language shall not contain a ``<routine invocation>`` of
-   ``pg_encoding_to_char``.
-
-   .. code-block:: sql
-
-      VALUES pg_encoding_to_char(6);
-
-3. Without Feature V505-03, "``pg_get_constraintdef()``", conforming SQL
-   language shall not contain a ``<routine invocation>`` of
-   ``pg_get_constraintdef``.
-
-   .. code-block:: sql
-
-      VALUES pg_get_constraintdef(1);
-
-   It is the same with a second argument, such as
-   ``pg_get_constraintdef(1, TRUE)``.
-
-4. Without Feature V505-04, "``pg_get_expr()``", conforming SQL language shall
-   not contain a ``<routine invocation>`` of ``pg_get_expr``.
-
-   .. code-block:: sql
-
-      VALUES pg_get_expr('x', 1);
-
-   It is the same with a third argument, such as
-   ``pg_get_expr('x', 1, TRUE)``.
-
-5. Without Feature V505-05, "``pg_get_function_identity_arguments()``",
-   conforming SQL language shall not contain a ``<routine invocation>`` of
-   ``pg_get_function_identity_arguments``.
-
-   .. code-block:: sql
-
-      VALUES pg_get_function_identity_arguments(0);
-
-6. Without Feature V505-06, "``pg_get_indexdef()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``pg_get_indexdef``.
-
-   .. code-block:: sql
-
-      VALUES pg_get_indexdef(1, 0, TRUE);
-
-7. Without Feature V505-07, "``pg_get_ruledef()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``pg_get_ruledef``.
-
-   .. code-block:: sql
-
-      VALUES pg_get_ruledef(1);
-
-8. Without Feature V505-08, "``pg_get_userbyid()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``pg_get_userbyid``.
-
-   .. code-block:: sql
-
-      VALUES pg_get_userbyid(10);
-
-9. Without Feature V505-09, "``pg_tablespace_location()``", conforming SQL
-   language shall not contain a ``<routine invocation>`` of
-   ``pg_tablespace_location``.
-
-   .. code-block:: sql
-
-      VALUES pg_tablespace_location(1663);
-
-V506: Comment Information Functions
------------------------------------
-
-The functions of "Comment Information Functions" in PostgreSQL's docs. vsql
-flags a ``<routine invocation>`` when it resolves to one of these functions.
-
-**Conformance Rules**
-
-1. Without Feature V506-01, "``obj_description()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``obj_description``.
-
-   .. code-block:: sql
-
-      VALUES obj_description(1, 'pg_class');
-
-2. Without Feature V506-02, "``shobj_description()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``shobj_description``.
-
-   .. code-block:: sql
-
-      VALUES shobj_description(1, 'pg_database');
-
-V507: Configuration Settings Functions
---------------------------------------
-
-The functions of "Configuration Settings Functions" in PostgreSQL's docs. vsql
-flags a ``<routine invocation>`` when it resolves to one of these functions.
-
-**Conformance Rules**
-
-1. Without Feature V507-01, "``current_setting()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``current_setting``.
-
-   .. code-block:: sql
-
-      VALUES current_setting('server_version_num');
-
-V508: Database Object Size Functions
-------------------------------------
-
-The functions of "Database Object Size Functions" in PostgreSQL's docs. vsql
-flags a ``<routine invocation>`` when it resolves to one of these functions.
-
-**Conformance Rules**
-
-1. Without Feature V508-01, "``pg_database_size()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``pg_database_size``.
-
-   .. code-block:: sql
-
-      VALUES pg_database_size(1);
-
-2. Without Feature V508-02, "``pg_indexes_size()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``pg_indexes_size``.
-
-   .. code-block:: sql
-
-      VALUES pg_indexes_size(1);
-
-3. Without Feature V508-03, "``pg_relation_size()``", conforming SQL language
-   shall not contain a ``<routine invocation>`` of ``pg_relation_size``.
-
-   .. code-block:: sql
-
-      VALUES pg_relation_size(1);
-
-4. Without Feature V508-04, "``pg_table_size()``", conforming SQL language shall
-   not contain a ``<routine invocation>`` of ``pg_table_size``.
-
-   .. code-block:: sql
-
-      VALUES pg_table_size(1);
-
-5. Without Feature V508-05, "``pg_total_relation_size()``", conforming SQL
-   language shall not contain a ``<routine invocation>`` of
-   ``pg_total_relation_size``.
-
-   .. code-block:: sql
-
-      VALUES pg_total_relation_size(1);

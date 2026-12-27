@@ -73,3 +73,10 @@ SELECT implementation_info_name, COALESCE(integer_value, 1) AS integer_value FRO
 -- # The BUILD DATE is a date, such as 2026-11-12.
 SELECT CHAR_LENGTH(character_value), CAST(character_value AS DATE) IS NOT NULL FROM information_schema.sql_implementation_info WHERE implementation_info_name = 'BUILD DATE';
 -- COL1: 10 COL2: TRUE
+
+-- # The temporary objects of a connection do not add rows.
+/* extensions V103-04 */
+CREATE TEMPORARY TABLE t (x INTEGER);
+SELECT COUNT(*) FROM information_schema.sql_implementation_info WHERE implementation_info_id IN ('2', '13');
+-- msg: CREATE TABLE 1
+-- COL1: 2

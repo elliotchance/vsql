@@ -364,6 +364,24 @@ fn (mut conn Connection) find_sql_function_call(schema_name string, func_name st
 	return function, true
 }
 
+// sql_function_candidates returns the SQL function that a call with the name and
+// number of arguments can use. The types of the arguments are not known (see
+// Compiler.argument_types). A schema cannot have two SQL functions with the same
+// name. Thus, there is one function at most. The VSQL schema and the
+// INFORMATION_SCHEMA have no SQL functions.
+fn (mut conn Connection) sql_function_candidates(schema_name string, func_name string, arguments int) ![]Func {
+	name := conn.resolve_function_identifier(Identifier{
+		schema_name: schema_name
+		entity_name: func_name
+	}) or { return [] }
+	function, found := conn.catalog_for(name).storage.find_sql_function(name)!
+	if found && function.func().arg_types.len == arguments {
+		return [function.func()]
+	}
+
+	return []
+}
+
 // compile_sql_function_call compiles a call of an SQL function. The arguments
 // are already compiled. vsql compiles the body of the function for each call,
 // so the body uses the functions and types that exist now.

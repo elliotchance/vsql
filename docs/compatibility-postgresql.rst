@@ -65,7 +65,8 @@ These are the other differences:
 
   * - ``::``
     - Only for a cast to an SQL type, such as ``'1'::INTEGER``. The names of
-      PostgreSQL, such as ``int4`` or ``text``, are not types.
+      PostgreSQL, such as ``int4`` or ``text``, are only in the extension ``pg``
+      (see :ref:`server:PostgreSQL Types`).
     - For each type.
 
   * - Parameters
@@ -142,7 +143,8 @@ Functions`.
 ``vsql server`` (see :doc:`server`) lets PostgreSQL clients connect to vsql.
 It gives some of the system catalog functions of PostgreSQL to these clients,
 so that they can show the schemas and tables. This page shows each of them.
-Their flags are ``V501`` to ``V508``. Other connections do not have them.
+They are in the extension ``pg`` of the ``vsql`` command. A different connection
+can enable it with ``SET EXTENSIONS ENABLE 'pg'`` (see :doc:`set-extensions`).
 
 Example Tables
 --------------
@@ -6097,7 +6099,7 @@ Returns the SQL name of a type from its oid and modifier.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-01``. It returns the name of the type.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns the name of the type.
 
 has_any_column_privilege
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -6341,7 +6343,7 @@ Returns the comment of a database object.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V506-01``. It returns ``NULL``, because vsql has no comments.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``NULL``, because vsql has no comments.
 
 pg_available_wal_summaries
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -6541,7 +6543,7 @@ Returns the name of an encoding from its internal number.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-02``. It returns ``UTF8``.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``UTF8``.
 
 pg_function_is_visible
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -6587,7 +6589,7 @@ Returns the definition of a constraint as SQL.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-03``. It returns an empty string.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns an empty string.
 
 pg_get_expr
 ^^^^^^^^^^^
@@ -6600,7 +6602,7 @@ Converts the internal form of an expression in the catalog to SQL.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-04``. It returns its first argument with no change.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns its first argument with no change.
 
 pg_get_function_arguments
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -6624,7 +6626,7 @@ Returns the argument list that identifies a function, without defaults.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-05``. It returns an empty string, because ``pg_proc`` is empty.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns an empty string, because ``pg_proc`` is empty.
 
 pg_get_function_result
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -6659,7 +6661,7 @@ Returns the CREATE INDEX statement of an index, or the definition of one of its 
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-06``. It returns an empty string.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns an empty string.
 
 pg_get_keywords
 ^^^^^^^^^^^^^^^
@@ -6738,7 +6740,7 @@ Returns the CREATE RULE statement of a rule.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-07``. It returns an empty string.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns an empty string.
 
 pg_get_serial_sequence
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -6784,7 +6786,7 @@ Returns the name of a role from its oid.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-08``. It returns ``vsql`` for each oid, because the only user owns all of the objects.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``vsql`` for each oid, because the only user owns all of the objects.
 
 pg_get_viewdef
 ^^^^^^^^^^^^^^
@@ -7129,7 +7131,7 @@ Returns the directory of a tablespace.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V505-09``. It returns an empty string.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns an empty string.
 
 pg_trigger_depth
 ^^^^^^^^^^^^^^^^
@@ -7296,7 +7298,7 @@ Returns the comment of an object that is shared by every database, such as a rol
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V506-02``. It returns ``NULL``, because vsql has no comments.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``NULL``, because vsql has no comments.
 
 system_user
 ^^^^^^^^^^^
@@ -7540,7 +7542,7 @@ Returns a string that describes the version of the server.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V501-02``. It returns the version string of PostgreSQL 9.3.10 for the clients that examine it. ``vsql version`` on the command line shows the version of vsql.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns the version string of PostgreSQL 9.3.10 for the clients that examine it. ``vsql version`` on the command line shows the version of vsql.
 
 System Administration Functions
 -------------------------------
@@ -7593,7 +7595,7 @@ Returns the value of a configuration parameter.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V507-01``. It returns ``90310`` for each name, for the clients that examine it. This is the ``server_version_num`` of PostgreSQL 9.3.10.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``90310`` for each name, for the clients that examine it. This is the ``server_version_num`` of PostgreSQL 9.3.10.
 
 gin_clean_pending_list
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -7899,7 +7901,7 @@ Returns the disk space a database uses.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-01``. It returns ``NULL``, because the size is not known.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``NULL``, because the size is not known.
 
 pg_drop_replication_slot
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -7978,7 +7980,7 @@ Returns the disk space the indexes of a table use.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-02``. It returns ``NULL``, because the size is not known.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``NULL``, because the size is not known.
 
 pg_is_in_recovery
 ^^^^^^^^^^^^^^^^^
@@ -8311,7 +8313,7 @@ Returns the disk space one fork of a table or index uses.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-03``. It returns ``NULL``, because the size is not known.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``NULL``, because the size is not known.
 
 pg_reload_conf
 ^^^^^^^^^^^^^^
@@ -8567,7 +8569,7 @@ Returns the disk space a table uses, without its indexes.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-04``. It returns ``NULL``, because the size is not known.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``NULL``, because the size is not known.
 
 pg_tablespace_size
 ^^^^^^^^^^^^^^^^^^
@@ -8603,7 +8605,7 @@ Returns the disk space a table uses, with its indexes and TOAST data.
 
 No equivalent.
 
-``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). Its flag is ``V508-05``. It returns ``NULL``, because the size is not known.
+``vsql server`` gives this function to its PostgreSQL clients only (see :doc:`server`). It returns ``NULL``, because the size is not known.
 
 pg_try_advisory_lock
 ^^^^^^^^^^^^^^^^^^^^

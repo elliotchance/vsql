@@ -94,7 +94,6 @@ extends:
 - ``V6XX``: An object in the database that is not in the standard, such as a
   view of the ``VSQL`` schema. Also, a change to an object of the standard (see
   :doc:`sql-flagging-v6xx`).
-- ``V7XX``: A data type (see :doc:`sql-flagging-v7xx`).
 
 Each page has a table of its Feature IDs, and then the Conformance Rules of
 each ``VXXX``, like the Conformance Rules of ISO/IEC 9075-2. A rule says what
@@ -111,4 +110,3 @@ flags that language with that Feature ID.
    sql-flagging-v4xx.rst
    sql-flagging-v5xx.rst
    sql-flagging-v6xx.rst
-   sql-flagging-v7xx.rst

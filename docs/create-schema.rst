@@ -110,7 +110,9 @@ All of the objects in the schema must be temporary, and you must write
 - The name cannot be the name of a different schema (``42P06``). No connection can
   create a permanent schema with the name while the temporary schema exists. But
   two connections can each have a temporary schema with the same name.
-- The definition of a permanent object cannot use the schema (``3F000``).
+- The definition of a permanent object cannot use the schema (``3F000``). But a
+  column of a permanent table can use a domain in the schema. The table does not
+  keep the name of the domain (see :ref:`create-domain:Temporary Domains`).
 - After ``SET SCHEMA 'tmp'``, a new temporary object without a schema is in
   ``tmp``.
 - Transactions include the schema. A ``ROLLBACK`` also undoes the

@@ -348,6 +348,9 @@ mut:
 	// object, such as a view. Its names do not find temporary objects (see
 	// temporary_catalog).
 	in_saved_definition bool
+	// new_catalog is the name of the catalog that init_catalog starts, or empty.
+	// Only this catalog is locked and changed until it is complete.
+	new_catalog string
 	// plan_cache keeps the plans of queries, see PlanCache.
 	plan_cache PlanCache
 	// disabled_optimizations are the codes of the query optimizations that are
@@ -512,7 +515,9 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 // level that transaction_isolation_level returns) also stay the same.
 //
 // Each statement is on the catalog, which is the current catalog while they
-// run. The current catalog is then the same as before.
+// run. The current catalog is then the same as before. The statements lock only
+// that catalog (see new_catalog). Thus, they do not wait for the transactions of
+// other connections on the other catalogs.
 fn (mut conn Connection) init_catalog(catalog_name string) ! {
 	current_catalog := conn.current_catalog
 	next := conn.next_transaction
@@ -520,6 +525,7 @@ fn (mut conn Connection) init_catalog(catalog_name string) ! {
 	isolation_level := conn.isolation_level
 	condition_area_limit := conn.condition_area_limit
 	defer {
+		conn.new_catalog = ''
 		conn.current_catalog = current_catalog
 		conn.next_transaction = next
 		conn.read_only = read_only
@@ -527,6 +533,7 @@ fn (mut conn Connection) init_catalog(catalog_name string) ! {
 		conn.condition_area_limit = condition_area_limit
 	}
 
+	conn.new_catalog = catalog_name
 	conn.current_catalog = catalog_name
 	for sql in ['CREATE SCHEMA PUBLIC', 'SET COSTS ALL TO DEFAULT'] {
 		// Each statement uses these characteristics, not the enduring ones.
@@ -1003,8 +1010,10 @@ fn (mut conn CatalogConnection) open_read_connection() ! {
 }
 
 fn (mut conn Connection) open_write_connection() ! {
-	for _, mut catalog in conn.catalogs {
-		catalog.open_write_connection()!
+	for name, mut catalog in conn.catalogs {
+		if conn.new_catalog in ['', name] {
+			catalog.open_write_connection()!
+		}
 	}
 }
 
@@ -1075,8 +1084,10 @@ fn (mut conn CatalogConnection) begin_transaction() ! {
 }
 
 fn (mut conn Connection) release_write_connection() {
-	for _, mut catalog in conn.catalogs {
-		catalog.release_write_connection()
+	for name, mut catalog in conn.catalogs {
+		if conn.new_catalog in ['', name] {
+			catalog.release_write_connection()
+		}
 	}
 }
 
@@ -1779,66 +1790,6 @@ pub fn (ctx FunctionContext) version() string {
 // TRANSACTION started, and false if the statement is its own transaction.
 pub fn (ctx FunctionContext) in_transaction() bool {
 	return ctx.conn.in_transaction()
-}
-
-// register_flagged_function registers a function from a prototype,
-// "name(type, ...) type" (each parameter can have a name before its type),
-// that the SQL Flagger flags with features. It is only for the PostgreSQL
-// functions (see pg.v). A program registers a function with create_function.
-fn (mut conn Connection) register_flagged_function(prototype string, func fn (FunctionContext, []Value) !Value, features []string) ! {
-	prototype_name, params, return_name := prototype_parts(prototype)!
-	function_name := new_function_identifier(prototype_name)!.entity_name
-	mut arg_types := []Type{}
-	mut arg_names := []string{}
-	for arg in params {
-		if arg.trim_space() != '' {
-			name, typ := prototype_parameter(arg.trim_space())!
-			arg_names << name
-			arg_types << typ
-		}
-	}
-
-	return_type := prototype_type(return_name)!
-	conn.register_func(Func{
-		name:                 function_name
-		arg_types:            arg_types
-		func:                 func
-		return_type:          return_type
-		called_on_null_input: true
-		features:             features
-		arg_names:            if arg_names.any(it != '') { arg_names } else { []string{} }
-	})!
-}
-
-// prototype_parts splits a function prototype, "name(type, ...) type", into
-// the name, the parameters and the return type. The types of the PostgreSQL
-// functions do not have a size, so they do not have parentheses.
-fn prototype_parts(prototype string) !(string, []string, string) {
-	open_paren := prototype.index('(') or { -1 }
-	close_paren := prototype.index(')') or { -1 }
-	if open_paren < 1 || close_paren < open_paren
-		|| prototype[close_paren + 1..].trim_space() == '' {
-		return sqlstate_42601('invalid function prototype: ${prototype}')
-	}
-
-	return prototype[..open_paren].trim_space(), prototype[open_paren + 1..close_paren].split(','), prototype[close_paren + 1..].trim_space()
-}
-
-// prototype_type is a type in a function prototype, such as "integer".
-fn prototype_type(name string) !Type {
-	return type_from_name(name.trim_space().to_upper(), 0, 0)
-}
-
-// prototype_parameter is the name and type of a parameter of a function
-// prototype, which is a type (such as "INTEGER"), or a name then a type (such
-// as "n INTEGER"). The name is upper case, and it is empty when there is no
-// name.
-fn prototype_parameter(param string) !(string, Type) {
-	if !param.contains(' ') {
-		return '', prototype_type(param)!
-	}
-
-	return param.all_before(' ').to_upper(), prototype_type(param.all_after(' '))!
 }
 
 // create_virtual_table registers a function that gives data at runtime to a

@@ -87,20 +87,20 @@ SELECT * FROM pg_proc;
 /* postgresql */
 /* types */
 VALUES (pg_get_userbyid(10), pg_get_function_identity_arguments(0));
--- COL1: vsql (CHARACTER VARYING) COL2:  (CHARACTER VARYING)
+-- COL1: vsql (CHARACTER VARYING(10485760)) COL2:  (CHARACTER VARYING(10485760))
 
 -- # There are no comments, and the sizes aren't known.
 /* postgresql */
 /* types */
 VALUES (obj_description(1, 'pg_class'), pg_total_relation_size(1), pg_table_size(1), pg_indexes_size(1));
--- COL1: NULL (CHARACTER VARYING) COL2: NULL (BIGINT) COL3: NULL (BIGINT) COL4: NULL (BIGINT)
+-- COL1: NULL (CHARACTER VARYING(10485760)) COL2: NULL (BIGINT) COL3: NULL (BIGINT) COL4: NULL (BIGINT)
 
--- # The functions and tables of PostgreSQL clients are flagged as PostgreSQL
--- # compatibility.
+-- # The tables of PostgreSQL clients, and current_database(), are flagged as
+-- # PostgreSQL compatibility. The functions of the extension pg are not flagged.
 /* postgresql */
 /* flags */
 VALUES (pg_get_function_identity_arguments(0), version(), current_setting('server_version_num'), pg_get_userbyid(10), obj_description(1, 'pg_class'), pg_total_relation_size(1), pg_table_size(1), pg_indexes_size(1));
--- #flags F391, F641, F661, V501-02, V505-05, V505-08, V506-01, V507-01, V508-02, V508-04, V508-05
+-- #flags F391, F641, F661
 -- COL1:  COL2: PostgreSQL 9.3.10 on x86_64-unknown-linux-gnu, compiled by gcc (Ubuntu 4.8.2-19ubuntu1) 4.8.2, 64-bit COL3: 90310 COL4: vsql COL5: NULL COL6: NULL COL7: NULL COL8: NULL
 
 /* postgresql */
@@ -124,7 +124,7 @@ SELECT COUNT(*) FROM pg_inherits, pg_constraint, pg_index, pg_trigger, pg_rewrit
 /* postgresql */
 /* flags */
 VALUES (current_database() IS NOT NULL, pg_database_size(1), format_type(23, -1), pg_get_expr('x', 1), pg_get_expr('x', 1, TRUE), pg_tablespace_location(1663), pg_encoding_to_char(6), pg_relation_size(1), pg_stat_get_numscans(1), pg_get_indexdef(1, 0, TRUE), pg_get_constraintdef(1), pg_get_constraintdef(1, TRUE), pg_get_ruledef(1), shobj_description(1, 'pg_database'));
--- #flags F391, F641, F661, T031, V501-01, V504-01, V505-01, V505-02, V505-03, V505-04, V505-06, V505-07, V505-09, V506-02, V508-01, V508-03
+-- #flags F391, F641, F661, T031, V501-01
 -- COL1: TRUE COL2: NULL COL3: integer COL4: x COL5: x COL6:  COL7: UTF8 COL8: NULL COL9: NULL COL10:  COL11:  COL12:  COL13:  COL14: NULL
 
 -- # pg_class describes each table, and pg_attribute each of its columns (from

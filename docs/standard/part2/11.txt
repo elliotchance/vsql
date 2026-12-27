@@ -2494,7 +2494,7 @@
 11.60/SR/22.d.ii         n/a          - - SQL-invoked routines (T321)
 11.60/SR/23              n/a          - - SQL-invoked routines (T321)
 11.60/SR/23.a            implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
-11.60/SR/23.b            n/a          - - SQL-invoked routines (T321)
+11.60/SR/23.b            implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/23.c            n/a          - - SQL-invoked routines (T321)
 11.60/SR/23.d            implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/23.e            impl-defined vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql the body of a DETERMINISTIC function cannot have a potential source of non-determinism (IA077)
@@ -2661,8 +2661,8 @@
 11.60/GR/3.j.ii          n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.k             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.l             container    - -
-11.60/GR/3.l.i           n/a          - - SQL-invoked routines (T321)
-11.60/GR/3.l.ii          n/a          - - SQL-invoked routines (T321)
+11.60/GR/3.l.i           implemented  vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
+11.60/GR/3.l.ii          implemented  vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/GR/3.m             n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.m.i           n/a          - - SQL-invoked routines (T321)
 11.60/GR/3.m.ii          n/a          - - SQL-invoked routines (T321)
@@ -2738,7 +2738,7 @@
 11.60/CR/21              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 11.60/CR/22              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 11.60/CR/23              n/a          - - SQL-invoked routines (T321)
-11.60/CR/24              n/a          - - SQL-invoked routines (T321)
+11.60/CR/24              implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/CR/25              n/a          - - SQL-invoked routines (T321)
 11.60/CR/26              n/a          - - SQL-invoked routines (T321)
 11.60/CR/27              n/a          - - SQL-invoked routines (T321)

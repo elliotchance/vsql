@@ -322,7 +322,7 @@
 6.40/DE/15.b             implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
 6.40/DE/16               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
 6.40/DE/17               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
-6.40/DE/18               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql IMPLEMENTATION DEFINED, until there are authorization identifiers (#732)
+6.40/DE/18               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql IMPLEMENTATION DEFINED for an external routine without an external security clause, until there are authorization identifiers (#732)
 6.40/DE/19               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
 6.40/DE/20               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql
 6.40/DE/21               implemented  vsql/std_11_5_49_routines.v tests/std_11_5_49_routines.sql

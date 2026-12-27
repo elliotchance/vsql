@@ -43,6 +43,9 @@ struct SchemaFunction {
 	// is_temporary is a CREATE TEMPORARY FUNCTION (V122-02), see
 	// v103_temporary_objects.v.
 	is_temporary bool
+	// rights is INVOKER or DEFINER for an <SQL routine spec> with a <rights
+	// clause>, and empty without one (which is DEFINER).
+	rights string
 mut:
 	body ExternalBodyReference
 	// return_statement is the body of an SQL routine. It is none for an
@@ -338,6 +341,7 @@ fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) Sql
 		called_on_null_input: stmt.called_on_null_input
 		is_deterministic:     stmt.is_deterministic
 		is_not_deterministic: stmt.is_not_deterministic
+		rights:               stmt.rights
 		body:                 body.text
 	}
 }
@@ -645,9 +649,10 @@ fn (mut p Parser) schema_function() !Stmt {
 	return_type := p.data_type()!
 	returns_locator := p.locator_indication(return_type)!
 	mut characteristics := []RoutineCharacteristic{}
-	for p.peek() !in [token_external, token_return] {
+	for p.peek() !in [token_external, token_return, token_sql] {
 		characteristics << p.routine_characteristic()!
 	}
+	rights := if p.peek() == token_sql { p.rights_clause()! } else { '' }
 	function := SchemaFunction{
 		name:            name
 		parameters:      parameters
@@ -656,9 +661,14 @@ fn (mut p Parser) schema_function() !Stmt {
 		characteristics: characteristics
 		or_replace:      or_replace
 		is_temporary:    is_temporary
+		rights:          rights
 	}
 
-	if p.peek() == token_return {
+	if rights != '' && p.peek() == token_external {
+		return sqlstate_42601('a rights clause needs an SQL routine body, not an external body reference')
+	}
+	// Only the RETURN can be after a <rights clause>.
+	if rights != '' || p.peek() == token_return {
 		return Stmt(new_sql_function(function, p.return_statement()!)!)
 	}
 
@@ -832,6 +842,22 @@ fn (mut p Parser) parameter_style() !string {
 	p.expect(token_general)!
 
 	return 'GENERAL'
+}
+
+// rights_clause is a <rights clause> of an <SQL routine spec>, which is Feature
+// T324. Without one, SQL SECURITY DEFINER is implicit.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 23.b
+fn (mut p Parser) rights_clause() !string {
+	p.expect(token_sql)!
+	p.expect(token_security)!
+	p.flag('T324')
+	if p.accept(token_invoker) {
+		return 'INVOKER'
+	}
+	p.expect(token_definer)!
+
+	return 'DEFINER'
 }
 
 // external_body_reference is an <external body reference>. An <external

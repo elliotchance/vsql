@@ -20,7 +20,7 @@ SHOW EXTENSIONS;
 -- msg: SET EXTENSIONS 1
 -- COL1: greeting
 -- X: 42
--- NAME: greeting VERSION: 1.2.3 DESCRIPTION: Says hello IS_ENABLED: YES IS_ENABLED_ON_CONNECTION: NO
+-- NAME: greeting VERSION: 1.2.3 DESCRIPTION: Says hello IS_ENABLED: YES IS_ENABLED_ON_CONNECTION: NO LINKAGE: STATIC
 
 -- # An extension that is enabled already does not run again. An extension can
 -- # have nothing to run.

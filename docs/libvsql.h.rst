@@ -3650,7 +3650,8 @@ Routines
    becomes the current connection (see :c:func:`SQLConnect`). For an environment
    (:c:macro:`SQL_HANDLE_ENV`), the transaction starts in the first of its connections that
    executes a statement (it is 25001 if one of them already has a transaction).
-   :c:func:`SQLExecDirect` also starts a transaction when there is no transaction.
+   :c:func:`SQLExecDirect` also starts a transaction when there is no transaction. But some
+   statements do not start one, such as SET SCHEMA.
    :c:macro:`SQL_TRANSACTION_READ_UNCOMMITTED` must be :c:macro:`SQL_TRANSACTION_READ_ONLY`, otherwise
    it is 42601. The DIAGNOSTICS SIZE of the transaction is the value that a SET
    TRANSACTION before it set, if there was one.

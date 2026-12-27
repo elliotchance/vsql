@@ -224,15 +224,17 @@ fn run_statement(mut stmt Stmt, mut prepared &vsql.PreparedStmt, params map[stri
 	}
 	join_start_tran(mut conn, stmt.dbc)!
 
-	// A <set transaction statement> does not start an SQL-transaction. It sets
-	// the characteristics of the next SQL-transaction, which starts here. A
+	// Only a transaction-initiating statement starts an SQL-transaction. For
+	// example, a <set schema statement> does not. A <set transaction statement>
+	// sets the characteristics of the next SQL-transaction, which starts here. A
 	// branch of an SQL-transaction that is active on a different connection
 	// has the characteristics of that SQL-transaction (see set_branch).
 	// AUTOCOMMIT does not commit a branch, because it is a part of a longer
 	// SQL-transaction.
 	//
+	// ISO/IEC 9075-2:2023, 4.41.4, SQL-statements and transaction states
 	// ISO/IEC 9075-2:2023, 17.2, <set transaction statement>, General Rules, 1.a.i and 7
-	if !conn.in_transaction() && stmt.diag.dynamic_function != 'SET TRANSACTION' {
+	if !conn.in_transaction() && prepared.is_transaction_initiating() {
 		is_branch := active_branches(stmt.dbc).len > 0
 		characteristics := conn.next_transaction_characteristics()
 		conn.set_branch_of(conn)
@@ -266,11 +268,9 @@ fn run_statement(mut stmt Stmt, mut prepared &vsql.PreparedStmt, params map[stri
 		stmt.diag.statement_warnings(conn, true)
 		// An error that is a transaction rollback (such as a serialization
 		// failure) also ends the SQL-transaction and its other branches.
-		if !conn.in_transaction() {
+		if was_active && !conn.in_transaction() {
 			stmt.diag.transactions_rolled_back++
-			if was_active {
-				rollback_branches(mut stmt.diag, stmt.dbc, err)
-			}
+			rollback_branches(mut stmt.diag, stmt.dbc, err)
 		}
 		autocommit(mut stmt.diag, stmt.dbc, false) or {}
 		// ISO/IEC 9075-3:2003, 6.19, ExecDirect, General Rules, 13 to 15 (and

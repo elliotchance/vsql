@@ -2285,7 +2285,8 @@ SQLRETURN SQLSpecialColumns(
  * becomes the current connection (see SQLConnect). For an environment
  * (SQL_HANDLE_ENV), the transaction starts in the first of its connections that
  * executes a statement (it is 25001 if one of them already has a transaction).
- * SQLExecDirect also starts a transaction when there is no transaction.
+ * SQLExecDirect also starts a transaction when there is no transaction. But some
+ * statements do not start one, such as SET SCHEMA.
  * SQL_TRANSACTION_READ_UNCOMMITTED must be SQL_TRANSACTION_READ_ONLY, otherwise
  * it is 42601. The DIAGNOSTICS SIZE of the transaction is the value that a SET
  * TRANSACTION before it set, if there was one.

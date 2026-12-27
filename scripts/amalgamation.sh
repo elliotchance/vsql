@@ -74,7 +74,9 @@ generate() {
     v_options="$v_options -cc gcc"
   fi
   if [ -n "${VSQL_TARGET_ARCH:-}" ]; then
-    v_options="$v_options -arch $VSQL_TARGET_ARCH"
+    # V uses no garbage collector for another architecture by default. "-gc
+    # boehm" is the default for the machine's own architecture.
+    v_options="$v_options -arch $VSQL_TARGET_ARCH -gc boehm"
   fi
 
   runtime="$out/vsql_runtime_$os.c"

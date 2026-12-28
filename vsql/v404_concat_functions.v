@@ -59,7 +59,7 @@ fn compile_concat(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	varchar := Type{ typ: .is_varchar, size: max_character_length }
 	mut args := []BoundExpr{}
 	for arg in e.args {
-		args << c.with_type(arg.compile(mut c)!, varchar)
+		args << c.compile_typed(arg, varchar)!
 	}
 
 	if !args.all(it.typ.typ in [.is_character, .is_varchar, .is_clob]) {

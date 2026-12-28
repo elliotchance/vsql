@@ -19,10 +19,10 @@ fn (e JsonScalar) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.41, <JSON scalar>, Syntax Rules, 1 and 2
 fn (e JsonScalar) compile(mut c Compiler) !BoundExpr {
-	compiled := c.with_type(e.e.compile(mut c)!, Type{
+	compiled := c.compile_typed(e.e, Type{
 		typ:  .is_varchar
 		size: max_character_length
-	})
+	})!
 	if !compiled.null_parameter && cast_kind(compiled.typ.typ) !in [.character, .number, .boolean,
 		.date, .time, .timestamp] {
 		return sqlstate_42804('in JSON_SCALAR', 'character string, number, BOOLEAN or datetime',

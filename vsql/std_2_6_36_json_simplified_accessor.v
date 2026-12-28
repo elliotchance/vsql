@@ -121,7 +121,7 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 
-	primary := c.with_type(e.primary.compile(mut c)!, json_type)
+	primary := c.compile_typed(e.primary, json_type)!
 	if primary.typ.typ != .is_json {
 		return sqlstate_42804('in JSON simplified accessor', 'JSON', primary.typ.str())
 	}

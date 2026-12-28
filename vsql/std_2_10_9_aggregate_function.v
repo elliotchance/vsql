@@ -218,7 +218,7 @@ fn sorted_aggregate_key(name string, args []BoundExpr, order []SortSpecification
 // aggregate function. GroupOperation calculates the result for each group, and
 // keeps it in the row with the name of the function.
 fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate bool, key string) !BoundExpr {
-	compiled := Identifier{
+	mut compiled := Identifier{
 		custom_id:  key
 		custom_typ: typ
 	}.compile(mut c)!
@@ -248,7 +248,8 @@ fn aggregate_result(mut c Compiler, e AggregateFunction, typ Type, in_aggregate 
 
 	c.aggregates << GroupAggregate{e, key}
 
-	return compiled.with_agg(true)
+	compiled.contains_agg = true
+	return compiled
 }
 
 fn filter_pstr(filter ?&BooleanValueExpression, params map[string]Value) string {

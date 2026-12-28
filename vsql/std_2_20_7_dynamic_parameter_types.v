@@ -147,7 +147,7 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 			}
 			for assignment in stmt.assignments {
 				if value := assignment.value {
-					c.with_type(value.compile(mut c)!, new_type('DOUBLE PRECISION', 0, 0))
+					c.compile_typed(value, new_type('DOUBLE PRECISION', 0, 0))!
 				}
 			}
 		}
@@ -157,7 +157,7 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 					conn:   conn
 					params: params
 				}
-				c.with_type(value.compile(mut c)!, hour_to_minute_type)
+				c.compile_typed(value, hour_to_minute_type)!
 			}
 		}
 		else {}
@@ -208,7 +208,7 @@ fn (stmt InsertStatement) describe_values(mut conn Connection, params map[string
 				default_value: column.default_value
 				identity:      identity_of(table, column)
 			}
-			c.with_type(element.compile(mut c)!, column.typ)
+			c.compile_typed(element, column.typ)!
 		}
 	}
 
@@ -289,7 +289,7 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 		c.null_type = table_column.typ
 		c.default_value = table_column.default_value
 		c.identity = identity_of(table, table_column)
-		c.with_type(clause.source.compile(mut c)!, table_column.typ)
+		c.compile_typed(clause.source, table_column.typ)!
 	}
 }
 
@@ -320,23 +320,17 @@ fn (c Compiler) is_untyped(r &BoundExpr) bool {
 	return r.untyped_parameter != '' && r.untyped_parameter !in c.conn.parameter_types
 }
 
-// The functions below give types to the dynamic parameters of an expression
-// when vsql describes it (see describe_parameters). They change the operands
-// in place, or move them (see with_type), so that vsql does not copy the
-// compiled operands.
-
-// with_type returns r, if r is not a dynamic parameter without a known type.
-// If r is such a parameter, its type becomes typ (without NOT NULL, because it
-// can be the null value), and the result has that type.
-fn (mut c Compiler) with_type(r BoundExpr, typ Type) BoundExpr {
-	if !c.is_untyped(&r) {
-		return r
-	}
-
-	return parameter_result('', c.set_parameter_type(r.untyped_parameter, typ))
+// compile_typed compiles e. If the result is a dynamic parameter without a known
+// type, its type becomes typ (without NOT NULL, because it can be the null
+// value).
+fn (mut c Compiler) compile_typed[T](e T, typ Type) !BoundExpr {
+	mut compiled := e.compile(mut c)!
+	c.set_type(mut compiled, typ)
+	return compiled
 }
 
-// set_type is with_type for r in place.
+// set_type changes nothing, if r is not a dynamic parameter without a known type.
+// If r is such a parameter, its type becomes typ (see compile_typed).
 fn (mut c Compiler) set_type(mut r BoundExpr, typ Type) {
 	if c.is_untyped(r) {
 		new_typ := c.set_parameter_type(r.untyped_parameter, typ)
@@ -352,7 +346,7 @@ fn (mut c Compiler) set_parameter_type(name string, typ Type) Type {
 	return t
 }
 
-// parameter_type is the type of r after with_type(r, typ).
+// parameter_type is the type of r after set_type(mut r, typ).
 fn (mut c Compiler) parameter_type(r &BoundExpr, typ Type) Type {
 	if !c.is_untyped(r) {
 		return r.typ
@@ -401,25 +395,26 @@ fn (mut c Compiler) set_types(mut results []BoundExpr, derive fn (Type) Type) {
 	}
 }
 
-// with_boolean_type is with_type for an operand that must be a BOOLEAN, for
+// compile_boolean is compile_typed for an operand that must be a BOOLEAN, for
 // example of AND, OR, NOT or IS TRUE, or a search condition. A dynamic
 // parameter alone is also a <boolean value expression> (see
 // common_value_expression), so it is not always a BOOLEAN.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xii
-fn (mut c Compiler) with_boolean_type(r BoundExpr) BoundExpr {
-	return c.with_type(r, Type{ typ: .is_boolean })
+fn (mut c Compiler) compile_boolean[T](e T) !BoundExpr {
+	return c.compile_typed(e, Type{ typ: .is_boolean })!
 }
 
-// with_pair_types is set_types for two operands, such as the sides of a
+// set_pair_types is set_types for two operands, such as the sides of a
 // comparison.
-fn (mut c Compiler) with_pair_types(a BoundExpr, b BoundExpr, derive fn (Type) Type) (BoundExpr, BoundExpr) {
+fn (mut c Compiler) set_pair_types(mut a BoundExpr, mut b BoundExpr, derive fn (Type) Type) {
 	if !c.conn.describing {
-		return a, b
+		return
 	}
 
-	typ := c.combined_type([&a, &b]) or { return a, b }
-	return c.with_type(a, derive(typ)), c.with_type(b, derive(typ))
+	typ := c.combined_type([&a, &b]) or { return }
+	c.set_type(mut a, derive(typ))
+	c.set_type(mut b, derive(typ))
 }
 
 // set_row_types is set_types for each position of rows that are compared
@@ -462,46 +457,52 @@ fn (mut c Compiler) set_field_types(mut fields []BoundExpr, types []Type) {
 	}
 }
 
-// with_pattern_types gives a type to the dynamic parameters of a LIKE, SIMILAR
+// set_pattern_types gives a type to the dynamic parameters of a LIKE, SIMILAR
 // TO or LIKE_REGEX (the value, the pattern, and the escape or flag character,
-// if there is one). The type is the combined type of the other operands, as a
-// character string. If all of the operands are dynamic parameters, they are
-// all character strings.
+// if there is one) in place. The type is the combined type of the other
+// operands, as a character string. If all of the operands are dynamic
+// parameters, they are all character strings.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxv
-fn (mut c Compiler) with_pattern_types(value BoundExpr, pattern BoundExpr, escape BoundExpr, has_escape bool) (BoundExpr, BoundExpr, BoundExpr) {
-	operands := if has_escape { [&value, &pattern, &escape] } else { [&value, &pattern] }
-
-	mut typ := character_type(untyped_parameter_type)
-	if !operands.all(c.is_untyped(it)) {
-		if !c.conn.describing {
-			return value, pattern, escape
-		}
-		typ = character_type(c.combined_type(operands) or { return value, pattern, escape })
+fn (mut c Compiler) set_pattern_types(mut value BoundExpr, mut pattern BoundExpr, mut escape BoundExpr, has_escape bool) {
+	mut refs := []&BoundExpr{cap: 3}
+	refs << &value
+	refs << &pattern
+	if has_escape {
+		refs << &escape
 	}
 
-	return c.with_type(value, typ), c.with_type(pattern, typ), if has_escape {
-		c.with_type(escape, typ)
-	} else {
-		escape
+	mut typ := character_type(untyped_parameter_type)
+	if !refs.all(c.is_untyped(it)) {
+		if !c.conn.describing {
+			return
+		}
+		typ = character_type(c.combined_type(refs) or { return })
+	}
+
+	c.set_type(mut value, typ)
+	c.set_type(mut pattern, typ)
+	if has_escape {
+		c.set_type(mut escape, typ)
 	}
 }
 
-// with_similar_substring_types gives types to the dynamic parameters of a
+// set_similar_substring_types gives types to the dynamic parameters of a
 // SUBSTRING ... SIMILAR, if one of the other operands is a character string.
 // The value and the pattern are a CHARACTER VARYING(ML), and the escape
 // character is a CHARACTER(1). If all of the operands are dynamic parameters,
 // they stay untyped.
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.vii, 5.a.vii.1.A-D, 5.a.vii.2, 5.a.vii.2.A and 5.a.vii.2.B
-fn (mut c Compiler) with_similar_substring_types(value BoundExpr, pattern BoundExpr, escape BoundExpr) (BoundExpr, BoundExpr, BoundExpr) {
+fn (mut c Compiler) set_similar_substring_types(mut value BoundExpr, mut pattern BoundExpr, mut escape BoundExpr) {
 	if ![&value, &pattern, &escape].any(!c.is_untyped(it) && it.typ.typ.is_string()) {
-		return value, pattern, escape
+		return
 	}
 
 	typ := character_type(untyped_parameter_type)
-
-	return c.with_type(value, typ), c.with_type(pattern, typ), c.with_type(escape, Type{ typ: .is_character, size: 1 })
+	c.set_type(mut value, typ)
+	c.set_type(mut pattern, typ)
+	c.set_type(mut escape, Type{ typ: .is_character, size: 1 })
 }
 
 // argument_types returns the type of each argument of a function, after it

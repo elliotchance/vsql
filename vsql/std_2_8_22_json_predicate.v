@@ -48,7 +48,7 @@ fn (e JsonPredicate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 8
 // ISO/IEC 9075-2:2023, 8.22, <JSON predicate>, Conformance Rules, 5
 fn (e JsonPredicate) compile(mut c Compiler) !BoundExpr {
-	compiled := c.with_type(e.expr.compile(mut c)!, json_type)
+	compiled := c.compile_typed(e.expr, json_type)!
 	unique := e.uniqueness == .with_unique
 	if !compiled.null_parameter {
 		check_json_input_type(compiled.typ, e.format, 'in IS JSON')!

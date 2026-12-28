@@ -43,7 +43,7 @@ fn (e JsonSerialize) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 10.13, <JSON output clause>, Syntax Rules, 2.a and 2.b
 // ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.v
 fn (e JsonSerialize) compile(mut c Compiler) !BoundExpr {
-	compiled := c.with_type(e.e.compile(mut c)!, json_type)
+	compiled := c.compile_typed(e.e, json_type)!
 	if !compiled.null_parameter && compiled.typ.typ != .is_json {
 		return sqlstate_42804('in JSON_SERIALIZE', 'JSON', compiled.typ.str())
 	}

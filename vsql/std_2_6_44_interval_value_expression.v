@@ -58,10 +58,10 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 	mut left := x
 	mut right := y
 	if x_untyped {
-		left = c.with_type(x, datetime_parameter_type(op, y.typ, true))
+		c.set_type(mut left, datetime_parameter_type(op, y.typ, true))
 	}
 	if y_untyped {
-		right = c.with_type(y, datetime_parameter_type(op, x.typ, false))
+		c.set_type(mut right, datetime_parameter_type(op, x.typ, false))
 	}
 	if c.conn.flagging {
 		c.conn.flag('F052')
@@ -416,10 +416,10 @@ fn (mut c Compiler) compile_datetime_difference(x BoundExpr, y BoundExpr, typ Ty
 	mut left := x
 	mut right := y
 	if c.is_untyped(left) && !c.is_untyped(right) {
-		left = c.with_type(left, right.typ)
+		c.set_type(mut left, right.typ)
 	}
 	if c.is_untyped(right) && !c.is_untyped(left) {
-		right = c.with_type(right, left.typ)
+		c.set_type(mut right, left.typ)
 	}
 	if !left.typ.typ.is_datetime() || !right.typ.typ.is_datetime()
 		|| datetime_fields(left.typ.typ) != datetime_fields(right.typ.typ) {

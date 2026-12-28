@@ -61,7 +61,7 @@ fn (o &ValuesOperation) connection() &Connection {
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6.a and 7
 fn values_aggregation_query(conn &Connection) int {
-	if conn.in_derived_table || conn.subquery_scopes.len == 0 {
+	if conn.name_scope.in_derived_table || conn.subquery_scopes.len == 0 {
 		return -1
 	}
 

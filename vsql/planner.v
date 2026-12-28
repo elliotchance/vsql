@@ -147,12 +147,12 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 			// INTERSECT.
 			//
 			// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
-			next_value_not_allowed := conn.next_value_not_allowed
-			if next_value_not_allowed == '' {
-				conn.next_value_not_allowed = body.op
-			}
+			names := conn.enter_names(NameScope{
+				...*conn.name_scope
+				next_value_not_allowed: conn.name_scope.not_allowed_in(body.op)
+			})
 			defer {
-				conn.next_value_not_allowed = next_value_not_allowed
+				conn.leave_names(names)
 			}
 
 			mut plan := conn.new_plan()
@@ -1379,18 +1379,13 @@ fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, 
 	// A derived table also cannot contain a NEXT VALUE FOR.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
-	next_value_not_allowed := conn.next_value_not_allowed
-	if next_value_not_allowed == '' {
-		conn.next_value_not_allowed = 'a derived table'
-	}
+	names := conn.enter_names(NameScope{
+		...*conn.name_scope
+		next_value_not_allowed: conn.name_scope.not_allowed_in('a derived table')
+		in_derived_table:       true
+	})
 	defer {
-		conn.next_value_not_allowed = next_value_not_allowed
-	}
-
-	in_derived_table := conn.in_derived_table
-	conn.in_derived_table = true
-	defer {
-		conn.in_derived_table = in_derived_table
+		conn.leave_names(names)
 	}
 
 	mut subplan := conn.plan(create_query_expression_plan(query, params, mut
@@ -1456,15 +1451,13 @@ fn add_recursive_query_plan(mut plan Plan, body QuerySpecification, from_clause 
 	subplan_id := if working {
 		working_table_plan(reference.query, mut conn)!
 	} else {
-		next_value_not_allowed := conn.next_value_not_allowed
-		if next_value_not_allowed == '' {
-			conn.next_value_not_allowed = 'a WITH query'
-		}
-		in_derived_table := conn.in_derived_table
-		conn.in_derived_table = true
+		names := conn.enter_names(NameScope{
+			...*conn.name_scope
+			next_value_not_allowed: conn.name_scope.not_allowed_in('a WITH query')
+			in_derived_table:       true
+		})
 		defer {
-			conn.next_value_not_allowed = next_value_not_allowed
-			conn.in_derived_table = in_derived_table
+			conn.leave_names(names)
 		}
 
 		if reference.query.recursive {
@@ -2168,9 +2161,9 @@ fn (mut o Plan) execute_shared(rows []Row) ![]Row {
 
 fn (mut o Plan) execute_view(rows []Row) ![]Row {
 	if mut view := o.view {
-		scope := view.conn.enter_view(view.name)
+		names := view.conn.enter_view(view.name)
 		defer {
-			view.conn.leave_view(scope)
+			view.conn.leave_names(names)
 		}
 
 		return o.execute_rows(rows)

@@ -167,9 +167,9 @@ fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! 
 	query := view.query_expression()!
 	view_query_plan(mut conn, name, query, map[string]Value{})!
 
-	scope := conn.enter_view(name)
+	names := conn.enter_view(name)
 	defer {
-		conn.leave_view(scope)
+		conn.leave_names(names)
 	}
 	if query.body is QuerySpecification {
 		conn.tables_of_subqueries(query.body, map[string]Value{})!
@@ -180,9 +180,9 @@ fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! 
 // names in the schema of the view when it plans the query, and when it
 // executes the query (see Plan.execute).
 fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression, params map[string]Value) !PlanId {
-	scope := conn.enter_view(name)
+	names := conn.enter_view(name)
 	defer {
-		conn.leave_view(scope)
+		conn.leave_names(names)
 	}
 
 	mut plan := conn.plan(create_query_expression_plan(query, params, mut conn, Correlation{})!)
@@ -204,39 +204,27 @@ fn view_query_plan_without_usage(mut conn Connection, name Identifier, query Que
 	return view_query_plan(mut conn, name, query, params)!
 }
 
-// ViewScope is how the connection resolved names before it started on the query
-// of a view (see enter_view).
-struct ViewScope {
-	catalog                string
-	schema                 string
-	next_value_not_allowed string
-	in_derived_table       bool
-	in_saved_definition    bool
-}
-
 // enter_view resolves the names that follow in the schema of the view called
-// name, until leave_view.
-fn (mut conn Connection) enter_view(name Identifier) ViewScope {
-	scope := ViewScope{conn.current_catalog, conn.current_schema, conn.next_value_not_allowed, conn.in_derived_table, conn.in_saved_definition}
-	conn.current_catalog = if name.catalog_name != '' {
-		permanent_catalog_name(name.catalog_name)
-	} else {
-		scope.catalog
-	}
-	conn.current_schema = name.schema_name
-	conn.next_value_not_allowed = 'a view'
-	conn.in_derived_table = true
-	conn.in_saved_definition = !name.is_temporary()
-
-	return scope
+// name, until leave_names.
+fn (mut conn Connection) enter_view(name Identifier) &NameScope {
+	return conn.enter_saved_query(name, 'a view')
 }
 
-fn (mut conn Connection) leave_view(scope ViewScope) {
-	conn.current_catalog = scope.catalog
-	conn.current_schema = scope.schema
-	conn.next_value_not_allowed = scope.next_value_not_allowed
-	conn.in_derived_table = scope.in_derived_table
-	conn.in_saved_definition = scope.in_saved_definition
+// enter_saved_query resolves the names that follow in the schema of the view or
+// SQL function called name, until leave_names. object is what name is, for the
+// error of a NEXT VALUE FOR.
+fn (mut conn Connection) enter_saved_query(name Identifier, object string) &NameScope {
+	return conn.enter_names(NameScope{
+		catalog:                if name.catalog_name != '' {
+			permanent_catalog_name(name.catalog_name)
+		} else {
+			conn.name_scope.catalog
+		}
+		schema:                 name.schema_name
+		next_value_not_allowed: object
+		in_derived_table:       true
+		in_saved_definition:    !name.is_temporary()
+	})
 }
 
 // view_table returns a view as a virtual table, for the INFORMATION_SCHEMA. The
@@ -374,8 +362,8 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	// pushed_down_query. vsql already planned the query one time, so it keeps
 	// the warnings and recursive_reads from that time.
 	if push {
-		same_names := name.catalog_name == conn.current_catalog
-			&& name.schema_name == conn.current_schema && conn.temporary_catalog(name) == none
+		same_names := name.catalog_name == conn.name_scope.catalog
+			&& name.schema_name == conn.name_scope.schema && conn.temporary_catalog(name) == none
 		if pushed, all_pushed, pushed_factors := pushed_down_query(query, subplan, body, table, same_names,
 			params, mut conn)
 		{

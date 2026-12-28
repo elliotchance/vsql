@@ -472,7 +472,7 @@ fn test_nested_read_connection() ! {
 	}
 	mut db := open(file_name)!
 	db.query('CREATE TABLE t (x INT)')!
-	mut catalog := db.catalogs[db.current_catalog] or { return error('no catalog') }
+	mut catalog := db.catalogs[db.name_scope.catalog] or { return error('no catalog') }
 	assert !data_file_locked(file_name)!
 
 	catalog.open_read_connection()!

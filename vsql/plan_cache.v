@@ -98,7 +98,7 @@ fn (mut c Connection) plan_cache_key(p &PreparedStmt, params map[string]Value) s
 		return ''
 	}
 
-	mut key := '${p.plan_id} ${c.plan_cache.epoch} ${c.current_catalog}.${c.current_schema} ${c.disabled_optimizations_key()}'
+	mut key := '${p.plan_id} ${c.plan_cache.epoch} ${c.name_scope.catalog}.${c.name_scope.schema} ${c.disabled_optimizations_key()}'
 	mut names := params.keys()
 	names.sort()
 	for name in names {

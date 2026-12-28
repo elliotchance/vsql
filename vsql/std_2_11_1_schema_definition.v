@@ -86,13 +86,13 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4.b, 13.d.ii and 14.c
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
 fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifier) ! {
-	current_catalog := conn.current_catalog
-	current_schema := conn.current_schema
-	conn.current_catalog = schema.catalog_name
-	conn.current_schema = schema.schema_name
+	names := conn.enter_names(NameScope{
+		...*conn.name_scope
+		catalog: schema.catalog_name
+		schema:  schema.schema_name
+	})
 	defer {
-		conn.current_catalog = current_catalog
-		conn.current_schema = current_schema
+		conn.leave_names(names)
 	}
 
 	// The names of the foreign keys that vsql did not add yet are reserved,
@@ -165,9 +165,9 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 // of the connection (see create_elements).
 fn check_schema_element_name(conn Connection, name Identifier) ! {
 	resolved := conn.resolve_identifier(name)
-	if resolved.catalog_name != conn.current_catalog
-		|| resolved.schema_name != conn.current_schema {
-		return sqlstate_42601('${name} must be in schema ${conn.current_schema}')
+	if resolved.catalog_name != conn.name_scope.catalog
+		|| resolved.schema_name != conn.name_scope.schema {
+		return sqlstate_42601('${name} must be in schema ${conn.name_scope.schema}')
 	}
 }
 

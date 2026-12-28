@@ -117,7 +117,7 @@ fn (mut conn Connection) character_set(name CharacterSetName) !CharacterSet {
 	}
 
 	identifier := Identifier{
-		catalog_name: conn.current_catalog
+		catalog_name: conn.name_scope.catalog
 		schema_name:  name.schema
 		entity_name:  name.name
 	}
@@ -134,10 +134,12 @@ fn (mut conn Connection) character_set(name CharacterSetName) !CharacterSet {
 //
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>, Syntax Rules, 1
 fn (mut conn Connection) check_character_sets(names []CharacterSetName, saved_definition bool) ! {
-	in_saved_definition := conn.in_saved_definition
-	conn.in_saved_definition = saved_definition
+	before := conn.enter_names(NameScope{
+		...*conn.name_scope
+		in_saved_definition: saved_definition
+	})
 	defer {
-		conn.in_saved_definition = in_saved_definition
+		conn.leave_names(before)
 	}
 
 	for name in names {

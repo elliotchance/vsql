@@ -94,13 +94,8 @@ mut:
 	external_functions []&ExternalFunction
 	// cast_rules are for CAST() (see cast.v).
 	cast_rules map[string]CastFunc
-	// current_schema is the schema of a table name that has no schema (the
-	// CURRENT_SCHEMA). Its first value is 'PUBLIC'.
-	current_schema string
-	// current_catalog is the CURRENT_CATALOG (also known as the database). Its
-	// first value is the catalog of the first database that the connection
-	// opens.
-	current_catalog string
+	// name_scope is how the connection resolves names now, see enter_names.
+	name_scope &NameScope = &NameScope{}
 	// session_collation is the SQL-session collation (see SET COLLATION), or 0
 	// if there is none.
 	session_collation Collation
@@ -178,10 +173,6 @@ mut:
 	flagged_features  []string
 	flagged_tables    []string
 	flag_query_tables bool
-	// next_value_not_allowed is set (to a name such as "UNION" or "a derived
-	// table") while vsql plans a query that cannot contain a NEXT VALUE FOR,
-	// see Compiler.
-	next_value_not_allowed string
 	// collected has the columns that a compile uses, when collected.active is
 	// set (see CollectedColumns). correlated_columns then has the ids of the
 	// columns that each column of a correlation name comes from.
@@ -228,9 +219,6 @@ mut:
 	// whose leaf underlying table (the view in its FROM) can be not
 	// deterministic, see check_view_deterministic.
 	nondeterministic_leaf_allowed bool
-	// in_derived_table is set while vsql plans a derived table, but not a
-	// subquery in it, see values_aggregation_query.
-	in_derived_table bool
 	// direct_query_transaction is true when a query in direct (see
 	// Connection.direct) started an SQL-transaction that did not change
 	// anything.
@@ -342,10 +330,6 @@ mut:
 	// statement_number increases for each statement that runs, see
 	// DecorrelatedExists.
 	statement_number u64
-	// in_saved_definition is true while vsql uses the definition of a permanent
-	// object, such as a view. Its names do not find temporary objects (see
-	// temporary_catalog).
-	in_saved_definition bool
 	// plan_cache keeps the plans of queries, see PlanCache.
 	plan_cache PlanCache
 	// disabled_optimizations are the codes of the query optimizations that are
@@ -512,20 +496,22 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 // Each statement is on the catalog, which is the current catalog while they
 // run. The current catalog is then the same as before.
 fn (mut conn Connection) init_catalog(catalog_name string) ! {
-	current_catalog := conn.current_catalog
+	names := conn.enter_names(NameScope{
+		...*conn.name_scope
+		catalog: catalog_name
+	})
 	next := conn.next_transaction
 	read_only := conn.read_only
 	isolation_level := conn.isolation_level
 	condition_area_limit := conn.condition_area_limit
 	defer {
-		conn.current_catalog = current_catalog
+		conn.leave_names(names)
 		conn.next_transaction = next
 		conn.read_only = read_only
 		conn.isolation_level = isolation_level
 		conn.condition_area_limit = condition_area_limit
 	}
 
-	conn.current_catalog = catalog_name
 	for sql in ['CREATE SCHEMA PUBLIC', 'SET COSTS ALL TO DEFAULT'] {
 		// Each statement uses these characteristics, not the enduring ones.
 		conn.next_transaction = TransactionCharacteristics{
@@ -564,8 +550,10 @@ pub fn catalog_name_from_path(path string) string {
 fn open_connection(path string, catalog_name string, options ConnectionOptions, session ?SessionLock) !&Connection {
 	mut conn := &Connection{
 		files:                   options.files
-		current_catalog:         catalog_name
-		current_schema:          default_schema_name
+		name_scope:              &NameScope{
+			catalog: catalog_name
+			schema:  default_schema_name
+		}
 		now:                     default_now
 		isolation_level:         options.isolation_level
 		default_isolation_level: options.isolation_level
@@ -1474,7 +1462,7 @@ pub fn (conn Connection) in_transaction() bool {
 
 // current_catalog_name is the CURRENT_CATALOG of the connection.
 pub fn (conn Connection) current_catalog_name() string {
-	return conn.current_catalog
+	return conn.name_scope.catalog
 }
 
 // rollback_after_error rolls back the current transaction (if any) after a
@@ -1550,8 +1538,8 @@ fn function_arg_type(t Type) SQLType {
 // catalog is the current catalog (see current_catalog_name), which SET CATALOG
 // changes.
 pub fn (mut conn Connection) catalog() &CatalogConnection {
-	return conn.catalogs[conn.current_catalog] or {
-		panic('unknown catalog: ${conn.current_catalog}')
+	return conn.catalogs[conn.name_scope.catalog] or {
+		panic('unknown catalog: ${conn.name_scope.catalog}')
 	}
 }
 
@@ -1768,12 +1756,12 @@ pub fn (ctx FunctionContext) statement_timestamp() (time.Time, i16) {
 
 // current_catalog is the same as CURRENT_CATALOG.
 pub fn (ctx FunctionContext) current_catalog() string {
-	return ctx.conn.current_catalog
+	return ctx.conn.name_scope.catalog
 }
 
 // current_schema is the same as CURRENT_SCHEMA.
 pub fn (ctx FunctionContext) current_schema() string {
-	return ctx.conn.current_schema
+	return ctx.conn.name_scope.schema
 }
 
 // version is the version of vsql, the same as build_version().
@@ -2017,12 +2005,12 @@ fn (conn Connection) resolve_identifier(identifier Identifier) Identifier {
 		custom_typ:      identifier.custom_typ
 		catalog_name:    if identifier.catalog_name == ''
 			&& !identifier.entity_name.starts_with('$') {
-			conn.current_catalog
+			conn.name_scope.catalog
 		} else {
 			identifier.catalog_name
 		}
 		schema_name:     if identifier.schema_name == '' && !identifier.entity_name.starts_with('$') {
-			conn.current_schema
+			conn.name_scope.schema
 		} else {
 			identifier.schema_name
 		}
@@ -2036,7 +2024,7 @@ fn (conn Connection) resolve_catalog_identifier(identifier Identifier) !Identifi
 	ident := conn.resolve_identifier(identifier)
 
 	if ident.catalog_name !in conn.catalogs
-		|| (conn.in_saved_definition && ident.is_temporary()) {
+		|| (conn.name_scope.in_saved_definition && ident.is_temporary()) {
 		return sqlstate_3d000(ident.catalog_name) // catalog does not exist
 	}
 

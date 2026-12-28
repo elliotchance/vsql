@@ -175,10 +175,12 @@ fn (mut conn Connection) domain(name Identifier) !Domain {
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 8, 13.b and 18
 // ISO/IEC 9075-2:2023, 6.7, <column reference>, Syntax Rules, 5.b
 fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name string) ![]TableElement {
-	in_saved_definition := conn.in_saved_definition
-	conn.in_saved_definition = !is_temporary_catalog(catalog_name)
+	names := conn.enter_names(NameScope{
+		...*conn.name_scope
+		in_saved_definition: !is_temporary_catalog(catalog_name)
+	})
 	defer {
-		conn.in_saved_definition = in_saved_definition
+		conn.leave_names(names)
 	}
 
 	mut new_elements := []TableElement{cap: elements.len}
@@ -237,9 +239,9 @@ fn (c Column) uses_domain(id string) bool {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 16
 fn (mut c Compiler) cast_domain(name Identifier) !Domain {
-	scope := c.enter_definition_schema()
+	names := c.enter_definition_schema()
 	defer {
-		c.leave_definition_schema(scope)
+		c.conn.leave_names(names)
 	}
 
 	return c.conn.domain(name)!

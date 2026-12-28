@@ -462,7 +462,9 @@ jobs:
       # release job uses only when that job has no zip of its own. It's built
       # after the tests have passed here, from the same source. Its tests can't
       # run here: only Apple silicon can run the other architecture (with
-      # Rosetta), and it then runs just the hello test.
+      # Rosetta), and it then runs just the hello test. V leaves the garbage
+      # collector out for another architecture unless it's told to use it (see
+      # amalgamation.sh), so this checks that gc.c is there.
       - name: Build the other architecture
         run: |
           rm -rf amalgamation/stamp amalgamation/bin bin/vsql bin/libvsql.dylib vsql-*.zip
@@ -471,6 +473,7 @@ jobs:
           arch=${{ matrix.other_v_arch == 'amd64' && 'x86_64' || 'arm64' }}
           test "$(lipo -archs bin/vsql)" = $arch
           test "$(lipo -archs bin/libvsql.dylib)" = $arch
+          grep -qF '"gc.c"' amalgamation/generated/vsql_runtime_macos.c
           if arch -$arch /usr/bin/true 2> /dev/null; then
             .github/workflows/hello-test.sh bin/vsql
           fi
@@ -482,6 +485,15 @@ jobs:
         with:
           name: fallback-macos-${{ matrix.other_arch }}
           path: vsql-*-macos-${{ matrix.other_arch }}.zip
+
+      # This is the C that the zip above was built from. The release job uses
+      # it for the amalgamation only when the job of the other architecture got
+      # no runner (see amalgamation-ready.sh).
+      - name: Upload amalgamation C of the other architecture
+        uses: actions/upload-artifact@v7
+        with:
+          name: fallback-amalgamation-macos-${{ matrix.other_v_arch }}
+          path: amalgamation/generated
 
   # Windows runs the same tests as the other OSs, with the binaries built with
   # MinGW (the Makefile uses bin/vsql.exe for the tests there).
@@ -631,8 +643,9 @@ jobs:
   # timeout), so one failed job doesn't stop the release. The zips of the jobs
   # that passed are published, and the one that failed has no zip ("vsql up"
   # ignores a release with no zip for its OS and architecture). The
-  # amalgamation is only made when every job has passed, since it has the C
-  # from all of them. When the failed jobs are run again, this job runs again
+  # amalgamation has the C from all of the jobs, so it's only made when every
+  # job has passed, or when the only problem is a macOS job that got no runner
+  # (see below). When the failed jobs are run again, this job runs again
   # too, and adds the zips that are missing (uploading replaces a zip that's
   # already there).
   #
@@ -640,7 +653,10 @@ jobs:
   # (fallback-macos-*), which is published only when the job of that
   # architecture has no zip. That zip is not tested, but macOS then has a
   # release for both architectures. When the failed job passes later, its zip
-  # replaces it.
+  # replaces it. The C that it was built from (fallback-amalgamation-macos-*)
+  # is used for the amalgamation in the same way, but only when the job of that
+  # architecture got no runner. When that job ran and failed, there's no
+  # amalgamation (see amalgamation-ready.sh).
   #
   # The amalgamation is the C for vsql and libvsql, so that they can be built
   # without V (see scripts/amalgamation.sh). vsql.c and libvsql.c have the C
@@ -657,12 +673,23 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # amalgamation-ready.sh lists the jobs of this run.
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Download C and zips
         uses: actions/download-artifact@v8
+
+      - name: Check the amalgamation C
+        id: amalgamation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX: ${{ needs.linux.result }}
+          MACOS: ${{ needs.macos.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: .github/workflows/amalgamation-ready.sh
 
       # The amalgamation of every OS and architecture is merged into
       # amalgamation/, as if "make amalgamation" had made it, and the
@@ -671,7 +698,7 @@ jobs:
       # V here, so AMALGAMATION_SOURCES is empty, so that make takes
       # amalgamation/ as it is, rather than generating it again.
       - name: Amalgamation tests
-        if: needs.linux.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'
+        if: steps.amalgamation.outputs.ready == 'true'
         run: |
           scripts/amalgamation.sh assemble amalgamation amalgamation-*/
           touch amalgamation/stamp
@@ -682,10 +709,9 @@ jobs:
       # The greeting extension is compiled into vsql and into libvsql, from
       # the amalgamation as the release has it, like docs/language-c.rst
       # shows. Then the vsql command and the C tests check that each
-      # connection has its function and virtual table. There's no amalgamation
-      # when a job failed.
+      # connection has its function and virtual table.
       - name: Extension tests
-        if: needs.linux.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'
+        if: steps.amalgamation.outputs.ready == 'true'
         run: .github/workflows/greeting-test.sh vsql-*-amalgamation.zip
 
       - name: Release

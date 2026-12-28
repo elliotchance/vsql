@@ -1674,3 +1674,8 @@ When all jobs pass, the release job merges the C of each job
 (``amalgamation/generated/``) into ``vsql.c`` and ``libvsql.c`` (see
 ``scripts/amalgamation-merge.py``). Then it runs `amalgamation-test`_ on it,
 on Linux x86-64, and puts it in a zip.
+
+Sometimes GitHub has no runner for a macOS job. Then the release job uses the C
+that the other macOS job generated for that architecture. CI does not test this C
+on that architecture. If a job starts and then fails, the release has no
+amalgamation (see ``.github/workflows/amalgamation-ready.sh``).

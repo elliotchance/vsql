@@ -49,7 +49,7 @@ fn (stmt SetNamesStatement) execute(mut conn Connection, params map[string]Value
 			conn.character_set(character_set) or { return sqlstate_2c000(value) }
 
 			names = Identifier{
-				catalog_name: conn.current_catalog
+				catalog_name: conn.name_scope.catalog
 				schema_name:  character_set.schema
 				entity_name:  character_set.name
 			}

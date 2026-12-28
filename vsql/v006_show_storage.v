@@ -357,7 +357,7 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 
 	schema := if stmt.schema.schema_name == '' {
 		Identifier{
-			schema_name: conn.current_schema
+			schema_name: conn.name_scope.schema
 		}
 	} else {
 		stmt.schema

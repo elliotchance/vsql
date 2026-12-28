@@ -163,7 +163,7 @@ fn (mut conn Connection) distinct_type(name Identifier) ?DistinctType {
 fn (mut c Compiler) cast_distinct_type(name Identifier) ?DistinctType {
 	scope := c.enter_definition_schema()
 	defer {
-		c.leave_definition_schema(scope)
+		c.conn.leave_names(scope)
 	}
 
 	return c.conn.distinct_type(name)

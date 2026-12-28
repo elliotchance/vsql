@@ -433,15 +433,13 @@ fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Corre
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3 and 3.d
 fn (element WithListElement) check(params map[string]Value, mut conn Connection) ! {
-	next_value_not_allowed := conn.next_value_not_allowed
-	in_derived_table := conn.in_derived_table
-	if next_value_not_allowed == '' {
-		conn.next_value_not_allowed = 'a WITH query'
-	}
-	conn.in_derived_table = true
+	names := conn.enter_names(NameScope{
+		...*conn.name_scope
+		next_value_not_allowed: conn.name_scope.not_allowed_in('a WITH query')
+		in_derived_table:       true
+	})
 	defer {
-		conn.next_value_not_allowed = next_value_not_allowed
-		conn.in_derived_table = in_derived_table
+		conn.leave_names(names)
 	}
 
 	plan_id := if element.recursive_query != unsafe { nil } && element.recursive_query.recursive {

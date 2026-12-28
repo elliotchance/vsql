@@ -130,8 +130,8 @@ fn (f SqlProcedure) insert_statement() !InsertStatement {
 // a column of the procedure.
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 17 and 18
-fn (mut conn Connection) enter_parameters(procedure SqlProcedure, args []Value) ViewScope {
-	scope := conn.enter_routine(procedure.name, 'a procedure', false)
+fn (mut conn Connection) enter_parameters(procedure SqlProcedure, args []Value) &NameScope {
+	scope := conn.enter_saved_query(procedure.name, 'a procedure', false)
 	table := procedure.parameter_table()
 	conn.enter_scope(SubqueryScope{
 		tables:     {
@@ -147,9 +147,9 @@ fn (mut conn Connection) enter_parameters(procedure SqlProcedure, args []Value) 
 	return scope
 }
 
-fn (mut conn Connection) leave_parameters(scope ViewScope) {
+fn (mut conn Connection) leave_parameters(scope &NameScope) {
 	conn.leave_scope()
-	conn.leave_view(scope)
+	conn.leave_names(scope)
 }
 
 // check_body checks the body of the procedure without running it (see

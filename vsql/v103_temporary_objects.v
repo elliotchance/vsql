@@ -91,7 +91,7 @@ fn (mut conn Connection) add_temporary_catalog(name Identifier) ! {
 // find. It is none if the connection has no temporary objects, or in the
 // definition of a permanent object.
 fn (conn &Connection) temporary_catalog(name Identifier) ?&CatalogConnection {
-	if conn.in_saved_definition {
+	if conn.name_scope.in_saved_definition {
 		return none
 	}
 	catalog_name := conn.resolve_identifier(name).catalog_name

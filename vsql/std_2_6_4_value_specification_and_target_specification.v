@@ -163,11 +163,11 @@ fn (e GeneralValueSpecification) compile(mut c Compiler) !BoundExpr {
 }
 
 fn eval_current_catalog(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	return new_varchar_value(conn.current_catalog)
+	return new_varchar_value(conn.name_scope.catalog)
 }
 
 fn eval_current_schema(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	return new_varchar_value(conn.current_schema)
+	return new_varchar_value(conn.name_scope.schema)
 }
 
 // CurrentCollationSpecification is COLLATION FOR (expr). Its value is the name

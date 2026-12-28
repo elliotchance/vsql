@@ -224,8 +224,7 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 	body := function.return_statement()!
 	table := function.parameter_table()
 
-	scope := conn.enter_view(function.name)
-	conn.next_value_not_allowed = 'a function'
+	names := conn.enter_saved_query(function.name, 'a function', true)
 	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
 	conn.nondeterministic_not_allowed = if function.implicit_probe {
 		implicit_deterministic_probe
@@ -239,7 +238,7 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 	collect_columns := conn.collect_columns
 	conn.collect_columns = false
 	defer {
-		conn.leave_view(scope)
+		conn.leave_names(names)
 		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
 		conn.view_usage = view_usage
 		conn.collect_columns = collect_columns

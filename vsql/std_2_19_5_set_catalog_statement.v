@@ -33,7 +33,10 @@ fn (stmt SetCatalogStatement) execute(mut conn Connection, params map[string]Val
 	}
 
 	// ISO/IEC 9075-2:2023, 19.5, <set catalog statement>, General Rules, 3
-	conn.current_catalog = new_catalog
+	conn.name_scope = &NameScope{
+		...*conn.name_scope
+		catalog: new_catalog
+	}
 
 	return new_result_msg('SET CATALOG 1', elapsed_parse, t.elapsed())
 }

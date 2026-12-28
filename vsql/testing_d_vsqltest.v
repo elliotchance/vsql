@@ -627,7 +627,9 @@ fn child_function(name string) fn () {
 		'catalog' {
 			fn () {
 				mut db := open(':memory:') or { panic(err) }
-				db.current_catalog = 'NOPE'
+				db.name_scope = &NameScope{
+					catalog: 'NOPE'
+				}
 				_ := db.catalog()
 			}
 		}
@@ -846,6 +848,6 @@ fn query_error(mut db Connection, sql_stmt string) string {
 // transaction_state is the state of the transaction in the storage of the
 // current catalog.
 fn transaction_state(db &Connection) TransactionState {
-	catalog := unsafe { db.catalogs[db.current_catalog] }
+	catalog := unsafe { db.catalogs[db.name_scope.catalog] }
 	return catalog.storage.transaction_state
 }

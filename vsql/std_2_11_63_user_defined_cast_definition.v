@@ -177,10 +177,12 @@ fn (stmt UserDefinedCastDefinition) create(mut conn Connection) ! {
 	}
 
 	// A permanent cast cannot use a temporary function.
-	in_saved_definition := conn.in_saved_definition
-	conn.in_saved_definition = !stmt.is_temporary
+	names := conn.enter_names(NameScope{
+		...*conn.name_scope
+		in_saved_definition: !stmt.is_temporary
+	})
 	defer {
-		conn.in_saved_definition = in_saved_definition
+		conn.leave_names(names)
 	}
 	if stmt.specific {
 		// WITH SPECIFIC FUNCTION names the function by its specific name.
@@ -298,10 +300,12 @@ fn (mut conn Connection) specific_cast_function(cast UserDefinedCast) !Identifie
 // ISO/IEC 9075-2:2023, 11.63, <user-defined cast definition>, Syntax Rules, 10, 10.a and 10.b
 fn cast_function(mut conn Connection, cast UserDefinedCast) !(Func, SqlFunction, bool) {
 	name := cast.function_name
-	current_catalog := conn.current_catalog
-	conn.current_catalog = permanent_catalog_name(cast.catalog_name)
+	names := conn.enter_names(NameScope{
+		...*conn.name_scope
+		catalog: permanent_catalog_name(cast.catalog_name)
+	})
 	defer {
-		conn.current_catalog = current_catalog
+		conn.leave_names(names)
 	}
 	f, function, is_sql_function := conn.find_function_in(name.schema_name, name.entity_name,
 		[cast.source])!
@@ -474,7 +478,7 @@ fn (conn &Connection) user_defined_cast(source Type, target Type, is_assignment 
 			return cast
 		}
 	}
-	catalog := conn.catalogs[conn.current_catalog] or { return none }
+	catalog := conn.catalogs[conn.name_scope.catalog] or { return none }
 
 	return catalog.storage.user_defined_cast(source, target, is_assignment)
 }
@@ -545,7 +549,7 @@ fn (conn &Connection) assignment_cast(source Type, target Type) ?UserDefinedCast
 fn (mut c Compiler) with_assignment_cast(expr BoundExpr, target Type) !BoundExpr {
 	scope := c.enter_definition_schema()
 	found := c.conn.assignment_cast(expr.typ, target)
-	c.leave_definition_schema(scope)
+	c.conn.leave_names(scope)
 	cast := found or { return expr }
 
 	return cast.compile(mut c, expr, target)

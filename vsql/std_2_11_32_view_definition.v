@@ -344,10 +344,10 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 			...query
 			body: QuerySpecification{
 				...spec
-				table_expression: &TableExpression{
+				table_expression: conn.plan_ref(TableExpression{
 					...spec.table_expression
 					where_clause: none
-				}
+				})
 			}
 		}
 	}

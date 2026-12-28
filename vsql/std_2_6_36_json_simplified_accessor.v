@@ -120,7 +120,7 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !BoundExpr {
 			if !is_json {
 				mut resolution := e.is_column
 				resolution.is_column = true
-				reference := ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(column_name)))
+				reference := ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(c.conn.plan_ref(column_name)))
 				if e.column_chain == '' {
 					return reference.compile(mut c)!
 				}
@@ -128,8 +128,8 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !BoundExpr {
 				for feature in e.column_key_features {
 					c.conn.flag(feature)
 				}
-				context := new_ref[ValueExpression](json_accessor_context(reference))
-				return new_json_simplified_accessor(reference, e.column_chain, context, &JsonChainResolution{})!.compile(mut c)!
+				context := c.conn.plan_ref[ValueExpression](json_accessor_context(reference))
+				return new_json_simplified_accessor(reference, e.column_chain, context, c.conn.plan_ref(JsonChainResolution{}))!.compile(mut c)!
 			}
 		}
 		c.conn.flag('T860')

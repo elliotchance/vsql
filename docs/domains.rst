@@ -27,7 +27,7 @@ CREATE DOMAIN
 
 .. code-block:: text
 
-  CREATE DOMAIN <domain name> [ AS ] <predefined type>
+  CREATE [ TEMPORARY ] DOMAIN <domain name> [ AS ] <predefined type>
 
 The data type is one of the types in :doc:`data-types`. It cannot be a different
 domain.
@@ -69,6 +69,31 @@ If there is no domain with that name, the error is ``42704``.
 The ``DOMAINS`` view has all of the domains, and the ``COLUMNS`` view has the
 domain of each column (see :doc:`information-schema`). ``vsql out`` also writes
 the domains (see :doc:`cli-out`).
+
+Temporary Domains
+-----------------
+
+``CREATE TEMPORARY DOMAIN`` creates a domain that only this connection can use.
+vsql drops the domain when the connection closes, and does not write it to a
+file.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY DOMAIN price AS NUMERIC(10, 2);
+  VALUES CAST('1.5' AS price);
+  -- COL1: 1.50
+
+- The domain is in a schema, the same as a different domain. The schema cannot
+  have a permanent domain with the same name (``42710``). No connection can create
+  one while the temporary domain exists (see
+  :ref:`catalogs-and-schemas:Temporary Objects`).
+- A query and the definition of a temporary table, view or function can use the
+  domain. The definition of a permanent table, view or function does not find it.
+- A column of a temporary table can also use a permanent domain. The column then
+  has the data type, and does not keep the name of the domain.
+
+``CREATE TEMPORARY DOMAIN`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V124-01`` (see :doc:`sql-flagging`).
 
 Limitations
 -----------

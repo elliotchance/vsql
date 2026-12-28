@@ -165,6 +165,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 		ViewDefinition { stmt.is_temporary, stmt.table_name }
 		SequenceGeneratorDefinition { stmt.is_temporary, stmt.name }
 		SchemaFunction { stmt.is_temporary, stmt.name }
+		DomainDefinition { stmt.is_temporary, stmt.name }
 		else { false, Identifier{} }
 	}
 

@@ -21,7 +21,9 @@ fn (stmt DropDomainStatement) execute(mut conn Connection, _ map[string]Value, e
 		conn.release_write_connection()
 	}
 
-	name := conn.resolve_schema_identifier(stmt.name)!
+	name := conn.temporary_object(`D`, stmt.name) or {
+		conn.resolve_schema_identifier(stmt.name)!
+	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 	// ISO/IEC 9075-2:2023, 11.40, <drop domain statement>, Syntax Rules, 1

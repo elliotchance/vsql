@@ -10,6 +10,9 @@ import time
 struct DomainDefinition {
 	name Identifier
 	typ  Type
+	// is_temporary is a CREATE TEMPORARY DOMAIN (V124-01), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 fn (stmt DomainDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -29,19 +32,19 @@ fn (stmt DomainDefinition) execute(mut conn Connection, _ map[string]Value, elap
 //
 // ISO/IEC 9075-2:2023, 11.34, <domain definition>, General Rules, 1 to 3
 fn (stmt DomainDefinition) create(mut conn Connection) ! {
-	name := conn.resolve_schema_identifier(stmt.name)!
-	check_writable_schema(name)!
+	name := conn.new_object_name(stmt.name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)
 
 	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 3
-	if name.storage_id() in catalog.storage.domains {
-		return sqlstate_42710('domain', name.str())
+	if conn.has_object(`D`, name)! {
+		return duplicate_object(`D`, name.str())
 	}
+	conn.check_name_of_other_connections([`D`], name)!
 	check_data_type(stmt.typ)!
 
 	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 4
 	character_set := if stmt.typ.typ.is_string() && stmt.typ.character_set == '' {
-		catalog.storage.schemas[name.schema_name].character_set
+		conn.catalog_for(name.as_permanent()).storage.schemas[name.schema_name].character_set
 	} else {
 		stmt.typ.character_set
 	}
@@ -63,6 +66,10 @@ fn (stmt DomainDefinition) explain(mut _ Connection, _ map[string]Value, _ time.
 // is optional.
 fn (mut p Parser) domain_definition() !DomainDefinition {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_domain)
+	}
 	p.expect(token_domain)!
 	name := p.domain_name()!
 	p.accept(token_as)
@@ -74,7 +81,8 @@ fn (mut p Parser) domain_definition() !DomainDefinition {
 	}
 
 	return DomainDefinition{
-		name: name
-		typ:  typ
+		name:         name
+		typ:          typ
+		is_temporary: is_temporary
 	}
 }

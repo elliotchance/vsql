@@ -57,7 +57,7 @@ fn new_domain_from_bytes(data []u8, tid u64) !Domain {
 // of the domain names of a statement use it. A name that is not a domain is
 // also not a data type, because the parser finds the predefined types first.
 fn (mut conn Connection) domain(name Identifier) !Domain {
-	ident := conn.resolve_schema_identifier(name)!
+	ident := conn.temporary_object(`D`, name) or { conn.resolve_schema_identifier(name)! }
 	domain := conn.catalog_for(ident).storage.domains[ident.storage_id()] or {
 		if name.entity_name in serial_type_names {
 			return sqlstate_42601('${name.entity_name} is not a data type; hint: ${identity_column_hint}')
@@ -77,14 +77,28 @@ fn (mut conn Connection) domain(name Identifier) !Domain {
 // Column.domain_name). The domain must be in the same catalog as the table,
 // because the file has the name of the domain without its catalog.
 //
+// A permanent table does not find a temporary domain. A column of a temporary
+// table that uses a permanent domain has only its type.
+//
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 8, 13.b and 18
 // ISO/IEC 9075-2:2023, 6.7, <column reference>, Syntax Rules, 5.b
 fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name string) ![]TableElement {
+	in_saved_definition := conn.in_saved_definition
+	conn.in_saved_definition = !is_temporary_catalog(catalog_name)
+	defer {
+		conn.in_saved_definition = in_saved_definition
+	}
+
 	mut new_elements := []TableElement{cap: elements.len}
 	for element in elements {
 		if element is Column && element.domain_name.entity_name != '' {
-			domain := conn.domain(element.domain_name)!
-			if domain.name.catalog_name != catalog_name {
+			mut domain := conn.domain(element.domain_name)!
+			if is_temporary_catalog(catalog_name) && !domain.name.is_temporary() {
+				domain = Domain{
+					...domain
+					name: Identifier{}
+				}
+			} else if domain.name.catalog_name != catalog_name {
 				return sqlstate_42601('column ${element.name.sub_entity_name} cannot use a domain of a different catalog: ${domain.name}')
 			}
 			new_elements << TableElement(Column{

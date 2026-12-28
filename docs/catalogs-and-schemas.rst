@@ -97,6 +97,7 @@ A connection can have temporary objects. These statements create them:
 - ``CREATE TEMPORARY VIEW`` (see :doc:`create-view`).
 - ``CREATE TEMPORARY SEQUENCE`` (see :doc:`create-sequence`).
 - ``CREATE TEMPORARY FUNCTION`` (see :doc:`create-function`).
+- ``CREATE TEMPORARY DOMAIN`` (see :doc:`domains`).
 
 A temporary object is in a schema, the same as a permanent object. Without a schema
 in its name, it is in the current schema. But only the connection that created it

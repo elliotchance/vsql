@@ -36,20 +36,20 @@ pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
 	// (for the date of a TIME that vsql converts to a TIMESTAMP).
 	conn.set_statement_timestamp()
 
-	return cast(mut conn, 'for store assignment', v, to)
+	return cast(mut conn, v, to)
 }
 
 // cast converts v to the type t with the rules of a store assignment. A CAST
 // also uses these rules for most types.
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 1-3
-fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
+fn cast(mut conn Connection, v Value, t Type) !Value {
 	if !v.typ.is_distinct() && !t.is_distinct() {
-		return cast_predefined(mut conn, msg, v, t)
+		return cast_predefined(mut conn, v, t)
 	}
 
 	// A distinct type stores its values the same as its source type.
-	result := cast_predefined(mut conn, msg, v.source_value(), t.source_type())!
+	result := cast_predefined(mut conn, v.source_value(), t.source_type())!
 
 	return Value{
 		...result
@@ -61,7 +61,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 }
 
 // cast_predefined is cast from and to a predefined type.
-fn cast_predefined(mut conn Connection, msg string, v Value, t Type) !Value {
+fn cast_predefined(mut conn Connection, v Value, t Type) !Value {
 	// - GR 1. T is t and V is v.
 
 	// - GR 2. A user-defined cast function already replaced V (see
@@ -91,7 +91,7 @@ fn cast_predefined(mut conn Connection, msg string, v Value, t Type) !Value {
 	//
 	// ISO/IEC 9075-2:2023, 10.5, <character set specification>, General Rules, 3
 	if t.character_set == sql_character_set_name && !v.is_null {
-		result := cast(mut conn, msg, v, Type{ ...t, character_set: '' })!
+		result := cast(mut conn, v, Type{ ...t, character_set: '' })!
 		check_character_set_characters(t.character_set, result.str())!
 		return Value{
 			...result
@@ -140,10 +140,10 @@ fn cast_predefined(mut conn Connection, msg string, v Value, t Type) !Value {
 			// - GR 3.b.xvi.1. When only one of them has a time zone, V is first cast
 			// to the type of T.
 			if t.typ == .is_timestamp_with_time_zone && v.typ.typ == .is_timestamp_without_time_zone {
-				return cast(mut conn, msg, cast_timestamp_without_to_timestamp_with(conn, v, t)!, t)
+				return cast(mut conn, cast_timestamp_without_to_timestamp_with(conn, v, t)!, t)
 			}
 			if t.typ == .is_timestamp_without_time_zone && v.typ.typ == .is_timestamp_with_time_zone {
-				return cast(mut conn, msg, cast_timestamp_with_to_timestamp_without(conn, v, t)!, t)
+				return cast(mut conn, cast_timestamp_with_to_timestamp_without(conn, v, t)!, t)
 			}
 
 			// - GR 3.b.xvi.2.A. V is already of the type of T.
@@ -546,8 +546,8 @@ fn cast_character_to_number(mut conn Connection, v Value, t Type) !Value {
 	s := trim_truncating_whitespace(v.string_value())
 
 	return match numeric_literal_kind(s) {
-		.exact { cast(mut conn, '', new_numeric_value(s.trim_left('+')), t)! }
-		.approximate { cast(mut conn, '', approximate_numeric_literal_value(s)!, t)! }
+		.exact { cast(mut conn, new_numeric_value(s.trim_left('+')), t)! }
+		.approximate { cast(mut conn, approximate_numeric_literal_value(s)!, t)! }
 		.invalid { sqlstate_22018() }
 	}
 }

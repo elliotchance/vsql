@@ -632,8 +632,7 @@ fn (c UserDefinedCast) apply(mut conn Connection, v Value, target Type) !Value {
 	routine := c.routine(mut conn)!
 	result := call_cast(mut conn, routine, v)!
 
-	return cast(mut conn, 'for the result of cast function ${routine.func_name}', result,
-		target)!
+	return cast(mut conn, result, target)!
 }
 
 // call_cast returns the result of the function of a cast for v. vsql does not call
@@ -648,7 +647,7 @@ fn call_cast(mut conn Connection, routine &RoutineData, v Value) !Value {
 		}
 	}
 
-	arg := cast(mut conn, 'for the parameter of cast function ${routine.func_name}', v, routine.func.arg_types[0])!
+	arg := cast(mut conn, v, routine.func.arg_types[0])!
 
 	return call_routine(mut conn, routine, [arg])!
 }

@@ -234,7 +234,7 @@ fn (t DatetimeTemplate) parse_datetime(mut conn Connection, s string, to Type) !
 		}
 	}
 
-	return cast(mut conn, 'for CAST', value, to)!
+	return cast(mut conn, value, to)!
 }
 
 // days_in_month is the number of days in a month (1 to 12) of a year in the

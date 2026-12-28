@@ -1393,7 +1393,7 @@ fn key_value_bytes(mut conn Connection, value Value, typ Type) ?[]u8 {
 // exact_cast is the value as the type of the column, or an error if the column
 // cannot hold the value exactly.
 fn exact_cast(mut conn Connection, value Value, typ Type) !Value {
-	stored := cast(mut conn, '', value, typ)!
+	stored := cast(mut conn, value, typ)!
 	if compare(conn, stored, value)! != .is_equal {
 		return error('${value.str()} is not exactly a ${typ}')
 	}

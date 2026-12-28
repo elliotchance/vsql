@@ -77,7 +77,10 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	if e.target.collation & collation_unresolved != 0 {
 		return CastSpecification{
 			...e
-			target: c.conn.catalog().storage.resolve_type(e.target)!
+			target: Type{
+				...e.target
+				collation: c.resolve_collation(e.target.collation)!
+			}
 		}.compile(mut c)
 	}
 

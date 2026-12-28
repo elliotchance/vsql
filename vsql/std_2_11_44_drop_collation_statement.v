@@ -19,7 +19,9 @@ fn (stmt DropCollationStatement) execute(mut conn Connection, _ map[string]Value
 		conn.release_write_connection()
 	}
 
-	name := conn.resolve_schema_identifier(stmt.name)!
+	name := conn.temporary_object(`O`, stmt.name) or {
+		conn.resolve_schema_identifier(stmt.name)!
+	}
 	// ISO/IEC 9075-2:2023, 11.44, <drop collation statement>, Syntax Rules, 3
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)

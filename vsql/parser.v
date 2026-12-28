@@ -489,6 +489,9 @@ fn (mut p Parser) create_statement() !Stmt {
 			if p.peek_at(2) == token_domain {
 				return Stmt(p.domain_definition()!)
 			}
+			if p.peek_at(2) == token_collation {
+				return Stmt(p.collation_definition()!)
+			}
 			return Stmt(p.table_definition()!)
 		}
 		token_view, token_recursive {

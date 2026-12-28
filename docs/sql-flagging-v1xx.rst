@@ -181,6 +181,12 @@ for how the language is flagged.
    * - ``V124-01``
      - ``CREATE TEMPORARY DOMAIN`` (see :doc:`domains`).
 
+   * - ``V125``
+     - ``CREATE COLLATION``.
+
+   * - ``V125-01``
+     - ``CREATE TEMPORARY COLLATION`` (see :doc:`create-collation`).
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -687,3 +693,19 @@ connections.
    .. code-block:: sql
 
       CREATE TEMPORARY DOMAIN email AS VARCHAR(100);
+
+V125: CREATE COLLATION
+----------------------
+
+The ``CREATE COLLATION`` of the standard always creates a collation for all
+connections.
+
+**Conformance Rules**
+
+1. Without Feature V125-01, "``CREATE TEMPORARY COLLATION``", conforming SQL
+   language shall not contain a ``<collation definition>`` that contains
+   ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY COLLATION ci FOR utf8 FROM ucs_basic_ci;

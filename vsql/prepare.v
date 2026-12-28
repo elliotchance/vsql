@@ -166,6 +166,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 		SequenceGeneratorDefinition { stmt.is_temporary, stmt.name }
 		SchemaFunction { stmt.is_temporary, stmt.name }
 		DomainDefinition { stmt.is_temporary, stmt.name }
+		CollationDefinition { stmt.is_temporary, stmt.name }
 		else { false, Identifier{} }
 	}
 

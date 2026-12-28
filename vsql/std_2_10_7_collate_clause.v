@@ -49,13 +49,19 @@ fn builtin_collation(name Identifier) !Collation {
 }
 
 // resolve_collation finds the collation of a name (see collation_unresolved)
-// in the catalog. Other collations do not change.
+// in the catalog. The collations of INFORMATION_SCHEMA do not change.
+//
+// A collation that vsql already found can be from a different catalog, such as
+// when CREATE TABLE AS copies the column of a temporary table. It is an error if
+// this catalog does not have it, because vsql could not load the table again.
 fn (f &Storage) resolve_collation(c Collation) !Collation {
-	if c & collation_unresolved == 0 {
+	if c.same_collation(collation_indeterminate) {
 		return c
 	}
-
 	name := c.name()
+	if name.schema_name == information_schema_name {
+		return c
+	}
 	collation := f.collations[name.storage_id()] or {
 		return sqlstate_42704('collation', name.str())
 	}
@@ -70,6 +76,27 @@ fn (f &Storage) resolve_type(t Type) !Type {
 		...t
 		collation: f.resolve_collation(t.collation)!
 	}
+}
+
+// resolve_collation finds the collation of a name in a statement (see
+// Storage.resolve_collation), which can be a temporary collation.
+fn (conn &Connection) resolve_collation(c Collation) !Collation {
+	if name := conn.temporary_object(`O`, c.name()) {
+		return conn.catalog_for(name).storage.resolve_collation(c)
+	}
+
+	return conn.catalog().storage.resolve_collation(c)
+}
+
+// resolve_collation is Connection.resolve_collation, also for a CHECK constraint
+// or a generation expression (see enter_definition_schema).
+fn (mut c Compiler) resolve_collation(collation Collation) !Collation {
+	scope := c.enter_definition_schema()
+	defer {
+		c.leave_definition_schema(scope)
+	}
+
+	return c.conn.resolve_collation(collation)
 }
 
 // A CollateExpression is a value with a <collate clause>, such as "name
@@ -93,7 +120,7 @@ fn (e CollateExpression) compile(mut c Compiler) !BoundExpr {
 			compiled.typ.str())
 	}
 
-	collation := c.conn.catalog().storage.resolve_collation(e.collation)!
+	collation := c.resolve_collation(e.collation)!
 	if compiled.typ.collation == collation {
 		return compiled
 	}

@@ -170,6 +170,21 @@ pub fn (t Table) column_names() []string {
 	return names
 }
 
+// clone returns a copy of the table with its own lists. Thus, a change to the
+// copy does not change t.
+fn (t Table) clone() Table {
+	return Table{
+		...t
+		check_constraints:    t.check_constraints.clone()
+		unique_constraints:   t.unique_constraints.clone()
+		not_null_names:       t.not_null_names.clone()
+		deferrable_not_nulls: t.deferrable_not_nulls.clone()
+		foreign_keys:         t.foreign_keys.clone()
+		columns:              t.columns.clone()
+		primary_key:          t.primary_key.clone()
+	}
+}
+
 // identity_column returns the identity column of the table, if it has one. A
 // table can have at most one (ISO/IEC 9075-2:2023, 11.3, Syntax Rules, 15).
 fn (t Table) identity_column() ?Column {

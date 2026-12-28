@@ -371,10 +371,10 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 		return []
 	}
 
-	conn.collect_columns = true
+	conn.collected.active = true
 	defer {
-		conn.collect_columns = false
-		conn.collected_columns = map[string]bool{}
+		conn.collected.active = false
+		conn.collected.columns = map[string]bool{}
 		conn.correlated_columns = map[string][]string{}
 	}
 
@@ -382,7 +382,7 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 	// finds the source of the columns of a correlation name. This does not
 	// compile a sort key (it compiles the WHERE, for example).
 	_, tables := create_basic_plan(stmt.query.body, params, mut conn, true, Correlation{})!
-	conn.collected_columns = map[string]bool{}
+	conn.collected.columns = map[string]bool{}
 
 	mut c := Compiler{
 		conn:   conn
@@ -408,13 +408,13 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 			schema_name:     table_name.schema_name
 			entity_name:     table_name.entity_name
 			sub_entity_name: it
-		}.id() in conn.collected_columns)
+		}.id() in conn.collected.columns)
 	}
 
 	// create_plan found the table.
 	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
 
-	return table.columns.filter(it.name.id() in conn.collected_columns).map(it.name.sub_entity_name)
+	return table.columns.filter(it.name.id() in conn.collected.columns).map(it.name.sub_entity_name)
 }
 
 // compile_result_column compiles the <derived column> with the name of the sort
@@ -440,6 +440,23 @@ fn (stmt DeclareCursor) compile_result_column(spec SortSpecification, mut c Comp
 	return found
 }
 
+// CollectedColumns are the columns that the column references of the compiled
+// expressions identify, by the id of each column. vsql collects them to find
+// the columns that a cursor sorts by (see DeclareCursor.sort_columns) or that
+// a query uses (see used_columns).
+struct CollectedColumns {
+mut:
+	// active is set while vsql collects columns.
+	active  bool
+	columns map[string]bool
+	// outer are the columns that are outer references: a column of a query
+	// that contains the query (see collect_column).
+	outer map[string]bool
+	// subquery are the columns of the tables of a subquery, which are not
+	// columns of a query that contains it (see Subquery.plan).
+	subquery map[string]bool
+}
+
 // collect_column adds the column that a column reference identifies to the
 // collected columns. The column is in the innermost query that has a column
 // with the name (see Identifier.compile_column).
@@ -461,11 +478,11 @@ fn (mut conn Connection) collect_column(e Identifier, tables map[string]&Table) 
 }
 
 // collect_outer_column_id adds a column of a query that contains this query
-// (an outer reference) to outer_columns, and its source columns (see
+// (an outer reference) to CollectedColumns.outer, and its source columns (see
 // collect_column_id).
 fn (mut conn Connection) collect_outer_column_id(id string) {
-	if id !in conn.outer_columns {
-		conn.outer_columns[id] = true
+	if id !in conn.collected.outer {
+		conn.collected.outer[id] = true
 		for source in conn.correlated_columns[id] {
 			conn.collect_outer_column_id(source)
 		}
@@ -476,8 +493,8 @@ fn (mut conn Connection) collect_outer_column_id(id string) {
 // also adds the source columns. A subquery can use the same correlation name.
 // Thus, there can be more than one source, and they can refer to each other.
 fn (mut conn Connection) collect_column_id(id string) {
-	if id !in conn.collected_columns {
-		conn.collected_columns[id] = true
+	if id !in conn.collected.columns {
+		conn.collected.columns[id] = true
 		for source in conn.correlated_columns[id] {
 			conn.collect_column_id(source)
 		}

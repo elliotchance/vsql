@@ -1581,7 +1581,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan &Plan, cor
 			unnamed:        correlation_columns.len == 0 && col.unnamed
 			recursive:      col.recursive
 		}
-		if conn.collect_columns {
+		if conn.collected.active {
 			conn.correlated_columns[columns[i].name.id()] << col.name.id()
 		}
 	}
@@ -2440,24 +2440,17 @@ fn collect_used_columns(connection &Connection, ids []string, operations []PlanO
 	}
 
 	mut conn := unsafe { connection }
-	collect_columns := conn.collect_columns
-	collected_columns := conn.collected_columns.clone()
-	outer_columns := conn.outer_columns.clone()
-	subquery_columns := conn.subquery_columns.clone()
+	previous_columns := conn.collected
 	warnings := conn.warnings.clone()
 	// The expressions of a subquery that runs can be compiled here. That must
 	// not change its scope, or the subquery does not keep its results (see
 	// run_subquery).
 	subquery_scopes := conn.subquery_scopes.clone()
-	conn.collect_columns = true
-	conn.collected_columns = map[string]bool{}
-	conn.outer_columns = map[string]bool{}
-	conn.subquery_columns = map[string]bool{}
+	conn.collected = CollectedColumns{
+		active: true
+	}
 	defer {
-		conn.collect_columns = collect_columns
-		conn.collected_columns = collected_columns
-		conn.outer_columns = outer_columns
-		conn.subquery_columns = subquery_columns
+		conn.collected = previous_columns
 		conn.warnings = warnings
 		conn.subquery_scopes = subquery_scopes
 	}
@@ -2534,13 +2527,14 @@ fn collect_used_columns(connection &Connection, ids []string, operations []PlanO
 			sources << conn.correlated_columns[id]
 		}
 	}
-	if conn.collected_columns.keys().any(it !in known && it !in conn.outer_columns
-		&& it !in conn.subquery_columns) {
+	if conn.collected.columns.keys().any(it !in known && it !in conn.collected.outer
+		&& it !in conn.collected.subquery) {
 		return map[string]bool{}, false
 	}
-	collected := conn.collected_columns.clone()
 
-	return collected, true
+	columns := conn.collected.columns.clone()
+
+	return columns, true
 }
 
 // compile_sort_keys compiles the sort keys of an ORDER BY (or the ORDER BY

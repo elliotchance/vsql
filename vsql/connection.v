@@ -182,22 +182,14 @@ mut:
 	// table") while vsql plans a query that cannot contain a NEXT VALUE FOR,
 	// see Compiler.
 	next_value_not_allowed string
-	// collect_columns is set while vsql compiles the sort keys of a cursor (see
-	// DeclareCursor.sort_columns). collected_columns then has the id of each
-	// column that a column reference identifies. correlated_columns has the
-	// ids of the columns that each column of a correlation name comes from.
-	collect_columns    bool
-	collected_columns  map[string]bool
+	// collected has the columns that a compile uses, when collected.active is
+	// set (see CollectedColumns). correlated_columns then has the ids of the
+	// columns that each column of a correlation name comes from.
+	collected          CollectedColumns
 	correlated_columns map[string][]string
 	// skip_null_tested is set while vsql collects the columns that are not only
 	// a column of an IS [NOT] NULL (see unloaded_columns).
 	skip_null_tested bool
-	// outer_columns are the collected columns that are outer references: a
-	// column of a query that contains the query (see collect_column).
-	outer_columns map[string]bool
-	// subquery_columns are the collected columns of the tables of a subquery,
-	// which are not columns of a query that contains it (see Subquery.plan).
-	subquery_columns map[string]bool
 	// recursive_queries are the RecursiveQuerys (by their address) whose own
 	// query vsql plans or runs now, see RecursiveQueryState.
 	recursive_queries map[voidptr]RecursiveQueryState

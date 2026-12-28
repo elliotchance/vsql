@@ -216,13 +216,13 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 	}
 	view_usage := conn.view_usage
 	conn.view_usage = usage
-	collect_columns := conn.collect_columns
-	conn.collect_columns = false
+	collect_columns := conn.collected.active
+	conn.collected.active = false
 	defer {
 		conn.leave_view(scope)
 		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
 		conn.view_usage = view_usage
-		conn.collect_columns = collect_columns
+		conn.collected.active = collect_columns
 	}
 
 	mut c := Compiler{

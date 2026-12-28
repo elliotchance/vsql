@@ -38,6 +38,9 @@ struct SqlFunction {
 	// implicit_probe is true only while vsql compiles the body to find if it is
 	// deterministic (see compile_implicit). The file does not have it.
 	implicit_probe bool
+	// rights is INVOKER or DEFINER for an <SQL routine spec> with a <rights
+	// clause>, and empty without one (which is DEFINER).
+	rights string
 	// body is the <return value> of the RETURN, as it was written.
 	body string
 	tid  u64
@@ -62,8 +65,9 @@ fn (f SqlFunction) bytes() []u8 {
 		''
 	}
 	null_call := if f.called_on_null_input { '' } else { ' RETURNS NULL ON NULL INPUT' }
+	rights := if f.rights == '' { '' } else { ' SQL SECURITY ${f.rights}' }
 
-	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} CONTAINS SQL${deterministic}${null_call} RETURN ${escape_definition_strings(f.body)}'.bytes()
+	return 'CREATE FUNCTION ${f.name.storage_sql()}(${parameters}) RETURNS ${f.return_type} CONTAINS SQL${deterministic}${null_call}${rights} RETURN ${escape_definition_strings(f.body)}'.bytes()
 }
 
 // new_sql_function_from_bytes reads a Function Object, which is only ever a
@@ -85,6 +89,7 @@ fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunc
 		called_on_null_input: stmt.called_on_null_input
 		is_deterministic:     stmt.is_deterministic
 		is_not_deterministic: stmt.is_not_deterministic
+		rights:               stmt.rights
 		body:                 body.text
 		tid:                  tid
 	}

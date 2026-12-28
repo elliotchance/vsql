@@ -668,9 +668,10 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
     - ``YES``, ``0``, ``NO``, ``NO`` and ``NO``.
 
   * - ``SECURITY_TYPE``
-    - The ``EXTERNAL SECURITY`` of the function: ``DEFINER``, ``INVOKER`` or
-      ``IMPLEMENTATION DEFINED`` (the default). vsql does not have users yet, so
-      a routine runs the same way for everyone.
+    - ``INVOKER`` or ``DEFINER`` for an SQL function (``DEFINER`` is implicit
+      without a rights clause), and ``IMPLEMENTATION DEFINED`` for a function
+      that is registered from V. vsql does not have users yet, so a routine
+      runs the same way for everyone.
 
   * - ``CREATED``, ``LAST_ALTERED``
     - The ``CURRENT_TIMESTAMP`` of the ``CREATE FUNCTION`` that created the

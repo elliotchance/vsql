@@ -17,10 +17,12 @@ Syntax
     [ DETERMINISTIC | NOT DETERMINISTIC ]
     CONTAINS SQL
     [ CALLED ON NULL INPUT | RETURNS NULL ON NULL INPUT ]
+    [ SQL SECURITY { INVOKER | DEFINER } ]
     RETURN <expression>
 
-The characteristics (the lines from ``RETURNS`` to ``RETURN``) can be in any
-order, but ``CONTAINS SQL`` is necessary.
+The characteristics (the lines from ``LANGUAGE SQL`` to ``RETURNS NULL ON NULL
+INPUT``) can be in any order, but ``CONTAINS SQL`` is necessary. ``SQL SECURITY``
+must be after all of them.
 
 .. code-block:: sql
 
@@ -81,6 +83,10 @@ optional. An explicit ``LANGUAGE SQL`` is Feature B128 for the SQL flagger.
       `Deterministic Functions`_).
 
 ``SPECIFIC``, ``READS SQL DATA`` and ``MODIFIES SQL DATA`` are not supported.
+
+``SQL SECURITY INVOKER`` or ``SQL SECURITY DEFINER`` (Feature T324) is the
+security of the function, and ``DEFINER`` is implicit without it. vsql does not
+have users yet, so both run the same way.
 
 Deterministic Functions
 -----------------------

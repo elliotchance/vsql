@@ -487,7 +487,7 @@ pub:
 pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction {
 	conn.plan_cache.epoch++
 	tokens := tokenize(statement)!
-	stmt, _ := parse_statement(tokens, statement, statement)!
+	stmt := parse_statement(tokens, statement, statement)!.stmt
 	if stmt !is SchemaFunction {
 		return sqlstate_42601('must provide a CREATE FUNCTION statement')
 	}

@@ -249,9 +249,9 @@ fn is_vsql_extension(id string) bool {
 // sql_test_extensions returns the vsql extensions that a statement uses. If
 // the statement does not parse, the list is empty.
 fn sql_test_extensions(stmt string) []string {
-	_, _, _, features := parse_sql(stmt) or { return [] }
+	parsed := parse_sql(stmt) or { return [] }
 
-	return features.filter(is_vsql_extension(it))
+	return parsed.features.filter(is_vsql_extension(it))
 }
 
 // generate_table_sql returns the statements of a "generate" directive, which
@@ -1237,7 +1237,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 // that RETURNS ... AS LOCATOR returns its first argument, which must be a
 // locator or an INTEGER.
 fn register_test_external_function(mut db Connection, create_function string) ! {
-	stmt, _ := parse_statement(tokenize(create_function)!, create_function, create_function)!
+	stmt := parse_statement(tokenize(create_function)!, create_function, create_function)!.stmt
 	if stmt is SchemaFunction && stmt.returns_locator {
 		db.create_function(create_function, fn (_ FunctionContext, args []Value) !Value {
 			return args[0]

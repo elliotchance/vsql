@@ -46,8 +46,8 @@ mut:
 	// cache_size is the number of pages that the pager of each operation keeps
 	// in memory (see ConnectionOptions.cache_size).
 	cache_size int
-	// vsql replaces btree for each operation, because each operation needs a
-	// new pager.
+	// The storage owns btree, and uses it for all of its statements. A file can
+	// need a new pager for a statement (see reset_btree).
 	btree Btree
 	// rows_read is the number of rows that vsql read from the tables and
 	// indexes (see StepWork).
@@ -109,8 +109,7 @@ mut:
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
 	read_only bool
-	// btree uses the same undo (vsql replaces btree for each operation). See
-	// UndoLog.
+	// btree uses the same undo. See UndoLog.
 	undo &UndoLog = unsafe { nil }
 	// file_pager is the pager of btree when the database is a file. It keeps
 	// the pages that the current statement changed until the commit.
@@ -343,7 +342,7 @@ fn (mut f Storage) transaction_page_numbers() ![]int {
 		pages[page_number] = true
 	}
 	for key, _ in f.transaction_keys {
-		path, _ := f.btree.search_page(key.bytes())!
+		path := f.btree.search_path(key.bytes())!
 		pages[path.last()] = true
 	}
 
@@ -638,7 +637,15 @@ fn (mut f Storage) open_file(path string) ! {
 	f.file_identity = open_file_identity(f.file)
 }
 
-// open reads the header and makes the B-tree for an operation. Call it after
+// reset_btree prepares btree for a statement that uses file_pager. It does not
+// change undo, because the undo log is for all of the transaction.
+fn (mut f Storage) reset_btree(page_size int) {
+	f.btree.pager = f.file_pager
+	f.btree.page_size = page_size
+	f.btree.forget_written()
+}
+
+// open reads the header and prepares the B-tree for an operation. Call it after
 // open_file, and after vsql locks the file. exclusive must be true only if the
 // file has an exclusive lock.
 fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
@@ -651,8 +658,7 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	// The header and pages in memory are newer than the file. No other
 	// connection changed the file (see prepare_commit).
 	if f.deferred {
-		f.btree = new_btree(f.file_pager, f.header.page_size)
-		f.btree.undo = f.undo
+		f.reset_btree(f.header.page_size)
 		return
 	}
 
@@ -686,8 +692,7 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	f.file_pager.free = header.free_page
 	f.pager_wal = wal
 	f.pager_header = header_bytes
-	f.btree = new_btree(f.file_pager, header.page_size)
-	f.btree.undo = f.undo
+	f.reset_btree(header.page_size)
 
 	if exclusive && f.other_transaction_ids(header).len > 0 {
 		if f.session.try_exclusive()! {

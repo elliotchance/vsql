@@ -22,9 +22,9 @@
 module vsql
 
 struct Btree {
-	page_size int
 mut:
-	pager Pager
+	page_size int
+	pager     Pager
 	// written_pages contains each page number that the B-tree stored or
 	// appended. A split can move objects to a new page. Thus Storage uses
 	// written_pages (not the page numbers that the methods return) to find
@@ -134,6 +134,13 @@ fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 	return path, depth_iterator
 }
 
+// search_path is the path of search_page, for a caller that does not need the
+// index of the pointer in each non-leaf page.
+fn (mut p Btree) search_path(key []u8) ![]int {
+	path, _ := p.search_page(key)!
+	return path
+}
+
 // update replaces the version of the object that obj.tid (the current
 // transaction) created with the same key. If there is no such version, it
 // expires the visible version. Then it adds obj as the new version. The key
@@ -142,7 +149,7 @@ fn (mut p Btree) search_page(key []u8) !([]int, []int) {
 fn (mut p Btree) update(obj PageObject) !int {
 	p.written_keys[obj.key.bytestr()] = true
 	// Find the page for the old object (if it exists).
-	mut path, _ := p.search_page(obj.key)!
+	mut path := p.search_path(obj.key)!
 	page_number := path[path.len - 1]
 	mut page := p.pager.fetch_page(page_number)!
 
@@ -180,7 +187,7 @@ fn (mut p Btree) update(obj PageObject) !int {
 
 	p.add(obj)!
 
-	path, _ = p.search_page(obj.key)!
+	path = p.search_path(obj.key)!
 	p.fix_parent_pages(path)!
 
 	return page_number
@@ -189,7 +196,7 @@ fn (mut p Btree) update(obj PageObject) !int {
 // get returns the object that has the key and tid. Its key and value are part
 // of the page, and nothing changes the page in place (see Pager.read_page).
 fn (mut p Btree) get(key []u8, tid u64) !PageObject {
-	path, _ := p.search_page(key)!
+	path := p.search_path(key)!
 	page := p.pager.read_page(path[path.len - 1])!
 	obj := page.get_in_place(key, tid)
 	if obj.key.len == 0 {
@@ -245,7 +252,7 @@ fn (mut p Btree) remove_blob(ref PageObject) ! {
 	}
 
 	for key in keys {
-		path, _ := p.search_page(key)!
+		path := p.search_path(key)!
 		page_number := path[path.len - 1]
 		mut page := p.pager.fetch_page(page_number)!
 		object := page.get(key, ref.tid)
@@ -262,7 +269,7 @@ fn (mut p Btree) remove_blob(ref PageObject) ! {
 // version stays, a new version of the key can make three versions, and a page
 // does not let that occur (see the rules at the top of the file).
 fn (mut p Btree) remove_dead_version(key []u8, tid u64) ! {
-	path, _ := p.search_page(key)!
+	path := p.search_path(key)!
 	page_number := path[path.len - 1]
 	mut page := p.pager.fetch_page(page_number)!
 	dead := page.get(key, tid)
@@ -355,7 +362,7 @@ fn (mut p Btree) add(object PageObject) !int {
 	}
 
 	// Find the page for the object.
-	mut path, _ := p.search_page(obj.key)!
+	mut path := p.search_path(obj.key)!
 	left_page_number := path[path.len - 1]
 
 	// If the key is less than the keys of the page, update the parent pages
@@ -401,7 +408,7 @@ fn (mut p Btree) add(object PageObject) !int {
 
 		// The split can put the key in a different page, so find the page
 		// again.
-		path, _ = p.search_page(obj.key)!
+		path = p.search_path(obj.key)!
 	}
 
 	p.fix_parent_pages(path)!
@@ -426,7 +433,7 @@ fn (mut p Btree) fix_parent_pages(path []int) ! {
 			new_object := new_page_object(min_key.clone(), 0, 0, t_head.value.clone())
 			if p.replace_pointer(path[..path_index + 1], mut t, t_head.key, new_object)! {
 				// The page split, so the remaining part of the path changed.
-				new_path, _ := p.search_page(min_key)!
+				new_path := p.search_path(min_key)!
 				return p.fix_parent_pages(new_path)
 			}
 		}
@@ -470,10 +477,7 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	mut inserted_at := -1
 	for pos, object in objects {
 		if compare_bytes(obj.key, object.key) <= 0 {
-			mut new_objects := objects[..pos].clone()
-			new_objects << obj
-			new_objects << objects[pos..]
-			objects = new_objects.clone()
+			objects.insert(pos, obj)
 			inserted_at = pos
 			break
 		}
@@ -584,7 +588,7 @@ fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
 	mut previous_path := path.clone()
 	for i in 1 .. pointers.len {
 		if i > 1 || parent_split {
-			search_path, _ := p.search_page(pointers[i - 1].key)!
+			search_path := p.search_path(pointers[i - 1].key)!
 			index := search_path.index(page_numbers[i - 1])
 			if index < 1 {
 				return sqlstate_xx001('cannot find page ${page_numbers[i - 1]} after split')
@@ -759,9 +763,11 @@ fn (mut p Btree) add_page_pointer(path []int, pointer PageObject) ! {
 	}
 }
 
-fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
+// new_range_iterator returns an iterator for the objects from min to max. The
+// iterator borrows the B-tree.
+fn (p &Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 	return PageIterator{
-		btree:   p
+		btree:   unsafe { p }
 		min:     min
 		max:     max
 		one_key: min == max
@@ -772,7 +778,7 @@ fn (p Btree) new_range_iterator(min []u8, max []u8) PageIterator {
 // returns the objects from max to min (see PageIterator.prev).
 fn (p &Btree) new_scan_iterator(min []u8, max []u8, reverse bool) PageIterator {
 	return PageIterator{
-		btree:   p
+		btree:   unsafe { p }
 		min:     min
 		max:     max
 		one_key: min == max
@@ -784,7 +790,7 @@ fn (p &Btree) new_scan_iterator(min []u8, max []u8, reverse bool) PageIterator {
 // only until it changes the B-tree (see PageIterator.peek).
 fn (p &Btree) new_peek_iterator(min []u8, max []u8) PageIterator {
 	return PageIterator{
-		btree:   p
+		btree:   unsafe { p }
 		min:     min
 		max:     max
 		one_key: min == max
@@ -797,7 +803,7 @@ fn (p &Btree) new_peek_iterator(min []u8, max []u8) PageIterator {
 // or -1 if the object does not exist.
 fn (mut p Btree) expire(key []u8, tid u64, xid u64) !int {
 	// Find the page for the key.
-	mut path, _ := p.search_page(key)!
+	mut path := p.search_path(key)!
 	page_number := path[path.len - 1]
 
 	mut page := p.pager.fetch_page(page_number)!
@@ -817,7 +823,7 @@ fn (mut p Btree) expire(key []u8, tid u64, xid u64) !int {
 // the tid or xid. The new value must have the same size, so that it fits in the
 // page.
 fn (mut p Btree) replace_value(obj PageObject, value []u8) ! {
-	path, _ := p.search_page(obj.key)!
+	path := p.search_path(obj.key)!
 	page_number := path[path.len - 1]
 	mut page := p.pager.fetch_page(page_number)!
 	if !page.delete(obj.key, obj.tid) {
@@ -954,7 +960,7 @@ fn (mut p Btree) undo_to(position int) ! {
 		entry := p.undo.entries[i]
 		match entry.kind {
 			.added {
-				path, _ := p.search_page(entry.obj.key)!
+				path := p.search_path(entry.obj.key)!
 				page_number := path[path.len - 1]
 				mut page := p.pager.fetch_page(page_number)!
 				page.delete(entry.obj.key, entry.obj.tid)

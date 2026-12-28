@@ -19,7 +19,9 @@ struct PageIterator {
 	// (see prev).
 	reverse bool
 mut:
-	btree Btree
+	// btree is the B-tree that the iterator reads. The iterator borrows it, so
+	// the B-tree must stay until the iterator is finished.
+	btree &Btree
 	// leaf is the leaf page that the iterator reads now, and leaf_end is where
 	// its objects end. The iterator reads only the objects that it returns, not
 	// all of the objects of each page (a search for one key reads one page).

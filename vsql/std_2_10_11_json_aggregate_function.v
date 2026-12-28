@@ -29,13 +29,9 @@ fn (e JsonObjectAggregate) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 4.a and 4.d
 fn (e JsonObjectAggregate) compile(mut c Compiler) !BoundExpr {
-	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
-	c.in_aggregate = true
-	c.aggregated_columns = []
+	aggregate := c.begin_aggregate()
 	defer {
-		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregate(aggregate)
 	}
 
 	name := e.pstr(c.params)
@@ -52,7 +48,7 @@ fn (e JsonObjectAggregate) compile(mut c Compiler) !BoundExpr {
 	agg_key := aggregate_key('JSON_OBJECTAGG${options}', [key, value.value], filter,
 		name)
 
-	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, agg_key)!
+	return aggregate_result(mut c, AggregateFunction(e), to, aggregate.in_aggregate, agg_key)!
 }
 
 // eval is the result of JSON_OBJECTAGG for the rows of a group, after its
@@ -150,13 +146,9 @@ fn (e JsonArrayAggregate) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 1.e
 // ISO/IEC 9075-2:2023, 10.11, <JSON aggregate function>, Syntax Rules, 5.a and 5.b
 fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
-	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
-	c.in_aggregate = true
-	c.aggregated_columns = []
+	aggregate := c.begin_aggregate()
 	defer {
-		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregate(aggregate)
 	}
 
 	name := e.pstr(c.params)
@@ -183,7 +175,7 @@ fn (e JsonArrayAggregate) compile(mut c Compiler) !BoundExpr {
 	agg_key := sorted_aggregate_key('JSON_ARRAYAGG${options}', [value.value], e.order,
 		keys, filter, name)
 
-	return aggregate_result(mut c, AggregateFunction(e), to, in_aggregate, agg_key)!
+	return aggregate_result(mut c, AggregateFunction(e), to, aggregate.in_aggregate, agg_key)!
 }
 
 // eval is the result of JSON_ARRAYAGG for the rows of a group, after its

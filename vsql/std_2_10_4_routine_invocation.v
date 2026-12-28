@@ -100,18 +100,16 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 
 	// The arguments of an aggregate function may use any column of a grouped
 	// query.
-	in_aggregate := c.in_aggregate
 	is_agg := schema_name in ['', vsql_schema_name]
 		&& c.conn.funcs.any(it.name == e.function_name && it.is_agg)
-	c.in_aggregate = in_aggregate || is_agg
-	aggregated_columns := c.aggregated_columns
-	if is_agg {
-		c.aggregated_columns = []
+	aggregate := if is_agg {
+		c.begin_aggregate()
+	} else {
+		AggregateStart{c.in_aggregate, c.aggregated_start}
 	}
 	defer {
-		c.in_aggregate = in_aggregate
 		if is_agg {
-			c.aggregated_columns = aggregated_columns
+			c.end_aggregate(aggregate)
 		}
 	}
 
@@ -211,7 +209,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		if typ.typ.is_string() && arg_types[0].typ.is_string() {
 			typ.collation = arg_types[0].collation
 		}
-		return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, key)!
+		return aggregate_result(mut c, AggregateFunction(e), typ, aggregate.in_aggregate, key)!
 	}
 
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 21

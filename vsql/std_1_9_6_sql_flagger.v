@@ -2014,20 +2014,13 @@ fn (mut c Compiler) flag_ordered_set_function(e OrderedSetFunction) {
 		return
 	}
 
-	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
-	c.in_aggregate = true
-	defer {
-		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
-	}
-
 	mut exprs := e.args.clone()
 	exprs << e.order.map(it.expr)
 	for expr in exprs {
-		c.aggregated_columns = []
+		aggregate := c.begin_aggregate()
 		expr.compile(mut c) or {}
-		c.flag_mixed_references(c.aggregated_columns)
+		c.flag_mixed_references(c.aggregated_columns[c.aggregated_start..])
+		c.end_aggregate(aggregate)
 	}
 }
 

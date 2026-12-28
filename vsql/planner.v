@@ -3555,16 +3555,9 @@ fn is_pushed_down_value(side RowValueConstructorPredicand, params map[string]Val
 	// Without the scopes of the queries that contain this query, a column of a
 	// different query is an unknown column, not an outer reference. Compiling
 	// the value must not change the connection.
-	subquery_scopes := conn.subquery_scopes
-	subquery_tables := conn.subquery_tables.clone()
-	warnings := conn.warnings.clone()
-	warning_count := conn.warning_count
-	conn.subquery_scopes = []
+	trial := conn.begin_trial()
 	defer {
-		conn.subquery_scopes = subquery_scopes
-		conn.subquery_tables = subquery_tables
-		conn.warnings = warnings
-		conn.warning_count = warning_count
+		conn.end_trial(trial)
 	}
 
 	mut c := Compiler{
@@ -3587,16 +3580,9 @@ fn is_pushed_down_value(side RowValueConstructorPredicand, params map[string]Val
 // columns in the query of the view or derived table. Compiling the subquery
 // must not change the connection.
 fn is_pushed_down_subquery(subquery Subquery, params map[string]Value, mut conn Connection) bool {
-	subquery_scopes := conn.subquery_scopes
-	subquery_tables := conn.subquery_tables.clone()
-	warnings := conn.warnings.clone()
-	warning_count := conn.warning_count
-	conn.subquery_scopes = []
+	trial := conn.begin_trial()
 	defer {
-		conn.subquery_scopes = subquery_scopes
-		conn.subquery_tables = subquery_tables
-		conn.warnings = warnings
-		conn.warning_count = warning_count
+		conn.end_trial(trial)
 	}
 
 	mut c := Compiler{
@@ -3731,16 +3717,9 @@ fn sort_key_columns(table Table, expr ExprOperation) map[string][]ValueExpressio
 fn can_push_down_sort_keys(order []SortSpecification, params map[string]Value, tables map[string]&Table, result_columns map[string][]ValueExpression, only_result_columns bool, mut conn Connection) bool {
 	// Compiling the sort keys must not change the connection (see
 	// is_pushed_down_value).
-	subquery_scopes := conn.subquery_scopes
-	subquery_tables := conn.subquery_tables.clone()
-	warnings := conn.warnings.clone()
-	warning_count := conn.warning_count
-	conn.subquery_scopes = []
+	trial := conn.begin_trial()
 	defer {
-		conn.subquery_scopes = subquery_scopes
-		conn.subquery_tables = subquery_tables
-		conn.warnings = warnings
-		conn.warning_count = warning_count
+		conn.end_trial(trial)
 	}
 
 	mut c := Compiler{

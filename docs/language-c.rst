@@ -114,6 +114,28 @@ On all platforms, it shows:
    4.56
 
 
+Simpler Routines
+----------------
+
+The example above uses only the routines of the SQL/CLI. The most common of them
+also have a simpler version that starts with ``VSQL``. It allocates the handles
+and selects defaults, such as autocommit:
+
+.. code-block:: c
+
+   SQLHDBC dbc;
+   SQLINTEGER count;
+   const char *params[] = {"1.23"};
+
+   VSQLConnect(&dbc, "test.vsql");
+   VSQLExecDirect(dbc, "CREATE TABLE foo (x DOUBLE PRECISION)", NULL);
+   VSQLExecute(dbc, "INSERT INTO foo (x) VALUES (?)", 1, params, NULL);
+   VSQLGetData(dbc, "SELECT COUNT(*) FROM foo", SQL_INTEGER, &count, 0, NULL);
+   VSQLDisconnect(dbc);
+
+You can use the two types of routine together, because they have the same
+handles. See :ref:`libvsql.h:SQL and VSQL routines`.
+
 Extensions
 ----------
 

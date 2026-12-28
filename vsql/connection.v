@@ -85,8 +85,9 @@ mut:
 	statement_cache StatementCache
 	catalogs        map[string]&CatalogConnection
 	// funcs are the functions that a statement can call, by name and argument
-	// types (see register_func). open() adds the built-in functions.
-	funcs []Func
+	// types (see register_func). open() adds the built-in functions. The
+	// connection owns them, and a call in a statement borrows its function.
+	funcs []&Func
 	// external_functions are the definitions of the functions that
 	// create_function registered.
 	external_functions []ExternalFunction
@@ -1508,17 +1509,17 @@ fn (mut conn Connection) register_func(func Func) ! {
 		}
 	}
 
-	mut f := func
-	if f.arg_names.len == 0 && !f.called_on_null_input {
-		if names := builtin_arg_names(f.name) {
-			f = Func{
-				...f
-				arg_names: names[..f.arg_types.len].clone()
-			}
+	mut arg_names := func.arg_names.clone()
+	if arg_names.len == 0 && !func.called_on_null_input {
+		if names := builtin_arg_names(func.name) {
+			arg_names = names[..func.arg_types.len].clone()
 		}
 	}
 
-	conn.funcs << f
+	conn.funcs << &Func{
+		...func
+		arg_names: arg_names
+	}
 }
 
 // same_function_arg_types is true if the same arguments find a function with
@@ -1578,7 +1579,7 @@ fn (mut conn Connection) catalog_for(ident Identifier) &CatalogConnection {
 // SqlFunction.func).
 //
 // ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, Syntax Rules, 9.c and 9.e
-fn (mut conn Connection) find_function_in(schema_name string, func_name string, arg_types []Type) !(Func, SqlFunction, bool) {
+fn (mut conn Connection) find_function_in(schema_name string, func_name string, arg_types []Type) !(&Func, SqlFunction, bool) {
 	if schema_name == '' {
 		if f := conn.best_function(func_name, arg_types, false) {
 			return f, SqlFunction{}, false
@@ -1603,7 +1604,7 @@ fn (mut conn Connection) find_function_in(schema_name string, func_name string, 
 // best_function is the function (a routine of the VSQL schema if vsql_routine
 // is true, or not if it is false) that is the best match for the arguments, if
 // there is one.
-fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_routine bool) ?Func {
+fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_routine bool) ?&Func {
 	// An exact match of the argument types always wins. If there is none, vsql
 	// can implicitly cast a numeric argument to a parameter with a wider
 	// numeric type. The standard defines the numeric functions for all
@@ -1611,7 +1612,7 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 	// NUMERIC or DOUBLE PRECISION version. If more than one function matches,
 	// the function with the lowest cost wins. Thus, vsql uses NUMERIC, not
 	// DOUBLE PRECISION, for an exact numeric.
-	mut best := ?Func(none)
+	mut best := ?&Func(none)
 	mut best_cost := -1
 	for f in conn.funcs {
 		if func_name != f.name || arg_types.len != f.arg_types.len
@@ -1642,7 +1643,7 @@ fn (conn Connection) best_function(func_name string, arg_types []Type, vsql_rout
 // function_cost is the cost of the implicit casts of the arguments to the
 // parameters of the function (see implicit_cast_cost). It is 0 when no
 // argument needs a cast, and none when an argument cannot be cast.
-fn function_cost(f Func, arg_types []Type) ?int {
+fn function_cost(f &Func, arg_types []Type) ?int {
 	if arg_types.len != f.arg_types.len {
 		return none
 	}

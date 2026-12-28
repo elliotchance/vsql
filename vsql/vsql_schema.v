@@ -85,7 +85,7 @@ fn (conn &Connection) vsql_routines() []VsqlRoutine {
 
 // vsql_routine_specific_name is the specific name of a function that
 // create_function registered (see vsql_routines).
-fn (conn &Connection) vsql_routine_specific_name(f Func) string {
+fn (conn &Connection) vsql_routine_specific_name(f &Func) string {
 	mut overload := 0
 	for g in conn.funcs {
 		if g.name == f.name && conn.external_function(g) != none {

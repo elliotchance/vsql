@@ -441,60 +441,17 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 		return sqlstate_42601_table('a table must have at least one column', table_name)
 	}
 
-	mut columns := []Column{}
-	mut primary_key := []string{}
-	mut primary_key_name := ''
-	mut primary_key_characteristics := ConstraintCharacteristics{}
-	mut deferrable_not_nulls := map[string]ConstraintCharacteristics{}
-	mut not_null_names := map[string]string{}
-	mut check_constraints := []CheckConstraintDefinition{}
-	mut unique_constraints := []UniqueConstraint{}
-	mut foreign_keys := []ForeignKey{}
-	mut column_names := map[string]bool{}
+	mut t := Table{
+		tid:  tid
+		name: table_name
+	}
 	for table_element in stmt.table_elements {
 		match table_element {
 			Column {
-				if table_element.name.sub_entity_name in column_names {
-					return sqlstate_42601_table('column ${table_element.name.sub_entity_name} is defined more than once', table_name)
-				}
-				column_names[table_element.name.sub_entity_name] = true
-
-				mut column := Column{
-					...table_element
-					name: Identifier{
-						catalog_name:    table_name.catalog_name
-						schema_name:     table_name.schema_name
-						entity_name:     table_name.entity_name
-						sub_entity_name: table_element.name.sub_entity_name
-					}
-				}
-
-				// A table can have at most one identity column (also for ADD
-				// COLUMN), which is implicitly NOT NULL.
-				//
-				// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 15
-				// ISO/IEC 9075-2:2023, 11.11, <add column definition>, Syntax Rules, 3
-				// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 16
-				if identity := column.identity {
-					if _ := Table{
-						columns: columns
-					}.identity_column()
-					{
-						return sqlstate_42601_table('table ${table_name} has more than one identity column', table_name)
-					}
-					column = Column{
-						...column
-						not_null: true
-						identity: &IdentityColumn{
-							...identity
-							sequence: new_identity_sequence(column, identity.options)!
-						}
-					}
-				}
-				columns << column
+				t.add_column(table_element)!
 			}
 			CheckConstraintDefinition {
-				check_constraints << CheckConstraintDefinition{
+				t.check_constraints << CheckConstraintDefinition{
 					...table_element
 					name: Identifier{
 						entity_name: table_constraint_name(table_element.name, table_name)!
@@ -503,138 +460,210 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 			}
 			NotNullConstraint {
 				if table_element.characteristics.is_deferrable() {
-					deferrable_not_nulls[table_element.column] = table_element.characteristics
+					t.deferrable_not_nulls[table_element.column] = table_element.characteristics
 				}
 				if table_element.name.entity_name == '' {
 					continue
 				}
-				if not_null_names[table_element.column] != '' {
+				if t.not_null_names[table_element.column] != '' {
 					return sqlstate_42601_table('column ${table_element.column} has more than one named NOT NULL', table_name)
 				}
-				not_null_names[table_element.column] = table_constraint_name(table_element.name,
+				t.not_null_names[table_element.column] = table_constraint_name(table_element.name,
 					table_name)!
 			}
 			UniqueConstraintDefinition {
-				// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 9
-				if table_element.is_primary_key && primary_key.len > 0 {
-					return sqlstate_42601_table('only one PRIMARY KEY can be defined', table_name)
-				}
-
-				constraint := if table_element.is_primary_key { 'PRIMARY KEY' } else { 'UNIQUE' }
-				mut unique_columns := []string{}
-				for column in table_element.columns {
-					if column.sub_entity_name in unique_columns {
-						return sqlstate_42601_table('column ${column.sub_entity_name} appears more than once in ${constraint}', table_name)
-					}
-
-					// Each column must be a column of the table, and only once. A
-					// column of any type can be in a PRIMARY KEY or UNIQUE,
-					// because they can all be grouped.
-					//
-					// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 1 and 6.a
-					if !stmt.has_column(column.sub_entity_name) {
-						return sqlstate_42703(table_name, column.sub_entity_name)
-					}
-					check_groupable_column(column.sub_entity_name, stmt.column_type(column.sub_entity_name),
-						constraint)!
-					unique_columns << column.sub_entity_name
-				}
-
-				name := table_constraint_name(table_element.name, table_name)!
-				if table_element.is_primary_key {
-					primary_key = unique_columns.clone()
-					primary_key_name = name
-					if table_element.characteristics.is_deferrable() {
-						primary_key_characteristics = table_element.characteristics
-					}
-				} else {
-					unique_constraints << UniqueConstraint{
-						name:               name
-						columns:            unique_columns
-						characteristics:    table_element.characteristics
-						nulls_not_distinct: table_element.nulls_not_distinct
-					}
-				}
+				t.add_unique_constraint(stmt, table_element)!
 			}
 			LikeClause {
 				// Replaced by with_like_columns.
 			}
 			ReferentialConstraintDefinition {
-				// Each referencing column must be a column of the table, and only
-				// once.
-				//
-				// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 8
-				mut referencing_columns := []string{}
-				for column in table_element.columns {
-					if column.sub_entity_name in referencing_columns {
-						return sqlstate_42601_table('column ${column.sub_entity_name} appears more than once in FOREIGN KEY', table_name)
-					}
-					if !stmt.has_column(column.sub_entity_name) {
-						return sqlstate_42703(table_name, column.sub_entity_name)
-					}
-					check_groupable_column(column.sub_entity_name, stmt.column_type(column.sub_entity_name),
-						'FOREIGN KEY')!
-					referencing_columns << column.sub_entity_name
-				}
-
-				// A referenced column can be in the list only one time.
-				// resolve_foreign_keys checks the other rules for the
-				// referenced table and columns.
-				//
-				// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 4.a
-				mut referenced_columns := []string{}
-				for column in table_element.referenced_columns {
-					if column.sub_entity_name in referenced_columns {
-						return sqlstate_42601_table('column ${column.sub_entity_name} appears more than once in REFERENCES', table_name)
-					}
-					referenced_columns << column.sub_entity_name
-				}
-
-				foreign_keys << ForeignKey{
-					name:               table_constraint_name(table_element.name, table_name)!
-					columns:            referencing_columns
-					referenced_table:   Identifier{
-						...table_element.referenced_table
-						catalog_name: if table_element.referenced_table.catalog_name == '' {
-							table_name.catalog_name
-						} else {
-							table_element.referenced_table.catalog_name
-						}
-					}
-					referenced_columns: referenced_columns
-					// SIMPLE is the same as no MATCH.
-					//
-					// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 1
-					match_type:         if table_element.match_type == 'SIMPLE' {
-						''
-					} else {
-						table_element.match_type
-					}
-					// NO ACTION is the same as no ON UPDATE or ON DELETE.
-					//
-					// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 12 and 13
-					update_rule:        if table_element.update_rule == 'NO ACTION' {
-						''
-					} else {
-						table_element.update_rule
-					}
-					delete_rule:        if table_element.delete_rule == 'NO ACTION' {
-						''
-					} else {
-						table_element.delete_rule
-					}
-					characteristics:    table_element.characteristics
-				}
+				t.add_foreign_key(stmt, table_element)!
 			}
 		}
 	}
 
+	t.check_unique_columns()!
+
+	// Columns in the PRIMARY KEY are implicitly NOT NULL, even when the
+	// PRIMARY KEY is DEFERRABLE, because the column is known not nullable. Any
+	// other column with a DEFERRABLE NOT NULL is nullable (see
+	// Table.deferrable_not_nulls).
+	//
+	// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 8
+	for i, column in t.columns {
+		t.columns[i] = Column{
+			...column
+			not_null: column.name.sub_entity_name in t.primary_key
+				|| (column.not_null && column.name.sub_entity_name !in t.deferrable_not_nulls)
+		}
+	}
+
+	return t
+}
+
+// add_column adds a column to a new table (see TableDefinition.table).
+fn (mut t Table) add_column(definition Column) ! {
+	if t.columns.any(it.name.sub_entity_name == definition.name.sub_entity_name) {
+		return sqlstate_42601_table('column ${definition.name.sub_entity_name} is defined more than once', t.name)
+	}
+
+	mut column := Column{
+		...definition
+		name: Identifier{
+			catalog_name:    t.name.catalog_name
+			schema_name:     t.name.schema_name
+			entity_name:     t.name.entity_name
+			sub_entity_name: definition.name.sub_entity_name
+		}
+	}
+
+	// A table can have at most one identity column (also for ADD
+	// COLUMN), which is implicitly NOT NULL.
+	//
+	// ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 15
+	// ISO/IEC 9075-2:2023, 11.11, <add column definition>, Syntax Rules, 3
+	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 16
+	if identity := column.identity {
+		if _ := t.identity_column() {
+			return sqlstate_42601_table('table ${t.name} has more than one identity column', t.name)
+		}
+		column = Column{
+			...column
+			not_null: true
+			identity: &IdentityColumn{
+				...identity
+				sequence: new_identity_sequence(column, identity.options)!
+			}
+		}
+	}
+	t.columns << column
+}
+
+// add_unique_constraint adds a UNIQUE or PRIMARY KEY of stmt to a new table
+// (see TableDefinition.table).
+fn (mut t Table) add_unique_constraint(stmt TableDefinition, definition UniqueConstraintDefinition) ! {
+	// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 9
+	if definition.is_primary_key && t.primary_key.len > 0 {
+		return sqlstate_42601_table('only one PRIMARY KEY can be defined', t.name)
+	}
+
+	constraint := if definition.is_primary_key { 'PRIMARY KEY' } else { 'UNIQUE' }
+	mut unique_columns := []string{}
+	for column in definition.columns {
+		if column.sub_entity_name in unique_columns {
+			return sqlstate_42601_table('column ${column.sub_entity_name} appears more than once in ${constraint}', t.name)
+		}
+
+		// Each column must be a column of the table, and only once. A
+		// column of any type can be in a PRIMARY KEY or UNIQUE,
+		// because they can all be grouped.
+		//
+		// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 1 and 6.a
+		if !stmt.has_column(column.sub_entity_name) {
+			return sqlstate_42703(t.name, column.sub_entity_name)
+		}
+		check_groupable_column(column.sub_entity_name, stmt.column_type(column.sub_entity_name),
+			constraint)!
+		unique_columns << column.sub_entity_name
+	}
+
+	name := table_constraint_name(definition.name, t.name)!
+	if definition.is_primary_key {
+		t.primary_key = unique_columns
+		t.primary_key_name = name
+		if definition.characteristics.is_deferrable() {
+			t.primary_key_characteristics = definition.characteristics
+		}
+	} else {
+		t.unique_constraints << UniqueConstraint{
+			name:               name
+			columns:            unique_columns
+			characteristics:    definition.characteristics
+			nulls_not_distinct: definition.nulls_not_distinct
+		}
+	}
+}
+
+// add_foreign_key adds a FOREIGN KEY of stmt to a new table (see
+// TableDefinition.table).
+fn (mut t Table) add_foreign_key(stmt TableDefinition, definition ReferentialConstraintDefinition) ! {
+	// Each referencing column must be a column of the table, and only
+	// once.
+	//
+	// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 8
+	mut referencing_columns := []string{}
+	for column in definition.columns {
+		if column.sub_entity_name in referencing_columns {
+			return sqlstate_42601_table('column ${column.sub_entity_name} appears more than once in FOREIGN KEY', t.name)
+		}
+		if !stmt.has_column(column.sub_entity_name) {
+			return sqlstate_42703(t.name, column.sub_entity_name)
+		}
+		check_groupable_column(column.sub_entity_name, stmt.column_type(column.sub_entity_name),
+			'FOREIGN KEY')!
+		referencing_columns << column.sub_entity_name
+	}
+
+	// A referenced column can be in the list only one time.
+	// resolve_foreign_keys checks the other rules for the
+	// referenced table and columns.
+	//
+	// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 4.a
+	mut referenced_columns := []string{}
+	for column in definition.referenced_columns {
+		if column.sub_entity_name in referenced_columns {
+			return sqlstate_42601_table('column ${column.sub_entity_name} appears more than once in REFERENCES', t.name)
+		}
+		referenced_columns << column.sub_entity_name
+	}
+
+	t.foreign_keys << ForeignKey{
+		name:               table_constraint_name(definition.name, t.name)!
+		columns:            referencing_columns
+		referenced_table:   Identifier{
+			...definition.referenced_table
+			catalog_name: if definition.referenced_table.catalog_name == '' {
+				t.name.catalog_name
+			} else {
+				definition.referenced_table.catalog_name
+			}
+		}
+		referenced_columns: referenced_columns
+		// SIMPLE is the same as no MATCH.
+		//
+		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 1
+		match_type:         if definition.match_type == 'SIMPLE' {
+			''
+		} else {
+			definition.match_type
+		}
+		// NO ACTION is the same as no ON UPDATE or ON DELETE.
+		//
+		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 12 and 13
+		update_rule:        if definition.update_rule == 'NO ACTION' {
+			''
+		} else {
+			definition.update_rule
+		}
+		delete_rule:        if definition.delete_rule == 'NO ACTION' {
+			''
+		} else {
+			definition.delete_rule
+		}
+		characteristics:    definition.characteristics
+	}
+}
+
+// check_unique_columns returns an error if two unique constraints of the table
+// have the same columns.
+fn (t Table) check_unique_columns() ! {
 	// Each unique constraint must have a different set of columns, in any order.
 	//
 	// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 6.c
 	mut column_sets := map[string]bool{}
-	mut all_unique_columns := [primary_key]
-	all_unique_columns << unique_constraints.map(it.columns)
+	mut all_unique_columns := [t.primary_key]
+	all_unique_columns << t.unique_constraints.map(it.columns)
 	for unique_columns in all_unique_columns {
 		if unique_columns.len == 0 {
 			continue
@@ -643,37 +672,9 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 		sorted.sort()
 		set := sorted.map(delimit_identifier(it)).join(', ')
 		if set in column_sets {
-			return sqlstate_42601_table('UNIQUE (${unique_columns.map(requote_identifier(it)).join(', ')}) has the same columns as another unique constraint', table_name)
+			return sqlstate_42601_table('UNIQUE (${unique_columns.map(requote_identifier(it)).join(', ')}) has the same columns as another unique constraint', t.name)
 		}
 		column_sets[set] = true
-	}
-
-	// Columns in the PRIMARY KEY are implicitly NOT NULL, even when the
-	// PRIMARY KEY is DEFERRABLE, because the column is known not nullable. Any
-	// other column with a DEFERRABLE NOT NULL is nullable (see
-	// Table.deferrable_not_nulls).
-	//
-	// ISO/IEC 9075-2:2023, 11.7, <unique constraint definition>, Syntax Rules, 8
-	for i, column in columns {
-		columns[i] = Column{
-			...column
-			not_null: column.name.sub_entity_name in primary_key
-				|| (column.not_null && column.name.sub_entity_name !in deferrable_not_nulls)
-		}
-	}
-
-	return Table{
-		tid:                         tid
-		name:                        table_name
-		columns:                     columns
-		primary_key:                 primary_key
-		primary_key_name:            primary_key_name
-		primary_key_characteristics: primary_key_characteristics
-		not_null_names:              not_null_names
-		deferrable_not_nulls:        deferrable_not_nulls
-		check_constraints:           check_constraints
-		unique_constraints:          unique_constraints
-		foreign_keys:                foreign_keys
 	}
 }
 

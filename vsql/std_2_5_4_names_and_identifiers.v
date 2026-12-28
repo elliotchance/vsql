@@ -537,7 +537,7 @@ fn (e Identifier) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 
-	if c.conn.collect_columns && e.custom_id == '' {
+	if c.conn.collected.active && e.custom_id == '' {
 		c.conn.collect_column(e, c.tables)
 	}
 

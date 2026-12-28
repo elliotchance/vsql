@@ -93,6 +93,14 @@ HEADER = '''\
 #error "There is no generated C for this OS and architecture."
 #endif
 
+// V turns these errors off when it builds its C with GCC, and the second one
+// also with clang. Without this, GCC 14 and clang 16 (and later) stop with an
+// error for some of the C, such as a getsockopt on Windows.
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic ignored "-Wincompatible-pointer-types"
+#pragma GCC diagnostic ignored "-Wint-conversion"
+#endif
+
 '''
 
 # The garbage collector is conservative: a value in memory that could be the

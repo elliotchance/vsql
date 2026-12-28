@@ -132,6 +132,7 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	defer {
 		if outermost {
 			c.shown_explain = none
+			c.end_plans()
 		}
 	}
 
@@ -431,7 +432,7 @@ pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 		p.c.release_read_connection()
 	}
 
-	mut plan := create_plan(stmt, all_params, mut p.c)!
+	mut plan := p.c.plan(create_plan(stmt, all_params, mut p.c)!)
 
 	return plan.columns()
 }
@@ -540,7 +541,7 @@ fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, m
 	for clause in stmt.set {
 		table.column(clause.column_name)!
 	}
-	mut plan := create_plan(stmt, params, mut conn)!
+	mut plan := conn.plan(create_plan(stmt, params, mut conn)!)
 
 	// The value of each <set clause> is compiled like it is for each row
 	// (see UpdateStatementSearched.execute), which might not have any.

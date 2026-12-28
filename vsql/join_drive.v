@@ -52,7 +52,7 @@ const join_drive_sample = 64
 fn (mut o JoinOperation) execute_drive(mut drive JoinDrive) !([]Row, bool) {
 	needed := drive.limit.max_rows()!
 	mut scan := o.scan_plan or { return []Row{}, false }
-	mut outer_plan := o.plan.subplans['\$1'] or { return []Row{}, false }
+	mut outer_plan := o.subplans['\$1'] or { return []Row{}, false }
 	if needed == max_int {
 		return []Row{}, false
 	}
@@ -139,7 +139,7 @@ fn sort_key_values(mut conn Connection, compiled []BoundExpr, row Row, params ma
 fn (mut o Plan) drive_rows(rows []Row) ![]Row {
 	mut first := &o.operations[0]
 	if mut first is JoinOperation {
-		mut outer := first.plan.subplans['\$1'] or { return rows }
+		mut outer := first.subplans['\$1'] or { return rows }
 		outer_rows := outer.drive_rows(rows)!
 		mut after := []PlanOperation{}
 		return first.join_rows(outer_rows, []Row{}, mut after, max_int)
@@ -256,13 +256,13 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 // with a lookup. The TableOperation reads the stored table, or reads it in its
 // subplan with a correlation name.
 fn driven_table(join JoinOperation) ?(TableOperation, Table) {
-	mut outer := join.plan.subplans['\$1'] or { return none }
+	mut outer := join.subplans['\$1'] or { return none }
 	for outer.operations.len > 0 && outer.operations[0] is JoinOperation {
 		outer_join := outer.operations[0] as JoinOperation
 		if !is_drive_join(outer_join) || outer_join.lookup == none {
 			return none
 		}
-		outer = outer_join.plan.subplans['\$1'] or { return none }
+		outer = outer_join.subplans['\$1'] or { return none }
 	}
 	if outer.operations.len == 1 && outer.operations[0] is TableOperation {
 		driven := outer.operations[0] as TableOperation

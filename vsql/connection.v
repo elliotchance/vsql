@@ -300,6 +300,10 @@ mut:
 	// SET COSTS ... TO CALIBRATED of this connection (see
 	// CostCalibration.rows).
 	last_calibration [][]Value
+	// memory has the plans of the statement that runs now, see PlanMemory. A
+	// plan that vsql makes without a statement (such as in prepare) is also in
+	// it, until the next statement ends.
+	memory &PlanMemory = &PlanMemory{}
 	// last_explain is the plan of the last statement that planned a query (or
 	// of the last EXPLAIN statement or EXPLAIN() call), see set_last_explain.
 	// Each statement clears it when it starts, and moves it to shown_explain,

@@ -210,7 +210,7 @@ fn outer_key(mut conn Connection, cache &OuterCache) !string {
 // contains_agg is true if the subquery has an aggregate function of the
 // containing query, which makes that query grouped.
 struct SubqueryPlan {
-	plan         Plan
+	plan         &Plan
 	scope        SubqueryScope
 	contains_agg bool
 	// query identifies the results of the subquery in
@@ -268,10 +268,11 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// that query's row (or group), see Compiler.aggregation_scope.
 	outer_aggregates := c.conn.subquery_scopes.map(it.aggregates.len)
 	c.conn.enter_scope(scope)
-	plan := create_query_expression_plan(*e.query, c.params, mut c.conn, Correlation{}) or {
+	plan_id := create_query_expression_plan(*e.query, c.params, mut c.conn, Correlation{}) or {
 		c.conn.leave_scope()
 		return err
 	}
+	plan := c.conn.plan(plan_id)
 
 	// The aggregate functions of this query are calculated with its other
 	// aggregate functions (see GroupOperation).

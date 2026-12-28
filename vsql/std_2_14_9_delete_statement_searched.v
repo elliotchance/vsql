@@ -24,7 +24,7 @@ fn (stmt DeleteStatementSearched) explain(mut conn Connection, params map[string
 		conn.release_write_connection()
 	}
 
-	mut plan := create_plan(stmt, params, mut conn)!
+	mut plan := conn.plan(create_plan(stmt, params, mut conn)!)
 	conn.set_last_explain(plan)
 
 	return plan.explain(elapsed_parse, conn.cost_weights()!)
@@ -53,7 +53,7 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 	defer {
 		conn.end_kept_plan_scope(outer_running)
 	}
-	mut plan := conn.cached_plan(stmt, params)!
+	mut plan := conn.plan(conn.cached_plan(stmt, params)!)
 	conn.set_last_explain(plan)
 	mut rows := current_rows(plan.execute([]Row{})!, stmt.current_of)
 	if is_view {

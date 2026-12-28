@@ -152,7 +152,7 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		conn.release_read_connection()
 	}
 
-	plan := create_plan(stmt.query, params, mut conn)!
+	plan := conn.plan(create_plan(stmt.query, params, mut conn)!)
 	simply_updatable := stmt.simply_updatable(plan, params, mut conn)!
 
 	// A cursor is updatable if it is FOR UPDATE. A cursor is also updatable if
@@ -223,7 +223,7 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 //
 // ISO/IEC 9075-2:2023, 7.16, <query specification>, Syntax Rules, 22 to 27
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 7 and 9
-fn (stmt DeclareCursor) simply_updatable(plan Plan, params map[string]Value, mut conn Connection) !bool {
+fn (stmt DeclareCursor) simply_updatable(plan &Plan, params map[string]Value, mut conn Connection) !bool {
 	body := stmt.query.body
 	if body !is QuerySpecification || stmt.query.offset != none || stmt.query.fetch != none {
 		return false

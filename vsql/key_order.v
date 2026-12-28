@@ -155,7 +155,7 @@ fn use_join_key_order(join JoinOperation, order []SortSpecification, result_colu
 	}
 
 	// The outer side is the left side.
-	outer := join.plan.subplans['\$1'] or { return false }
+	outer := join.subplans['\$1'] or { return false }
 	// The outer side reads its rows first, so operations[0] exists. The
 	// operations after the read must keep its order (see use_key_order).
 	first := outer.operations[0]
@@ -323,7 +323,7 @@ fn key_order_optimization(operation PlanOperation) string {
 			return optimization_index_order
 		}
 	} else if operation is JoinOperation {
-		if outer := operation.plan.subplans['\$1'] {
+		if outer := operation.subplans['\$1'] {
 			if outer.operations.len > 0 {
 				return key_order_optimization(outer.operations[0])
 			}

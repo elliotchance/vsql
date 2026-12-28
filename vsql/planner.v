@@ -26,7 +26,7 @@ mut:
 	execute(row []Row) ![]Row
 }
 
-fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !Plan {
+fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !PlanId {
 	match stmt {
 		DeleteStatementSearched {
 			return create_delete_plan(stmt, params, mut conn)
@@ -48,19 +48,73 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !Plan {
 	}
 }
 
-fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connection, allow_virtual bool, correlation Correlation) !(Plan, map[string]&Table) {
+// PlanMemory has all of the plans that vsql makes for a statement. The
+// statement owns it until it ends (see end_plans). All other code only borrows
+// a plan.
+//
+// The plan cache owns the PlanMemory of a plan that it keeps (see
+// CachedPlan.memory).
+struct PlanMemory {
+mut:
+	plans []&Plan
+}
+
+// PlanId is the position of a plan in PlanMemory.plans. A function that makes a
+// plan returns its PlanId, and not a reference. -autofree does not permit it to
+// return a reference, because the plan can refer to the parameters of the
+// function.
+type PlanId = int
+
+// no_plan_id is the PlanId when there is no plan.
+const no_plan_id = PlanId(-2)
+
+// own_plan makes the statement the owner of plan, see PlanMemory.
+fn (mut conn Connection) own_plan(plan &Plan) &Plan {
+	mut owned := unsafe { plan }
+	owned.id = conn.memory.plans.len
+	conn.memory.plans << owned
+	return owned
+}
+
+// plan returns the plan of the statement that runs now with id.
+fn (conn &Connection) plan(id PlanId) &Plan {
+	if id == kept_plan_id {
+		return conn.plan_cache.running_plan
+	}
+	return conn.memory.plans[id]
+}
+
+// new_plan returns an empty plan, see PlanMemory.
+fn (mut conn Connection) new_plan() &Plan {
+	return conn.own_plan(&Plan{})
+}
+
+// new_operation_plan returns a plan with only operation, see PlanMemory.
+fn (mut conn Connection) new_operation_plan(operation PlanOperation) &Plan {
+	return conn.own_plan(&Plan{
+		operations: [operation]
+	})
+}
+
+// end_plans forgets the plans of the outermost statement when it ends.
+// vsql.last_explain keeps the plan that it shows.
+fn (mut conn Connection) end_plans() {
+	conn.memory = &PlanMemory{}
+}
+
+fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connection, allow_virtual bool, correlation Correlation) !(PlanId, map[string]&Table) {
 	match body {
 		QuerySpecification {
 			return create_select_plan(body, params, mut conn, allow_virtual)
 		}
 		// VALUES
 		[]RowValueConstructor {
-			mut plan := Plan{}
+			mut plan := conn.new_plan()
 
 			plan.operations << new_values_operation(body, correlation, mut
 				conn, params)!
 
-			return plan, map[string]&Table{}
+			return plan.id, map[string]&Table{}
 		}
 		SetOperation {
 			// Only a query specification that is the whole query can contain a
@@ -76,11 +130,11 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 				conn.next_value_not_allowed = next_value_not_allowed
 			}
 
-			mut plan := Plan{}
+			mut plan := conn.new_plan()
 			before_left := conn.recursive_reads
-			left := create_query_expression_plan(*body.left, params, mut conn, Correlation{})!
+			left := conn.plan(create_query_expression_plan(*body.left, params, mut conn, Correlation{})!)
 			before_right := conn.recursive_reads
-			right := create_query_expression_plan(*body.right, params, mut conn, Correlation{})!
+			right := conn.plan(create_query_expression_plan(*body.right, params, mut conn, Correlation{})!)
 
 			// In its own query, a different query cannot remove the rows of a
 			// WITH RECURSIVE query, or only some of its duplicates.
@@ -110,14 +164,10 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 			}
 
 			plan.operations << new_set_operation_operation(body, left, right, mut conn)!
-			plan.subplans['\$1'] = &Plan{
-				...left
-			}
-			plan.subplans['\$2'] = &Plan{
-				...right
-			}
+			plan.subplans['\$1'] = left
+			plan.subplans['\$2'] = right
 
-			return plan, map[string]&Table{}
+			return plan.id, map[string]&Table{}
 		}
 		ParenthesizedQueryExpression {
 			return create_query_expression_plan(*body.expr, params, mut conn, correlation)!, map[string]&Table{}
@@ -125,11 +175,11 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 	}
 }
 
-fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn Connection, allow_virtual bool) !(Plan, map[string]&Table) {
+fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn Connection, allow_virtual bool) !(PlanId, map[string]&Table) {
 	from_clause := body.table_expression.from_clause
 	recursive_reads := conn.recursive_reads
 
-	mut plan := Plan{}
+	mut plan := conn.new_plan()
 	mut tables := map[string]&Table{}
 
 	match from_clause {
@@ -149,8 +199,9 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 					...table
 				}
 			} else {
-				table_plan, table := create_select_plan_without_join(body, from_clause,
+				table_plan_id, table := create_select_plan_without_join(body, from_clause,
 					params, mut conn, allow_virtual, true, true)!
+				table_plan := conn.plan(table_plan_id)
 				plan = table_plan
 				tables[table.name.id()] = &Table{
 					...table
@@ -163,8 +214,8 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 			// range variables stay in the order after FROM, which is the order
 			// of the columns of "SELECT *".
 			if join, names := comma_join_order(body, from_clause, params, mut conn, allow_virtual) {
-				plan = create_join_plan(body, join, params, mut conn, allow_virtual, mut
-					tables, true)!
+				plan = conn.plan(create_join_plan(body, join, params, mut conn, allow_virtual, mut
+					tables, true)!)
 				mut ordered := map[string]&Table{}
 				for name in names {
 					if table := tables[name] {
@@ -174,15 +225,15 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 				tables = ordered.move()
 				plan.add_optimization(plan.operations.len - 1, optimization_comma_join_order)
 			} else {
-				plan = create_join_plan(body, from_clause, params, mut conn, allow_virtual, mut
-					tables, true)!
+				plan = conn.plan(create_join_plan(body, from_clause, params, mut conn, allow_virtual, mut
+					tables, true)!)
 			}
 
 			// The WHERE clause applies to the joined rows, so vsql applies it
 			// after the join. vsql also uses it to read fewer rows of the
 			// tables that are never NULL-extended. It is also part of the
 			// condition of a comma join (see create_join_plan).
-			add_where_plan(mut &plan, body, params, conn, tables, [])!
+			add_where_plan(mut plan, body, params, conn, tables, [])!
 		}
 	}
 
@@ -217,7 +268,7 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 		}
 	}
 
-	has_aggregate := add_group_by_plan(mut &plan, body.table_expression.group_clause,
+	has_aggregate := add_group_by_plan(mut plan, body.table_expression.group_clause,
 		body.table_expression.having_clause, select_exprs, params, mut conn, tables)!
 
 	// A query that reads a WITH RECURSIVE query in its own query can read it
@@ -249,7 +300,7 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 			plan.columns())!
 	}
 
-	return plan, tables
+	return plan.id, tables
 }
 
 // create_join_plan joins two table references. Each side can also be a join,
@@ -267,29 +318,29 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 // read fewer rows of a table on a side of the join that is also not
 // NULL-extended. vsql still applies the WHERE clause to all of the joined
 // rows (see create_table_reference_plan).
-fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !Plan {
+fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !PlanId {
 	outside_join := tables.keys()
 
-	mut plan := Plan{}
+	mut plan := conn.new_plan()
 	before_left := tables.keys()
 	first_table := tables.len
 	reads_before_left := conn.recursive_reads
-	left := create_table_reference_plan(body, join.left_table,
+	left := conn.plan(create_table_reference_plan(body, join.left_table,
 		params, mut conn, allow_virtual, mut tables, preserved && join.join_type !in [
 			.right,
 			.full,
-		])!
+		])!)
 	before_right := tables.keys()
 	reads_before_right := conn.recursive_reads
 	lateral_hidden := conn.lateral_hidden.clone()
 	if join.join_type in [.right, .full] {
 		conn.lateral_hidden << before_right.filter(it !in before_left)
 	}
-	right := create_table_reference_plan(body, join.right_table,
+	right := conn.plan(create_table_reference_plan(body, join.right_table,
 		params, mut conn, allow_virtual, mut tables, preserved && join.join_type !in [
 			.left,
 			.full,
-		])!
+		])!)
 	conn.lateral_hidden = lateral_hidden
 
 	// In its own query, a WITH RECURSIVE query cannot be on the NULL-extended
@@ -306,12 +357,8 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	}
 	left_columns := left.columns()
 	right_columns := right.columns()
-	plan.subplans['\$1'] = &Plan{
-		...left
-	}
-	plan.subplans['\$2'] = &Plan{
-		...right
-	}
+	plan.subplans['\$1'] = left
+	plan.subplans['\$2'] = right
 
 	range_variable := '\$USING${tables.len}'
 	mut common_columns := []CommonColumn{}
@@ -413,10 +460,10 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 			// JoinOperation.scan_plan.
 			if l.operation.index == none && inner_plan.operations.len == 1
 				&& inner_plan.subplans.len == 0 {
-				scan_plan = &Plan{
-					operations: inner_plan.operations.clone()
-					params:     inner_plan.params
-				}
+				mut scan := conn.new_plan()
+				scan.operations = inner_plan.operations.clone()
+				scan.params = inner_plan.params
+				scan_plan = scan
 			}
 			inner_plan.operations[0] = l.operation
 		} else {
@@ -432,21 +479,16 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 					subplans := {
 						l.table.name.id(): table_plan
 					}
-					scan_plan = &Plan{
-						operations: [
-							PlanOperation(TableOperation{
-								...first as TableOperation
-								subplans: subplans
-							}),
-						]
-						params:     inner_plan.params
-						subplans:   subplans
-					}
+					mut scan := conn.new_operation_plan(TableOperation{
+						...first as TableOperation
+						subplans: subplans
+					})
+					scan.params = inner_plan.params
+					scan.subplans = subplans.clone()
+					scan_plan = scan
 				}
 			}
-			inner_plan.subplans[l.table.name.id()] = &Plan{
-				operations: [l.operation]
-			}
+			inner_plan.subplans[l.table.name.id()] = conn.new_operation_plan(l.operation)
 		}
 		plan.subplans[inner] = inner_plan
 	}
@@ -483,7 +525,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 			common_columns)
 	}
 
-	return plan
+	return plan.id
 }
 
 // add_where_join_condition adds the WHERE conditions to the join condition. A
@@ -548,7 +590,7 @@ fn is_join_equality(test BooleanTest, left_columns Columns, right_columns Column
 // alone (see comma_join_order).
 struct CommaJoinTable {
 	reference TablePrimary
-	plan      Plan
+	plan      &Plan
 	// names are the range variables of the table.
 	names []string
 }
@@ -628,8 +670,9 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 			return none
 		}
 		before := tables.keys()
-		plan := create_table_reference_plan(body, reference, params, mut conn, allow_virtual, mut
+		plan_id := create_table_reference_plan(body, reference, params, mut conn, allow_virtual, mut
 			tables, true) or { return none }
+		plan := conn.plan(plan_id)
 		items << CommaJoinTable{reference, plan, tables.keys().filter(it !in before)}
 	}
 
@@ -795,7 +838,7 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 // correlated_stored_table is the stored table of a table with a correlation
 // name, such as t in "t AS x", when plan only reads the table (see
 // create_select_plan_without_join). It is none for a view, which has no key.
-fn correlated_stored_table(table_reference TablePrimary, plan Plan, table Table, mut conn Connection) ?Table {
+fn correlated_stored_table(table_reference TablePrimary, plan &Plan, table Table, mut conn Connection) ?Table {
 	body := table_reference.body
 	if body !is Identifier || table_reference.correlation.name.sub_entity_name == '' {
 		return none
@@ -815,7 +858,7 @@ fn correlated_stored_table(table_reference TablePrimary, plan Plan, table Table,
 // reads_by_key is true when plan reads only some of the rows of its table with
 // a key that the WHERE clause chose (see create_table_reference_plan). The key
 // can also be in the subplan of a table with a correlation name.
-fn reads_by_key(plan Plan) bool {
+fn reads_by_key(plan &Plan) bool {
 	first := plan.operations[0] or { return false }
 	if first is KeyOperation {
 		return true
@@ -832,7 +875,7 @@ fn reads_by_key(plan Plan) bool {
 // has_fewer_rows is true when the estimate of the rows of a is smaller than
 // the estimate of the rows of b (see estimate_step). It is false when vsql
 // does not know an estimate, such as for a table without statistics.
-fn has_fewer_rows(a Plan, b Plan) bool {
+fn has_fewer_rows(a &Plan, b &Plan) bool {
 	a_rows := estimated_rows(a) or { return false }
 	b_rows := estimated_rows(b) or { return false }
 
@@ -840,7 +883,7 @@ fn has_fewer_rows(a Plan, b Plan) bool {
 }
 
 // estimated_rows is the estimate of the rows of the last step of plan.
-fn estimated_rows(plan Plan) ?f64 {
+fn estimated_rows(plan &Plan) ?f64 {
 	steps := plan.plan_steps()
 	last := steps[steps.len - 1] or { return none }
 
@@ -855,7 +898,7 @@ fn reads_stored_table(op PlanOperation) bool {
 	return false
 }
 
-fn create_table_reference_plan(body QuerySpecification, table_reference TableReference, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !Plan {
+fn create_table_reference_plan(body QuerySpecification, table_reference TableReference, params map[string]Value, mut conn Connection, allow_virtual bool, mut tables map[string]&Table, preserved bool) !PlanId {
 	match table_reference {
 		TablePrimary {
 			// A JSON_TABLE can refer to the tables before it, except the
@@ -868,9 +911,10 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 					conn.lateral_tables.delete(name)
 				}
 			}
-			mut plan, table := create_select_plan_without_join(body, table_reference,
+			plan_id, table := create_select_plan_without_join(body, table_reference,
 				params, mut conn, allow_virtual, false, preserved
 					&& conn.optimization_enabled(optimization_filter_before_join))!
+			mut plan := conn.plan(plan_id)
 
 			// vsql applies the WHERE clause after the join. But when the rows
 			// of the table cannot be NULL-extended (see create_join_plan), vsql
@@ -893,11 +937,9 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 					// names (see create_select_plan_without_join).
 					choice := key_operation(body, base_table, table, params, mut conn)
 					if operation := choice.read_operation() {
-						plan = Plan{}
-						add_correlation_plan(mut &plan, table_reference.correlation.name,
-							Plan{
-								operations: [operation]
-							}, table_reference.correlation, params, mut conn)!
+						plan = conn.new_plan()
+						add_correlation_plan(mut plan, table_reference.correlation.name,
+							conn.new_operation_plan(operation), table_reference.correlation, params, mut conn)!
 					}
 					plan.add_scan_choice(choice, table_reference.correlation.name)
 				}
@@ -931,7 +973,7 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 				})
 			}
 
-			return plan
+			return plan.id
 		}
 		QualifiedJoin {
 			return create_join_plan(body, table_reference, params, mut conn,
@@ -1037,8 +1079,8 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 // parts of the WHERE clause that it can (see pushed_down_query). It is true
 // with filter. It is also true for a table of a join that is never
 // NULL-extended (see create_join_plan).
-fn create_select_plan_without_join(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool, push bool) !(Plan, Table) {
-	mut plan := Plan{}
+fn create_select_plan_without_join(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool, push bool) !(PlanId, Table) {
+	mut plan := conn.new_plan()
 	mut table := Table{}
 
 	match from_clause.body {
@@ -1066,7 +1108,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				allow_virtual, filter)!
 		}
 		JsonTable {
-			table = json_table_plan(mut &plan, from_clause.body, from_clause.correlation,
+			table = json_table_plan(mut plan, from_clause.body, from_clause.correlation,
 				params, mut conn)!
 
 			if filter {
@@ -1074,7 +1116,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 			}
 		}
 		TableFunction {
-			table = table_function_plan(mut &plan, from_clause.body, from_clause.correlation,
+			table = table_function_plan(mut plan, from_clause.body, from_clause.correlation,
 				params, mut conn)!
 
 			if filter {
@@ -1091,7 +1133,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 		}
 	}
 
-	return plan, table
+	return plan.id, table
 }
 
 // add_only_table_where_plan adds the operations of the WHERE clause of body to
@@ -1110,12 +1152,13 @@ fn add_only_table_where_plan(mut plan Plan, body QuerySpecification, table Table
 // This is a separate function to keep the stack frame of
 // create_select_plan_without_join small, because it calls that function again
 // (see add_order_plan).
-fn create_correlated_table_plan(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool) !(Plan, Table) {
-	mut plan := Plan{}
-	subplan, base_table := create_select_plan_without_join(body, TablePrimary{
+fn create_correlated_table_plan(body QuerySpecification, from_clause TablePrimary, params map[string]Value, mut conn Connection, allow_virtual bool, filter bool) !(PlanId, Table) {
+	mut plan := conn.new_plan()
+	subplan_id, base_table := create_select_plan_without_join(body, TablePrimary{
 		body: from_clause.body
 	}, params, mut conn, allow_virtual, false, false)!
-	mut table := add_correlation_plan(mut &plan, from_clause.correlation.name,
+	subplan := conn.plan(subplan_id)
+	mut table := add_correlation_plan(mut plan, from_clause.correlation.name,
 		subplan, from_clause.correlation, params, mut conn)!
 	if !isnil(conn.view_usage) {
 		conn.view_usage.add_correlation(table, base_table.name, base_table.column_names())
@@ -1128,11 +1171,9 @@ fn create_correlated_table_plan(body QuerySpecification, from_clause TablePrimar
 		mut covered := []bool{}
 		choice := key_operation(body, base_table, table, params, mut conn)
 		if operation := choice.read_operation() {
-			plan = Plan{}
-			table = add_correlation_plan(mut &plan, from_clause.correlation.name,
-				Plan{
-					operations: [operation]
-				}, from_clause.correlation, params, mut conn)!
+			plan = conn.new_plan()
+			table = add_correlation_plan(mut plan, from_clause.correlation.name,
+				conn.new_operation_plan(operation), from_clause.correlation, params, mut conn)!
 			covered = choice.covered()
 		}
 		plan.add_scan_choice(choice, from_clause.correlation.name)
@@ -1140,7 +1181,7 @@ fn create_correlated_table_plan(body QuerySpecification, from_clause TablePrimar
 		add_only_table_where_plan(mut plan, body, table, params, conn, covered)!
 	}
 
-	return plan, table
+	return plan.id, table
 }
 
 // add_table_plan adds the operations that read the table with name to plan, and
@@ -1214,8 +1255,8 @@ fn add_table_plan(mut plan Plan, body QuerySpecification, name Identifier, param
 //
 // This is a separate function to keep the stack frame of
 // create_select_plan_without_join small (see add_order_plan).
-fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, query QueryExpression, params map[string]Value, mut conn Connection, filter bool, push bool) !(Plan, Table) {
-	mut plan := Plan{}
+fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, query QueryExpression, params map[string]Value, mut conn Connection, filter bool, push bool) !(PlanId, Table) {
+	mut plan := conn.new_plan()
 	mut table_name := Identifier{
 		custom_id: '\$1'
 	}
@@ -1241,10 +1282,10 @@ fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, 
 		conn.in_derived_table = in_derived_table
 	}
 
-	mut subplan := create_query_expression_plan(query, params, mut
-		conn, from_clause.correlation)!
+	mut subplan := conn.plan(create_query_expression_plan(query, params, mut
+		conn, from_clause.correlation)!)
 	subplan.with_result = conn.with_results[from_clause.with_query] or { unsafe { nil } }
-	mut table := add_correlation_plan(mut &plan, table_name, subplan, from_clause.correlation,
+	mut table := add_correlation_plan(mut plan, table_name, subplan, from_clause.correlation,
 		params, mut conn)!
 
 	// The query can use a key of its table for the WHERE clause, see
@@ -1259,18 +1300,17 @@ fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, 
 			warnings := conn.warnings.clone()
 			warning_count := conn.warning_count
 			recursive_reads := conn.recursive_reads
-			mut pushed_subplan := create_query_expression_plan(pushed, params, mut
-				conn, from_clause.correlation)!
+			mut pushed_subplan := conn.plan(create_query_expression_plan(pushed, params, mut
+				conn, from_clause.correlation)!)
 			conn.warnings = warnings
 			conn.warning_count = warning_count
 			conn.recursive_reads = recursive_reads
 			pushed_subplan.with_result = subplan.with_result
 
-			plan = Plan{
-				where_pushed:   all_pushed
-				pushed_factors: pushed_factors
-			}
-			table = add_correlation_plan(mut &plan, table_name, pushed_subplan,
+			plan = conn.new_plan()
+			plan.where_pushed = all_pushed
+			plan.pushed_factors = pushed_factors
+			table = add_correlation_plan(mut plan, table_name, pushed_subplan,
 				from_clause.correlation, params, mut conn)!
 		}
 	}
@@ -1288,7 +1328,7 @@ fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, 
 		add_only_table_where_plan(mut plan, body, table, params, conn, [])!
 	}
 
-	return plan, table
+	return plan.id, table
 }
 
 // add_recursive_query_plan adds the operations that read a <query name> of a WITH
@@ -1308,7 +1348,7 @@ fn add_recursive_query_plan(mut plan Plan, body QuerySpecification, from_clause 
 			columns: reference.query.columns
 		}
 	}
-	mut subplan := if working {
+	subplan_id := if working {
 		working_table_plan(reference.query, mut conn)!
 	} else {
 		next_value_not_allowed := conn.next_value_not_allowed
@@ -1329,6 +1369,8 @@ fn add_recursive_query_plan(mut plan Plan, body QuerySpecification, from_clause 
 				conn, correlation)!
 		}
 	}
+	mut subplan := conn.plan(subplan_id)
+
 	if !working {
 		subplan.with_result = conn.with_results[from_clause.with_query] or {
 			unsafe { nil }
@@ -1363,10 +1405,8 @@ fn unqualified_range_variable(name Identifier) string {
 
 // add_correlation_plan reads the rows of subplan as the table table_name. A
 // derived column list in the correlation renames the columns.
-fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan Plan, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
-	plan.subplans[table_name.id()] = &Plan{
-		...subplan
-	}
+fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan &Plan, correlation Correlation, params map[string]Value, mut conn Connection) !Table {
+	plan.subplans[table_name.id()] = subplan
 
 	// A derived column list must have a name for each column, and each name
 	// only one time.
@@ -1598,7 +1638,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	return has_set_function
 }
 
-fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut conn Connection) !Plan {
+fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut conn Connection) !PlanId {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
 		table_expression: &TableExpression{
@@ -1612,12 +1652,13 @@ fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut
 		}
 	}
 
-	plan, _ := create_select_plan(select_stmt, params, mut conn, false)!
+	plan_id, _ := create_select_plan(select_stmt, params, mut conn, false)!
+	plan := conn.plan(plan_id)
 
-	return plan
+	return plan.id
 }
 
-fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) !Plan {
+fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) !PlanId {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
 		table_expression: &TableExpression{
@@ -1631,12 +1672,13 @@ fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut
 		}
 	}
 
-	plan, _ := create_select_plan(select_stmt, params, mut conn, false)!
+	plan_id, _ := create_select_plan(select_stmt, params, mut conn, false)!
+	plan := conn.plan(plan_id)
 
-	return plan
+	return plan.id
 }
 
-fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, mut conn Connection, correlation Correlation) !Plan {
+fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, mut conn Connection, correlation Correlation) !PlanId {
 	// ISO/IEC 9075-2:2023, 9.16, Potential sources of non-determinism, Syntax Rules, 1.ad and 1.ae
 	if stmt.offset != none {
 		conn.check_deterministic('OFFSET')!
@@ -1697,11 +1739,12 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	}
 
 	recursive_reads := conn.recursive_reads
-	mut plan, tables := if recursive_query != unsafe { nil } {
+	plan_id, tables := if recursive_query != unsafe { nil } {
 		create_recursive_union_plan(recursive_query, params, mut conn)!, map[string]&Table{}
 	} else {
 		create_basic_plan(stmt.body, params, mut conn, true, correlation)!
 	}
+	mut plan := conn.plan(plan_id)
 
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.3 and
 	// 3.j.ix.4
@@ -1717,7 +1760,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		plan.with_conn = conn
 	}
 
-	return plan
+	return plan.id
 }
 
 // add_query_expression_operations adds the operations that come after the body of
@@ -1892,8 +1935,11 @@ fn add_order_plan(mut plan Plan, stmt QueryExpression, tables map[string]&Table,
 // A Plan is the list of operations of a query, DELETE or UPDATE. It has the
 // same execute and columns methods as a PlanOperation. An operation can read
 // a subplan (see subplans).
+@[heap]
 struct Plan {
 mut:
+	// id is the position of the plan in PlanMemory.plans.
+	id         PlanId
 	operations []PlanOperation
 	// row_limit is the most rows that the plan needs, or 0 for all of them.
 	// A join sets it to find if a table is small (see JoinOperation.scan_plan).
@@ -2469,7 +2515,7 @@ fn (mut o Plan) leave_out_unused_join_columns() ! {
 	}
 	for join in joins {
 		for name in ['\$1', '\$2'] {
-			mut side := join.plan.subplans[name] or { continue }
+			mut side := join.subplans[name] or { continue }
 			if _ := side.column_subplan() {
 				table := side.operations[0] as TableOperation
 				side.leave_out_columns(table.table.columns.map(it.name.id() in collected))!
@@ -2481,7 +2527,7 @@ fn (mut o Plan) leave_out_unused_join_columns() ! {
 // reads_column_subplan is true when a side of the join is a view or derived
 // table that can leave out columns (see Plan.column_subplan).
 fn (o &JoinOperation) reads_column_subplan() bool {
-	for _, side in o.plan.subplans {
+	for _, side in o.subplans {
 		if _ := side.column_subplan() {
 			return true
 		}
@@ -2646,14 +2692,14 @@ fn (mut o Plan) read_only_needed_join_columns() ! {
 }
 
 // plan_joins are the join at the start of plan, and the joins of its sides.
-fn plan_joins(plan Plan) []JoinOperation {
+fn plan_joins(plan &Plan) []JoinOperation {
 	mut joins := []JoinOperation{}
 	if plan.operations.len > 0 {
 		first := plan.operations[0]
 		if first is JoinOperation {
 			joins << first
 			for name in ['\$1', '\$2'] {
-				side := first.plan.subplans[name] or { continue }
+				side := first.subplans[name] or { continue }
 				joins << plan_joins(side)
 			}
 		}
@@ -2678,7 +2724,7 @@ fn (mut o Plan) read_only_join_columns(collected map[string]bool) {
 			}
 		}
 		for name in ['\$1', '\$2'] {
-			mut side := first.plan.subplans[name] or { continue }
+			mut side := first.subplans[name] or { continue }
 			if side.operations.len > 0 {
 				side.read_only_join_columns(collected)
 			}
@@ -3207,7 +3253,7 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 // It is false for a view in a different schema, because the query of a view
 // uses the schema of the view. It is also false when query has a WITH clause,
 // because a name of a WITH query can then be a different table in query.
-fn pushed_down_query(query QueryExpression, subplan Plan, body QuerySpecification, table Table, same_names bool, params map[string]Value, mut conn Connection) ?(QueryExpression, bool, []string) {
+fn pushed_down_query(query QueryExpression, subplan &Plan, body QuerySpecification, table Table, same_names bool, params map[string]Value, mut conn Connection) ?(QueryExpression, bool, []string) {
 	where := body.table_expression.where_clause or { return none }
 	spec := if query.body is QuerySpecification { query.body } else { return none }
 	if query.fetch != none || query.offset != none || spec.without_from || spec.distinct

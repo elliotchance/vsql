@@ -39,6 +39,8 @@ mut:
 	box         &ParamBox = unsafe { nil }
 	versions    string
 	uncacheable bool
+	// memory has plan and its subplans. The closures of the frame use them.
+	memory &PlanMemory = unsafe { nil }
 }
 
 // A PlanCache keeps the plans of the queries that a connection runs. The key
@@ -75,6 +77,8 @@ mut:
 	// values of the parameters from it. It does not use the values that the
 	// plan was made with.
 	running &ParamBox = unsafe { nil }
+	// running_plan is the kept plan that cached_plan returned last, or nil.
+	running_plan &Plan = unsafe { nil }
 	// generation increases each time a kept plan runs, see BoundExpr.fold.
 	generation u64
 }
@@ -153,6 +157,9 @@ fn (mut c Connection) end_plan_frame(ran bool) {
 		}
 	}
 	c.plan_cache.built = none
+	// The kept plan runs again, so the cache owns it, not the statement.
+	cached.memory = c.memory
+	c.memory = &PlanMemory{}
 	c.plan_cache.plans << cached
 	if cached.key != '' {
 		c.plan_cache.by_key[cached.key] = cached
@@ -183,13 +190,17 @@ fn (mut c Connection) reset_plan_cache() {
 	c.plan_cache.by_key = map[string]&CachedPlan{}
 }
 
+// kept_plan_id is the PlanId of PlanCache.running_plan. The statement does not
+// own a kept plan, so the plan has no position in its plans.
+const kept_plan_id = PlanId(-1)
+
 // cached_plan returns the plan of a query, or of the rows that a searched
 // UPDATE or DELETE changes. It is the kept plan, if it is correct for the
 // schema now. If not, vsql makes the plan. It keeps the plan if it runs in a
 // frame of lifetime, and the plan does not depend on the values of the
 // parameters. The caller must set PlanCache.running back to the value that it
 // had before (see kept_plan_scope).
-fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !Plan {
+fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !PlanId {
 	key := conn.plan_cache.key
 	if key == '' {
 		return create_plan(stmt, params, mut conn)!
@@ -210,10 +221,10 @@ fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !Plan {
 				conn.plan_cache.running = cached.box
 				plan.reset_stats()
 
-				return Plan{
-					...*plan
-					kept: true
-				}
+				plan.kept = true
+				conn.plan_cache.running_plan = plan
+
+				return kept_plan_id
 			}
 			cached.plan = none
 		}
@@ -227,26 +238,24 @@ fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !Plan {
 	box.fill(params)
 	warnings := conn.warning_count
 	conn.plan_cache.box = box
-	plan := create_plan(stmt, params, mut conn) or {
+	plan_id := create_plan(stmt, params, mut conn) or {
 		conn.plan_cache.box = unsafe { nil }
 		return err
 	}
+	plan := conn.plan(plan_id)
 	conn.plan_cache.box = unsafe { nil }
 	conn.plan_cache.generation++
 
 	uncacheable := box.reads > 0 || conn.warning_count != warnings
-	kept := &Plan{
-		...plan
-	}
 	conn.plan_cache.built = &CachedPlan{
 		key:         key
-		plan:        if uncacheable { none } else { kept }
+		plan:        if uncacheable { none } else { plan }
 		box:         box
 		versions:    versions
 		uncacheable: uncacheable
 	}
 
-	return plan
+	return plan_id
 }
 
 // fill puts the values of params in the box. A parameter that does not have a

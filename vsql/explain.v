@@ -754,7 +754,7 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 		&& stmt !is UpdateStatementSearched {
 		return sqlstate_42601('EXPLAIN can only plan a query, UPDATE or DELETE')
 	}
-	plan := create_plan(stmt, map[string]Value{}, mut o.conn)!
+	plan := o.conn.plan(create_plan(stmt, map[string]Value{}, mut o.conn)!)
 	o.conn.set_last_explain(plan)
 
 	return plan.explain_rows(LastExplain{
@@ -766,7 +766,7 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 // Connection.set_last_explain). vsql makes the rows only when they are read,
 // because they are almost never read.
 struct LastExplain {
-	plan Plan
+	plan &Plan = unsafe { nil }
 	// weights are the weights of ACTUAL_COST and ESTIMATED_COST. vsql reads
 	// them from the current catalog only when it makes the rows (see
 	// register_vsql_schema).
@@ -925,7 +925,7 @@ fn ns_since(end u64, start u64) u64 {
 // steps are then counted as it runs. Each statement clears it when it starts
 // (see PreparedStmt.query), but vsql shows the plan of the statement before
 // it during the statement (see shown_explain).
-fn (mut conn Connection) set_last_explain(plan Plan) {
+fn (mut conn Connection) set_last_explain(plan &Plan) {
 	conn.last_explain = LastExplain{
 		plan: plan
 	}

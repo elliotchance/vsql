@@ -37,9 +37,7 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 			new_column_identifier('EXPLAIN')!
 		}
 		operation := &ExplainOperation{f.args[0], params, conn, StepStats{}}
-		return add_correlation_plan(mut plan, table_name, Plan{
-			operations: [PlanOperation(operation)]
-		}, correlation, params, mut conn)!
+		return add_correlation_plan(mut plan, table_name, conn.new_operation_plan(operation), correlation, params, mut conn)!
 	}
 	operation := match f.name.entity_name {
 		'GENERATE_SERIES' {
@@ -67,9 +65,7 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 		new_column_identifier(f.name.entity_name)!
 	}
 
-	return add_correlation_plan(mut plan, table_name, Plan{
-		operations: [operation]
-	}, correlation, params, mut conn)!
+	return add_correlation_plan(mut plan, table_name, conn.new_operation_plan(operation), correlation, params, mut conn)!
 }
 
 struct GenerateSeriesOperation {

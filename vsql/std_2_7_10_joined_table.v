@@ -28,7 +28,8 @@ struct JoinOperation {
 	inner_table Table
 mut:
 	conn &Connection
-	plan Plan
+	// subplans are the plans of the two sides ($1 and $2), by name.
+	subplans map[string]&Plan
 	// lookup reads the rows of the inner side that can match a row of the
 	// outer side. vsql uses it when the inner side is a table with an index (or
 	// PRIMARY KEY) that the join condition can use.
@@ -97,7 +98,7 @@ fn (o &JoinOperation) build_step_stats() &StepStats {
 // JoinOperation.scan_plan).
 const join_scan_threshold = 256
 
-fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool, outer_is_right bool) &JoinOperation {
+fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan &Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool, outer_is_right bool) &JoinOperation {
 	mut names := map[string]string{}
 	mut operation := ?&KeyOperation(none)
 	mut inner_table := Table{}
@@ -136,7 +137,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		outer_is_right: outer_is_right
 		inner_table:    inner_table
 		conn:           conn
-		plan:           plan
+		subplans:       plan.subplans.clone()
 		lookup:         operation
 		lateral:        lateral
 		hash_keys:      if operation == none { keys } else { [] }
@@ -247,11 +248,11 @@ fn (mut o JoinOperation) execute_limited(mut after []PlanOperation, max_rows int
 	outer, inner := if o.outer_is_right { '\$2', '\$1' } else { '\$1', '\$2' }
 	// The steps of the two sides, the lookup and the steps in after run in
 	// this step, so their time is in nested_ns (see StepStats).
-	mut outer_plan := o.plan.subplans[outer] or { &Plan{} }
+	mut outer_plan := o.subplans[outer] or { &Plan{} }
 	outer_rows := outer_plan.execute_nested(mut o.stats)!
 	mut all_inner_rows := []Row{}
 	if o.lookup == none && !o.lateral {
-		mut inner_plan := o.plan.subplans[inner] or { &Plan{} }
+		mut inner_plan := o.subplans[inner] or { &Plan{} }
 		all_inner_rows = inner_plan.execute_nested(mut o.stats)!
 	}
 
@@ -454,7 +455,7 @@ fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row 
 		defer {
 			o.conn.lateral_rows.pop()
 		}
-		mut inner_plan := o.plan.subplans['\$2'] or { &Plan{} }
+		mut inner_plan := o.subplans['\$2'] or { &Plan{} }
 		return inner_plan.execute_nested(mut o.stats)!
 	}
 

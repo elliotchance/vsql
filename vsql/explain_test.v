@@ -2,7 +2,7 @@ module vsql
 
 // plan_operation_texts is the str() of each operation of the plan, after the
 // operations of its subplans.
-fn plan_operation_texts(plan Plan) []string {
+fn plan_operation_texts(plan &Plan) []string {
 	mut texts := []string{}
 	mut names := plan.subplans.keys()
 	names.sort()
@@ -82,7 +82,7 @@ fn test_plan_operation_str() ! {
 	}
 	for sql, expected in tests {
 		stmt, _, _, _ := parse_sql(sql)!
-		plan := create_plan(stmt, map[string]Value{}, mut db)!
+		plan := db.plan(create_plan(stmt, map[string]Value{}, mut db)!)
 		assert plan_operation_texts(plan) == expected, sql
 	}
 }

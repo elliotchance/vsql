@@ -269,7 +269,7 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 	if stmt.correlation_name.sub_entity_name != '' {
 		tables[stmt.correlation_name.id()] = &Table{
 			name:    stmt.correlation_name
-			columns: create_update_plan(stmt, params, mut conn)!.columns()
+			columns: conn.plan(create_update_plan(stmt, params, mut conn)!).columns()
 		}
 	}
 	mut c := Compiler{

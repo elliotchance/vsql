@@ -10,8 +10,9 @@
 // The script reads the header in order as blocks, with blank lines between
 // them. A block is a comment and then the declarations that it describes. Each
 // comment is reStructuredText. This includes the headings of the sections
-// (such as "Constants", underlined with "-") and of the groups in them (such as
-// "Return codes", underlined with "~"). Thus, the page has the same order and
+// (such as "Constants", underlined with "-"), of the groups in them (such as
+// "Return codes", underlined with "~") and of the groups in those (such as "Open
+// a connection", underlined with "^"). Thus, the page has the same order and
 // sections as the header.
 //
 // The header does not mark up the names of symbols (such as SQLAllocHandle).
@@ -318,13 +319,13 @@ fn print_decl(d Decl, comment []string, symbols map[string]Kind) {
 }
 
 // is_heading is true when the line i of a comment is a heading, which is
-// underlined with "-" or "~".
+// underlined with "-", "~" or "^".
 fn is_heading(comment []string, i int) bool {
 	if i + 1 >= comment.len || comment[i] == '' || comment[i + 1].len < comment[i].len {
 		return false
 	}
 	under := comment[i + 1]
-	return under[0] in [`-`, `~`] && under.trim_right(under[0].ascii_str()) == ''
+	return under[0] in [`-`, `~`, `^`] && under.trim_right(under[0].ascii_str()) == ''
 }
 
 // is_border is true for a line of "=" (and spaces) that is the border of a

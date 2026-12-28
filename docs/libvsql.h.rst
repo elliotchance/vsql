@@ -33,37 +33,26 @@ A complete program (it does not examine errors, see :c:func:`SQLGetDiagRec`)::
   #include "libvsql.h"
 
   int main(void) {
-    SQLHENV env;
     SQLHDBC dbc;
     SQLHSTMT stmt;
     SQLDOUBLE x;
 
-    SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env);
-    SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc);
-    SQLConnect(dbc, (SQLCHAR *)":memory:", SQL_NTS, NULL, 0, NULL, 0);
-    SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt);
+    VSQLConnect(&dbc, ":memory:");
+    VSQLExecDirect(dbc, "CREATE TABLE foo (x DOUBLE PRECISION)", NULL);
+    VSQLExecDirect(dbc, "INSERT INTO foo (x) VALUES (1.23)", NULL);
 
-    SQLExecDirect(stmt, (SQLCHAR *)"CREATE TABLE foo (x DOUBLE PRECISION)",
-                  SQL_NTS);
-    SQLExecDirect(stmt, (SQLCHAR *)"INSERT INTO foo (x) VALUES (1.23)",
-                  SQL_NTS);
-    SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_COMMIT);
-
-    SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
+    VSQLExecDirect(dbc, "SELECT * FROM foo", &stmt);
     while (SQLFetch(stmt) == SQL_SUCCESS) {
       SQLGetData(stmt, 1, SQL_DOUBLE, &x, 0, NULL);
       printf("%g\n", x);
     }
-    SQLCloseCursor(stmt);
-    SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_COMMIT);
-
     SQLFreeHandle(SQL_HANDLE_STMT, stmt);
-    SQLDisconnect(dbc);
-    SQLFreeHandle(SQL_HANDLE_DBC, dbc);
-    SQLFreeHandle(SQL_HANDLE_ENV, env);
+    VSQLDisconnect(dbc);
 
     return 0;
   }
+
+The file example.c is a program that uses only the SQL/CLI routines.
 
 From the folder of a release, build it with (on Windows, use gcc from MinGW,
 -Lbin instead of -Llib and leave out the -rpath):
@@ -2589,51 +2578,409 @@ Nullability
    ``1``: the column may be NULL
 
 
-Routines
---------
+SQL and VSQL routines
+---------------------
 
-.. c:function:: SQLRETURN SQLAllocConnect(SQLHENV EnvironmentHandle, SQLHDBC *ConnectionHandle)
+The routines that start with SQL are those of the SQL/CLI. The most common of
+them also have a short form that starts with VSQL, which selects the defaults
+that most programs need. The description of each VSQL routine is after its
+SQL/CLI routine, and shows the equivalent calls:
 
-   :c:func:`SQLAllocConnect` is the same as :c:func:`SQLAllocHandle`\ (:c:macro:`SQL_HANDLE_DBC`,
-   EnvironmentHandle, ConnectionHandle).
+.. list-table::
+   :widths: auto
 
-.. c:function:: SQLRETURN SQLAllocEnv(SQLHENV *EnvironmentHandle)
+   * - VSQL routine
+     - SQL/CLI
+     - What the VSQL routine does for you
+   * - :c:func:`VSQLConnect`
+     - :c:func:`SQLConnect`
+     - Allocates the environment and the connection, and sets :c:macro:`SQL_AUTOCOMMIT_ON`
+   * - :c:func:`VSQLDisconnect`
+     - :c:func:`SQLDisconnect`
+     - Frees the connection and the environment
+   * - :c:func:`VSQLExecDirect`
+     - :c:func:`SQLExecDirect`
+     - Allocates the statement, and can free it
+   * - :c:func:`VSQLExecute`
+     - :c:func:`SQLExecute`
+     - Allocates the statement, prepares it and binds its parameters
+   * - :c:func:`VSQLGetData`
+     - :c:func:`SQLGetData`
+     - Allocates the statement, executes it, fetches the first row and frees the statement
 
-   :c:func:`SQLAllocEnv` is the same as :c:func:`SQLAllocHandle`\ (:c:macro:`SQL_HANDLE_ENV`, :c:macro:`SQL_NULL_HANDLE`,
-   EnvironmentHandle).
+The two types of routine use the same handles. Thus, you can use a VSQL routine
+where its defaults are correct, and the SQL/CLI for all other work. For example,
+:c:func:`SQLStartTran` starts a transaction on a connection from :c:func:`VSQLConnect`, and
+:c:func:`VSQLExecDirect` also works on a connection from :c:func:`SQLConnect`.
 
-.. c:function:: SQLRETURN SQLAllocHandle(SQLSMALLINT HandleType, SQLINTEGER InputHandle, SQLINTEGER *OutputHandle)
+Connections
+-----------
 
-   :c:func:`SQLAllocHandle` allocates an environment (:c:macro:`SQL_HANDLE_ENV`), a connection
-   (:c:macro:`SQL_HANDLE_DBC`) for an environment, or a statement (:c:macro:`SQL_HANDLE_STMT`) or
-   descriptor (:c:macro:`SQL_HANDLE_DESC`, see :c:func:`SQLGetDescField`) for an established
-   connection. InputHandle is :c:macro:`SQL_NULL_HANDLE` for an environment, otherwise it
-   is the environment or connection to allocate it for. You must free each
-   handle with :c:func:`SQLFreeHandle`.
+Open and close a database, set the attributes of a connection, and use
+transactions.
+
+Connecting
+~~~~~~~~~~
+
+A connection is in an environment, which you allocate first (see
+:c:func:`SQLAllocHandle`). :c:func:`VSQLConnect` and :c:func:`VSQLDisconnect` do this for you.
+
+Open a connection
+^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLConnect(SQLHDBC ConnectionHandle, SQLCHAR *ServerName, SQLSMALLINT NameLength1, SQLCHAR *UserName, SQLSMALLINT NameLength2, SQLCHAR *Authentication, SQLSMALLINT NameLength3)
+
+   :c:func:`SQLConnect` opens a database. ServerName is the path to the database file, or
+   ":memory:" for an in-memory database. An empty ServerName (or a null pointer,
+   or "DEFAULT") connects to a new in-memory database. UserName and
+   Authentication are not used. Each length is in octets, or :c:macro:`SQL_NTS` for a null
+   terminated string.
+
+   The new connection becomes the current connection. When you use a statement,
+   descriptor or connection of a different connection, that connection becomes
+   the current connection. Each connection is a different database, and a
+   transaction can include more than one connection. While the current
+   connection has an active transaction, a statement on a different connection
+   starts a branch of the transaction there. :c:func:`SQLEndTran` with any of these
+   connections ends all of the branches.
 
    For example::
 
-     SQLHENV env;
-     SQLHDBC dbc;
-     SQLHSTMT stmt;
+     SQLConnect(dbc, (SQLCHAR *)"test.vsql", SQL_NTS, NULL, 0, NULL, 0);
+
+.. c:function:: SQLRETURN VSQLConnect(SQLHDBC *ConnectionHandle, const char *ServerName)
+
+   :c:func:`VSQLConnect` is a short form of these calls::
+
+     SQLINTEGER on = SQL_AUTOCOMMIT_ON;
 
      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env);
      SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc);
+     SQLSetConnectAttr(dbc, SQL_ATTR_AUTOCOMMIT, &on, 0);
      SQLConnect(dbc, (SQLCHAR *)"test.vsql", SQL_NTS, NULL, 0, NULL, 0);
+
+   For example::
+
+     VSQLConnect(&dbc, "test.vsql");
+
+   If it returns :c:macro:`SQL_ERROR`, :c:func:`SQLGetDiagRec` has the error of the connection. In that
+   case, you must also free the connection with :c:func:`VSQLDisconnect`.
+
+Close a connection
+^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLDisconnect(SQLHDBC ConnectionHandle)
+
+   :c:func:`SQLDisconnect` closes the database and frees the statements of the connection.
+   You must commit or roll back the transaction with :c:func:`SQLEndTran` first. Then, you
+   can free the connection, or connect it again.
+
+   For example::
+
+     SQLDisconnect(dbc);
+     SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+
+.. c:function:: SQLRETURN VSQLDisconnect(SQLHDBC ConnectionHandle)
+
+   :c:func:`VSQLDisconnect` is a short form of these calls::
+
+     SQLDisconnect(dbc);
+     SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+     SQLFreeHandle(SQL_HANDLE_ENV, env);
+
+   For example::
+
+     VSQLDisconnect(dbc);
+
+   It frees the environment only if :c:func:`VSQLConnect` allocated it. If :c:func:`SQLDisconnect`
+   returns :c:macro:`SQL_ERROR` (such as 25001, when a transaction from :c:func:`SQLStartTran` is
+   active), :c:func:`VSQLDisconnect` does too, and the connection stays open.
+
+Find databases
+^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLDataSources(SQLHENV EnvironmentHandle, SQLSMALLINT Direction, SQLCHAR *ServerName, SQLSMALLINT BufferLength1, SQLSMALLINT *NameLength1, SQLCHAR *Description, SQLSMALLINT BufferLength2, SQLSMALLINT *NameLength2)
+
+   :c:func:`SQLDataSources` returns the ServerNames that :c:func:`SQLConnect` accepts without a
+   file path: "DEFAULT" and ":memory:" (both are new in-memory databases).
+   Direction is :c:macro:`SQL_FETCH_FIRST` or :c:macro:`SQL_FETCH_NEXT`, and :c:macro:`SQL_NO_DATA` is returned
+   after the last one.
+
+   For example::
+
+     SQLCHAR name[129], description[256];
+
+     SQLDataSources(env, SQL_FETCH_FIRST, name, sizeof(name), NULL,
+                    description, sizeof(description), NULL);
+
+Attributes of connections and environments
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLSetConnectAttr(SQLHDBC ConnectionHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER StringLength)
+
+   :c:func:`SQLSetConnectAttr` sets an attribute of a connection:
+
+   .. list-table::
+      :widths: auto
+
+      * - Attribute
+        - Value
+      * - :c:macro:`SQL_ATTR_SAVEPOINT_NAME`
+        - a string of StringLength octets, or :c:macro:`SQL_NTS`
+      * - :c:macro:`SQL_ATTR_AUTOCOMMIT`
+        - :c:type:`SQLINTEGER`, :c:macro:`SQL_AUTOCOMMIT_OFF` or :c:macro:`SQL_AUTOCOMMIT_ON`
+
+   :c:macro:`SQL_ATTR_AUTOCOMMIT` is not in the standard (it is the same as in ODBC). With
+   the default (:c:macro:`SQL_AUTOCOMMIT_OFF`), the first statement starts a transaction
+   that continues until :c:func:`SQLEndTran`.
+
+   With :c:macro:`SQL_AUTOCOMMIT_ON`, vsql commits a transaction that a statement started,
+   when the statement is complete and no cursor of the connection is open. Thus,
+   vsql commits a query when you close its cursor (with :c:func:`SQLCloseCursor`,
+   :c:func:`SQLFreeStmt`, :c:func:`SQLFreeHandle` or :c:func:`SQLMoreResults`). vsql rolls back a statement
+   that fails. vsql does not commit a transaction that :c:func:`SQLStartTran` started
+   until :c:func:`SQLEndTran`. When you set :c:macro:`SQL_AUTOCOMMIT_ON`, vsql commits the active
+   transaction, if there is one.
+
+   The ``SQL_ATTR_VSQL_*`` attributes are also not in the standard. They are the
+   options that :c:func:`SQLConnect` uses to open the connection. Thus, you can set them
+   only before :c:func:`SQLConnect` (or after :c:func:`SQLDisconnect`), otherwise it is HY011. Each
+   is an :c:type:`SQLINTEGER` (an invalid value is HY024):
+
+   .. list-table::
+      :widths: auto
+
+      * - Attribute
+        - Value
+      * - :c:macro:`SQL_ATTR_VSQL_LOCK_TIMEOUT`
+        - how long (in milliseconds) a SERIALIZABLE transaction (also a statement outside of a transaction) waits for another connection's SERIALIZABLE transaction to finish, before it fails with 40001. 0 does not wait.
+      * - :c:macro:`SQL_ATTR_VSQL_CREATE_INDEX_TIMEOUT`
+        - how long (in milliseconds) CREATE INDEX waits for transactions that changed the table, before 55P03.
+      * - :c:macro:`SQL_ATTR_VSQL_ISOLATION_LEVEL`
+        - the isolation level (one of the :c:func:`SQLStartTran` IsolationLevels) of a transaction that is not given one by :c:func:`SQLStartTran`, START TRANSACTION or SET TRANSACTION.
+      * - :c:macro:`SQL_ATTR_VSQL_CACHE_SIZE`
+        - the number of pages of the file that are kept in memory (0 for none).
+      * - :c:macro:`SQL_ATTR_VSQL_PAGE_SIZE`
+        - the size of a page (17 to 65535 octets), only for :memory: and a new file.
+      * - :c:macro:`SQL_ATTR_VSQL_FULL_FSYNC`
+        - :c:macro:`SQL_TRUE` to sync with F_FULLFSYNC on macOS (it does nothing elsewhere), so that commits survive a power failure.
+
+   For example::
+
+     SQLINTEGER timeout = 0;
+     SQLSetConnectAttr(dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, &timeout, 0);
+     SQLConnect(dbc, (SQLCHAR *)"test.vsql", SQL_NTS, NULL, 0, NULL, 0);
+
+.. c:function:: SQLRETURN SQLGetConnectAttr(SQLHDBC ConnectionHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER BufferLength, SQLINTEGER *StringLength)
+
+   :c:func:`SQLGetConnectAttr` reads an attribute of a connection:
+
+   .. list-table::
+      :widths: auto
+
+      * - Attribute
+        - Value
+      * - :c:macro:`SQL_ATTR_AUTO_IPD`
+        - :c:type:`SQLINTEGER`, always :c:macro:`SQL_TRUE`
+      * - :c:macro:`SQL_ATTR_SAVEPOINT_NAME`
+        - string, see :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`
+      * - :c:macro:`SQL_ATTR_AUTOCOMMIT`
+        - :c:type:`SQLINTEGER`, :c:macro:`SQL_AUTOCOMMIT_OFF` or :c:macro:`SQL_AUTOCOMMIT_ON`
+      * - ``SQL_ATTR_VSQL_*``
+        - :c:type:`SQLINTEGER`, see :c:func:`SQLSetConnectAttr`
+
+   BufferLength and StringLength are only used for a string.
+
+.. c:function:: SQLRETURN SQLSetEnvAttr(SQLHENV EnvironmentHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER StringLength)
+
+   :c:func:`SQLSetEnvAttr` sets an attribute of an environment, before it has connections.
+   The only attribute is :c:macro:`SQL_ATTR_OUTPUT_NTS`. With :c:macro:`SQL_TRUE` (the default), each
+   string that a routine returns is a null terminated string. :c:macro:`SQL_FALSE` does not
+   add the null terminator. Value points to an :c:type:`SQLINTEGER`, and StringLength is
+   not used.
+
+   With :c:macro:`SQL_FALSE`, a routine that returns a string accepts a buffer length of 0.
+   The routine copies nothing, but it returns the length, and a value that is
+   not empty is 01004 (string data, right truncation). Thus, a program can get
+   the length first. The standard makes a buffer length that is not greater than
+   zero HY090, which it is with a null terminator. A null pointer for the string
+   is still HY009, if the routine does not permit it.
+
+   For example::
+
+     SQLINTEGER nts = SQL_FALSE;
+
+     SQLSetEnvAttr(env, SQL_ATTR_OUTPUT_NTS, &nts, 0);
+
+.. c:function:: SQLRETURN SQLGetEnvAttr(SQLHENV EnvironmentHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER BufferLength, SQLINTEGER *StringLength)
+
+   :c:func:`SQLGetEnvAttr` reads an attribute of an environment. The only one is
+   :c:macro:`SQL_ATTR_OUTPUT_NTS` (an :c:type:`SQLINTEGER`), see :c:func:`SQLSetEnvAttr`. BufferLength and
+   StringLength are not used.
+
+   For example::
+
+     SQLINTEGER nts;
+
+     SQLGetEnvAttr(env, SQL_ATTR_OUTPUT_NTS, &nts, 0, NULL);
+
+Transactions
+~~~~~~~~~~~~
+
+With :c:macro:`SQL_AUTOCOMMIT_ON` (the default of :c:func:`VSQLConnect`), each statement commits when
+it is complete, if you do not use :c:func:`SQLStartTran`. With :c:macro:`SQL_AUTOCOMMIT_OFF` (the
+default of :c:func:`SQLConnect`), the first statement starts a transaction that continues
+until :c:func:`SQLEndTran`.
+
+.. c:function:: SQLRETURN SQLStartTran(SQLSMALLINT HandleType, SQLINTEGER Handle, SQLINTEGER AccessMode, SQLINTEGER IsolationLevel)
+
+   :c:func:`SQLStartTran` starts a transaction for a connection (:c:macro:`SQL_HANDLE_DBC`), which
+   becomes the current connection (see :c:func:`SQLConnect`). For an environment
+   (:c:macro:`SQL_HANDLE_ENV`), the transaction starts in the first of its connections that
+   executes a statement (it is 25001 if one of them already has a transaction).
+   :c:func:`SQLExecDirect` also starts a transaction when there is no transaction. But some
+   statements do not start one, such as SET SCHEMA.
+   :c:macro:`SQL_TRANSACTION_READ_UNCOMMITTED` must be :c:macro:`SQL_TRANSACTION_READ_ONLY`, otherwise
+   it is 42601. The DIAGNOSTICS SIZE of the transaction is the value that a SET
+   TRANSACTION before it set, if there was one.
+
+   After a connection takes the transaction of an environment, you cannot use
+   the other connections until :c:func:`SQLEndTran` ends it. Before that, you can use any
+   of the connections. :c:func:`SQLEndTran` does not end the transaction then (none of the
+   connections has a transaction to end), and a different :c:func:`SQLStartTran` (for the
+   environment or one of its connections) replaces it. :c:func:`SQLStartTran` with a
+   connection while the transaction is active on a different connection is
+   25001.
+
+   For example::
+
+     SQLStartTran(SQL_HANDLE_DBC, dbc, SQL_TRANSACTION_READ_WRITE,
+                  SQL_TRANSACTION_READ_COMMITTED);
+
+.. c:function:: SQLRETURN SQLEndTran(SQLSMALLINT HandleType, SQLINTEGER Handle, SQLSMALLINT CompletionType)
+
+   :c:func:`SQLEndTran` commits (:c:macro:`SQL_COMMIT`) or rolls back (:c:macro:`SQL_ROLLBACK`) the transaction
+   of a connection (:c:macro:`SQL_HANDLE_DBC`), or of all of the connections of an
+   environment (:c:macro:`SQL_HANDLE_ENV`). :c:macro:`SQL_COMMIT_AND_CHAIN` and :c:macro:`SQL_ROLLBACK_AND_CHAIN`
+   also start a new transaction. A rollback closes all of the cursors of the
+   connection. A commit closes only the cursors that are not holdable (see
+   :c:macro:`SQL_ATTR_CURSOR_HOLDABLE`).
+
+   A transaction can include more than one connection of an environment. While
+   one connection has a transaction, the first statement on a different
+   connection starts a part of the transaction there. The part has the same
+   access mode and isolation level (if SET LOCAL TRANSACTION does not change
+   them first). :c:func:`SQLEndTran` with any of these connections (or with the
+   environment) ends all of the parts.
+
+   A commit examines the deferred constraints of all of the parts first. If one
+   of them fails, :c:func:`SQLEndTran` rolls back all of the parts. But a commit of more
+   than one database is not atomic. If the commit of one database fails after
+   that (such as because of a disk error), the databases before it stay
+   committed.
+
+   A statement that fails with a transaction rollback (class 40, such as a 40001
+   serialization failure) immediately rolls back the whole transaction. Then,
+   :c:macro:`SQL_COMMIT` (or :c:macro:`SQL_COMMIT_AND_CHAIN`) fails with the same SQLSTATE. It does
+   not succeed without a commit. :c:macro:`SQL_ROLLBACK` succeeds, and you can start a
+   different transaction.
+
+   :c:macro:`SQL_SAVEPOINT_NAME_ROLLBACK` and :c:macro:`SQL_SAVEPOINT_NAME_RELEASE` use the savepoint
+   in :c:macro:`SQL_ATTR_SAVEPOINT_NAME`, of a connection (:c:macro:`SQL_HANDLE_DBC`) only. If the
+   savepoint does not exist, it is 3B001. :c:func:`SQLExecDirect` with SAVEPOINT makes a
+   savepoint. A rollback closes all of the cursors of the connection that are
+   not holdable. This is the only way to roll back to a savepoint, because
+   :c:func:`SQLExecDirect` cannot execute ROLLBACK TO SAVEPOINT (42000).
+
+   For example::
+
+     SQLExecDirect(stmt, (SQLCHAR *)"SAVEPOINT a", SQL_NTS);
+     SQLSetConnectAttr(dbc, SQL_ATTR_SAVEPOINT_NAME, (SQLPOINTER) "a", SQL_NTS);
+     SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_SAVEPOINT_NAME_ROLLBACK);
+
+     SQLExecDirect(stmt, (SQLCHAR *)"INSERT INTO foo (x) VALUES (1.23)",
+                   SQL_NTS);
+     SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_COMMIT);
+
+Statements
+----------
+
+Execute SQL on a connection, and read its results.
+
+Executing statements
+~~~~~~~~~~~~~~~~~~~~
+
+:c:func:`SQLExecDirect` executes a statement one time. :c:func:`SQLPrepare` and :c:func:`SQLExecute` can
+execute the same statement many times, with different values for its
+parameters.
+
+Execute a statement
+^^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLExecDirect(SQLHSTMT StatementHandle, SQLCHAR *StatementText, SQLINTEGER TextLength)
+
+   :c:func:`SQLExecDirect` executes an SQL statement. TextLength is the length in octets,
+   or :c:macro:`SQL_NTS` for a null terminated string. A query opens a cursor. Read the
+   rows with :c:func:`SQLFetch`, and close the cursor with :c:func:`SQLCloseCursor` before you
+   execute a different statement.
+
+   If there is no transaction, :c:func:`SQLExecDirect` starts one. You must end it with
+   :c:func:`SQLEndTran`, thus :c:func:`SQLExecDirect` cannot execute START TRANSACTION, COMMIT and
+   ROLLBACK (42000). That includes ROLLBACK TO SAVEPOINT, which is also a
+   ROLLBACK. Use :c:func:`SQLEndTran` with :c:macro:`SQL_SAVEPOINT_NAME_ROLLBACK` and the savepoint
+   in :c:macro:`SQL_ATTR_SAVEPOINT_NAME` instead. :c:func:`SQLExecDirect` can execute SAVEPOINT and
+   RELEASE SAVEPOINT.
+
+   A "--" comment is also not permitted (42000). A DELETE, INSERT or UPDATE that
+   does not change rows returns :c:macro:`SQL_NO_DATA` (with no status record).
+
+   For example::
+
+     SQLExecDirect(stmt, (SQLCHAR *)"CREATE TABLE foo (x DOUBLE PRECISION)",
+                   SQL_NTS);
+     SQLExecDirect(stmt, (SQLCHAR *)"INSERT INTO foo (x) VALUES (1.23)",
+                   SQL_NTS);
+
+.. c:function:: SQLRETURN VSQLExecDirect(SQLHDBC ConnectionHandle, const char *StatementText, SQLHSTMT *StatementHandle)
+
+   :c:func:`VSQLExecDirect` is a short form of these calls::
+
      SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt);
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
 
-.. c:function:: SQLRETURN SQLAllocStmt(SQLHDBC ConnectionHandle, SQLHSTMT *StatementHandle)
+   For example::
 
-   :c:func:`SQLAllocStmt` is the same as :c:func:`SQLAllocHandle`\ (:c:macro:`SQL_HANDLE_STMT`,
-   ConnectionHandle, StatementHandle).
+     VSQLExecDirect(dbc, "SELECT * FROM foo", &stmt);
 
-.. c:function:: SQLRETURN SQLBindCol(SQLHSTMT StatementHandle, SQLSMALLINT ColumnNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
+   You must free the statement with :c:func:`SQLFreeHandle`. If you do not need it, use NULL,
+   and :c:func:`VSQLExecDirect` frees it::
 
-   :c:func:`SQLBindCol` binds a column (the first column is 1), so that :c:func:`SQLFetch` and
-   :c:func:`SQLFetchScroll` set TargetValue (of TargetType, see :c:func:`SQLGetData`) and
-   StrLen_or_Ind. With a :c:macro:`SQL_DESC_ARRAY_SIZE` (in the ARD) greater than 1, they
-   are arrays with an element for each row of the rowset. A null TargetValue
-   unbinds the column. BufferLength must be greater than 0.
+     VSQLExecDirect(dbc, "INSERT INTO foo (x) VALUES (1.23)", NULL);
+
+   After :c:macro:`SQL_ERROR`, there is no statement to free, and the handle is
+   :c:macro:`SQL_NULL_HANDLE`. :c:func:`SQLGetDiagRec` has the errors and warnings of the connection, not
+   those of the statement. :c:func:`SQLCancel` cannot stop the statement while :c:func:`VSQLExecDirect`
+   runs, because you do not have its handle yet.
+
+Execute a statement with parameters
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLPrepare(SQLHSTMT StatementHandle, SQLCHAR *StatementText, SQLINTEGER TextLength)
+
+   :c:func:`SQLPrepare` prepares a statement, so that :c:func:`SQLExecute` can execute it (one or
+   more times). It may have dynamic parameters ("?"), see :c:func:`SQLBindParameter`.
+   :c:func:`SQLPrepare` returns a syntax error, but :c:func:`SQLExecute` returns the other errors
+   (such as a table that does not exist). The same statements are permitted as
+   for :c:func:`SQLExecDirect`.
+
+   vsql finds the type of each dynamic parameter from where you use it, such as
+   the type of x in "x = ?" (see "Prepared Statements" in the docs). If vsql
+   cannot find the type (such as in "? + ?"), it is a syntax error. The IPD
+   (:c:macro:`SQL_ATTR_IMP_PARAM_DESC`) has a record for each dynamic parameter, with its
+   type, so :c:macro:`SQL_DESC_COUNT` is the number of parameters. :c:func:`SQLBindParameter`
+   replaces the record. A parameter keeps its record when vsql cannot find its
+   type until the statement executes (such as when its table does not exist
+   yet).
 
 .. c:function:: SQLRETURN SQLBindParameter(SQLHSTMT StatementHandle, SQLSMALLINT ParameterNumber, SQLSMALLINT InputOutputMode, SQLSMALLINT ValueType, SQLSMALLINT ParameterType, SQLINTEGER ColumnSize, SQLSMALLINT DecimalDigits, SQLPOINTER ParameterValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
 
@@ -2699,6 +3046,95 @@ Routines
                       0, &x, sizeof(x), NULL);
      SQLExecute(stmt);
 
+.. c:function:: SQLRETURN SQLExecute(SQLHSTMT StatementHandle)
+
+   :c:func:`SQLExecute` executes the statement that :c:func:`SQLPrepare` prepared, the same as
+   :c:func:`SQLExecDirect`. You can execute it again. It returns :c:macro:`SQL_NEED_DATA` if a
+   parameter is :c:macro:`SQL_DATA_AT_EXEC`, see :c:func:`SQLParamData`.
+
+.. c:function:: SQLRETURN VSQLExecute(SQLHDBC ConnectionHandle, const char *StatementText, SQLINTEGER ParameterCount, const char *const *Parameters, SQLHSTMT *StatementHandle)
+
+   :c:func:`VSQLExecute` is a short form of these calls, with a :c:func:`SQLBindParameter` for each
+   parameter::
+
+     SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt);
+     SQLPrepare(stmt, (SQLCHAR *)"INSERT INTO foo (x, y) VALUES (?, ?)", SQL_NTS);
+     SQLBindParameter(stmt, 1, ...);
+     SQLBindParameter(stmt, 2, ...);
+     SQLExecute(stmt);
+
+   For example::
+
+     const char *params[] = {"1.23", NULL};
+
+     VSQLExecute(dbc, "INSERT INTO foo (x, y) VALUES (?, ?)", 2, params, NULL);
+
+   Parameters has ParameterCount null terminated strings, and a null pointer is
+   NULL. vsql casts each string to the type of its parameter. If ParameterCount is
+   not the number of parameters in the statement, it is 07001. A string cannot be
+   the value of a binary string parameter. You can free the strings after
+   :c:func:`VSQLExecute` returns.
+
+   StatementHandle and the diagnostics are the same as for :c:func:`VSQLExecDirect`.
+
+Give the values of parameters later
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLParamData(SQLHSTMT StatementHandle, SQLPOINTER *Value)
+
+   :c:func:`SQLParamData` gives the value of each :c:macro:`SQL_DATA_AT_EXEC` parameter, after
+   :c:func:`SQLExecute` (or :c:func:`SQLExecDirect`) returns :c:macro:`SQL_NEED_DATA`. It sets Value to the
+   ParameterValue of the next parameter and returns :c:macro:`SQL_NEED_DATA`. Then, give
+   the value with :c:func:`SQLPutData`. After the last parameter, :c:func:`SQLParamData` executes
+   the statement.
+
+   :c:func:`SQLParamData` (or :c:func:`SQLPutData`) can fail before the statement executes, such as
+   when it cannot cast a value to the type of its parameter. Then, the statement
+   continues to wait for its parameters. Thus, all other routines on the
+   statement fail with HY010 until you call :c:func:`SQLCancel`. A failure when the
+   statement executes (after the last parameter) ends the statement.
+
+   For example::
+
+     SQLPOINTER p;
+     SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
+
+     SQLBindParameter(stmt, 1, SQL_PARAM_MODE_IN, SQL_CHAR, SQL_VARCHAR, 100,
+                      0, NULL, 0, &at_exec);
+     if (SQLExecute(stmt) == SQL_NEED_DATA) {
+       while (SQLParamData(stmt, &p) == SQL_NEED_DATA) {
+         SQLPutData(stmt, (SQLPOINTER) "hello ", SQL_NTS);
+         SQLPutData(stmt, (SQLPOINTER) "world", SQL_NTS);
+       }
+     }
+
+.. c:function:: SQLRETURN SQLPutData(SQLHSTMT StatementHandle, SQLPOINTER Data, SQLINTEGER StrLen_or_Ind)
+
+   :c:func:`SQLPutData` gives the value of the :c:macro:`SQL_DATA_AT_EXEC` parameter, see
+   :c:func:`SQLParamData`. StrLen_or_Ind is the length of a string (or :c:macro:`SQL_NTS`), or
+   :c:macro:`SQL_NULL_DATA`. To give a string in pieces, call :c:func:`SQLPutData` again.
+
+.. c:function:: SQLRETURN SQLGetParamData(SQLHSTMT StatementHandle, SQLSMALLINT ParameterNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
+
+   :c:func:`SQLGetParamData` would read the value of a dynamic output parameter of a
+   CALL statement. vsql does not have procedures (or :c:macro:`SQL_PARAM_MODE_OUT`), so it
+   always returns :c:macro:`SQL_ERROR` with SQLSTATE HY010 (function sequence error).
+
+Control a statement
+^^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLRowCount(SQLHSTMT StatementHandle, SQLINTEGER *RowCount)
+
+   :c:func:`SQLRowCount` sets RowCount to the number of rows that the last executed
+   statement inserted, updated or deleted, or 0 for all other statements.
+
+   For example::
+
+     SQLINTEGER rows;
+
+     SQLExecDirect(stmt, (SQLCHAR *)"DELETE FROM foo", SQL_NTS);
+     SQLRowCount(stmt, &rows);
+
 .. c:function:: SQLRETURN SQLCancel(SQLHSTMT StatementHandle)
 
    :c:func:`SQLCancel` cancels a routine that runs on the statement on another thread,
@@ -2712,353 +3148,57 @@ Routines
    statement that waits for the values of its :c:macro:`SQL_DATA_AT_EXEC` parameters (see
    :c:func:`SQLParamData`).
 
-.. c:function:: SQLRETURN SQLCloseCursor(SQLHSTMT StatementHandle)
-
-   :c:func:`SQLCloseCursor` closes the cursor that :c:func:`SQLExecDirect` opened, so that you can
-   use the statement to execute a different statement.
-
-   For example::
-
-     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
-     SQLFetch(stmt);
-     SQLCloseCursor(stmt);
-     SQLExecDirect(stmt, (SQLCHAR *)"DROP TABLE foo", SQL_NTS);
-
-.. c:function:: SQLRETURN SQLColAttribute(SQLHSTMT StatementHandle, SQLSMALLINT ColumnNumber, SQLSMALLINT FieldIdentifier, SQLCHAR *CharacterAttribute, SQLSMALLINT BufferLength, SQLSMALLINT *StringLength, SQLINTEGER *NumericAttribute)
-
-   :c:func:`SQLColAttribute` reads a field of the IRD (see :c:func:`SQLGetDescField`) for a column
-   of the executed statement (the first column is 1). CharacterAttribute
-   receives a string field (such as :c:macro:`SQL_DESC_NAME`, see :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`),
-   and NumericAttribute receives all other fields. :c:macro:`SQL_DESC_TYPE` is the same as
-   the DataType of :c:func:`SQLDescribeCol` (such as :c:macro:`SQL_TYPE_DATE`). It returns
-   :c:macro:`SQL_NO_DATA` for a column after the last column.
-
-   For example::
-
-     SQLINTEGER nullable;
-
-     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
-     SQLColAttribute(stmt, 1, SQL_DESC_NULLABLE, NULL, 0, NULL, &nullable);
-
-.. c:function:: SQLRETURN SQLColumnPrivileges(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3, SQLCHAR *ColumnName, SQLSMALLINT NameLength4)
-
-   :c:func:`SQLColumnPrivileges` would return a result set that describes the privileges
-   of columns.
-
-   vsql does not have privileges, so it always returns :c:macro:`SQL_ERROR`. It examines
-   the arguments in the same way as :c:func:`SQLColumns` (SQLSTATE 24000, HY009 or HY090).
-   Then, it returns SQLSTATE HYC00 (optional feature not implemented).
-
-.. c:function:: SQLRETURN SQLColumns(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3, SQLCHAR *ColumnName, SQLSMALLINT NameLength4)
-
-   :c:func:`SQLColumns` returns a result set (like a query) that describes the columns of
-   tables, from the INFORMATION_SCHEMA. Its columns are TABLE_CAT, TABLE_SCHEM,
-   TABLE_NAME, COLUMN_NAME, DATA_TYPE (such as :c:macro:`SQL_INTEGER`), TYPE_NAME,
-   COLUMN_SIZE, BUFFER_LENGTH, DECIMAL_DIGITS, NUM_PREC_RADIX, NULLABLE,
-   REMARKS, COLUMN_DEF, SQL_DATA_TYPE, SQL_DATETIME_SUB, CHAR_OCTET_LENGTH,
-   ORDINAL_POSITION and IS_NULLABLE (and others, see the standard). REMARKS
-   is the comment of the column (see COMMENT), or NULL.
-
-   Each name argument is a LIKE pattern (where "\" escapes "%" and "_"). A null
-   pointer (or a zero-length string) matches all values. If the
-   :c:macro:`SQL_ATTR_METADATA_ID` of the statement is :c:macro:`SQL_TRUE`, they are identifiers
-   instead. Then, they cannot be null pointers, and they are case insensitive if
-   they do not have quotes.
-
-   For example::
-
-     SQLColumns(stmt, NULL, 0, NULL, 0, (SQLCHAR *)"FOO", SQL_NTS, NULL, 0);
-     while (SQLFetch(stmt) == SQL_SUCCESS) {
-       SQLGetData(stmt, 4, SQL_CHAR, name, sizeof(name), NULL);
-     }
-
-.. c:function:: SQLRETURN SQLConnect(SQLHDBC ConnectionHandle, SQLCHAR *ServerName, SQLSMALLINT NameLength1, SQLCHAR *UserName, SQLSMALLINT NameLength2, SQLCHAR *Authentication, SQLSMALLINT NameLength3)
-
-   :c:func:`SQLConnect` opens a database. ServerName is the path to the database file, or
-   ":memory:" for an in-memory database. An empty ServerName (or a null pointer,
-   or "DEFAULT") connects to a new in-memory database. UserName and
-   Authentication are not used. Each length is in octets, or :c:macro:`SQL_NTS` for a null
-   terminated string.
-
-   The new connection becomes the current connection. When you use a statement,
-   descriptor or connection of a different connection, that connection becomes
-   the current connection. Each connection is a different database, and a
-   transaction can include more than one connection. While the current
-   connection has an active transaction, a statement on a different connection
-   starts a branch of the transaction there. :c:func:`SQLEndTran` with any of these
-   connections ends all of the branches.
-
-   For example::
-
-     SQLConnect(dbc, (SQLCHAR *)"test.vsql", SQL_NTS, NULL, 0, NULL, 0);
-
-.. c:function:: SQLRETURN SQLCopyDesc(SQLHDESC SourceDescHandle, SQLHDESC TargetDescHandle)
-
-   :c:func:`SQLCopyDesc` replaces the fields and records of TargetDescHandle with those of
-   SourceDescHandle (except for :c:macro:`SQL_DESC_ALLOC_TYPE`). The target cannot be an
-   IRD (HY016, see :c:func:`SQLSetDescRec`).
-
-.. c:function:: SQLRETURN SQLDataSources(SQLHENV EnvironmentHandle, SQLSMALLINT Direction, SQLCHAR *ServerName, SQLSMALLINT BufferLength1, SQLSMALLINT *NameLength1, SQLCHAR *Description, SQLSMALLINT BufferLength2, SQLSMALLINT *NameLength2)
-
-   :c:func:`SQLDataSources` returns the ServerNames that :c:func:`SQLConnect` accepts without a
-   file path: "DEFAULT" and ":memory:" (both are new in-memory databases).
-   Direction is :c:macro:`SQL_FETCH_FIRST` or :c:macro:`SQL_FETCH_NEXT`, and :c:macro:`SQL_NO_DATA` is returned
-   after the last one.
-
-   For example::
-
-     SQLCHAR name[129], description[256];
-
-     SQLDataSources(env, SQL_FETCH_FIRST, name, sizeof(name), NULL,
-                    description, sizeof(description), NULL);
-
-.. c:function:: SQLRETURN SQLDescribeCol(SQLHSTMT StatementHandle, SQLSMALLINT ColumnNumber, SQLCHAR *ColumnName, SQLSMALLINT BufferLength, SQLSMALLINT *NameLength, SQLSMALLINT *DataType, SQLINTEGER *ColumnSize, SQLSMALLINT *DecimalDigits, SQLSMALLINT *Nullable)
-
-   :c:func:`SQLDescribeCol` describes a column of the cursor (the first column is 1). The
-   name is a null terminated string. If the name is longer than BufferLength -
-   1, :c:func:`SQLDescribeCol` truncates it (:c:macro:`SQL_SUCCESS_WITH_INFO`). NameLength may be a
-   null pointer, otherwise :c:func:`SQLDescribeCol` sets it to the length of the whole
-   name.
-
-   DataType is one of the data type codes (such as :c:macro:`SQL_DOUBLE`, or :c:macro:`SQL_TYPE_DATE`
-   for a DATE). ColumnSize is the maximum length in octets of a string (4 for
-   each character), or the number of decimal digits of a number. For a datetime
-   or interval, it is the length of the largest value, with a sign (see
-   :c:func:`SQLBindParameter`). DecimalDigits is the scale of a DECIMAL or NUMERIC, or the
-   fractional seconds of a datetime. Nullable is :c:macro:`SQL_NO_NULLS` or :c:macro:`SQL_NULLABLE`.
-   These values come from the IRD, see :c:func:`SQLGetDescField`.
-
-   For example::
-
-     SQLCHAR name[128];
-     SQLSMALLINT type, digits, nullable;
-     SQLINTEGER size;
-
-     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
-     SQLDescribeCol(stmt, 1, name, sizeof(name), NULL, &type, &size, &digits,
-                    &nullable);
-
-.. c:function:: SQLRETURN SQLDisconnect(SQLHDBC ConnectionHandle)
-
-   :c:func:`SQLDisconnect` closes the database and frees the statements of the connection.
-   You must commit or roll back the transaction with :c:func:`SQLEndTran` first. Then, you
-   can free the connection, or connect it again.
-
-   For example::
-
-     SQLDisconnect(dbc);
-     SQLFreeHandle(SQL_HANDLE_DBC, dbc);
-
-.. c:function:: SQLRETURN SQLEndTran(SQLSMALLINT HandleType, SQLINTEGER Handle, SQLSMALLINT CompletionType)
-
-   :c:func:`SQLEndTran` commits (:c:macro:`SQL_COMMIT`) or rolls back (:c:macro:`SQL_ROLLBACK`) the transaction
-   of a connection (:c:macro:`SQL_HANDLE_DBC`), or of all of the connections of an
-   environment (:c:macro:`SQL_HANDLE_ENV`). :c:macro:`SQL_COMMIT_AND_CHAIN` and :c:macro:`SQL_ROLLBACK_AND_CHAIN`
-   also start a new transaction. A rollback closes all of the cursors of the
-   connection. A commit closes only the cursors that are not holdable (see
-   :c:macro:`SQL_ATTR_CURSOR_HOLDABLE`).
-
-   A transaction can include more than one connection of an environment. While
-   one connection has a transaction, the first statement on a different
-   connection starts a part of the transaction there. The part has the same
-   access mode and isolation level (if SET LOCAL TRANSACTION does not change
-   them first). :c:func:`SQLEndTran` with any of these connections (or with the
-   environment) ends all of the parts.
-
-   A commit examines the deferred constraints of all of the parts first. If one
-   of them fails, :c:func:`SQLEndTran` rolls back all of the parts. But a commit of more
-   than one database is not atomic. If the commit of one database fails after
-   that (such as because of a disk error), the databases before it stay
-   committed.
-
-   A statement that fails with a transaction rollback (class 40, such as a 40001
-   serialization failure) immediately rolls back the whole transaction. Then,
-   :c:macro:`SQL_COMMIT` (or :c:macro:`SQL_COMMIT_AND_CHAIN`) fails with the same SQLSTATE. It does
-   not succeed without a commit. :c:macro:`SQL_ROLLBACK` succeeds, and you can start a
-   different transaction.
-
-   :c:macro:`SQL_SAVEPOINT_NAME_ROLLBACK` and :c:macro:`SQL_SAVEPOINT_NAME_RELEASE` use the savepoint
-   in :c:macro:`SQL_ATTR_SAVEPOINT_NAME`, of a connection (:c:macro:`SQL_HANDLE_DBC`) only. If the
-   savepoint does not exist, it is 3B001. :c:func:`SQLExecDirect` with SAVEPOINT makes a
-   savepoint. A rollback closes all of the cursors of the connection that are
-   not holdable. This is the only way to roll back to a savepoint, because
-   :c:func:`SQLExecDirect` cannot execute ROLLBACK TO SAVEPOINT (42000).
-
-   For example::
-
-     SQLExecDirect(stmt, (SQLCHAR *)"SAVEPOINT a", SQL_NTS);
-     SQLSetConnectAttr(dbc, SQL_ATTR_SAVEPOINT_NAME, (SQLPOINTER) "a", SQL_NTS);
-     SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_SAVEPOINT_NAME_ROLLBACK);
-
-     SQLExecDirect(stmt, (SQLCHAR *)"INSERT INTO foo (x) VALUES (1.23)",
-                   SQL_NTS);
-     SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_COMMIT);
-
-.. c:function:: SQLRETURN SQLError(SQLHENV EnvironmentHandle, SQLHDBC ConnectionHandle, SQLHSTMT StatementHandle, SQLCHAR *Sqlstate, SQLINTEGER *NativeError, SQLCHAR *MessageText, SQLSMALLINT BufferLength, SQLSMALLINT *TextLength)
-
-   :c:func:`SQLError` reads the next diagnostic record that it did not read before, for
-   the last routine that you called with a handle. It uses StatementHandle if it
-   is a statement, otherwise ConnectionHandle if StatementHandle is
-   :c:macro:`SQL_NULL_HANDLE`, otherwise EnvironmentHandle if ConnectionHandle is
-   :c:macro:`SQL_NULL_HANDLE`. It returns :c:macro:`SQL_NO_DATA` (and Sqlstate is "00000") after the
-   last record. The other arguments are the same as :c:func:`SQLGetDiagRec`.
-
-   For example::
-
-     SQLCHAR sqlstate[6], msg[256];
-
-     while (SQLError(SQL_NULL_HANDLE, SQL_NULL_HANDLE, stmt, sqlstate, NULL,
-                     msg, sizeof(msg), NULL) == SQL_SUCCESS) {
-       printf("%s %s\n", sqlstate, msg);
-     }
-
-.. c:function:: SQLRETURN SQLExecDirect(SQLHSTMT StatementHandle, SQLCHAR *StatementText, SQLINTEGER TextLength)
-
-   :c:func:`SQLExecDirect` executes an SQL statement. TextLength is the length in octets,
-   or :c:macro:`SQL_NTS` for a null terminated string. A query opens a cursor. Read the
-   rows with :c:func:`SQLFetch`, and close the cursor with :c:func:`SQLCloseCursor` before you
-   execute a different statement.
-
-   If there is no transaction, :c:func:`SQLExecDirect` starts one. You must end it with
-   :c:func:`SQLEndTran`, thus :c:func:`SQLExecDirect` cannot execute START TRANSACTION, COMMIT and
-   ROLLBACK (42000). That includes ROLLBACK TO SAVEPOINT, which is also a
-   ROLLBACK. Use :c:func:`SQLEndTran` with :c:macro:`SQL_SAVEPOINT_NAME_ROLLBACK` and the savepoint
-   in :c:macro:`SQL_ATTR_SAVEPOINT_NAME` instead. :c:func:`SQLExecDirect` can execute SAVEPOINT and
-   RELEASE SAVEPOINT.
-
-   A "--" comment is also not permitted (42000). A DELETE, INSERT or UPDATE that
-   does not change rows returns :c:macro:`SQL_NO_DATA` (with no status record).
-
-   For example::
-
-     SQLExecDirect(stmt, (SQLCHAR *)"CREATE TABLE foo (x DOUBLE PRECISION)",
-                   SQL_NTS);
-     SQLExecDirect(stmt, (SQLCHAR *)"INSERT INTO foo (x) VALUES (1.23)",
-                   SQL_NTS);
-
-.. c:function:: SQLRETURN SQLExecute(SQLHSTMT StatementHandle)
-
-   :c:func:`SQLExecute` executes the statement that :c:func:`SQLPrepare` prepared, the same as
-   :c:func:`SQLExecDirect`. You can execute it again. It returns :c:macro:`SQL_NEED_DATA` if a
-   parameter is :c:macro:`SQL_DATA_AT_EXEC`, see :c:func:`SQLParamData`.
-
-.. c:function:: SQLRETURN SQLFetch(SQLHSTMT StatementHandle)
-
-   :c:func:`SQLFetch` moves the cursor to the next row. Read the row with :c:func:`SQLGetData` (or
-   in the columns that you bound with :c:func:`SQLBindCol`). It returns :c:macro:`SQL_NO_DATA` after
-   the last row.
-
-   With an :c:macro:`SQL_DESC_ARRAY_SIZE` greater than 1 in the ARD, it fetches a rowset of
-   that many rows into the bound arrays. It sets the
-   :c:macro:`SQL_DESC_ROWS_PROCESSED_POINTER` of the IRD to the number of fetched rows. It
-   sets the :c:macro:`SQL_DESC_ARRAY_STATUS_POINTER` of the IRD (an :c:type:`SQLINTEGER` array) to
-   the status of each row, such as :c:macro:`SQL_ROW_SUCCESS` or :c:macro:`SQL_ROW_NO_ROW`. If
-   :c:func:`SQLFetch` cannot fetch a row (such as a number that is out of range), the row
-   is :c:macro:`SQL_ROW_ERROR` and :c:func:`SQLFetch` returns :c:macro:`SQL_SUCCESS_WITH_INFO` (or :c:macro:`SQL_ERROR` if
-   it fetched no rows). The diagnostics of the row have the :c:macro:`SQL_DIAG_ROW_NUMBER`
-   and :c:macro:`SQL_DIAG_COLUMN_NUMBER`.
-
-   For example::
-
-     SQLRETURN rc;
-     SQLDOUBLE x;
-
-     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
-     while ((rc = SQLFetch(stmt)) == SQL_SUCCESS) {
-       SQLGetData(stmt, 1, SQL_DOUBLE, &x, 0, NULL);
-     }
-
-.. c:function:: SQLRETURN SQLFetchScroll(SQLHSTMT StatementHandle, SQLSMALLINT FetchOrientation, SQLINTEGER FetchOffset)
-
-   :c:func:`SQLFetchScroll` moves the cursor to a rowset (see :c:macro:`SQL_FETCH_NEXT` and the
-   others). Anything other than :c:macro:`SQL_FETCH_NEXT` needs :c:macro:`SQL_ATTR_CURSOR_SCROLLABLE`
-   to be :c:macro:`SQL_SCROLLABLE`. It returns :c:macro:`SQL_NO_DATA` when there is no rowset there.
-
-.. c:function:: SQLRETURN SQLForeignKeys(SQLHSTMT StatementHandle, SQLCHAR *PKCatalogName, SQLSMALLINT NameLength1, SQLCHAR *PKSchemaName, SQLSMALLINT NameLength2, SQLCHAR *PKTableName, SQLSMALLINT NameLength3, SQLCHAR *FKCatalogName, SQLSMALLINT NameLength4, SQLCHAR *FKSchemaName, SQLSMALLINT NameLength5, SQLCHAR *FKTableName, SQLSMALLINT NameLength6)
-
-   :c:func:`SQLForeignKeys` returns a result set that describes the columns of foreign
-   keys, from the INFORMATION_SCHEMA. With a PKTableName, it is the foreign keys
-   that reference the PRIMARY KEY of that table. With an FKTableName, it is the
-   foreign keys of that table (and the PRIMARY KEY or UNIQUE that each one
-   references). The names are not patterns.
-
-   Its columns are UK_TABLE_CAT, UK_TABLE_SCHEM, UK_TABLE_NAME, UK_COLUMN_NAME,
-   FK_TABLE_CAT, FK_TABLE_SCHEM, FK_TABLE_NAME, FK_COLUMN_NAME,
-   ORDINAL_POSITION, UPDATE_RULE and DELETE_RULE (such as :c:macro:`SQL_CASCADE`),
-   FK_NAME, UK_NAME, DEFERABILITY and
-   UNIQUE_OR_PRIMARY ("UNIQUE " or "PRIMARY").
-
-.. c:function:: SQLRETURN SQLFreeConnect(SQLHDBC ConnectionHandle)
-
-   :c:func:`SQLFreeConnect` is the same as :c:func:`SQLFreeHandle`\ (:c:macro:`SQL_HANDLE_DBC`,
-   ConnectionHandle).
-
-.. c:function:: SQLRETURN SQLFreeEnv(SQLHENV EnvironmentHandle)
-
-   :c:func:`SQLFreeEnv` is the same as :c:func:`SQLFreeHandle`\ (:c:macro:`SQL_HANDLE_ENV`, EnvironmentHandle).
-
-.. c:function:: SQLRETURN SQLFreeHandle(SQLSMALLINT HandleType, SQLINTEGER Handle)
-
-   :c:func:`SQLFreeHandle` frees a handle from :c:func:`SQLAllocHandle`. You must disconnect a
-   connection first, and you can free an environment only after its connections.
-   When you free a statement, it closes its cursor.
-
-   For example::
-
-     SQLFreeHandle(SQL_HANDLE_STMT, stmt);
-     SQLDisconnect(dbc);
-     SQLFreeHandle(SQL_HANDLE_DBC, dbc);
-     SQLFreeHandle(SQL_HANDLE_ENV, env);
-
-.. c:function:: SQLRETURN SQLFreeStmt(SQLHSTMT StatementHandle, SQLSMALLINT Option)
-
-   :c:func:`SQLFreeStmt` does one of the following, as Option tells it:
-
-   .. list-table::
-      :widths: auto
-
-      * - Option
-        - What it does
-      * - :c:macro:`SQL_CLOSE_CURSOR`
-        - closes the cursor, if there is one
-      * - :c:macro:`SQL_FREE_HANDLE`
-        - the same as :c:func:`SQLFreeHandle`\ (:c:macro:`SQL_HANDLE_STMT`, ...)
-      * - :c:macro:`SQL_UNBIND_COLUMNS`
-        - unbinds every column
-      * - :c:macro:`SQL_UNBIND_PARAMETERS`
-        - unbinds every parameter
-      * - :c:macro:`SQL_REALLOCATE`
-        - closes the cursor and forgets the statement
-
-   For example::
-
-     SQLFreeStmt(stmt, SQL_CLOSE_CURSOR);
-
-.. c:function:: SQLRETURN SQLGetConnectAttr(SQLHDBC ConnectionHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER BufferLength, SQLINTEGER *StringLength)
-
-   :c:func:`SQLGetConnectAttr` reads an attribute of a connection:
+.. c:function:: SQLRETURN SQLSetStmtAttr(SQLHSTMT StatementHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER StringLength)
+
+   :c:func:`SQLSetStmtAttr` sets an attribute of a statement. Value points to an
+   :c:type:`SQLINTEGER` (or an :c:type:`SQLHDESC`), and StringLength is not used. The attributes
+   are:
 
    .. list-table::
       :widths: auto
 
       * - Attribute
         - Value
-      * - :c:macro:`SQL_ATTR_AUTO_IPD`
-        - :c:type:`SQLINTEGER`, always :c:macro:`SQL_TRUE`
-      * - :c:macro:`SQL_ATTR_SAVEPOINT_NAME`
-        - string, see :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`
-      * - :c:macro:`SQL_ATTR_AUTOCOMMIT`
-        - :c:type:`SQLINTEGER`, :c:macro:`SQL_AUTOCOMMIT_OFF` or :c:macro:`SQL_AUTOCOMMIT_ON`
-      * - ``SQL_ATTR_VSQL_*``
-        - :c:type:`SQLINTEGER`, see :c:func:`SQLSetConnectAttr`
+      * - :c:macro:`SQL_ATTR_APP_ROW_DESC`
+        - a descriptor from :c:func:`SQLAllocHandle`, or the statement's own one
+      * - :c:macro:`SQL_ATTR_APP_PARAM_DESC`
+        - a descriptor from :c:func:`SQLAllocHandle`, or the statement's own one
+      * - :c:macro:`SQL_ATTR_CURSOR_SCROLLABLE`
+        - :c:macro:`SQL_NONSCROLLABLE` or :c:macro:`SQL_SCROLLABLE`
+      * - :c:macro:`SQL_ATTR_CURSOR_SENSITIVITY`
+        - :c:macro:`SQL_ASENSITIVE` or :c:macro:`SQL_INSENSITIVE`
+      * - :c:macro:`SQL_ATTR_CURSOR_HOLDABLE`
+        - :c:macro:`SQL_NONHOLDABLE` or :c:macro:`SQL_HOLDABLE`
+      * - :c:macro:`SQL_ATTR_METADATA_ID`
+        - :c:macro:`SQL_FALSE` or :c:macro:`SQL_TRUE`
+      * - :c:macro:`SQL_ATTR_NEST_DESCRIPTOR`
+        - :c:macro:`SQL_FALSE` or :c:macro:`SQL_TRUE`
+      * - :c:macro:`SQL_ATTR_CURRENT_OF_POSITION`
+        - the row of the rowset
 
-   BufferLength and StringLength are only used for a string.
+   You cannot change the cursor attributes while a cursor is open. Each cursor
+   is a copy of the result, so you cannot open a :c:macro:`SQL_SENSITIVE` cursor (36001).
 
-.. c:function:: SQLRETURN SQLGetCursorName(SQLHSTMT StatementHandle, SQLCHAR *CursorName, SQLSMALLINT BufferLength, SQLSMALLINT *NameLength)
+   For example::
 
-   :c:func:`SQLGetCursorName` reads the name of the statement's cursor (see
-   :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`). A statement that does not have one is given a
-   unique name that starts with "SQL_CUR".
+     SQLINTEGER holdable = SQL_NONHOLDABLE;
+
+     SQLSetStmtAttr(stmt, SQL_ATTR_CURSOR_HOLDABLE, &holdable, 0);
+
+.. c:function:: SQLRETURN SQLGetStmtAttr(SQLHSTMT StatementHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER BufferLength, SQLINTEGER *StringLength)
+
+   :c:func:`SQLGetStmtAttr` reads an attribute of a statement (an :c:type:`SQLINTEGER`), such as
+   :c:macro:`SQL_ATTR_IMP_ROW_DESC` (see :c:func:`SQLGetDescField`) or :c:macro:`SQL_ATTR_CURSOR_SCROLLABLE`.
+   BufferLength and StringLength are not used.
+
+Reading results
+~~~~~~~~~~~~~~~
+
+Execute a query, and then use :c:func:`SQLFetch` and :c:func:`SQLGetData` for each row. Free the
+statement or close its cursor after the last row.
+
+Read a value
+^^^^^^^^^^^^
 
 .. c:function:: SQLRETURN SQLGetData(SQLHSTMT StatementHandle, SQLSMALLINT ColumnNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
 
@@ -3113,6 +3253,184 @@ Routines
    second returns :c:macro:`SQL_SUCCESS_WITH_INFO` with " worl" (ind is 6), and the third
    returns :c:macro:`SQL_SUCCESS` with "d" (ind is 1).
 
+.. c:function:: SQLRETURN VSQLGetData(SQLHDBC ConnectionHandle, const char *StatementText, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
+
+   :c:func:`VSQLGetData` is a short form of these calls, for the first column of the first
+   row of a query::
+
+     SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt);
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT COUNT(*) FROM foo", SQL_NTS);
+     SQLFetch(stmt);
+     SQLGetData(stmt, 1, SQL_INTEGER, &count, 0, NULL);
+     SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+
+   For example::
+
+     VSQLGetData(dbc, "SELECT COUNT(*) FROM foo", SQL_INTEGER, &count, 0, NULL);
+
+   It returns :c:macro:`SQL_NO_DATA` if there are no rows. There is no next call for a string
+   that does not fit, so StrLen_or_Ind is the length of the whole string. A
+   statement that is not a query executes, and then returns :c:macro:`SQL_ERROR` (24000).
+   :c:func:`SQLGetDiagRec` has the errors of the connection.
+
+Move to a row
+^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLFetch(SQLHSTMT StatementHandle)
+
+   :c:func:`SQLFetch` moves the cursor to the next row. Read the row with :c:func:`SQLGetData` (or
+   in the columns that you bound with :c:func:`SQLBindCol`). It returns :c:macro:`SQL_NO_DATA` after
+   the last row.
+
+   With an :c:macro:`SQL_DESC_ARRAY_SIZE` greater than 1 in the ARD, it fetches a rowset of
+   that many rows into the bound arrays. It sets the
+   :c:macro:`SQL_DESC_ROWS_PROCESSED_POINTER` of the IRD to the number of fetched rows. It
+   sets the :c:macro:`SQL_DESC_ARRAY_STATUS_POINTER` of the IRD (an :c:type:`SQLINTEGER` array) to
+   the status of each row, such as :c:macro:`SQL_ROW_SUCCESS` or :c:macro:`SQL_ROW_NO_ROW`. If
+   :c:func:`SQLFetch` cannot fetch a row (such as a number that is out of range), the row
+   is :c:macro:`SQL_ROW_ERROR` and :c:func:`SQLFetch` returns :c:macro:`SQL_SUCCESS_WITH_INFO` (or :c:macro:`SQL_ERROR` if
+   it fetched no rows). The diagnostics of the row have the :c:macro:`SQL_DIAG_ROW_NUMBER`
+   and :c:macro:`SQL_DIAG_COLUMN_NUMBER`.
+
+   For example::
+
+     SQLRETURN rc;
+     SQLDOUBLE x;
+
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
+     while ((rc = SQLFetch(stmt)) == SQL_SUCCESS) {
+       SQLGetData(stmt, 1, SQL_DOUBLE, &x, 0, NULL);
+     }
+
+.. c:function:: SQLRETURN SQLFetchScroll(SQLHSTMT StatementHandle, SQLSMALLINT FetchOrientation, SQLINTEGER FetchOffset)
+
+   :c:func:`SQLFetchScroll` moves the cursor to a rowset (see :c:macro:`SQL_FETCH_NEXT` and the
+   others). Anything other than :c:macro:`SQL_FETCH_NEXT` needs :c:macro:`SQL_ATTR_CURSOR_SCROLLABLE`
+   to be :c:macro:`SQL_SCROLLABLE`. It returns :c:macro:`SQL_NO_DATA` when there is no rowset there.
+
+.. c:function:: SQLRETURN SQLBindCol(SQLHSTMT StatementHandle, SQLSMALLINT ColumnNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
+
+   :c:func:`SQLBindCol` binds a column (the first column is 1), so that :c:func:`SQLFetch` and
+   :c:func:`SQLFetchScroll` set TargetValue (of TargetType, see :c:func:`SQLGetData`) and
+   StrLen_or_Ind. With a :c:macro:`SQL_DESC_ARRAY_SIZE` (in the ARD) greater than 1, they
+   are arrays with an element for each row of the rowset. A null TargetValue
+   unbinds the column. BufferLength must be greater than 0.
+
+Describe the columns
+^^^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLNumResultCols(SQLHSTMT StatementHandle, SQLSMALLINT *ColumnCount)
+
+   :c:func:`SQLNumResultCols` sets ColumnCount to the number of columns of the cursor, or
+   0 for a statement that is not a query.
+
+   For example::
+
+     SQLSMALLINT columns;
+
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
+     SQLNumResultCols(stmt, &columns);
+
+.. c:function:: SQLRETURN SQLDescribeCol(SQLHSTMT StatementHandle, SQLSMALLINT ColumnNumber, SQLCHAR *ColumnName, SQLSMALLINT BufferLength, SQLSMALLINT *NameLength, SQLSMALLINT *DataType, SQLINTEGER *ColumnSize, SQLSMALLINT *DecimalDigits, SQLSMALLINT *Nullable)
+
+   :c:func:`SQLDescribeCol` describes a column of the cursor (the first column is 1). The
+   name is a null terminated string. If the name is longer than BufferLength -
+   1, :c:func:`SQLDescribeCol` truncates it (:c:macro:`SQL_SUCCESS_WITH_INFO`). NameLength may be a
+   null pointer, otherwise :c:func:`SQLDescribeCol` sets it to the length of the whole
+   name.
+
+   DataType is one of the data type codes (such as :c:macro:`SQL_DOUBLE`, or :c:macro:`SQL_TYPE_DATE`
+   for a DATE). ColumnSize is the maximum length in octets of a string (4 for
+   each character), or the number of decimal digits of a number. For a datetime
+   or interval, it is the length of the largest value, with a sign (see
+   :c:func:`SQLBindParameter`). DecimalDigits is the scale of a DECIMAL or NUMERIC, or the
+   fractional seconds of a datetime. Nullable is :c:macro:`SQL_NO_NULLS` or :c:macro:`SQL_NULLABLE`.
+   These values come from the IRD, see :c:func:`SQLGetDescField`.
+
+   For example::
+
+     SQLCHAR name[128];
+     SQLSMALLINT type, digits, nullable;
+     SQLINTEGER size;
+
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
+     SQLDescribeCol(stmt, 1, name, sizeof(name), NULL, &type, &size, &digits,
+                    &nullable);
+
+.. c:function:: SQLRETURN SQLColAttribute(SQLHSTMT StatementHandle, SQLSMALLINT ColumnNumber, SQLSMALLINT FieldIdentifier, SQLCHAR *CharacterAttribute, SQLSMALLINT BufferLength, SQLSMALLINT *StringLength, SQLINTEGER *NumericAttribute)
+
+   :c:func:`SQLColAttribute` reads a field of the IRD (see :c:func:`SQLGetDescField`) for a column
+   of the executed statement (the first column is 1). CharacterAttribute
+   receives a string field (such as :c:macro:`SQL_DESC_NAME`, see :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`),
+   and NumericAttribute receives all other fields. :c:macro:`SQL_DESC_TYPE` is the same as
+   the DataType of :c:func:`SQLDescribeCol` (such as :c:macro:`SQL_TYPE_DATE`). It returns
+   :c:macro:`SQL_NO_DATA` for a column after the last column.
+
+   For example::
+
+     SQLINTEGER nullable;
+
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
+     SQLColAttribute(stmt, 1, SQL_DESC_NULLABLE, NULL, 0, NULL, &nullable);
+
+Cursors and result sets
+^^^^^^^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLCloseCursor(SQLHSTMT StatementHandle)
+
+   :c:func:`SQLCloseCursor` closes the cursor that :c:func:`SQLExecDirect` opened, so that you can
+   use the statement to execute a different statement.
+
+   For example::
+
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
+     SQLFetch(stmt);
+     SQLCloseCursor(stmt);
+     SQLExecDirect(stmt, (SQLCHAR *)"DROP TABLE foo", SQL_NTS);
+
+.. c:function:: SQLRETURN SQLSetCursorName(SQLHSTMT StatementHandle, SQLCHAR *CursorName, SQLSMALLINT NameLength)
+
+   :c:func:`SQLSetCursorName` names the statement's cursor. The name is an identifier
+   (that does not start with SQL_CUR or SQLCUR), and two statements of a
+   connection cannot have the same name. Another statement of the connection
+   can change the current row of the cursor (the CURRENT OF POSITION row of the
+   rowset) with a positioned DELETE or UPDATE::
+
+     SQLSetCursorName(stmt, (SQLCHAR *)"c", SQL_NTS);
+     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM t", SQL_NTS);
+     SQLFetch(stmt);
+     SQLExecDirect(stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c",
+                   SQL_NTS);
+
+   The cursor must be open at that time. You can execute a statement that
+   :c:func:`SQLPrepare` prepared again while the same statement opens the cursor again.
+   But the prepared statement stops when the cursor closes (when you prepare or
+   execute a different statement on stmt, or free stmt).
+
+.. c:function:: SQLRETURN SQLGetCursorName(SQLHSTMT StatementHandle, SQLCHAR *CursorName, SQLSMALLINT BufferLength, SQLSMALLINT *NameLength)
+
+   :c:func:`SQLGetCursorName` reads the name of the statement's cursor (see
+   :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`). A statement that does not have one is given a
+   unique name that starts with "SQL_CUR".
+
+.. c:function:: SQLRETURN SQLMoreResults(SQLHSTMT StatementHandle)
+
+   :c:func:`SQLMoreResults` closes the cursor, and moves to the next result set of the
+   executed statement. There is only ever one, so it returns :c:macro:`SQL_NO_DATA` (with
+   SQLSTATE 02001).
+
+.. c:function:: SQLRETURN SQLNextResult(SQLHSTMT StatementHandle1, SQLHSTMT StatementHandle2)
+
+   :c:func:`SQLNextResult` opens the next result set of StatementHandle1 on
+   StatementHandle2. There is only ever one result set, so it returns
+   :c:macro:`SQL_NO_DATA` (with SQLSTATE 02001).
+
+Descriptors
+~~~~~~~~~~~
+
+A descriptor has the details of the columns or parameters of a statement. Most
+programs do not need them, because the other routines set them.
+
 .. c:function:: SQLRETURN SQLGetDescField(SQLHDESC DescriptorHandle, SQLSMALLINT RecordNumber, SQLSMALLINT FieldIdentifier, SQLPOINTER Value, SQLINTEGER BufferLength, SQLINTEGER *StringLength)
 
    :c:func:`SQLGetDescField` reads a field of a descriptor. A header field (such as
@@ -3150,6 +3468,26 @@ Routines
      SQLGetStmtAttr(stmt, SQL_ATTR_IMP_ROW_DESC, &ird, 0, NULL);
      SQLGetDescField(ird, 1, SQL_DESC_TYPE, &type, 0, NULL);
 
+.. c:function:: SQLRETURN SQLSetDescField(SQLHDESC DescriptorHandle, SQLSMALLINT RecordNumber, SQLSMALLINT FieldIdentifier, SQLPOINTER Value, SQLINTEGER BufferLength)
+
+   :c:func:`SQLSetDescField` sets a field of a descriptor (see :c:func:`SQLGetDescField`). A record
+   field adds records up to RecordNumber. Value points to an :c:type:`SQLSMALLINT` or
+   :c:type:`SQLINTEGER` field, a pointer field is Value itself, and a string is
+   BufferLength octets (or :c:macro:`SQL_NTS`). When you set :c:macro:`SQL_DESC_TYPE`, :c:func:`SQLSetDescField`
+   resets the length, precision and scale for the type. It also resets
+   :c:macro:`SQL_DESC_DATA_POINTER` (which must have a C type, otherwise it is HY021). You
+   cannot set the fields of an IRD (HY091).
+
+   For example::
+
+     SQLHDESC ard;
+     SQLDOUBLE x;
+     SQLSMALLINT type = SQL_DOUBLE;
+
+     SQLGetStmtAttr(stmt, SQL_ATTR_APP_ROW_DESC, &ard, 0, NULL);
+     SQLSetDescField(ard, 1, SQL_DESC_TYPE, &type, 0);
+     SQLSetDescField(ard, 1, SQL_DESC_DATA_POINTER, &x, 0);
+
 .. c:function:: SQLRETURN SQLGetDescRec(SQLHDESC DescriptorHandle, SQLSMALLINT RecordNumber, SQLCHAR *Name, SQLSMALLINT BufferLength, SQLSMALLINT *NameLength, SQLSMALLINT *Type, SQLSMALLINT *SubType, SQLINTEGER *Length, SQLSMALLINT *Precision, SQLSMALLINT *Scale, SQLSMALLINT *Nullable)
 
    :c:func:`SQLGetDescRec` reads the :c:macro:`SQL_DESC_NAME`, :c:macro:`SQL_DESC_TYPE`,
@@ -3157,6 +3495,190 @@ Routines
    :c:macro:`SQL_DESC_PRECISION`, :c:macro:`SQL_DESC_SCALE` and :c:macro:`SQL_DESC_NULLABLE` fields of a record
    of a descriptor (the first record is 1). Each of them may be a null pointer.
    It returns :c:macro:`SQL_NO_DATA` if there is not a record with that number.
+
+.. c:function:: SQLRETURN SQLSetDescRec(SQLHDESC DescriptorHandle, SQLSMALLINT RecordNumber, SQLSMALLINT Type, SQLSMALLINT SubType, SQLINTEGER Length, SQLSMALLINT Precision, SQLSMALLINT Scale, SQLPOINTER Data, SQLINTEGER *StringLength, SQLINTEGER *Indicator)
+
+   :c:func:`SQLSetDescRec` sets the :c:macro:`SQL_DESC_TYPE`, :c:macro:`SQL_DESC_DATETIME_INTERVAL_CODE`
+   (SubType), :c:macro:`SQL_DESC_PRECISION`, :c:macro:`SQL_DESC_SCALE`, :c:macro:`SQL_DESC_DATA_POINTER` (Data),
+   :c:macro:`SQL_DESC_OCTET_LENGTH_POINTER` (StringLength) and :c:macro:`SQL_DESC_INDICATOR_POINTER`
+   (Indicator) fields of a record (the first record is 1). Length is the
+   :c:macro:`SQL_DESC_LENGTH` of an IPD, and the :c:macro:`SQL_DESC_OCTET_LENGTH` of the other
+   descriptors. :c:func:`SQLSetDescRec` sets StringLength and Indicator only if they are
+   not null pointers.
+
+   You cannot change an IRD. The standard names this condition ("cannot modify
+   an implementation row descriptor") but does not give it a SQLSTATE, so it is
+   HY016, the same as ODBC.
+
+.. c:function:: SQLRETURN SQLCopyDesc(SQLHDESC SourceDescHandle, SQLHDESC TargetDescHandle)
+
+   :c:func:`SQLCopyDesc` replaces the fields and records of TargetDescHandle with those of
+   SourceDescHandle (except for :c:macro:`SQL_DESC_ALLOC_TYPE`). The target cannot be an
+   IRD (HY016, see :c:func:`SQLSetDescRec`).
+
+Large object locators
+~~~~~~~~~~~~~~~~~~~~~
+
+These routines are part of the SQL/CLI, but they always return an error.
+
+.. c:function:: SQLRETURN SQLGetLength(SQLHSTMT StatementHandle, SQLSMALLINT LocatorType, SQLINTEGER Locator, SQLINTEGER *StringLength, SQLINTEGER *IndicatorValue)
+
+   :c:func:`SQLGetLength` would read the length of the value of a large object locator.
+
+   The SQL/CLI does not have large object locators (only a custom function can
+   get one, see :c:func:`VSQLCreateFunction`), so :c:func:`SQLGetLength` always returns
+   :c:macro:`SQL_ERROR`. The SQLSTATE is HY010 (function sequence error) if the statement
+   was prepared or executed. It is HY024 (invalid attribute value) if
+   LocatorType is not :c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`. Otherwise, it is
+   0F001 (invalid locator specification).
+
+.. c:function:: SQLRETURN SQLGetPosition(SQLHSTMT StatementHandle, SQLSMALLINT LocatorType, SQLINTEGER SourceLocator, SQLINTEGER SearchLocator, SQLCHAR *SearchLiteral, SQLINTEGER SearchLiteralLength, SQLINTEGER FromPosition, SQLINTEGER *LocatedAt, SQLINTEGER *IndicatorValue)
+
+   :c:func:`SQLGetPosition` would find a string in the value of a large object locator.
+
+   The SQL/CLI does not have large object locators (only a custom function can
+   get one, see :c:func:`VSQLCreateFunction`), so :c:func:`SQLGetPosition` always returns
+   :c:macro:`SQL_ERROR`. The SQLSTATE is HY010 (function sequence error) if the statement
+   was prepared or executed. It is HY092 (invalid attribute identifier) if
+   LocatorType is not :c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`. Otherwise, it is
+   0F001 (invalid locator specification).
+
+.. c:function:: SQLRETURN SQLGetSubString(SQLHSTMT StatementHandle, SQLSMALLINT LocatorType, SQLINTEGER SourceLocator, SQLINTEGER FromPosition, SQLINTEGER ForLength, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StringLength, SQLINTEGER *IndicatorValue)
+
+   :c:func:`SQLGetSubString` would read part of the value of a large object locator.
+
+   The SQL/CLI does not have large object locators (only a custom function can
+   get one, see :c:func:`VSQLCreateFunction`), so :c:func:`SQLGetSubString` always returns
+   :c:macro:`SQL_ERROR`. The SQLSTATE is HY010 (function sequence error) if the statement
+   was prepared or executed. It is HY024 (invalid attribute value) if
+   LocatorType is not :c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`. Otherwise, it is
+   0F001 (invalid locator specification).
+
+Handles and errors
+------------------
+
+Each environment, connection, statement and descriptor has a handle. A handle
+also has the errors and warnings of the last routine that used it.
+
+Allocating handles
+~~~~~~~~~~~~~~~~~~
+
+The VSQL routines allocate the handles that they need. With the SQL/CLI, you
+allocate and free each handle.
+
+Allocate a handle
+^^^^^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLAllocHandle(SQLSMALLINT HandleType, SQLINTEGER InputHandle, SQLINTEGER *OutputHandle)
+
+   :c:func:`SQLAllocHandle` allocates an environment (:c:macro:`SQL_HANDLE_ENV`), a connection
+   (:c:macro:`SQL_HANDLE_DBC`) for an environment, or a statement (:c:macro:`SQL_HANDLE_STMT`) or
+   descriptor (:c:macro:`SQL_HANDLE_DESC`, see :c:func:`SQLGetDescField`) for an established
+   connection. InputHandle is :c:macro:`SQL_NULL_HANDLE` for an environment, otherwise it
+   is the environment or connection to allocate it for. You must free each
+   handle with :c:func:`SQLFreeHandle`.
+
+   For example::
+
+     SQLHENV env;
+     SQLHDBC dbc;
+     SQLHSTMT stmt;
+
+     SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env);
+     SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc);
+     SQLConnect(dbc, (SQLCHAR *)"test.vsql", SQL_NTS, NULL, 0, NULL, 0);
+     SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt);
+
+.. c:function:: SQLRETURN SQLAllocEnv(SQLHENV *EnvironmentHandle)
+
+   :c:func:`SQLAllocEnv` is the same as :c:func:`SQLAllocHandle`\ (:c:macro:`SQL_HANDLE_ENV`, :c:macro:`SQL_NULL_HANDLE`,
+   EnvironmentHandle).
+
+.. c:function:: SQLRETURN SQLAllocConnect(SQLHENV EnvironmentHandle, SQLHDBC *ConnectionHandle)
+
+   :c:func:`SQLAllocConnect` is the same as :c:func:`SQLAllocHandle`\ (:c:macro:`SQL_HANDLE_DBC`,
+   EnvironmentHandle, ConnectionHandle).
+
+.. c:function:: SQLRETURN SQLAllocStmt(SQLHDBC ConnectionHandle, SQLHSTMT *StatementHandle)
+
+   :c:func:`SQLAllocStmt` is the same as :c:func:`SQLAllocHandle`\ (:c:macro:`SQL_HANDLE_STMT`,
+   ConnectionHandle, StatementHandle).
+
+Free a handle
+^^^^^^^^^^^^^
+
+.. c:function:: SQLRETURN SQLFreeHandle(SQLSMALLINT HandleType, SQLINTEGER Handle)
+
+   :c:func:`SQLFreeHandle` frees a handle from :c:func:`SQLAllocHandle`. You must disconnect a
+   connection first, and you can free an environment only after its connections.
+   When you free a statement, it closes its cursor.
+
+   For example::
+
+     SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+     SQLDisconnect(dbc);
+     SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+     SQLFreeHandle(SQL_HANDLE_ENV, env);
+
+.. c:function:: SQLRETURN SQLFreeEnv(SQLHENV EnvironmentHandle)
+
+   :c:func:`SQLFreeEnv` is the same as :c:func:`SQLFreeHandle`\ (:c:macro:`SQL_HANDLE_ENV`, EnvironmentHandle).
+
+.. c:function:: SQLRETURN SQLFreeConnect(SQLHDBC ConnectionHandle)
+
+   :c:func:`SQLFreeConnect` is the same as :c:func:`SQLFreeHandle`\ (:c:macro:`SQL_HANDLE_DBC`,
+   ConnectionHandle).
+
+.. c:function:: SQLRETURN SQLFreeStmt(SQLHSTMT StatementHandle, SQLSMALLINT Option)
+
+   :c:func:`SQLFreeStmt` does one of the following, as Option tells it:
+
+   .. list-table::
+      :widths: auto
+
+      * - Option
+        - What it does
+      * - :c:macro:`SQL_CLOSE_CURSOR`
+        - closes the cursor, if there is one
+      * - :c:macro:`SQL_FREE_HANDLE`
+        - the same as :c:func:`SQLFreeHandle`\ (:c:macro:`SQL_HANDLE_STMT`, ...)
+      * - :c:macro:`SQL_UNBIND_COLUMNS`
+        - unbinds every column
+      * - :c:macro:`SQL_UNBIND_PARAMETERS`
+        - unbinds every parameter
+      * - :c:macro:`SQL_REALLOCATE`
+        - closes the cursor and forgets the statement
+
+   For example::
+
+     SQLFreeStmt(stmt, SQL_CLOSE_CURSOR);
+
+Errors and warnings
+~~~~~~~~~~~~~~~~~~~
+
+Each routine puts its errors and warnings in the diagnostics of the handle that
+you give it. That is the statement for :c:func:`SQLExecDirect`, but the connection for
+:c:func:`VSQLExecDirect`, :c:func:`VSQLExecute` and :c:func:`VSQLGetData`.
+
+.. c:function:: SQLRETURN SQLGetDiagRec(SQLSMALLINT HandleType, SQLINTEGER Handle, SQLSMALLINT RecordNumber, SQLCHAR *Sqlstate, SQLINTEGER *NativeError, SQLCHAR *MessageText, SQLSMALLINT BufferLength, SQLSMALLINT *TextLength)
+
+   :c:func:`SQLGetDiagRec` reads a diagnostic record (the first record is 1) for the last
+   routine that you called with the handle. It returns :c:macro:`SQL_NO_DATA` when there
+   are no more records. Sqlstate needs room for 6 octets. The message is a null
+   terminated string, which :c:func:`SQLGetDiagRec` truncates to fit in BufferLength.
+   Sqlstate, NativeError, MessageText and TextLength may each be a null pointer.
+
+   For example::
+
+     SQLCHAR sqlstate[6], msg[256];
+
+     if (SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM bar", SQL_NTS) ==
+         SQL_ERROR) {
+       SQLGetDiagRec(SQL_HANDLE_STMT, stmt, 1, sqlstate, NULL, msg,
+                     sizeof(msg), NULL);
+     }
+
+   sqlstate is "42P01" and msg is "no such table: ...".
 
 .. c:function:: SQLRETURN SQLGetDiagField(SQLSMALLINT HandleType, SQLINTEGER Handle, SQLSMALLINT RecordNumber, SQLSMALLINT DiagIdentifier, SQLPOINTER DiagInfo, SQLSMALLINT BufferLength, SQLSMALLINT *StringLength)
 
@@ -3237,446 +3759,34 @@ Routines
      SQLGetDiagField(SQL_HANDLE_STMT, stmt, 0, SQL_DIAG_ROW_COUNT, &rows, 0,
                      NULL);
 
-.. c:function:: SQLRETURN SQLGetDiagRec(SQLSMALLINT HandleType, SQLINTEGER Handle, SQLSMALLINT RecordNumber, SQLCHAR *Sqlstate, SQLINTEGER *NativeError, SQLCHAR *MessageText, SQLSMALLINT BufferLength, SQLSMALLINT *TextLength)
+.. c:function:: SQLRETURN SQLError(SQLHENV EnvironmentHandle, SQLHDBC ConnectionHandle, SQLHSTMT StatementHandle, SQLCHAR *Sqlstate, SQLINTEGER *NativeError, SQLCHAR *MessageText, SQLSMALLINT BufferLength, SQLSMALLINT *TextLength)
 
-   :c:func:`SQLGetDiagRec` reads a diagnostic record (the first record is 1) for the last
-   routine that you called with the handle. It returns :c:macro:`SQL_NO_DATA` when there
-   are no more records. Sqlstate needs room for 6 octets. The message is a null
-   terminated string, which :c:func:`SQLGetDiagRec` truncates to fit in BufferLength.
-   Sqlstate, NativeError, MessageText and TextLength may each be a null pointer.
+   :c:func:`SQLError` reads the next diagnostic record that it did not read before, for
+   the last routine that you called with a handle. It uses StatementHandle if it
+   is a statement, otherwise ConnectionHandle if StatementHandle is
+   :c:macro:`SQL_NULL_HANDLE`, otherwise EnvironmentHandle if ConnectionHandle is
+   :c:macro:`SQL_NULL_HANDLE`. It returns :c:macro:`SQL_NO_DATA` (and Sqlstate is "00000") after the
+   last record. The other arguments are the same as :c:func:`SQLGetDiagRec`.
 
    For example::
 
      SQLCHAR sqlstate[6], msg[256];
 
-     if (SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM bar", SQL_NTS) ==
-         SQL_ERROR) {
-       SQLGetDiagRec(SQL_HANDLE_STMT, stmt, 1, sqlstate, NULL, msg,
-                     sizeof(msg), NULL);
+     while (SQLError(SQL_NULL_HANDLE, SQL_NULL_HANDLE, stmt, sqlstate, NULL,
+                     msg, sizeof(msg), NULL) == SQL_SUCCESS) {
+       printf("%s %s\n", sqlstate, msg);
      }
 
-   sqlstate is "42P01" and msg is "no such table: ...".
+Database information
+--------------------
 
-.. c:function:: SQLRETURN SQLGetEnvAttr(SQLHENV EnvironmentHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER BufferLength, SQLINTEGER *StringLength)
+Find the tables, columns and privileges of a database, and what vsql supports.
 
-   :c:func:`SQLGetEnvAttr` reads an attribute of an environment. The only one is
-   :c:macro:`SQL_ATTR_OUTPUT_NTS` (an :c:type:`SQLINTEGER`), see :c:func:`SQLSetEnvAttr`. BufferLength and
-   StringLength are not used.
+Describing the database
+~~~~~~~~~~~~~~~~~~~~~~~
 
-   For example::
-
-     SQLINTEGER nts;
-
-     SQLGetEnvAttr(env, SQL_ATTR_OUTPUT_NTS, &nts, 0, NULL);
-
-.. c:function:: SQLRETURN SQLGetFeatureInfo(SQLHDBC ConnectionHandle, SQLCHAR *FeatureType, SQLSMALLINT FeatureTypeLength, SQLCHAR *FeatureId, SQLSMALLINT FeatureIdLength, SQLCHAR *SubFeatureId, SQLSMALLINT SubFeatureIdLength, SQLSMALLINT *Supported)
-
-   :c:func:`SQLGetFeatureInfo` sets Supported to 1 if vsql supports a feature ("FEATURE"
-   with an id such as "E011") or a subfeature ("SUBFEATURE" with "E011" and
-   "01"), otherwise 0. An unknown feature, or a "PACKAGE", is HY024. It reads
-   the feature from the INFORMATION_SCHEMA.SQL_FEATURES view. See
-   https://vsql.readthedocs.io/en/latest/sql-compliance.html
-
-   For example::
-
-     SQLSMALLINT supported;
-
-     SQLGetFeatureInfo(dbc, (SQLCHAR *)"FEATURE", SQL_NTS, (SQLCHAR *)"E011",
-                       SQL_NTS, NULL, 0, &supported);
-
-.. c:function:: SQLRETURN SQLGetFunctions(SQLHDBC ConnectionHandle, SQLSMALLINT FunctionId, SQLSMALLINT *Supported)
-
-   :c:func:`SQLGetFunctions` sets Supported to 1 if vsql supports a routine (one of the
-   ``SQL_API_*`` FunctionIds), otherwise 0.
-
-   For example::
-
-     SQLSMALLINT supported;
-
-     SQLGetFunctions(dbc, SQL_API_SQLFETCHSCROLL, &supported);
-
-.. c:function:: SQLRETURN SQLGetInfo(SQLHDBC ConnectionHandle, SQLSMALLINT InfoType, SQLPOINTER InfoValue, SQLSMALLINT BufferLength, SQLSMALLINT *StringLength)
-
-   :c:func:`SQLGetInfo` reads information about the connection and vsql. InfoType is one
-   of the :c:func:`SQLGetInfo` InfoTypes, and each one is a string (written like
-   :c:func:`SQLGetData`, with BufferLength and StringLength), an :c:type:`SQLSMALLINT` or an
-   :c:type:`SQLINTEGER` (see the constants).
-
-   For example::
-
-     SQLCHAR version[64];
-     SQLSMALLINT max_name;
-
-     SQLGetInfo(dbc, SQL_DBMS_VERSION, version, sizeof(version), NULL);
-     SQLGetInfo(dbc, SQL_MAXIMUM_TABLE_NAME_LENGTH, &max_name, 0, NULL);
-
-.. c:function:: SQLRETURN SQLGetLength(SQLHSTMT StatementHandle, SQLSMALLINT LocatorType, SQLINTEGER Locator, SQLINTEGER *StringLength, SQLINTEGER *IndicatorValue)
-
-   :c:func:`SQLGetLength` would read the length of the value of a large object locator.
-
-   The SQL/CLI does not have large object locators (only a custom function can
-   get one, see :c:func:`VSQLCreateFunction`), so :c:func:`SQLGetLength` always returns
-   :c:macro:`SQL_ERROR`. The SQLSTATE is HY010 (function sequence error) if the statement
-   was prepared or executed. It is HY024 (invalid attribute value) if
-   LocatorType is not :c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`. Otherwise, it is
-   0F001 (invalid locator specification).
-
-.. c:function:: SQLRETURN SQLGetParamData(SQLHSTMT StatementHandle, SQLSMALLINT ParameterNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
-
-   :c:func:`SQLGetParamData` would read the value of a dynamic output parameter of a
-   CALL statement. vsql does not have procedures (or :c:macro:`SQL_PARAM_MODE_OUT`), so it
-   always returns :c:macro:`SQL_ERROR` with SQLSTATE HY010 (function sequence error).
-
-.. c:function:: SQLRETURN SQLGetPosition(SQLHSTMT StatementHandle, SQLSMALLINT LocatorType, SQLINTEGER SourceLocator, SQLINTEGER SearchLocator, SQLCHAR *SearchLiteral, SQLINTEGER SearchLiteralLength, SQLINTEGER FromPosition, SQLINTEGER *LocatedAt, SQLINTEGER *IndicatorValue)
-
-   :c:func:`SQLGetPosition` would find a string in the value of a large object locator.
-
-   The SQL/CLI does not have large object locators (only a custom function can
-   get one, see :c:func:`VSQLCreateFunction`), so :c:func:`SQLGetPosition` always returns
-   :c:macro:`SQL_ERROR`. The SQLSTATE is HY010 (function sequence error) if the statement
-   was prepared or executed. It is HY092 (invalid attribute identifier) if
-   LocatorType is not :c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`. Otherwise, it is
-   0F001 (invalid locator specification).
-
-.. c:function:: SQLRETURN SQLGetSessionInfo(SQLHDBC ConnectionHandle, SQLSMALLINT InfoType, SQLPOINTER InfoValue, SQLSMALLINT BufferLength, SQLSMALLINT *StringLength)
-
-   :c:func:`SQLGetSessionInfo` reads the value of a <general value specification>, such as
-   CURRENT_USER (:c:macro:`SQL_CURRENT_USER`) or SESSION_USER (:c:macro:`SQL_SESSION_USER`), as a
-   string (see :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`). It selects the value with an implicit
-   :c:func:`SQLExecDirect`. vsql does not support these values yet, so :c:func:`SQLGetSessionInfo`
-   returns :c:macro:`SQL_ERROR` with the syntax error (42601).
-
-.. c:function:: SQLRETURN SQLGetStmtAttr(SQLHSTMT StatementHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER BufferLength, SQLINTEGER *StringLength)
-
-   :c:func:`SQLGetStmtAttr` reads an attribute of a statement (an :c:type:`SQLINTEGER`), such as
-   :c:macro:`SQL_ATTR_IMP_ROW_DESC` (see :c:func:`SQLGetDescField`) or :c:macro:`SQL_ATTR_CURSOR_SCROLLABLE`.
-   BufferLength and StringLength are not used.
-
-.. c:function:: SQLRETURN SQLGetSubString(SQLHSTMT StatementHandle, SQLSMALLINT LocatorType, SQLINTEGER SourceLocator, SQLINTEGER FromPosition, SQLINTEGER ForLength, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StringLength, SQLINTEGER *IndicatorValue)
-
-   :c:func:`SQLGetSubString` would read part of the value of a large object locator.
-
-   The SQL/CLI does not have large object locators (only a custom function can
-   get one, see :c:func:`VSQLCreateFunction`), so :c:func:`SQLGetSubString` always returns
-   :c:macro:`SQL_ERROR`. The SQLSTATE is HY010 (function sequence error) if the statement
-   was prepared or executed. It is HY024 (invalid attribute value) if
-   LocatorType is not :c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`. Otherwise, it is
-   0F001 (invalid locator specification).
-
-.. c:function:: SQLRETURN SQLGetTypeInfo(SQLHSTMT StatementHandle, SQLSMALLINT DataType)
-
-   :c:func:`SQLGetTypeInfo` returns a result set that describes a data type (such as
-   :c:macro:`SQL_VARCHAR`), or each data type (:c:macro:`SQL_ALL_TYPES`). Its columns are TYPE_NAME,
-   DATA_TYPE, COLUMN_SIZE, LITERAL_PREFIX, LITERAL_SUFFIX, CREATE_PARAMS,
-   NULLABLE, CASE_SENSITIVE, SEARCHABLE, UNSIGNED_ATTRIBUTE, FIXED_PREC_SCALE,
-   AUTO_UNIQUE_VALUE, LOCAL_TYPE_NAME, MINIMUM_SCALE, MAXIMUM_SCALE,
-   SQL_DATA_TYPE, SQL_DATETIME_SUB, NUM_PREC_RADIX and INTERVAL_PRECISION.
-
-.. c:function:: SQLRETURN SQLMoreResults(SQLHSTMT StatementHandle)
-
-   :c:func:`SQLMoreResults` closes the cursor, and moves to the next result set of the
-   executed statement. There is only ever one, so it returns :c:macro:`SQL_NO_DATA` (with
-   SQLSTATE 02001).
-
-.. c:function:: SQLRETURN SQLNextResult(SQLHSTMT StatementHandle1, SQLHSTMT StatementHandle2)
-
-   :c:func:`SQLNextResult` opens the next result set of StatementHandle1 on
-   StatementHandle2. There is only ever one result set, so it returns
-   :c:macro:`SQL_NO_DATA` (with SQLSTATE 02001).
-
-.. c:function:: SQLRETURN SQLNumResultCols(SQLHSTMT StatementHandle, SQLSMALLINT *ColumnCount)
-
-   :c:func:`SQLNumResultCols` sets ColumnCount to the number of columns of the cursor, or
-   0 for a statement that is not a query.
-
-   For example::
-
-     SQLSMALLINT columns;
-
-     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM foo", SQL_NTS);
-     SQLNumResultCols(stmt, &columns);
-
-.. c:function:: SQLRETURN SQLParamData(SQLHSTMT StatementHandle, SQLPOINTER *Value)
-
-   :c:func:`SQLParamData` gives the value of each :c:macro:`SQL_DATA_AT_EXEC` parameter, after
-   :c:func:`SQLExecute` (or :c:func:`SQLExecDirect`) returns :c:macro:`SQL_NEED_DATA`. It sets Value to the
-   ParameterValue of the next parameter and returns :c:macro:`SQL_NEED_DATA`. Then, give
-   the value with :c:func:`SQLPutData`. After the last parameter, :c:func:`SQLParamData` executes
-   the statement.
-
-   :c:func:`SQLParamData` (or :c:func:`SQLPutData`) can fail before the statement executes, such as
-   when it cannot cast a value to the type of its parameter. Then, the statement
-   continues to wait for its parameters. Thus, all other routines on the
-   statement fail with HY010 until you call :c:func:`SQLCancel`. A failure when the
-   statement executes (after the last parameter) ends the statement.
-
-   For example::
-
-     SQLPOINTER p;
-     SQLINTEGER at_exec = SQL_DATA_AT_EXEC;
-
-     SQLBindParameter(stmt, 1, SQL_PARAM_MODE_IN, SQL_CHAR, SQL_VARCHAR, 100,
-                      0, NULL, 0, &at_exec);
-     if (SQLExecute(stmt) == SQL_NEED_DATA) {
-       while (SQLParamData(stmt, &p) == SQL_NEED_DATA) {
-         SQLPutData(stmt, (SQLPOINTER) "hello ", SQL_NTS);
-         SQLPutData(stmt, (SQLPOINTER) "world", SQL_NTS);
-       }
-     }
-
-.. c:function:: SQLRETURN SQLPrepare(SQLHSTMT StatementHandle, SQLCHAR *StatementText, SQLINTEGER TextLength)
-
-   :c:func:`SQLPrepare` prepares a statement, so that :c:func:`SQLExecute` can execute it (one or
-   more times). It may have dynamic parameters ("?"), see :c:func:`SQLBindParameter`.
-   :c:func:`SQLPrepare` returns a syntax error, but :c:func:`SQLExecute` returns the other errors
-   (such as a table that does not exist). The same statements are permitted as
-   for :c:func:`SQLExecDirect`.
-
-   vsql finds the type of each dynamic parameter from where you use it, such as
-   the type of x in "x = ?" (see "Prepared Statements" in the docs). If vsql
-   cannot find the type (such as in "? + ?"), it is a syntax error. The IPD
-   (:c:macro:`SQL_ATTR_IMP_PARAM_DESC`) has a record for each dynamic parameter, with its
-   type, so :c:macro:`SQL_DESC_COUNT` is the number of parameters. :c:func:`SQLBindParameter`
-   replaces the record. A parameter keeps its record when vsql cannot find its
-   type until the statement executes (such as when its table does not exist
-   yet).
-
-.. c:function:: SQLRETURN SQLPrimaryKeys(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3)
-
-   :c:func:`SQLPrimaryKeys` returns a result set that describes the columns of the
-   PRIMARY KEY of a table (TableName cannot be a null pointer). Its columns are
-   TABLE_CAT, TABLE_SCHEM, TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION and
-   PK_NAME. The names are not patterns.
-
-.. c:function:: SQLRETURN SQLPutData(SQLHSTMT StatementHandle, SQLPOINTER Data, SQLINTEGER StrLen_or_Ind)
-
-   :c:func:`SQLPutData` gives the value of the :c:macro:`SQL_DATA_AT_EXEC` parameter, see
-   :c:func:`SQLParamData`. StrLen_or_Ind is the length of a string (or :c:macro:`SQL_NTS`), or
-   :c:macro:`SQL_NULL_DATA`. To give a string in pieces, call :c:func:`SQLPutData` again.
-
-.. c:function:: SQLRETURN SQLRowCount(SQLHSTMT StatementHandle, SQLINTEGER *RowCount)
-
-   :c:func:`SQLRowCount` sets RowCount to the number of rows that the last executed
-   statement inserted, updated or deleted, or 0 for all other statements.
-
-   For example::
-
-     SQLINTEGER rows;
-
-     SQLExecDirect(stmt, (SQLCHAR *)"DELETE FROM foo", SQL_NTS);
-     SQLRowCount(stmt, &rows);
-
-.. c:function:: SQLRETURN SQLSetConnectAttr(SQLHDBC ConnectionHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER StringLength)
-
-   :c:func:`SQLSetConnectAttr` sets an attribute of a connection:
-
-   .. list-table::
-      :widths: auto
-
-      * - Attribute
-        - Value
-      * - :c:macro:`SQL_ATTR_SAVEPOINT_NAME`
-        - a string of StringLength octets, or :c:macro:`SQL_NTS`
-      * - :c:macro:`SQL_ATTR_AUTOCOMMIT`
-        - :c:type:`SQLINTEGER`, :c:macro:`SQL_AUTOCOMMIT_OFF` or :c:macro:`SQL_AUTOCOMMIT_ON`
-
-   :c:macro:`SQL_ATTR_AUTOCOMMIT` is not in the standard (it is the same as in ODBC). With
-   the default (:c:macro:`SQL_AUTOCOMMIT_OFF`), the first statement starts a transaction
-   that continues until :c:func:`SQLEndTran`.
-
-   With :c:macro:`SQL_AUTOCOMMIT_ON`, vsql commits a transaction that a statement started,
-   when the statement is complete and no cursor of the connection is open. Thus,
-   vsql commits a query when you close its cursor (with :c:func:`SQLCloseCursor`,
-   :c:func:`SQLFreeStmt`, :c:func:`SQLFreeHandle` or :c:func:`SQLMoreResults`). vsql rolls back a statement
-   that fails. vsql does not commit a transaction that :c:func:`SQLStartTran` started
-   until :c:func:`SQLEndTran`. When you set :c:macro:`SQL_AUTOCOMMIT_ON`, vsql commits the active
-   transaction, if there is one.
-
-   The ``SQL_ATTR_VSQL_*`` attributes are also not in the standard. They are the
-   options that :c:func:`SQLConnect` uses to open the connection. Thus, you can set them
-   only before :c:func:`SQLConnect` (or after :c:func:`SQLDisconnect`), otherwise it is HY011. Each
-   is an :c:type:`SQLINTEGER` (an invalid value is HY024):
-
-   .. list-table::
-      :widths: auto
-
-      * - Attribute
-        - Value
-      * - :c:macro:`SQL_ATTR_VSQL_LOCK_TIMEOUT`
-        - how long (in milliseconds) a SERIALIZABLE transaction (also a statement outside of a transaction) waits for another connection's SERIALIZABLE transaction to finish, before it fails with 40001. 0 does not wait.
-      * - :c:macro:`SQL_ATTR_VSQL_CREATE_INDEX_TIMEOUT`
-        - how long (in milliseconds) CREATE INDEX waits for transactions that changed the table, before 55P03.
-      * - :c:macro:`SQL_ATTR_VSQL_ISOLATION_LEVEL`
-        - the isolation level (one of the :c:func:`SQLStartTran` IsolationLevels) of a transaction that is not given one by :c:func:`SQLStartTran`, START TRANSACTION or SET TRANSACTION.
-      * - :c:macro:`SQL_ATTR_VSQL_CACHE_SIZE`
-        - the number of pages of the file that are kept in memory (0 for none).
-      * - :c:macro:`SQL_ATTR_VSQL_PAGE_SIZE`
-        - the size of a page (17 to 65535 octets), only for :memory: and a new file.
-      * - :c:macro:`SQL_ATTR_VSQL_FULL_FSYNC`
-        - :c:macro:`SQL_TRUE` to sync with F_FULLFSYNC on macOS (it does nothing elsewhere), so that commits survive a power failure.
-
-   For example::
-
-     SQLINTEGER timeout = 0;
-     SQLSetConnectAttr(dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, &timeout, 0);
-     SQLConnect(dbc, (SQLCHAR *)"test.vsql", SQL_NTS, NULL, 0, NULL, 0);
-
-.. c:function:: SQLRETURN SQLSetCursorName(SQLHSTMT StatementHandle, SQLCHAR *CursorName, SQLSMALLINT NameLength)
-
-   :c:func:`SQLSetCursorName` names the statement's cursor. The name is an identifier
-   (that does not start with SQL_CUR or SQLCUR), and two statements of a
-   connection cannot have the same name. Another statement of the connection
-   can change the current row of the cursor (the CURRENT OF POSITION row of the
-   rowset) with a positioned DELETE or UPDATE::
-
-     SQLSetCursorName(stmt, (SQLCHAR *)"c", SQL_NTS);
-     SQLExecDirect(stmt, (SQLCHAR *)"SELECT * FROM t", SQL_NTS);
-     SQLFetch(stmt);
-     SQLExecDirect(stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c",
-                   SQL_NTS);
-
-   The cursor must be open at that time. You can execute a statement that
-   :c:func:`SQLPrepare` prepared again while the same statement opens the cursor again.
-   But the prepared statement stops when the cursor closes (when you prepare or
-   execute a different statement on stmt, or free stmt).
-
-.. c:function:: SQLRETURN SQLSetDescField(SQLHDESC DescriptorHandle, SQLSMALLINT RecordNumber, SQLSMALLINT FieldIdentifier, SQLPOINTER Value, SQLINTEGER BufferLength)
-
-   :c:func:`SQLSetDescField` sets a field of a descriptor (see :c:func:`SQLGetDescField`). A record
-   field adds records up to RecordNumber. Value points to an :c:type:`SQLSMALLINT` or
-   :c:type:`SQLINTEGER` field, a pointer field is Value itself, and a string is
-   BufferLength octets (or :c:macro:`SQL_NTS`). When you set :c:macro:`SQL_DESC_TYPE`, :c:func:`SQLSetDescField`
-   resets the length, precision and scale for the type. It also resets
-   :c:macro:`SQL_DESC_DATA_POINTER` (which must have a C type, otherwise it is HY021). You
-   cannot set the fields of an IRD (HY091).
-
-   For example::
-
-     SQLHDESC ard;
-     SQLDOUBLE x;
-     SQLSMALLINT type = SQL_DOUBLE;
-
-     SQLGetStmtAttr(stmt, SQL_ATTR_APP_ROW_DESC, &ard, 0, NULL);
-     SQLSetDescField(ard, 1, SQL_DESC_TYPE, &type, 0);
-     SQLSetDescField(ard, 1, SQL_DESC_DATA_POINTER, &x, 0);
-
-.. c:function:: SQLRETURN SQLSetDescRec(SQLHDESC DescriptorHandle, SQLSMALLINT RecordNumber, SQLSMALLINT Type, SQLSMALLINT SubType, SQLINTEGER Length, SQLSMALLINT Precision, SQLSMALLINT Scale, SQLPOINTER Data, SQLINTEGER *StringLength, SQLINTEGER *Indicator)
-
-   :c:func:`SQLSetDescRec` sets the :c:macro:`SQL_DESC_TYPE`, :c:macro:`SQL_DESC_DATETIME_INTERVAL_CODE`
-   (SubType), :c:macro:`SQL_DESC_PRECISION`, :c:macro:`SQL_DESC_SCALE`, :c:macro:`SQL_DESC_DATA_POINTER` (Data),
-   :c:macro:`SQL_DESC_OCTET_LENGTH_POINTER` (StringLength) and :c:macro:`SQL_DESC_INDICATOR_POINTER`
-   (Indicator) fields of a record (the first record is 1). Length is the
-   :c:macro:`SQL_DESC_LENGTH` of an IPD, and the :c:macro:`SQL_DESC_OCTET_LENGTH` of the other
-   descriptors. :c:func:`SQLSetDescRec` sets StringLength and Indicator only if they are
-   not null pointers.
-
-   You cannot change an IRD. The standard names this condition ("cannot modify
-   an implementation row descriptor") but does not give it a SQLSTATE, so it is
-   HY016, the same as ODBC.
-
-.. c:function:: SQLRETURN SQLSetEnvAttr(SQLHENV EnvironmentHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER StringLength)
-
-   :c:func:`SQLSetEnvAttr` sets an attribute of an environment, before it has connections.
-   The only attribute is :c:macro:`SQL_ATTR_OUTPUT_NTS`. With :c:macro:`SQL_TRUE` (the default), each
-   string that a routine returns is a null terminated string. :c:macro:`SQL_FALSE` does not
-   add the null terminator. Value points to an :c:type:`SQLINTEGER`, and StringLength is
-   not used.
-
-   With :c:macro:`SQL_FALSE`, a routine that returns a string accepts a buffer length of 0.
-   The routine copies nothing, but it returns the length, and a value that is
-   not empty is 01004 (string data, right truncation). Thus, a program can get
-   the length first. The standard makes a buffer length that is not greater than
-   zero HY090, which it is with a null terminator. A null pointer for the string
-   is still HY009, if the routine does not permit it.
-
-   For example::
-
-     SQLINTEGER nts = SQL_FALSE;
-
-     SQLSetEnvAttr(env, SQL_ATTR_OUTPUT_NTS, &nts, 0);
-
-.. c:function:: SQLRETURN SQLSetStmtAttr(SQLHSTMT StatementHandle, SQLINTEGER Attribute, SQLPOINTER Value, SQLINTEGER StringLength)
-
-   :c:func:`SQLSetStmtAttr` sets an attribute of a statement. Value points to an
-   :c:type:`SQLINTEGER` (or an :c:type:`SQLHDESC`), and StringLength is not used. The attributes
-   are:
-
-   .. list-table::
-      :widths: auto
-
-      * - Attribute
-        - Value
-      * - :c:macro:`SQL_ATTR_APP_ROW_DESC`
-        - a descriptor from :c:func:`SQLAllocHandle`, or the statement's own one
-      * - :c:macro:`SQL_ATTR_APP_PARAM_DESC`
-        - a descriptor from :c:func:`SQLAllocHandle`, or the statement's own one
-      * - :c:macro:`SQL_ATTR_CURSOR_SCROLLABLE`
-        - :c:macro:`SQL_NONSCROLLABLE` or :c:macro:`SQL_SCROLLABLE`
-      * - :c:macro:`SQL_ATTR_CURSOR_SENSITIVITY`
-        - :c:macro:`SQL_ASENSITIVE` or :c:macro:`SQL_INSENSITIVE`
-      * - :c:macro:`SQL_ATTR_CURSOR_HOLDABLE`
-        - :c:macro:`SQL_NONHOLDABLE` or :c:macro:`SQL_HOLDABLE`
-      * - :c:macro:`SQL_ATTR_METADATA_ID`
-        - :c:macro:`SQL_FALSE` or :c:macro:`SQL_TRUE`
-      * - :c:macro:`SQL_ATTR_NEST_DESCRIPTOR`
-        - :c:macro:`SQL_FALSE` or :c:macro:`SQL_TRUE`
-      * - :c:macro:`SQL_ATTR_CURRENT_OF_POSITION`
-        - the row of the rowset
-
-   You cannot change the cursor attributes while a cursor is open. Each cursor
-   is a copy of the result, so you cannot open a :c:macro:`SQL_SENSITIVE` cursor (36001).
-
-   For example::
-
-     SQLINTEGER holdable = SQL_NONHOLDABLE;
-
-     SQLSetStmtAttr(stmt, SQL_ATTR_CURSOR_HOLDABLE, &holdable, 0);
-
-.. c:function:: SQLRETURN SQLSpecialColumns(SQLHSTMT StatementHandle, SQLSMALLINT IdentifierType, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3, SQLSMALLINT Scope, SQLSMALLINT Nullable)
-
-   :c:func:`SQLSpecialColumns` returns a result set that describes the columns that
-   identify a row of a table (:c:macro:`SQL_BEST_ROWID`). They are the columns of its
-   PRIMARY KEY. If the table has no PRIMARY KEY, they are the columns of the
-   UNIQUE constraint that has the fewest columns, all NOT NULL (if two have the
-   same number of columns, the first by constraint name). Its columns are SCOPE
-   (always :c:macro:`SQL_SCOPE_SESSION`), COLUMN_NAME, DATA_TYPE, TYPE_NAME, COLUMN_SIZE,
-   BUFFER_LENGTH, DECIMAL_DIGITS and PSEUDO_COLUMN (always :c:macro:`SQL_PC_NOT_PSEUDO`).
-   Scope is the minimum SCOPE, and Nullable is :c:macro:`SQL_NO_NULLS` or :c:macro:`SQL_NULLABLE`
-   (the columns are never NULL).
-
-.. c:function:: SQLRETURN SQLStartTran(SQLSMALLINT HandleType, SQLINTEGER Handle, SQLINTEGER AccessMode, SQLINTEGER IsolationLevel)
-
-   :c:func:`SQLStartTran` starts a transaction for a connection (:c:macro:`SQL_HANDLE_DBC`), which
-   becomes the current connection (see :c:func:`SQLConnect`). For an environment
-   (:c:macro:`SQL_HANDLE_ENV`), the transaction starts in the first of its connections that
-   executes a statement (it is 25001 if one of them already has a transaction).
-   :c:func:`SQLExecDirect` also starts a transaction when there is no transaction. But some
-   statements do not start one, such as SET SCHEMA.
-   :c:macro:`SQL_TRANSACTION_READ_UNCOMMITTED` must be :c:macro:`SQL_TRANSACTION_READ_ONLY`, otherwise
-   it is 42601. The DIAGNOSTICS SIZE of the transaction is the value that a SET
-   TRANSACTION before it set, if there was one.
-
-   After a connection takes the transaction of an environment, you cannot use
-   the other connections until :c:func:`SQLEndTran` ends it. Before that, you can use any
-   of the connections. :c:func:`SQLEndTran` does not end the transaction then (none of the
-   connections has a transaction to end), and a different :c:func:`SQLStartTran` (for the
-   environment or one of its connections) replaces it. :c:func:`SQLStartTran` with a
-   connection while the transaction is active on a different connection is
-   25001.
-
-   For example::
-
-     SQLStartTran(SQL_HANDLE_DBC, dbc, SQL_TRANSACTION_READ_WRITE,
-                  SQL_TRANSACTION_READ_COMMITTED);
-
-.. c:function:: SQLRETURN SQLTablePrivileges(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3)
-
-   :c:func:`SQLTablePrivileges` would return a result set that describes the privileges of
-   tables.
-
-   vsql does not have privileges, so it always returns :c:macro:`SQL_ERROR`. It examines
-   the arguments in the same way as :c:func:`SQLTables` (SQLSTATE 24000, HY009 or HY090).
-   Then, it returns SQLSTATE HYC00 (optional feature not implemented).
+Each of these routines returns a result set, which you read in the same way as
+the result of a query.
 
 .. c:function:: SQLRETURN SQLTables(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3, SQLCHAR *TableType, SQLSMALLINT NameLength4)
 
@@ -3696,6 +3806,141 @@ Routines
 
      SQLTables(stmt, NULL, 0, (SQLCHAR *)"PUBLIC", SQL_NTS, NULL, 0,
                (SQLCHAR *)"TABLE", SQL_NTS);
+
+.. c:function:: SQLRETURN SQLColumns(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3, SQLCHAR *ColumnName, SQLSMALLINT NameLength4)
+
+   :c:func:`SQLColumns` returns a result set (like a query) that describes the columns of
+   tables, from the INFORMATION_SCHEMA. Its columns are TABLE_CAT, TABLE_SCHEM,
+   TABLE_NAME, COLUMN_NAME, DATA_TYPE (such as :c:macro:`SQL_INTEGER`), TYPE_NAME,
+   COLUMN_SIZE, BUFFER_LENGTH, DECIMAL_DIGITS, NUM_PREC_RADIX, NULLABLE,
+   REMARKS, COLUMN_DEF, SQL_DATA_TYPE, SQL_DATETIME_SUB, CHAR_OCTET_LENGTH,
+   ORDINAL_POSITION and IS_NULLABLE (and others, see the standard). REMARKS
+   is the comment of the column (see COMMENT), or NULL.
+
+   Each name argument is a LIKE pattern (where "\" escapes "%" and "_"). A null
+   pointer (or a zero-length string) matches all values. If the
+   :c:macro:`SQL_ATTR_METADATA_ID` of the statement is :c:macro:`SQL_TRUE`, they are identifiers
+   instead. Then, they cannot be null pointers, and they are case insensitive if
+   they do not have quotes.
+
+   For example::
+
+     SQLColumns(stmt, NULL, 0, NULL, 0, (SQLCHAR *)"FOO", SQL_NTS, NULL, 0);
+     while (SQLFetch(stmt) == SQL_SUCCESS) {
+       SQLGetData(stmt, 4, SQL_CHAR, name, sizeof(name), NULL);
+     }
+
+.. c:function:: SQLRETURN SQLPrimaryKeys(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3)
+
+   :c:func:`SQLPrimaryKeys` returns a result set that describes the columns of the
+   PRIMARY KEY of a table (TableName cannot be a null pointer). Its columns are
+   TABLE_CAT, TABLE_SCHEM, TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION and
+   PK_NAME. The names are not patterns.
+
+.. c:function:: SQLRETURN SQLForeignKeys(SQLHSTMT StatementHandle, SQLCHAR *PKCatalogName, SQLSMALLINT NameLength1, SQLCHAR *PKSchemaName, SQLSMALLINT NameLength2, SQLCHAR *PKTableName, SQLSMALLINT NameLength3, SQLCHAR *FKCatalogName, SQLSMALLINT NameLength4, SQLCHAR *FKSchemaName, SQLSMALLINT NameLength5, SQLCHAR *FKTableName, SQLSMALLINT NameLength6)
+
+   :c:func:`SQLForeignKeys` returns a result set that describes the columns of foreign
+   keys, from the INFORMATION_SCHEMA. With a PKTableName, it is the foreign keys
+   that reference the PRIMARY KEY of that table. With an FKTableName, it is the
+   foreign keys of that table (and the PRIMARY KEY or UNIQUE that each one
+   references). The names are not patterns.
+
+   Its columns are UK_TABLE_CAT, UK_TABLE_SCHEM, UK_TABLE_NAME, UK_COLUMN_NAME,
+   FK_TABLE_CAT, FK_TABLE_SCHEM, FK_TABLE_NAME, FK_COLUMN_NAME,
+   ORDINAL_POSITION, UPDATE_RULE and DELETE_RULE (such as :c:macro:`SQL_CASCADE`),
+   FK_NAME, UK_NAME, DEFERABILITY and
+   UNIQUE_OR_PRIMARY ("UNIQUE " or "PRIMARY").
+
+.. c:function:: SQLRETURN SQLSpecialColumns(SQLHSTMT StatementHandle, SQLSMALLINT IdentifierType, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3, SQLSMALLINT Scope, SQLSMALLINT Nullable)
+
+   :c:func:`SQLSpecialColumns` returns a result set that describes the columns that
+   identify a row of a table (:c:macro:`SQL_BEST_ROWID`). They are the columns of its
+   PRIMARY KEY. If the table has no PRIMARY KEY, they are the columns of the
+   UNIQUE constraint that has the fewest columns, all NOT NULL (if two have the
+   same number of columns, the first by constraint name). Its columns are SCOPE
+   (always :c:macro:`SQL_SCOPE_SESSION`), COLUMN_NAME, DATA_TYPE, TYPE_NAME, COLUMN_SIZE,
+   BUFFER_LENGTH, DECIMAL_DIGITS and PSEUDO_COLUMN (always :c:macro:`SQL_PC_NOT_PSEUDO`).
+   Scope is the minimum SCOPE, and Nullable is :c:macro:`SQL_NO_NULLS` or :c:macro:`SQL_NULLABLE`
+   (the columns are never NULL).
+
+.. c:function:: SQLRETURN SQLGetTypeInfo(SQLHSTMT StatementHandle, SQLSMALLINT DataType)
+
+   :c:func:`SQLGetTypeInfo` returns a result set that describes a data type (such as
+   :c:macro:`SQL_VARCHAR`), or each data type (:c:macro:`SQL_ALL_TYPES`). Its columns are TYPE_NAME,
+   DATA_TYPE, COLUMN_SIZE, LITERAL_PREFIX, LITERAL_SUFFIX, CREATE_PARAMS,
+   NULLABLE, CASE_SENSITIVE, SEARCHABLE, UNSIGNED_ATTRIBUTE, FIXED_PREC_SCALE,
+   AUTO_UNIQUE_VALUE, LOCAL_TYPE_NAME, MINIMUM_SCALE, MAXIMUM_SCALE,
+   SQL_DATA_TYPE, SQL_DATETIME_SUB, NUM_PREC_RADIX and INTERVAL_PRECISION.
+
+.. c:function:: SQLRETURN SQLTablePrivileges(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3)
+
+   :c:func:`SQLTablePrivileges` would return a result set that describes the privileges of
+   tables.
+
+   vsql does not have privileges, so it always returns :c:macro:`SQL_ERROR`. It examines
+   the arguments in the same way as :c:func:`SQLTables` (SQLSTATE 24000, HY009 or HY090).
+   Then, it returns SQLSTATE HYC00 (optional feature not implemented).
+
+.. c:function:: SQLRETURN SQLColumnPrivileges(SQLHSTMT StatementHandle, SQLCHAR *CatalogName, SQLSMALLINT NameLength1, SQLCHAR *SchemaName, SQLSMALLINT NameLength2, SQLCHAR *TableName, SQLSMALLINT NameLength3, SQLCHAR *ColumnName, SQLSMALLINT NameLength4)
+
+   :c:func:`SQLColumnPrivileges` would return a result set that describes the privileges
+   of columns.
+
+   vsql does not have privileges, so it always returns :c:macro:`SQL_ERROR`. It examines
+   the arguments in the same way as :c:func:`SQLColumns` (SQLSTATE 24000, HY009 or HY090).
+   Then, it returns SQLSTATE HYC00 (optional feature not implemented).
+
+Information about vsql
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. c:function:: SQLRETURN SQLGetInfo(SQLHDBC ConnectionHandle, SQLSMALLINT InfoType, SQLPOINTER InfoValue, SQLSMALLINT BufferLength, SQLSMALLINT *StringLength)
+
+   :c:func:`SQLGetInfo` reads information about the connection and vsql. InfoType is one
+   of the :c:func:`SQLGetInfo` InfoTypes, and each one is a string (written like
+   :c:func:`SQLGetData`, with BufferLength and StringLength), an :c:type:`SQLSMALLINT` or an
+   :c:type:`SQLINTEGER` (see the constants).
+
+   For example::
+
+     SQLCHAR version[64];
+     SQLSMALLINT max_name;
+
+     SQLGetInfo(dbc, SQL_DBMS_VERSION, version, sizeof(version), NULL);
+     SQLGetInfo(dbc, SQL_MAXIMUM_TABLE_NAME_LENGTH, &max_name, 0, NULL);
+
+.. c:function:: SQLRETURN SQLGetFunctions(SQLHDBC ConnectionHandle, SQLSMALLINT FunctionId, SQLSMALLINT *Supported)
+
+   :c:func:`SQLGetFunctions` sets Supported to 1 if vsql supports a routine (one of the
+   ``SQL_API_*`` FunctionIds), otherwise 0.
+
+   For example::
+
+     SQLSMALLINT supported;
+
+     SQLGetFunctions(dbc, SQL_API_SQLFETCHSCROLL, &supported);
+
+.. c:function:: SQLRETURN SQLGetFeatureInfo(SQLHDBC ConnectionHandle, SQLCHAR *FeatureType, SQLSMALLINT FeatureTypeLength, SQLCHAR *FeatureId, SQLSMALLINT FeatureIdLength, SQLCHAR *SubFeatureId, SQLSMALLINT SubFeatureIdLength, SQLSMALLINT *Supported)
+
+   :c:func:`SQLGetFeatureInfo` sets Supported to 1 if vsql supports a feature ("FEATURE"
+   with an id such as "E011") or a subfeature ("SUBFEATURE" with "E011" and
+   "01"), otherwise 0. An unknown feature, or a "PACKAGE", is HY024. It reads
+   the feature from the INFORMATION_SCHEMA.SQL_FEATURES view. See
+   https://vsql.readthedocs.io/en/latest/sql-compliance.html
+
+   For example::
+
+     SQLSMALLINT supported;
+
+     SQLGetFeatureInfo(dbc, (SQLCHAR *)"FEATURE", SQL_NTS, (SQLCHAR *)"E011",
+                       SQL_NTS, NULL, 0, &supported);
+
+.. c:function:: SQLRETURN SQLGetSessionInfo(SQLHDBC ConnectionHandle, SQLSMALLINT InfoType, SQLPOINTER InfoValue, SQLSMALLINT BufferLength, SQLSMALLINT *StringLength)
+
+   :c:func:`SQLGetSessionInfo` reads the value of a <general value specification>, such as
+   CURRENT_USER (:c:macro:`SQL_CURRENT_USER`) or SESSION_USER (:c:macro:`SQL_SESSION_USER`), as a
+   string (see :c:func:`SQLGetData` for :c:macro:`SQL_CHAR`). It selects the value with an implicit
+   :c:func:`SQLExecDirect`. vsql does not support these values yet, so :c:func:`SQLGetSessionInfo`
+   returns :c:macro:`SQL_ERROR` with the syntax error (42601).
 
 Custom functions
 ----------------

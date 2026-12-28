@@ -197,9 +197,9 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 		|| base.primary_key.len == 0 {
 		return none
 	}
-	inner := &Table{
+	inner := conn.own_table(&Table{
 		...join.inner_table
-	}
+	})
 	key_names := lookup.table.columns.map(it.name.sub_entity_name)
 	key_position := key_names.index(lookup.table.primary_key[0])
 	inner_key := inner.columns[key_position].name.id()

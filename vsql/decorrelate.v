@@ -206,7 +206,7 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 	return BoundExpr{
 		eval_fn:      eval_decorrelated_exists
 		data:         DecorrelatedExistsData{
-			subquery: &SubqueryPlan{ ...subquery }
+			subquery: c.conn.box_subquery_plan(subquery)
 			d:        &DecorrelatedExists{
 				inner: inner
 				outer: outer

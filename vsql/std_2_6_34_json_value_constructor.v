@@ -282,7 +282,7 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !BoundExpr {
 	encoding := json_output_encoding(e.returning)
 	if q := e.query {
 		plan := q.plan_column(mut c)!
-		column := compile_scalar_subquery(plan)
+		column := compile_scalar_subquery(mut c.conn, plan)
 		if e.query_format.explicit {
 			c.check_json_input(column, e.query_format, 'in JSON_ARRAY')!
 		} else if cast_kind(column.typ.typ) == .binary {
@@ -295,7 +295,7 @@ fn (e JsonArrayConstructor) compile(mut c Compiler) !BoundExpr {
 
 		// A query can have a different value each time, so op is empty.
 		return BoundExpr{
-			...bound_expr('', to, [], JsonArrayQueryData{&SubqueryPlan{ ...plan }, format, input_encoding, null_on_null, encoding},
+			...bound_expr('', to, [], JsonArrayQueryData{c.conn.box_subquery_plan(plan), format, input_encoding, null_on_null, encoding},
 				eval_json_array_query)
 			contains_agg: plan.contains_agg
 		}

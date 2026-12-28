@@ -48,15 +48,21 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !PlanId 
 	}
 }
 
-// PlanMemory has all of the plans that vsql makes for a statement. The
-// statement owns it until it ends (see end_plans). All other code only borrows
-// a plan.
+// PlanMemory has all of the plans that vsql makes for a statement, and the
+// tables and the subqueries that they use. The statement owns it until it ends
+// (see end_plans). All other code only borrows these objects.
 //
 // The plan cache owns the PlanMemory of a plan that it keeps (see
 // CachedPlan.memory).
 struct PlanMemory {
 mut:
 	plans []&Plan
+	// tables are the tables in a map of tables, such as Compiler.tables. See
+	// own_table.
+	tables []&Table
+	// subqueries are the subqueries of compiled expressions. See
+	// box_subquery_plan.
+	subqueries []&SubqueryPlan
 }
 
 // PlanId is the position of a plan in PlanMemory.plans. A function that makes a
@@ -74,6 +80,12 @@ fn (mut conn Connection) own_plan(plan &Plan) &Plan {
 	owned.id = conn.memory.plans.len
 	conn.memory.plans << owned
 	return owned
+}
+
+// own_table makes the statement the owner of table, see PlanMemory.
+fn (mut conn Connection) own_table(table &Table) &Table {
+	conn.memory.tables << table
+	return table
 }
 
 // plan returns the plan of the statement that runs now with id.
@@ -195,18 +207,18 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 				plan.operations << &SingleRowOperation{
 					conn: conn
 				}
-				tables[table.name.id()] = &Table{
+				tables[table.name.id()] = conn.own_table(&Table{
 					...table
-				}
+				})
 			} else {
 				table_plan_id, table := create_select_plan_without_join(body, from_clause,
 					params, mut conn, allow_virtual, true, true)!
 				table_plan := conn.plan(table_plan_id)
 				plan = table_plan
-				tables[table.name.id()] = &Table{
+				tables[table.name.id()] = conn.own_table(&Table{
 					...table
 					columns: table.result_columns()
-				}
+				})
 			}
 		}
 		QualifiedJoin {
@@ -503,10 +515,10 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	}
 	for name, table in tables.clone() {
 		if name in null_extended {
-			tables[name] = &Table{
+			tables[name] = conn.own_table(&Table{
 				...table
 				columns: possibly_nullable_columns(table.columns)
-			}
+			})
 		}
 	}
 
@@ -522,7 +534,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 
 	if common_columns.len > 0 {
 		tables = add_common_columns_range_variable(tables, first_table, range_variable,
-			common_columns)
+			common_columns, mut conn)
 	}
 
 	return plan.id
@@ -805,7 +817,7 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 // first_table), because its columns are first in "SELECT *".
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, Syntax Rules, 10.a.ii, 10.f.iv and 11.a.i
-fn add_common_columns_range_variable(tables map[string]&Table, first_table int, range_variable string, common_columns []CommonColumn) map[string]&Table {
+fn add_common_columns_range_variable(tables map[string]&Table, first_table int, range_variable string, common_columns []CommonColumn, mut conn Connection) map[string]&Table {
 	mut hidden := map[string]bool{}
 	for common in common_columns {
 		hidden[common.left.name.id()] = true
@@ -816,17 +828,17 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 	mut i := 0
 	for name, table in tables {
 		if i == first_table {
-			new_tables[range_variable] = &Table{
+			new_tables[range_variable] = conn.own_table(&Table{
 				name:    Identifier{
 					custom_id: range_variable
 				}
 				columns: common_columns.map(it.column)
-			}
+			})
 		}
-		new_tables[name] = &Table{
+		new_tables[name] = conn.own_table(&Table{
 			...table
 			columns: table.columns.filter(it.name.id() !in hidden)
-		}
+		})
 		i++
 	}
 
@@ -963,10 +975,10 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 					return sqlstate_42601('table name ${unqualified_range_variable(table.name)} specified more than once')
 				}
 			}
-			tables[table.name.id()] = &Table{
+			tables[table.name.id()] = conn.own_table(&Table{
 				...table
 				columns: table.result_columns()
-			}
+			})
 			if preserved {
 				add_table_where_plan(mut plan, body, params, mut conn, tables[table.name.id()] or {
 					&Table{}
@@ -1112,7 +1124,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				params, mut conn)!
 
 			if filter {
-				add_only_table_where_plan(mut plan, body, table, params, conn, [])!
+				add_only_table_where_plan(mut plan, body, table, params, mut conn, [])!
 			}
 		}
 		TableFunction {
@@ -1120,7 +1132,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 				params, mut conn)!
 
 			if filter {
-				add_only_table_where_plan(mut plan, body, table, params, conn, [])!
+				add_only_table_where_plan(mut plan, body, table, params, mut conn, [])!
 			}
 		}
 		QueryExpression {
@@ -1138,11 +1150,11 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 
 // add_only_table_where_plan adds the operations of the WHERE clause of body to
 // plan, when table is the whole FROM clause.
-fn add_only_table_where_plan(mut plan Plan, body QuerySpecification, table Table, params map[string]Value, conn &Connection, covered []bool) ! {
+fn add_only_table_where_plan(mut plan Plan, body QuerySpecification, table Table, params map[string]Value, mut conn Connection, covered []bool) ! {
 	add_where_plan(mut plan, body, params, conn, {
-		table.name.id(): &Table{
+		table.name.id(): conn.own_table(&Table{
 			...table
-		}
+		})
 	}, covered)!
 }
 
@@ -1178,7 +1190,7 @@ fn create_correlated_table_plan(body QuerySpecification, from_clause TablePrimar
 		}
 		plan.add_scan_choice(choice, from_clause.correlation.name)
 
-		add_only_table_where_plan(mut plan, body, table, params, conn, covered)!
+		add_only_table_where_plan(mut plan, body, table, params, mut conn, covered)!
 	}
 
 	return plan.id, table
@@ -1217,7 +1229,7 @@ fn add_table_plan(mut plan Plan, body QuerySpecification, name Identifier, param
 			conn.flag(...virtual_table.features)
 		}
 		if filter {
-			add_only_table_where_plan(mut plan, body, table, params, conn, [])!
+			add_only_table_where_plan(mut plan, body, table, params, mut conn, [])!
 		}
 	} else if table_name_id in catalog.storage.tables {
 		table = catalog.storage.table(table_name_id)
@@ -1241,7 +1253,7 @@ fn add_table_plan(mut plan Plan, body QuerySpecification, name Identifier, param
 		}
 
 		if filter {
-			add_only_table_where_plan(mut plan, body, table, params, conn, covered)!
+			add_only_table_where_plan(mut plan, body, table, params, mut conn, covered)!
 		}
 	} else {
 		return sqlstate_42p01_table(table_name)
@@ -1325,7 +1337,7 @@ fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, 
 	}
 
 	if filter {
-		add_only_table_where_plan(mut plan, body, table, params, conn, [])!
+		add_only_table_where_plan(mut plan, body, table, params, mut conn, [])!
 	}
 
 	return plan.id, table
@@ -1380,7 +1392,7 @@ fn add_recursive_query_plan(mut plan Plan, body QuerySpecification, from_clause 
 		params, mut conn)!
 
 	if filter {
-		add_only_table_where_plan(mut plan, body, table, params, conn, [])!
+		add_only_table_where_plan(mut plan, body, table, params, mut conn, [])!
 	}
 
 	return table
@@ -1783,9 +1795,9 @@ fn (mut plan Plan) add_query_expression_operations(stmt QueryExpression, body_ta
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
 	if stmt.body !is QuerySpecification {
 		tables = {
-			'': &Table{
+			'': conn.own_table(&Table{
 				columns: plan.columns()
-			}
+			})
 		}
 	}
 

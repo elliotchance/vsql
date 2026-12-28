@@ -297,7 +297,7 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 	}
 	mut common := []BoundExpr{cap: o.common_columns.len}
 	for column in o.common_columns {
-		common << column.value().compile(mut c)!
+		common << column.value(mut c.conn).compile(mut c)!
 	}
 
 	mut rows := []Row{}
@@ -492,15 +492,19 @@ struct CommonColumn {
 	right  Column
 }
 
-fn (c CommonColumn) value() ValueExpression {
+// value is the coalesced column. The statement owns its nodes (see
+// Connection.plan_ref).
+fn (c CommonColumn) value(mut conn Connection) ValueExpression {
 	return ValueExpression(CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(CaseExpression(CaseExpressionCoalesce{[
-		column_derived_column(c.left).expr,
-		column_derived_column(c.right).expr,
+		column_derived_column(mut conn, c.left).expr,
+		column_derived_column(mut conn, c.right).expr,
 	]}))))))
 }
 
-fn (c CommonColumn) equality() BooleanTest {
-	primary := new_ref(BooleanPrimary(Predicate(ComparisonPredicate{RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.left.name)))), ComparisonOperator.equal, RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(c.right.name))))})))
+// equality is the comparison of the two columns. The statement owns its nodes
+// (see Connection.plan_ref).
+fn (c CommonColumn) equality(mut conn Connection) BooleanTest {
+	primary := conn.plan_ref(BooleanPrimary(Predicate(ComparisonPredicate{RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(conn.plan_ref(c.left.name)))), ComparisonOperator.equal, RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(conn.plan_ref(c.right.name))))})))
 	return new_boolean_test(primary, false, none, false)
 }
 
@@ -600,17 +604,17 @@ fn natural_join_columns(left_columns Columns, right_columns Columns) []Identifie
 // CROSS JOIN).
 //
 // ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 1.c
-fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
+fn join_equalities(common_columns []CommonColumn, mut conn Connection) BooleanValueExpression {
 	if common_columns.len == 0 {
 		// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 1.c.ii
-		return true_condition(new_ref(true_primary()))
+		return true_condition(conn.plan_ref(true_primary()))
 	}
 
 	mut term := BooleanTerm{
-		factor: common_columns[0].equality()
+		factor: common_columns[0].equality(mut conn)
 	}
 	for common in common_columns[1..] {
-		term = new_boolean_and(new_ref(term), common.equality())
+		term = new_boolean_and(conn.plan_ref(term), common.equality(mut conn))
 	}
 
 	return BooleanValueExpression{

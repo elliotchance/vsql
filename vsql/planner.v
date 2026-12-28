@@ -276,7 +276,7 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 						for table in qualified_asterisk_tables(item, mut conn, tables)! {
 							conn.flag_asterisk(table)
 							for column in table.columns {
-								select_exprs << column_derived_column(column)
+								select_exprs << column_derived_column(mut conn, column)
 							}
 						}
 					}
@@ -287,7 +287,7 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 			for _, table in tables {
 				conn.flag_asterisk(table)
 				for column in table.columns {
-					select_exprs << column_derived_column(column)
+					select_exprs << column_derived_column(mut conn, column)
 				}
 			}
 		}
@@ -394,12 +394,12 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		NaturalJoin {
 			common_columns = new_common_columns(natural_join_columns(left_columns, right_columns),
 				join.join_type, left_columns, right_columns, range_variable)!
-			join_equalities(common_columns)
+			join_equalities(common_columns, mut conn)
 		}
 		[]Identifier {
 			common_columns = new_common_columns(join.specification, join.join_type, left_columns,
 				right_columns, range_variable)!
-			join_equalities(common_columns)
+			join_equalities(common_columns, mut conn)
 		}
 	}
 
@@ -415,7 +415,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	mut where_join_condition := false
 	if join.cross && preserved && conn.optimization_enabled(optimization_where_join_condition) {
 		specification, where_join_condition = add_where_join_condition(specification, body,
-			params, left_columns, right_columns)
+			params, left_columns, right_columns, mut conn)
 	}
 
 	// Like WHERE, vsql compiles the condition to find errors when there are no
@@ -608,7 +608,7 @@ fn add_possible_nulls(names []string, mut tables map[string]&Table, mut conn Con
 // NULL-extended rows (see create_join_plan). The condition of an INNER join is
 // the same as a WHERE condition. vsql still applies the WHERE clause after the
 // join.
-fn add_where_join_condition(specification BooleanValueExpression, body QuerySpecification, params map[string]Value, left_columns Columns, right_columns Columns) (BooleanValueExpression, bool) {
+fn add_where_join_condition(specification BooleanValueExpression, body QuerySpecification, params map[string]Value, left_columns Columns, right_columns Columns, mut conn Connection) (BooleanValueExpression, bool) {
 	// The specification of a comma join is always TRUE (see new_cross_join), so
 	// the equalities are the whole condition.
 	where := body.table_expression.where_clause or { return specification, false }
@@ -619,7 +619,7 @@ fn add_where_join_condition(specification BooleanValueExpression, body QuerySpec
 			continue
 		}
 		term = if t := term {
-			new_boolean_and(new_ref(t), factor)
+			new_boolean_and(conn.plan_ref(t), factor)
 		} else {
 			BooleanTerm{
 				factor: factor
@@ -767,8 +767,8 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 			if i in order {
 				continue
 			}
-			specification, joined := add_where_join_condition(true_condition(new_ref(true_primary())), body,
-				params, columns, item.plan.columns())
+			specification, joined := add_where_join_condition(true_condition(conn.plan_ref(true_primary())), body,
+				params, columns, item.plan.columns(), mut conn)
 			if !joined {
 				continue
 			}
@@ -804,10 +804,10 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 		return none
 	}
 
-	mut reordered := new_cross_join(new_ref[TableReference](items[order[0]].reference),
-		new_ref[TableReference](items[order[1]].reference))
+	mut reordered := conn.new_cross_join(conn.plan_ref[TableReference](items[order[0]].reference),
+		conn.plan_ref[TableReference](items[order[1]].reference))
 	for i in order[2..] {
-		reordered = new_cross_join(new_ref[TableReference](reordered), new_ref[TableReference](items[i].reference))
+		reordered = conn.new_cross_join(conn.plan_ref[TableReference](reordered), conn.plan_ref[TableReference](items[i].reference))
 	}
 	mut names := []string{}
 	for item in items {
@@ -1116,10 +1116,10 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 		if compiled.contains_agg || c.check_columns.len == 0 {
 			continue
 		}
-		term = &BooleanTerm{
+		term = conn.plan_ref(BooleanTerm{
 			term:   term
 			factor: factor
-		}
+		})
 	}
 
 	filter := term or { return }
@@ -1597,10 +1597,10 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 			mut term := ?&BooleanTerm(none)
 			for i, factor in factors {
 				if !covered[i] {
-					term = &BooleanTerm{
+					term = c.conn.plan_ref(BooleanTerm{
 						term:   term
 						factor: factor
-					}
+					})
 				}
 			}
 			uncovered := term or { return }
@@ -1674,7 +1674,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 
 	mut order := []SortSpecification{}
 	for col in group_clause {
-		primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(col)))))
+		primary := conn.plan_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(conn.plan_ref(col)))))
 		order << SortSpecification{
 			expr:        ValueExpression(BooleanValueExpression{
 				term: BooleanTerm{
@@ -1711,7 +1711,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut conn Connection) !PlanId {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: &TableExpression{
+		table_expression: conn.plan_ref(TableExpression{
 			from_clause:  TablePrimary{
 				body:        stmt.table_name
 				correlation: Correlation{
@@ -1719,7 +1719,7 @@ fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut
 				}
 			}
 			where_clause: stmt.where
-		}
+		})
 	}
 
 	plan_id, _ := create_select_plan(select_stmt, params, mut conn, false)!
@@ -1731,7 +1731,7 @@ fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut
 fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) !PlanId {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: &TableExpression{
+		table_expression: conn.plan_ref(TableExpression{
 			from_clause:  TablePrimary{
 				body:        stmt.table_name
 				correlation: Correlation{
@@ -1739,7 +1739,7 @@ fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut
 				}
 			}
 			where_clause: stmt.where
-		}
+		})
 	}
 
 	plan_id, _ := create_select_plan(select_stmt, params, mut conn, false)!
@@ -3025,7 +3025,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 			for _, table in tables {
 				columns << star_columns(table)
 				for column in table.columns {
-					exprs << column_derived_column(column)
+					exprs << column_derived_column(mut conn, column)
 				}
 			}
 		}
@@ -3036,7 +3036,7 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 						for table in qualified_asterisk_tables(item, mut conn, tables)! {
 							columns << star_columns(table)
 							for column in table.columns {
-								exprs << column_derived_column(column)
+								exprs << column_derived_column(mut conn, column)
 							}
 						}
 					}
@@ -3213,8 +3213,8 @@ fn star_columns(table Table) []Column {
 }
 
 // column_derived_column is the select list item for one column of "t.*".
-fn column_derived_column(column Column) DerivedColumn {
-	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(column.name)))))
+fn column_derived_column(mut conn Connection, column Column) DerivedColumn {
+	primary := conn.plan_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(conn.plan_ref(column.name)))))
 	return DerivedColumn{ValueExpression(BooleanValueExpression{
 		term: BooleanTerm{
 			factor: new_boolean_test(primary, false, none, false)
@@ -3373,17 +3373,13 @@ fn pushed_down_query(query QueryExpression, subplan &Plan, body QuerySpecificati
 			return none
 		}
 		term = BooleanTerm{
-			term:   &BooleanTerm{
-				...query_where.term
-			}
+			term:   conn.plan_ref(query_where.term)
 			factor: factors[0]
 		}
 	}
 	for factor in factors[1..] {
 		term = BooleanTerm{
-			term:   &BooleanTerm{
-				...term
-			}
+			term:   conn.plan_ref(term)
 			factor: factor
 		}
 	}
@@ -3392,12 +3388,12 @@ fn pushed_down_query(query QueryExpression, subplan &Plan, body QuerySpecificati
 		...query
 		body: QuerySpecification{
 			...spec
-			table_expression: &TableExpression{
+			table_expression: conn.plan_ref(TableExpression{
 				...spec.table_expression
 				where_clause: BooleanValueExpression{
 					term: term
 				}
-			}
+			})
 		}
 	}, factors.len == all_factors.len, texts
 }
@@ -3428,85 +3424,85 @@ fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, su
 
 	match predicate {
 		ComparisonPredicate {
-			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+			if left := pushed_down_column(predicate.left, exprs, table, params, mut conn) {
 				if is_pushed_down_value(predicate.right, params, mut conn) {
-					return new_boolean_test(&BooleanPrimary(Predicate(ComparisonPredicate{
+					return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(ComparisonPredicate{
 						...predicate
 						left: left
-					})), false, none, false)
+					}))), false, none, false)
 				}
 			}
-			if right := pushed_down_column(predicate.right, exprs, table, params, conn) {
+			if right := pushed_down_column(predicate.right, exprs, table, params, mut conn) {
 				if is_pushed_down_value(predicate.left, params, mut conn) {
-					return new_boolean_test(&BooleanPrimary(Predicate(ComparisonPredicate{
+					return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(ComparisonPredicate{
 						...predicate
 						right: right
-					})), false, none, false)
+					}))), false, none, false)
 				}
 			}
 		}
 		BetweenPredicate {
-			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
+			if expr := pushed_down_column(predicate.expr, exprs, table, params, mut conn) {
 				if is_pushed_down_value(predicate.left, params, mut conn)
 					&& is_pushed_down_value(predicate.right, params, mut conn) {
-					return new_boolean_test(&BooleanPrimary(Predicate(BetweenPredicate{
+					return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(BetweenPredicate{
 						...predicate
 						expr: expr
-					})), false, none, false)
+					}))), false, none, false)
 				}
 			}
 		}
 		CharacterLikePredicate {
-			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+			if left := pushed_down_column(predicate.left, exprs, table, params, mut conn) {
 				if is_pushed_down_pattern(predicate.right, predicate.escape, params, mut conn) {
-					return new_boolean_test(&BooleanPrimary(Predicate(CharacterLikePredicate{
+					return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(CharacterLikePredicate{
 						...predicate
 						left: left
-					})), false, none, false)
+					}))), false, none, false)
 				}
 			}
 		}
 		SimilarPredicate {
-			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+			if left := pushed_down_column(predicate.left, exprs, table, params, mut conn) {
 				if is_pushed_down_pattern(predicate.right, predicate.escape, params, mut conn) {
-					return new_boolean_test(&BooleanPrimary(Predicate(SimilarPredicate{
+					return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(SimilarPredicate{
 						...predicate
 						left: left
-					})), false, none, false)
+					}))), false, none, false)
 				}
 			}
 		}
 		RegexLikePredicate {
-			if left := pushed_down_column(predicate.left, exprs, table, params, conn) {
+			if left := pushed_down_column(predicate.left, exprs, table, params, mut conn) {
 				if is_pushed_down_pattern(predicate.right, predicate.flag, params, mut conn) {
-					return new_boolean_test(&BooleanPrimary(Predicate(RegexLikePredicate{
+					return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(RegexLikePredicate{
 						...predicate
 						left: left
-					})), false, none, false)
+					}))), false, none, false)
 				}
 			}
 		}
 		InPredicate {
-			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
+			if expr := pushed_down_column(predicate.expr, exprs, table, params, mut conn) {
 				pushed := if in_subquery := predicate.subquery {
 					subquery && is_pushed_down_subquery(in_subquery, params, mut conn)
 				} else {
 					predicate.values.all(is_pushed_down_value(it, params, mut conn))
 				}
 				if pushed {
-					return new_boolean_test(&BooleanPrimary(Predicate(InPredicate{
+					return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(InPredicate{
 						...predicate
 						expr: expr
-					})), false, none, false)
+					}))), false, none, false)
 				}
 			}
 		}
 		NullPredicate {
-			if expr := pushed_down_column(predicate.expr, exprs, table, params, conn) {
-				return new_boolean_test(&BooleanPrimary(Predicate(NullPredicate{
+			if expr := pushed_down_column(predicate.expr, exprs, table, params, mut conn) {
+				return new_boolean_test(conn.plan_ref(BooleanPrimary(Predicate(NullPredicate{
 					...predicate
 					expr: expr
-				})), false, none, false)
+				}))), false, none, false)
 			}
 		}
 		else {}
@@ -3517,7 +3513,7 @@ fn pushed_down_factor(factor BooleanTest, exprs []DerivedColumn, table Table, su
 
 // pushed_down_column is the select list item (in exprs) of the column of table
 // that side refers to, when that item is a column reference.
-fn pushed_down_column(side RowValueConstructorPredicand, exprs []DerivedColumn, table Table, params map[string]Value, conn &Connection) ?RowValueConstructorPredicand {
+fn pushed_down_column(side RowValueConstructorPredicand, exprs []DerivedColumn, table Table, params map[string]Value, mut conn Connection) ?RowValueConstructorPredicand {
 	column := new_column_identifier(side.pstr(params)) or { return none }
 	if column.custom_id != '' || !column.is_column_of_table(conn, table) {
 		return none
@@ -3550,7 +3546,7 @@ fn pushed_down_column(side RowValueConstructorPredicand, exprs []DerivedColumn, 
 		reference
 	}
 
-	return RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(new_ref(name))))
+	return RowValueConstructorPredicand(BooleanPredicand(NonparenthesizedValueExpressionPrimary(conn.plan_ref(name))))
 }
 
 // is_pushed_down_value is true when the value side of a factor (see

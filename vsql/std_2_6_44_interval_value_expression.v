@@ -380,7 +380,7 @@ fn (e IntervalQualifiedPrimary) compile(mut c Compiler) !BoundExpr {
 			if expr is GeneralValueSpecification {
 				if expr is DynamicParameterSpecification {
 					operand := ValueExpression(CommonValueExpression(DatetimePrimary(expr)))
-					cast_operand := new_ref[CastOperand](CastOperand(operand))
+					cast_operand := c.conn.plan_ref[CastOperand](CastOperand(operand))
 					return new_cast_specification(cast_operand, typ).compile(mut c)!
 				}
 			}

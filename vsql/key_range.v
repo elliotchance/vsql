@@ -100,7 +100,7 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 	// A WHERE clause that is an OR is one factor (see key_or_condition).
 	if factors.len == 0 {
 		factors = [BooleanTest{
-			expr: new_ref(BooleanPrimary(BooleanPredicand(where)))
+			expr: conn.plan_ref(BooleanPrimary(BooleanPredicand(where)))
 		}]
 	}
 	keys := KeyChoice{
@@ -488,7 +488,7 @@ fn shifted_key_condition(column_side RowValueConstructorPredicand, op Comparison
 	if column_side !is CommonValueExpression {
 		return none
 	}
-	value := value_term(value_side)?
+	value := value_term(value_side, mut conn)?
 	sum := column_side as CommonValueExpression
 	if sum !is NumericValueExpression {
 		return none
@@ -506,27 +506,27 @@ fn shifted_key_condition(column_side RowValueConstructorPredicand, op Comparison
 	mut shifted := NumericValueExpression{}
 	if is_integer_constant(right, params, mut conn) {
 		shifted = NumericValueExpression{
-			n:    &NumericValueExpression{
+			n:    conn.plan_ref(NumericValueExpression{
 				term: value
-			}
+			})
 			op:   if expr.op == '+' { '-' } else { '+' }
-			term: parenthesized_term(right)
+			term: parenthesized_term(right, mut conn)
 		}
 	} else if is_integer_constant(*left, params, mut conn) {
 		column = right
 		if expr.op == '+' {
 			shifted = NumericValueExpression{
-				n:    &NumericValueExpression{
+				n:    conn.plan_ref(NumericValueExpression{
 					term: value
-				}
+				})
 				op:   '-'
-				term: parenthesized_term(*left)
+				term: parenthesized_term(*left, mut conn)
 			}
 		} else {
 			shifted = NumericValueExpression{
-				n:    &NumericValueExpression{
-					term: parenthesized_term(*left)
-				}
+				n:    conn.plan_ref(NumericValueExpression{
+					term: parenthesized_term(*left, mut conn)
+				})
 				op:   '-'
 				term: value
 			}
@@ -574,10 +574,10 @@ fn is_integer_constant(e NumericValueExpression, params map[string]Value, mut co
 
 // value_term is the value of a comparison as a term of a numeric value
 // expression, or none if it is not a value (such as a row).
-fn value_term(e RowValueConstructorPredicand) ?Term {
+fn value_term(e RowValueConstructorPredicand, mut conn Connection) ?Term {
 	match e {
 		CommonValueExpression {
-			return parenthesized_term(e)
+			return parenthesized_term(e, mut conn)
 		}
 		BooleanPredicand {
 			if e is NonparenthesizedValueExpressionPrimary {
@@ -593,10 +593,10 @@ fn value_term(e RowValueConstructorPredicand) ?Term {
 }
 
 // parenthesized_term is e in parentheses, as a term of a numeric value
-// expression.
-fn parenthesized_term(e CommonValueExpression) Term {
+// expression. The statement owns the node of e (see Connection.plan_ref).
+fn parenthesized_term(e CommonValueExpression, mut conn Connection) Term {
 	return Term{
-		factor: ValueExpressionPrimary(ParenthesizedValueExpression{new_ref[ValueExpression](ValueExpression(e))})
+		factor: ValueExpressionPrimary(ParenthesizedValueExpression{conn.plan_ref[ValueExpression](ValueExpression(e))})
 	}
 }
 

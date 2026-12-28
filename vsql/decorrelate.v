@@ -93,9 +93,9 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 	}
 	from_only := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: &TableExpression{
+		table_expression: c.conn.plan_ref(TableExpression{
 			from_clause: table_expression.from_clause
-		}
+		})
 	}
 	_, inner_tables := create_basic_plan(from_only, c.params, mut c.conn, true, Correlation{})!
 	for name, _ in inner_tables {
@@ -154,9 +154,7 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 		}
 		for factor in uncorrelated[1..] {
 			term = BooleanTerm{
-				term:   &BooleanTerm{
-					...term
-				}
+				term:   c.conn.plan_ref(term)
 				factor: factor
 			}
 		}
@@ -166,10 +164,10 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 	}
 	uncorrelated_body := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: &TableExpression{
+		table_expression: c.conn.plan_ref(TableExpression{
 			from_clause:  table_expression.from_clause
 			where_clause: where_clause
-		}
+		})
 	}
 	plan_id, tables := create_basic_plan(uncorrelated_body, c.params, mut c.conn, true,
 		Correlation{})!

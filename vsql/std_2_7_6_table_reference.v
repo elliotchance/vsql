@@ -123,12 +123,13 @@ fn (mut p Parser) new_cross_join(left_table &TableReference, right_table &TableR
 }
 
 // new_cross_join is Parser.new_cross_join for a join that the planner makes
-// (see comma_join_order).
-fn new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
-	return QualifiedJoin{left_table, .inner, right_table, true_condition(new_ref(true_primary())), true}
+// (see comma_join_order). The statement owns the TRUE (see Connection.plan_ref).
+fn (mut conn Connection) new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
+	return QualifiedJoin{left_table, .inner, right_table, true_condition(conn.plan_ref(true_primary())), true}
 }
 
-// true_primary is the TRUE of true_condition. The caller puts it on the heap.
+// true_primary is the TRUE of true_condition. The caller puts it on the heap
+// (see Parser.box and Connection.plan_ref).
 fn true_primary() BooleanPrimary {
 	return BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true)))))
 }

@@ -32,7 +32,7 @@ mut:
 	// is_column is set when vsql compiles the identifier chain as the column
 	// reference. Each copy of the accessor has the same one, so that pstr
 	// shows the column reference.
-	is_column &JsonChainResolution = &JsonChainResolution{}
+	is_column &JsonChainResolution = unsafe { nil }
 	// name_error is the error of an identifier chain that has more than four
 	// identifiers, which cannot be a column reference.
 	name_error ?IError
@@ -40,18 +40,21 @@ mut:
 
 // JsonChainResolution is what an identifier chain is (see
 // JsonSimplifiedAccessor.is_column).
+@[heap]
 struct JsonChainResolution {
 mut:
 	is_column bool
 }
 
-// new_json_simplified_accessor is the accessors of chain after primary.
-fn new_json_simplified_accessor(primary ValueExpressionPrimary, chain string) !JsonSimplifiedAccessor {
-	context := new_ref[ValueExpression](ValueExpression(CommonValueExpression(DatetimePrimary(primary))))
+// new_json_simplified_accessor is the accessors of chain after primary. context
+// is the json_accessor_context of primary. The caller puts context and is_column
+// on the heap.
+fn new_json_simplified_accessor(primary ValueExpressionPrimary, chain string, context &ValueExpression, is_column &JsonChainResolution) !JsonSimplifiedAccessor {
 	return JsonSimplifiedAccessor{
-		primary: primary
-		chain:   chain
-		query:   JsonQuery{
+		primary:   primary
+		chain:     chain
+		is_column: is_column
+		query:     JsonQuery{
 			common:   JsonApiCommonSyntax{
 				context: context
 				path:    parse_json_path('lax \$${chain}', []string{})!
@@ -61,6 +64,19 @@ fn new_json_simplified_accessor(primary ValueExpressionPrimary, chain string) !J
 			on_error: .is_null
 		}
 	}
+}
+
+// json_accessor_context is primary as the context of a JSON_QUERY (see
+// new_json_simplified_accessor).
+fn json_accessor_context(primary ValueExpressionPrimary) ValueExpression {
+	return ValueExpression(CommonValueExpression(DatetimePrimary(primary)))
+}
+
+// json_simplified_accessor_of is new_json_simplified_accessor for the statement
+// that the parser reads, which owns the nodes (see Parser.box).
+fn (mut p Parser) json_simplified_accessor_of(primary ValueExpressionPrimary, chain string) !JsonSimplifiedAccessor {
+	return new_json_simplified_accessor(primary, chain, p.box[ValueExpression](json_accessor_context(primary)),
+		p.box(JsonChainResolution{}))
 }
 
 // pstr is the text of the accessor. A key that is a word keeps its case, so
@@ -112,7 +128,8 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !BoundExpr {
 				for feature in e.column_key_features {
 					c.conn.flag(feature)
 				}
-				return new_json_simplified_accessor(reference, e.column_chain)!.compile(mut c)!
+				context := new_ref[ValueExpression](json_accessor_context(reference))
+				return new_json_simplified_accessor(reference, e.column_chain, context, &JsonChainResolution{})!.compile(mut c)!
 			}
 		}
 		c.conn.flag('T860')
@@ -237,13 +254,13 @@ fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !Valu
 	// compiled.
 	if primary is NonparenthesizedValueExpressionPrimary && primary is &JsonSimplifiedAccessor {
 		if primary.in_chain {
-			mut accessor := new_json_simplified_accessor(primary.primary, primary.chain + chain)!
+			mut accessor := p.json_simplified_accessor_of(primary.primary, primary.chain + chain)!
 			accessor.in_chain = true
 			accessor.column_name = primary.column_name
 			accessor.column_chain = primary.column_chain + chain
 			accessor.key_features = arrays.append(primary.key_features, features)
 			accessor.column_key_features = arrays.append(primary.column_key_features, features)
-			return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(accessor)))
+			return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(p.box(accessor)))
 		}
 	}
 
@@ -255,7 +272,7 @@ fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !Valu
 		p.flag('T864')
 	}
 
-	return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(new_json_simplified_accessor(primary,
+	return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(p.box_result(p.json_simplified_accessor_of(primary,
 		chain)!)))
 }
 
@@ -292,12 +309,12 @@ fn (mut p Parser) json_column_accessor(n int) !NonparenthesizedValueExpressionPr
 
 	// A chain that is not a part of an SQL/JSON path, such as "a""b", can
 	// only be a column reference.
-	mut accessor := new_json_simplified_accessor(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(column))),
+	mut accessor := p.json_simplified_accessor_of(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(p.box(column))),
 		chain) or {
 		if n > 7 {
 			return err
 		}
-		return NonparenthesizedValueExpressionPrimary(new_ref(p.column_reference()!))
+		return NonparenthesizedValueExpressionPrimary(p.box_result(p.column_reference()!))
 	}
 	for i := 4; i < n; i += 2 {
 		accessor.key_features << p.json_key_name(i) or { []string{} }
@@ -324,7 +341,7 @@ fn (mut p Parser) json_column_accessor(n int) !NonparenthesizedValueExpressionPr
 	accessor.in_chain = true
 	accessor.column_name = column_name
 
-	return NonparenthesizedValueExpressionPrimary(new_ref(accessor))
+	return NonparenthesizedValueExpressionPrimary(p.box(accessor))
 }
 
 // is_column reports whether the column reference e is a column of the query, or

@@ -369,7 +369,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 		p.flag('T175')
 		elements << TableElement(Column{
 			name:      name
-			generated: new_ref(GenerationClause{
+			generated: p.box(GenerationClause{
 				...generated
 				infer_type: true
 			})
@@ -387,7 +387,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 				name:          name
 				typ:           typ
 				domain_name:   domain_name
-				default_value: new_ref(clause.option)
+				default_value: p.box(clause.option)
 				default_text:  clause.text
 			})
 		} else if p.peek() == token_generated && p.peek_at(1) == token_always
@@ -398,7 +398,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 				name:        name
 				typ:         typ
 				domain_name: domain_name
-				generated:   new_ref(generated)
+				generated:   p.box(generated)
 			})
 		} else if p.peek() == token_generated {
 			identity := p.identity_column_specification()!
@@ -407,7 +407,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 				name:        name
 				typ:         typ
 				domain_name: domain_name
-				identity:    new_ref(identity)
+				identity:    p.box(identity)
 			})
 		} else {
 			elements << TableElement(Column{

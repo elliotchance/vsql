@@ -110,7 +110,7 @@ fn (mut p Parser) regex_like_predicate_part_2(left RowValueConstructorPredicand)
 	pattern := p.character_value_expression()!
 	mut flag := ?&CharacterValueExpression(none)
 	if p.accept(token_flag) {
-		flag = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		flag = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	}
 	mut operands := [pattern]
 	if f := flag {

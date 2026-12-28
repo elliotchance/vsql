@@ -98,5 +98,5 @@ fn (mut p Parser) unique_predicate() !UniquePredicate {
 	}
 	subquery := p.table_subquery()!
 
-	return UniquePredicate{new_subquery(subquery.body as QueryExpression), nulls_not_distinct}
+	return UniquePredicate{p.new_subquery(subquery.body as QueryExpression), nulls_not_distinct}
 }

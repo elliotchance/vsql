@@ -697,7 +697,7 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 			if i in order {
 				continue
 			}
-			specification, joined := add_where_join_condition(true_condition(), body,
+			specification, joined := add_where_join_condition(true_condition(new_ref(true_primary())), body,
 				params, columns, item.plan.columns())
 			if !joined {
 				continue

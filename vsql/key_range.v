@@ -596,7 +596,7 @@ fn value_term(e RowValueConstructorPredicand) ?Term {
 // expression.
 fn parenthesized_term(e CommonValueExpression) Term {
 	return Term{
-		factor: ValueExpressionPrimary(new_parenthesized_value_expression(ValueExpression(e)))
+		factor: ValueExpressionPrimary(ParenthesizedValueExpression{new_ref[ValueExpression](ValueExpression(e))})
 	}
 }
 

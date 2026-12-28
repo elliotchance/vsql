@@ -118,13 +118,24 @@ fn new_qualified_join(left_table &TableReference, join_type JoinType, right_tabl
 // that is always true.
 //
 // ISO/IEC 9075-2:2023, 7.5, <from clause>, General Rules, 1.b
-fn new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
-	return QualifiedJoin{left_table, .inner, right_table, true_condition(), true}
+fn (mut p Parser) new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
+	return QualifiedJoin{left_table, .inner, right_table, true_condition(p.box(true_primary())), true}
 }
 
-// true_condition is a search condition that is always TRUE.
-fn true_condition() BooleanValueExpression {
-	primary := new_ref(BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true))))))
+// new_cross_join is Parser.new_cross_join for a join that the planner makes
+// (see comma_join_order).
+fn new_cross_join(left_table &TableReference, right_table &TableReference) QualifiedJoin {
+	return QualifiedJoin{left_table, .inner, right_table, true_condition(new_ref(true_primary())), true}
+}
+
+// true_primary is the TRUE of true_condition. The caller puts it on the heap.
+fn true_primary() BooleanPrimary {
+	return BooleanPrimary(BooleanPredicand(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_boolean_value(true)))))
+}
+
+// true_condition is a search condition that is always TRUE. primary is a
+// true_primary.
+fn true_condition(primary &BooleanPrimary) BooleanValueExpression {
 	return BooleanValueExpression{
 		term: BooleanTerm{
 			factor: new_boolean_test(primary, false, none, false)
@@ -156,8 +167,8 @@ fn (mut p Parser) table_reference() !TableReference {
 				p.expect(token_join)!
 				// ISO/IEC 9075-2:2023, 7.10, <joined table>, Conformance Rules, 1
 				p.flag('F407')
-				right := new_ref[TableReference](p.table_factor_or_parenthesized_joined_table()!)
-				left = TableReference(new_cross_join(new_ref[TableReference](left), right))
+				right := p.box_result[TableReference](p.table_factor_or_parenthesized_joined_table()!)
+				left = TableReference(p.new_cross_join(p.box[TableReference](left), right))
 			}
 			token_natural {
 				p.pos++
@@ -165,15 +176,15 @@ fn (mut p Parser) table_reference() !TableReference {
 				p.expect(token_join)!
 				// ISO/IEC 9075-2:2023, 7.10, <joined table>, Conformance Rules, 2
 				p.flag('F405')
-				right := new_ref[TableReference](p.table_factor_or_parenthesized_joined_table()!)
-				left = TableReference(new_qualified_join(new_ref[TableReference](left), join_type, right,
+				right := p.box_result[TableReference](p.table_factor_or_parenthesized_joined_table()!)
+				left = TableReference(new_qualified_join(p.box[TableReference](left), join_type, right,
 					NaturalJoin{}))
 			}
 			token_join, token_inner, token_left, token_right, token_full {
 				join_type := p.join_type() or { JoinType.inner }
 				p.expect(token_join)!
-				right := new_ref[TableReference](p.table_reference()!)
-				left = TableReference(new_qualified_join(new_ref[TableReference](left), join_type, right,
+				right := p.box_result[TableReference](p.table_reference()!)
+				left = TableReference(new_qualified_join(p.box[TableReference](left), join_type, right,
 					p.join_specification()!))
 			}
 			else {

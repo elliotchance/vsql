@@ -586,7 +586,7 @@ fn (mut p Parser) comparison_predicate_part_2(left RowValueConstructorPredicand)
 				expr:     left
 				op:       op
 				all:      all
-				subquery: new_subquery(subquery.body as QueryExpression)
+				subquery: p.new_subquery(subquery.body as QueryExpression)
 			})
 		} else {
 			if err !is ParseUnhandled || all {

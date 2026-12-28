@@ -1754,6 +1754,22 @@ PreparedStmt
 
       ISO/IEC 9075-2:2023, 14.3, <cursor specification>, Syntax Rules, 4 and 6
 
+   .. vfunc:: pub fn (p PreparedStmt) is_transaction_initiating() bool
+
+      :vfunc:`is_transaction_initiating <PreparedStmt.is_transaction_initiating>` is true for a statement that starts an
+      SQL-transaction when there is no SQL-transaction:
+
+      - START TRANSACTION starts a transaction itself.
+      - These statements do not start a transaction: the SQL-session statements,
+        the connection statements, SET CONSTRAINTS, SET TRANSACTION, RELEASE
+        SAVEPOINT and ROLLBACK TO SAVEPOINT.
+      - A query is a <direct select statement: multiple rows>, which starts a
+        transaction.
+
+      ISO/IEC 9075-2:2023, 4.41.4, SQL-statements and transaction states
+
+      ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2.a and 2.b
+
 Result
 ~~~~~~
 

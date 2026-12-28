@@ -220,7 +220,7 @@ fn (p PreparedStmt) is_chain() bool {
 //
 // ISO/IEC 9075-2:2023, 4.41.4, SQL-statements and transaction states
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 2.a and 2.b
-fn (p PreparedStmt) is_transaction_initiating() bool {
+pub fn (p PreparedStmt) is_transaction_initiating() bool {
 	stmt := p.stmt
 	if stmt is RollbackStatement && stmt.savepoint != '' {
 		return false

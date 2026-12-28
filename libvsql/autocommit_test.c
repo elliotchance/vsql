@@ -132,3 +132,50 @@ UTEST_F(db, autocommit_set) {
             SQL_ERROR);
   EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY009");
 }
+
+/* An SQL-session statement does not start an SQL-transaction. Thus, the
+ * application can disconnect after it. */
+UTEST_F(env, session_statement_starts_no_transaction) {
+  const char *statements[] = {
+      "SET SCHEMA 'public'",
+      "SET TIME ZONE LOCAL",
+      "SET CONSTRAINTS ALL DEFERRED",
+      "SET EXTENSIONS ENABLE 'options'",
+      "SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE",
+  };
+  SQLHSTMT stmt;
+  size_t i;
+
+  for (i = 0; i < sizeof(statements) / sizeof(statements[0]); i++) {
+    ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
+              SQL_SUCCESS);
+    EXPECT_EQ(run_sql(stmt, statements[i]), SQL_SUCCESS);
+    ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  }
+
+  /* If it fails, there is no SQL-transaction to roll back. */
+  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
+  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
+            SQL_SUCCESS);
+  EXPECT_EQ(run_sql(stmt, "SET EXTENSIONS ENABLE 'missing'"), SQL_ERROR);
+  EXPECT_EQ(diag_int(SQL_HANDLE_STMT, stmt, SQL_DIAG_TRANSACTIONS_ROLLED_BACK),
+            0);
+  ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+}
+
+/* SET CONSTRAINTS is for the next SQL-transaction, also with AUTOCOMMIT. */
+UTEST_F(db, autocommit_set_constraints) {
+  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt,
+                    "CREATE TABLE dc (x INTEGER, CONSTRAINT dcu UNIQUE (x) "
+                    "DEFERRABLE)"),
+            SQL_SUCCESS);
+  ASSERT_EQ(run_sql(utest_fixture->stmt, "SET CONSTRAINTS dcu DEFERRED"),
+            SQL_SUCCESS);
+
+  /* The deferred constraint fails at the commit. */
+  EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO dc VALUES (1), (1)"),
+            SQL_ERROR);
+  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "40002");
+}

@@ -398,9 +398,9 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 
 	if filter {
 		add_where_plan(mut plan, body, params, conn, {
-			table.name.id(): &Table{
+			table.name.id(): conn.own_table(&Table{
 				...table
-			}
+			})
 		}, [])!
 	}
 

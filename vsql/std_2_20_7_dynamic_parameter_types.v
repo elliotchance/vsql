@@ -267,10 +267,10 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 	// A correlation name is the only name of the table (see execute).
 	mut tables := map[string]&Table{}
 	if stmt.correlation_name.sub_entity_name != '' {
-		tables[stmt.correlation_name.id()] = &Table{
+		tables[stmt.correlation_name.id()] = conn.own_table(&Table{
 			name:    stmt.correlation_name
 			columns: conn.plan(create_update_plan(stmt, params, mut conn)!).columns()
-		}
+		})
 	}
 	mut c := Compiler{
 		conn:   conn

@@ -51,7 +51,7 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 	if subquery := e.subquery {
 		subquery_plan := plan_compared_subquery(mut c, subquery, mut rows[0], true)!
 		contains_agg = contains_agg || subquery_plan.contains_agg
-		plan = &SubqueryPlan{ ...subquery_plan }
+		plan = c.conn.box_subquery_plan(subquery_plan)
 		columns := subquery_plan.plan.columns()
 		mut hashable := subquery_plan.query != unsafe { nil }
 			&& c.conn.optimization_enabled(optimization_in_hash) && columns.len == rows[0].len

@@ -28,7 +28,7 @@ fn (e UniquePredicate) compile(mut c Compiler) !BoundExpr {
 	// The op is empty, because it has a subquery.
 	return BoundExpr{
 		eval_fn:      eval_unique
-		data:         UniqueData{&SubqueryPlan{ ...plan }, e.nulls_not_distinct}
+		data:         UniqueData{c.conn.box_subquery_plan(plan), e.nulls_not_distinct}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: plan.contains_agg
 	}

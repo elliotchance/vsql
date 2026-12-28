@@ -39,7 +39,7 @@ fn (e MatchPredicate) compile(mut c Compiler) !BoundExpr {
 	// The args are the fields of the expression. The op is empty, because it
 	// has a subquery.
 	return BoundExpr{
-		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, MatchData{e.unique, e.match_type, &SubqueryPlan{ ...plan }},
+		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, MatchData{e.unique, e.match_type, c.conn.box_subquery_plan(plan)},
 			eval_match)
 		contains_agg: compiled_expr.any(it.contains_agg) || plan.contains_agg
 	}

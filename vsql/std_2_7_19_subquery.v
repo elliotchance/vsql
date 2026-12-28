@@ -222,6 +222,16 @@ struct SubqueryPlan {
 	outer &OuterCache = unsafe { nil }
 }
 
+// box_subquery_plan is a copy of plan on the heap, for the BoundData of a
+// compiled expression. The statement owns the copy (see PlanMemory).
+fn (mut conn Connection) box_subquery_plan(plan SubqueryPlan) &SubqueryPlan {
+	box := &SubqueryPlan{
+		...plan
+	}
+	conn.memory.subqueries << box
+	return box
+}
+
 // plan creates the plan for the subquery. run_subquery evaluates it.
 fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	// ISO/IEC 9075-2:2023, 11.9, <check constraint definition>, Conformance
@@ -448,16 +458,16 @@ fn row_values(plan SubqueryPlan, rows []Row) ![][]Value {
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, Syntax Rules, 2 and 5
 // ISO/IEC 9075-2:2023, 7.19, <subquery>, General Rules, 3
 fn (e Subquery) compile(mut c Compiler) !BoundExpr {
-	return compile_scalar_subquery(e.plan_column(mut c)!)
+	return compile_scalar_subquery(mut c.conn, e.plan_column(mut c)!)
 }
 
-fn compile_scalar_subquery(plan SubqueryPlan) BoundExpr {
+fn compile_scalar_subquery(mut conn Connection, plan SubqueryPlan) BoundExpr {
 	typ := plan.plan.columns()[0].typ
 
 	// The op is empty, because it is a subquery.
 	return BoundExpr{
 		eval_fn:      eval_scalar_subquery
-		data:         ScalarSubqueryData{&SubqueryPlan{ ...plan }}
+		data:         ScalarSubqueryData{conn.box_subquery_plan(plan)}
 		typ:          typ
 		contains_agg: plan.contains_agg
 	}
@@ -498,7 +508,7 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]BoundExpr {
 	plan := e.plan(mut c)!
 	columns := plan.plan.columns()
 	if columns.len == 1 {
-		return [compile_scalar_subquery(plan)]
+		return [compile_scalar_subquery(mut c.conn, plan)]
 	}
 
 	// ISO/IEC 9075-2:2023, 7.1, <row value constructor>, Conformance Rules, 4
@@ -516,7 +526,7 @@ fn (e Subquery) compile_fields(mut c Compiler) ![]BoundExpr {
 		if i == 0 {
 			fields << BoundExpr{
 				eval_fn:      eval_row_subquery
-				data:         ScalarSubqueryData{&SubqueryPlan{ ...plan }}
+				data:         ScalarSubqueryData{c.conn.box_subquery_plan(plan)}
 				typ:          column.typ
 				contains_agg: plan.contains_agg
 			}

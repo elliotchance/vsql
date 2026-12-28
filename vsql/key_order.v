@@ -98,7 +98,7 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 		if reverse := key_order_direction(order, columns, index.columns.map(KeyOrderColumn{it.name, it.desc}),
 			[]int{})
 		{
-			mut operation := new_index_operation(table, index, [], params, conn)
+			mut operation := new_index_operation(table, index, [], params, mut conn)
 			operation.reverse = reverse
 			plan.operations[0] = operation
 			// The index is read for its order, so Q202-02 did not choose a scan

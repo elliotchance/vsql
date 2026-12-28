@@ -98,7 +98,7 @@ fn (o &JoinOperation) build_step_stats() &StepStats {
 // JoinOperation.scan_plan).
 const join_scan_threshold = 256
 
-fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, conn &Connection, plan &Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool, outer_is_right bool) &JoinOperation {
+fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Columns, specification BooleanValueExpression, common_columns []CommonColumn, params map[string]Value, mut conn Connection, plan &Plan, tables map[string]&Table, lookup ?JoinLookup, lateral bool, outer_is_right bool) &JoinOperation {
 	mut names := map[string]string{}
 	mut operation := ?&KeyOperation(none)
 	mut inner_table := Table{}
@@ -125,7 +125,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		join_hash_keys(specification, outer_columns, inner_columns, params)
 	}
 
-	return &JoinOperation{
+	return conn.own_operation(&JoinOperation{
 		left_columns:   left_columns
 		join_type:      join_type
 		right_columns:  right_columns
@@ -142,7 +142,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		lateral:        lateral
 		hash_keys:      if operation == none { keys } else { [] }
 		scan_hash_keys: if operation == none { [] } else { keys }
-	}
+	})
 }
 
 // A JoinLookup finds the rows of the inner side of a join (the right side, or

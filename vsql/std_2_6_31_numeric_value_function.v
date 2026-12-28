@@ -1307,20 +1307,20 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 		position = p.keyword()
 		p.pos++
 	}
-	pattern := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	pattern := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	mut flag := ?&CharacterValueExpression(none)
 	if p.accept(token_flag) {
-		flag = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		flag = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	}
 	p.expect(token_in)!
-	subject := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	subject := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	mut replacement := ?&CharacterValueExpression(none)
 	if name == 'TRANSLATE_REGEX' && p.accept(token_with) {
-		replacement = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		replacement = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	}
 	mut from := ?&NumericValueExpression(none)
 	if p.accept(token_from) {
-		from = new_ref(p.numeric_value_expression()!)
+		from = p.box_result(p.numeric_value_expression()!)
 	}
 	units := if p.accept(token_using) { p.numeric_char_length_units()! } else { '' }
 	mut occurrence := ?&NumericValueExpression(none)
@@ -1329,15 +1329,15 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 	if name == 'TRANSLATE_REGEX' && p.accept(token_occurrence) {
 		all = p.accept(token_all)
 		if !all {
-			occurrence = new_ref(p.numeric_value_expression()!)
+			occurrence = p.box_result(p.numeric_value_expression()!)
 		}
 	}
 	if name in ['POSITION_REGEX', 'SUBSTRING_REGEX'] {
 		if p.accept(token_occurrence) {
-			occurrence = new_ref(p.numeric_value_expression()!)
+			occurrence = p.box_result(p.numeric_value_expression()!)
 		}
 		if p.accept(token_group) {
-			group = new_ref(p.numeric_value_expression()!)
+			group = p.box_result(p.numeric_value_expression()!)
 		}
 	}
 	p.expect(token_operator_right_paren)!

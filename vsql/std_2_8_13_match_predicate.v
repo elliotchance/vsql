@@ -14,11 +14,11 @@ struct MatchPredicate {
 	subquery   Subquery
 }
 
-fn new_match_predicate(unique bool, match_type string, subquery TablePrimary) MatchPredicate {
+fn (mut p Parser) new_match_predicate(unique bool, match_type string, subquery TablePrimary) MatchPredicate {
 	return MatchPredicate{
 		unique:     unique
 		match_type: match_type
-		subquery:   new_subquery(subquery.body as QueryExpression)
+		subquery:   p.new_subquery(subquery.body as QueryExpression)
 	}
 }
 
@@ -112,7 +112,7 @@ fn (mut p Parser) match_predicate_part_2(left RowValueConstructorPredicand) !Mat
 	match_type := p.match_type() or { 'SIMPLE' }
 
 	return MatchPredicate{
-		...new_match_predicate(unique, match_type, p.table_subquery()!)
+		...p.new_match_predicate(unique, match_type, p.table_subquery()!)
 		expr: left
 	}
 }

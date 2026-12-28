@@ -174,7 +174,7 @@ fn (mut p Parser) json_name_and_value() !JsonNameAndValue {
 	}
 	value := p.json_input_expression()!
 
-	return JsonNameAndValue{new_ref[CharacterValueExpression](name), value, colon}
+	return JsonNameAndValue{p.box[CharacterValueExpression](name), value, colon}
 }
 
 // json_separator_colons returns the start of each ":" in tokens that is the
@@ -383,7 +383,7 @@ fn (mut p Parser) json_array_constructor() !JsonArrayConstructor {
 	mut query_format := JsonFormat{}
 	mut null_clause := JsonNullClause.unspecified
 	if p.peek() in [token_select, token_values, token_table, token_with] {
-		query = new_subquery(p.query_expression()!)
+		query = p.new_subquery(p.query_expression()!)
 		query_format = p.json_input_clause()!
 		null_clause = p.json_constructor_null_clause()!
 	} else if p.peek() !in [token_operator_right_paren, token_returning] {

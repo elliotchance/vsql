@@ -129,5 +129,5 @@ fn (mut p Parser) json_parse() !JsonParse {
 	p.expect(token_operator_right_paren)!
 	p.flag('T801')
 
-	return JsonParse{new_ref[ValueExpression](e), format, uniqueness}
+	return JsonParse{p.box[ValueExpression](e), format, uniqueness}
 }

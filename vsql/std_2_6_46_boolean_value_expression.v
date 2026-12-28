@@ -319,26 +319,26 @@ fn (mut p Parser) boolean_value_expression() !BooleanValueExpression {
 // expression (or term) before it.
 fn (mut p Parser) boolean_value_expression_from(first ?Operand) !BooleanValueExpression {
 	mut left := ?&BooleanValueExpression(none)
-	mut term := new_ref(p.boolean_term(first)!)
+	mut term := p.boolean_term(first)!
 	for p.accept(token_or) {
-		left = new_ref(BooleanValueExpression{left, *term})
-		term = new_ref(p.boolean_term(none)!)
+		left = p.box(BooleanValueExpression{left, term})
+		term = p.boolean_term(none)!
 	}
 
-	return BooleanValueExpression{left, *term}
+	return BooleanValueExpression{left, term}
 }
 
 // boolean_term is a <boolean term>. first is its first operand, if the parser
 // already read it (see boolean_value_expression_from).
 fn (mut p Parser) boolean_term(first ?Operand) !BooleanTerm {
 	mut left := ?&BooleanTerm(none)
-	mut factor := new_ref(p.boolean_factor(first)!)
+	mut factor := p.boolean_factor(first)!
 	for p.accept(token_and) {
-		left = new_ref(BooleanTerm{left, *factor})
-		factor = new_ref(p.boolean_factor(none)!)
+		left = p.box(BooleanTerm{left, factor})
+		factor = p.boolean_factor(none)!
 	}
 
-	return BooleanTerm{left, *factor}
+	return BooleanTerm{left, factor}
 }
 
 // boolean_predicand is a <boolean predicand>: a boolean_value_expression in
@@ -383,7 +383,7 @@ fn (mut p Parser) boolean_factor(first ?Operand) !BooleanTest {
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 6.46, <boolean value expression>, Conformance Rules, 2
 fn (mut p Parser) boolean_test(first ?Operand) !BooleanTest {
-	primary := new_ref[BooleanPrimary](p.boolean_primary(first)!)
+	primary := p.box_result[BooleanPrimary](p.boolean_primary(first)!)
 	match p.peek() {
 		token_is_true {
 			p.pos++

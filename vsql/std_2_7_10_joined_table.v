@@ -603,7 +603,7 @@ fn natural_join_columns(left_columns Columns, right_columns Columns) []Identifie
 fn join_equalities(common_columns []CommonColumn) BooleanValueExpression {
 	if common_columns.len == 0 {
 		// ISO/IEC 9075-2:2023, 7.10, <joined table>, General Rules, 1.c.ii
-		return true_condition()
+		return true_condition(new_ref(true_primary()))
 	}
 
 	mut term := BooleanTerm{

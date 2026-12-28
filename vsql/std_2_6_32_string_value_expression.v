@@ -307,13 +307,13 @@ fn (mut p Parser) character_primary() !CharacterPrimary {
 // concatenations are left associative, so each one has the character value
 // expression before it.
 fn (mut p Parser) concatenation(first CharacterPrimary) !Concatenation {
-	mut left := new_ref[CharacterValueExpression](CharacterValueExpression(first))
+	mut left := p.box[CharacterValueExpression](CharacterValueExpression(first))
 	p.expect(token_operator_double_pipe)!
-	mut right := new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+	mut right := p.box[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
 	for p.accept(token_operator_double_pipe) {
-		left = new_ref[CharacterValueExpression](CharacterValueExpression(new_concatenation(left,
+		left = p.box[CharacterValueExpression](CharacterValueExpression(new_concatenation(left,
 			right)))
-		right = new_ref[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
+		right = p.box[CharacterValueExpression](CharacterValueExpression(p.character_primary()!))
 	}
 
 	return new_concatenation(left, right)

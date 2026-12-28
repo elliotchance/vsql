@@ -119,38 +119,31 @@ struct AggregateFunctionCount {
 }
 
 // with_filter adds the <search condition> of a <filter clause> to a general set
-// function or an ordered set function.
-fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunction {
+// function or an ordered set function. The statement owns the condition (see
+// Parser.box).
+fn (mut p Parser) with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunction {
 	if e is JsonArrayAggregate {
 		return JsonArrayAggregate{
 			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+			filter: p.box(filter)
 		}
 	}
 	if e is JsonObjectAggregate {
 		return JsonObjectAggregate{
 			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+			filter: p.box(filter)
 		}
 	}
 	if e is ListaggSetFunction {
 		return ListaggSetFunction{
 			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+			filter: p.box(filter)
 		}
 	}
 	if e is OrderedSetFunction {
 		return OrderedSetFunction{
 			...e
-			filter: &BooleanValueExpression{
-				...filter
-			}
+			filter: p.box(filter)
 		}
 	}
 
@@ -159,9 +152,7 @@ fn with_filter(e AggregateFunction, filter BooleanValueExpression) AggregateFunc
 		function_name: f.function_name
 		args:          f.args
 		distinct:      f.distinct
-		filter:        &BooleanValueExpression{
-			...filter
-		}
+		filter:        p.box(filter)
 	}
 }
 
@@ -1837,7 +1828,7 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 		p.sort_key_parts << .set_function
 		if p.peek() == token_filter {
 			return AggregateFunction(AggregateFunctionCount{
-				filter: new_ref(p.filter_clause()!)
+				filter: p.box_result(p.filter_clause()!)
 			})
 		}
 		return AggregateFunction(AggregateFunctionCount{})
@@ -1849,7 +1840,7 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 	match token {
 		token_listagg {
 			distinct := p.set_quantifier() or { false }
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			p.expect(token_operator_comma)!
 			separator := p.character_string_literal()!
 			mut overflow := ListaggOverflow{}
@@ -1949,7 +1940,7 @@ fn (mut p Parser) aggregate_function() !AggregateFunction {
 	}
 	p.sort_key_parts << .set_function
 	if p.peek() == token_filter {
-		return with_filter(e, p.filter_clause()!)
+		return p.with_filter(e, p.filter_clause()!)
 	}
 
 	return e
@@ -1966,7 +1957,7 @@ fn (mut p Parser) routine_aggregate_function(routine RoutineInvocation) !Aggrega
 	}
 	p.sort_key_parts << .set_function
 	if p.peek() == token_filter {
-		return with_filter(e, p.filter_clause()!)
+		return p.with_filter(e, p.filter_clause()!)
 	}
 
 	return e

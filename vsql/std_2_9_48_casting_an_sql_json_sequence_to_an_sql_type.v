@@ -59,7 +59,7 @@ fn (mut p Parser) json_behavior() !JsonBehavior {
 
 	return JsonBehavior{
 		kind:  .is_default
-		value: new_ref[ValueExpression](value)
+		value: p.box[ValueExpression](value)
 	}
 }
 

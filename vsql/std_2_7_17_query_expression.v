@@ -150,7 +150,7 @@ fn (mut p Parser) add_with_list_element(list []WithListElement, element WithList
 	if new_element.recursive_query == unsafe { nil } {
 		new_element = WithListElement{
 			...element
-			with_key: &WithKey{}
+			with_key: p.box(WithKey{})
 		}
 	}
 
@@ -202,9 +202,9 @@ fn (mut p Parser) start_recursive_with(names_after bool) ! {
 			}
 			scope << WithListElement{
 				name:            name
-				recursive_query: &RecursiveQuery{
+				recursive_query: p.box(RecursiveQuery{
 					name: name
-				}
+				})
 			}
 		}
 	}
@@ -294,9 +294,9 @@ fn (mut p Parser) add_recursive_query_name(name Identifier) !&RecursiveQuery {
 	}
 
 	// A CREATE RECURSIVE VIEW is not in scope yet.
-	query := &RecursiveQuery{
+	query := p.box(RecursiveQuery{
 		name: name
-	}
+	})
 	p.with_scopes[p.with_scopes.len - 1] << WithListElement{
 		name:            name
 		recursive_query: query
@@ -551,16 +551,18 @@ fn (e SetOperation) pstr(params map[string]Value) string {
 	return '${left} ${op} ${right}'
 }
 
-fn new_set_operation(left SimpleTable, op string, all bool, right SimpleTable) SimpleTable {
+// new_set_operation is a set operation of two sides. The statement owns the
+// queries of the sides (see Parser.box).
+fn (mut p Parser) new_set_operation(left SimpleTable, op string, all bool, right SimpleTable) SimpleTable {
 	return SimpleTable(SetOperation{
-		left:  &QueryExpression{
+		left:  p.box(QueryExpression{
 			body: left
-		}
+		})
 		op:    op
 		all:   all
-		right: &QueryExpression{
+		right: p.box(QueryExpression{
 			body: right
-		}
+		})
 	})
 }
 
@@ -578,14 +580,12 @@ fn (e ParenthesizedQueryExpression) pstr(params map[string]Value) string {
 // new_parenthesized_query_expression returns the body of a parenthesized
 // <query expression>, unless it needs to be evaluated before an outer ORDER BY,
 // OFFSET or FETCH FIRST.
-fn new_parenthesized_query_expression(expr QueryExpression) SimpleTable {
+fn (mut p Parser) new_parenthesized_query_expression(expr QueryExpression) SimpleTable {
 	if expr.order.len == 0 && expr.offset == none && expr.fetch == none {
 		return expr.body
 	}
 
-	return SimpleTable(ParenthesizedQueryExpression{&QueryExpression{
-		...expr
-	}})
+	return SimpleTable(ParenthesizedQueryExpression{p.box(expr)})
 }
 
 // writes must be true if the query changes the database (see
@@ -1812,7 +1812,7 @@ fn (mut p Parser) any_query_expression() !(QueryExpression, bool) {
 	if parenthesized {
 		p.flag_query_expression(query, .query_primary)
 		return p.with_query_expression(list, QueryExpression{
-			body: new_parenthesized_query_expression(query)
+			body: p.new_parenthesized_query_expression(query)
 		}), false
 	}
 
@@ -1829,7 +1829,7 @@ fn (mut p Parser) parenthesized_query_expression() !QueryExpression {
 	if parenthesized {
 		p.flag_query_expression(query, .query_primary)
 		return QueryExpression{
-			body: new_parenthesized_query_expression(query)
+			body: p.new_parenthesized_query_expression(query)
 		}
 	}
 
@@ -1848,7 +1848,7 @@ fn (mut p Parser) query_expression_without_with() !(QueryExpression, bool) {
 			return query, true
 		}
 		p.flag_query_expression(query, .query_primary)
-		first = new_parenthesized_query_expression(query)
+		first = p.new_parenthesized_query_expression(query)
 	}
 	body := p.query_expression_body(first)!
 
@@ -1957,7 +1957,7 @@ fn (mut p Parser) query_expression_body(first ?SimpleTable) !SimpleTable {
 			}
 			all = !distinct
 		}
-		left = new_set_operation(left, op, all, p.query_term(none)!)
+		left = p.new_set_operation(left, op, all, p.query_term(none)!)
 	}
 
 	return left
@@ -1983,7 +1983,7 @@ fn (mut p Parser) query_term(first ?SimpleTable) !SimpleTable {
 			}
 			all = !distinct
 		}
-		left = new_set_operation(left, 'INTERSECT', all, p.query_primary()!)
+		left = p.new_set_operation(left, 'INTERSECT', all, p.query_primary()!)
 	}
 
 	return left
@@ -2008,7 +2008,7 @@ fn (mut p Parser) query_primary() !SimpleTable {
 	if p.peek() == token_operator_left_paren {
 		query := p.parenthesized_query_expression()!
 		p.flag_query_expression(query, .query_primary)
-		return new_parenthesized_query_expression(query)
+		return p.new_parenthesized_query_expression(query)
 	}
 
 	return p.simple_table()!
@@ -2047,7 +2047,7 @@ fn (mut p Parser) explicit_table() !QuerySpecification {
 
 	return QuerySpecification{
 		exprs:            SelectList(AsteriskExpr(true))
-		table_expression: &table_expression
+		table_expression: p.box(table_expression)
 	}
 }
 

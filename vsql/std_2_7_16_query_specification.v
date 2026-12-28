@@ -43,14 +43,14 @@ struct QuerySpecification {
 	without_from bool
 }
 
-fn new_query_specification_without_from(exprs []SelectSublist, distinct bool) QuerySpecification {
+fn (mut p Parser) new_query_specification_without_from(exprs []SelectSublist, distinct bool) QuerySpecification {
 	return QuerySpecification{
 		exprs:            SelectList(exprs)
-		table_expression: &TableExpression{
+		table_expression: p.box(TableExpression{
 			from_clause: TablePrimary{
 				body: Identifier{}
 			}
-		}
+		})
 		distinct:         distinct
 		without_from:     true
 	}
@@ -433,7 +433,7 @@ fn (mut p Parser) query_specification() !QuerySpecification {
 		if item is QualifiedAsteriskExpr && item.is_bare() {
 			return QuerySpecification{
 				exprs:            SelectList(AsteriskExpr(true))
-				table_expression: new_ref(p.table_expression()!)
+				table_expression: p.box_result(p.table_expression()!)
 				distinct:         distinct
 			}
 		}
@@ -444,7 +444,7 @@ fn (mut p Parser) query_specification() !QuerySpecification {
 			p.flag(vsql_asterisk_with_other_items)
 			return QuerySpecification{
 				exprs:            SelectList(exprs)
-				table_expression: new_ref(p.table_expression()!)
+				table_expression: p.box_result(p.table_expression()!)
 				distinct:         distinct
 			}
 		}
@@ -452,12 +452,12 @@ fn (mut p Parser) query_specification() !QuerySpecification {
 
 	if p.peek() != token_from {
 		p.flag(vsql_select_without_from)
-		return new_query_specification_without_from(exprs, distinct)
+		return p.new_query_specification_without_from(exprs, distinct)
 	}
 
 	return QuerySpecification{
 		exprs:            SelectList(exprs)
-		table_expression: new_ref(p.table_expression()!)
+		table_expression: p.box_result(p.table_expression()!)
 		distinct:         distinct
 	}
 }

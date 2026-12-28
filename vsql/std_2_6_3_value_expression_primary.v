@@ -38,10 +38,6 @@ struct ParenthesizedValueExpression {
 	e &ValueExpression
 }
 
-fn new_parenthesized_value_expression(e ValueExpression) ParenthesizedValueExpression {
-	return ParenthesizedValueExpression{&e}
-}
-
 fn (e ParenthesizedValueExpression) pstr(params map[string]Value) string {
 	return '(${e.e.pstr(params)})'
 }
@@ -60,6 +56,21 @@ fn new_ref[T](v T) &T {
 		*ptr = v
 	}
 	return ptr
+}
+
+// box puts v on the heap, for a node of the statement that the parser reads.
+// The statement owns the node, and each other node only borrows it. Thus, the
+// parser uses box for all of its nodes, and not new_ref or a reference to a
+// local. The note about sum types in new_ref also applies to box.
+fn (mut p Parser) box[T](v T) &T {
+	return new_ref(v)
+}
+
+// box_result is box for a call result. The node takes the memory of the result,
+// because nothing else has it. box is for a value that other code can also
+// have.
+fn (mut p Parser) box_result[T](v T) &T {
+	return new_ref(v)
 }
 
 // The biggest types are references, so that this type (and each expression
@@ -172,7 +183,7 @@ fn (mut p Parser) parenthesized(allow_specification bool) !ParenItem {
 		mark := p.mark()
 		if subquery := p.table_subquery() {
 			return ParenItem{
-				primary: ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_subquery(subquery.body as QueryExpression)))
+				primary: ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(p.new_subquery(subquery.body as QueryExpression)))
 			}
 		} else {
 			if err !is ParseUnhandled {
@@ -196,7 +207,7 @@ fn (mut p Parser) parenthesized(allow_specification bool) !ParenItem {
 		e := p.common_or_boolean_value_expression()!
 		if p.accept(token_operator_right_paren) {
 			return ParenItem{
-				primary: ValueExpressionPrimary(new_parenthesized_value_expression(e))
+				primary: ValueExpressionPrimary(ParenthesizedValueExpression{p.box[ValueExpression](e)})
 			}
 		}
 		if e is BooleanValueExpression && is_boolean_operation(e) {
@@ -240,8 +251,8 @@ fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimar
 			continue
 		}
 		if p.peek() == token_collate {
-			primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_ref(CollateExpression{
-				expr:      new_ref(primary)
+			primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(p.box(CollateExpression{
+				expr:      p.box(primary)
 				collation: p.collate_clause(true)!
 			})))
 			continue
@@ -250,7 +261,7 @@ fn (mut p Parser) cast_suffixes(e ValueExpressionPrimary) !ValueExpressionPrimar
 			break
 		}
 		p.flag(vsql_double_colon_cast)
-		operand := new_ref[CastOperand](CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary(primary)))))
+		operand := p.box[CastOperand](CastOperand(ValueExpression(CommonValueExpression(DatetimePrimary(primary)))))
 		target, domain := p.cast_target(false)!
 		primary = ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(new_cast_to_domain(operand, target, domain)))
 	}
@@ -274,7 +285,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 		token_regr_syy, token_regr_sxy, token_listagg, token_rank, token_dense_rank,
 		token_percent_rank, token_cume_dist, token_percentile_cont, token_percentile_disc,
 		token_json_arrayagg, token_json_objectagg {
-			return NonparenthesizedValueExpressionPrimary(new_ref[AggregateFunction](p.aggregate_function()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result[AggregateFunction](p.aggregate_function()!))
 		}
 		token_case, token_nullif, token_coalesce {
 			return NonparenthesizedValueExpressionPrimary(p.case_expression()!)
@@ -289,35 +300,35 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			return NonparenthesizedValueExpressionPrimary(p.cast_specification()!)
 		}
 		token_collation {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.current_collation_specification()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.current_collation_specification()!))
 		}
 		token_json {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_parse()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.json_parse()!))
 		}
 		token_json_array {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_array_constructor()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.json_array_constructor()!))
 		}
 		token_json_object {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_object_constructor()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.json_object_constructor()!))
 		}
 		token_json_query {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_query()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.json_query()!))
 		}
 		token_json_scalar {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_scalar()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.json_scalar()!))
 		}
 		token_json_serialize {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_serialize()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.json_serialize()!))
 		}
 		token_json_value {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.json_value_function()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.json_value_function()!))
 		}
 		token_greatest, token_least {
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.greatest_or_least_function()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.greatest_or_least_function()!))
 		}
 		token_next {
 			if p.peek_at(1) == token_value {
-				return NonparenthesizedValueExpressionPrimary(new_ref(p.next_value_expression()!))
+				return NonparenthesizedValueExpressionPrimary(p.box_result(p.next_value_expression()!))
 			}
 			return p.column_reference_or_routine_invocation()!
 		}
@@ -325,13 +336,13 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			// LEFT and RIGHT (V404-16 and V404-17) are functions and also
 			// joins (see routine_name). Without a "(", they are a syntax
 			// error.
-			return NonparenthesizedValueExpressionPrimary(new_ref(p.routine_invocation()!))
+			return NonparenthesizedValueExpressionPrimary(p.box_result(p.routine_invocation()!))
 		}
 		token_diagnostics {
 			// "DIAGNOSTICS (" is always the DIAGNOSTICS function, rather than a
 			// routine named DIAGNOSTICS, which is a <non-reserved word>.
 			if p.peek_at(1) == token_operator_left_paren {
-				return NonparenthesizedValueExpressionPrimary(new_ref(p.diagnostics_function()!))
+				return NonparenthesizedValueExpressionPrimary(p.box_result(p.diagnostics_function()!))
 			}
 			return p.column_reference_or_routine_invocation()!
 		}
@@ -340,7 +351,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			p.pos++
 			p.expect(token_operator_double_colon)!
 			p.flag(vsql_double_colon_cast)
-			operand := new_ref[CastOperand](CastOperand(NullSpecification{}))
+			operand := p.box[CastOperand](CastOperand(NullSpecification{}))
 			target, domain := p.cast_target(false)!
 			return NonparenthesizedValueExpressionPrimary(new_cast_to_domain(operand, target, domain))
 		}
@@ -366,13 +377,13 @@ fn (mut p Parser) column_reference_or_routine_invocation() !NonparenthesizedValu
 		if p.at_json_column_accessor(i) {
 			return p.json_column_accessor(i)!
 		}
-		return NonparenthesizedValueExpressionPrimary(new_ref(p.column_reference()!))
+		return NonparenthesizedValueExpressionPrimary(p.box_result(p.column_reference()!))
 	}
 
 	routine := p.routine_invocation()!
 	if p.peek() == token_filter || p.peek() == token_within {
-		return NonparenthesizedValueExpressionPrimary(new_ref[AggregateFunction](p.routine_aggregate_function(routine)!))
+		return NonparenthesizedValueExpressionPrimary(p.box_result[AggregateFunction](p.routine_aggregate_function(routine)!))
 	}
 
-	return NonparenthesizedValueExpressionPrimary(new_ref(routine))
+	return NonparenthesizedValueExpressionPrimary(p.box(routine))
 }

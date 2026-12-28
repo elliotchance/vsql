@@ -306,18 +306,18 @@ fn (mut p Parser) time_zone(e DatetimePrimary) !DatetimePrimary {
 	p.expect(token_at)!
 	p.flag('F411')
 	if p.accept(token_local) {
-		return DatetimePrimary(new_ref(TimeZoneExpression{e, TimeZoneSpecifier{}}))
+		return DatetimePrimary(p.box(TimeZoneExpression{e, TimeZoneSpecifier{}}))
 	}
 	p.expect(token_time)!
 	p.expect(token_zone)!
 	primary := p.value_expression_primary()!
 	zone := if p.peek() in [token_year, token_month, token_day, token_hour, token_minute, token_second] {
-		new_ref[NumericPrimary](p.interval_qualified_primary(primary)!)
+		p.box_result[NumericPrimary](p.interval_qualified_primary(primary)!)
 	} else {
-		new_ref[NumericPrimary](NumericPrimary(primary))
+		p.box[NumericPrimary](NumericPrimary(primary))
 	}
 
-	return DatetimePrimary(new_ref(TimeZoneExpression{e, TimeZoneSpecifier{
+	return DatetimePrimary(p.box(TimeZoneExpression{e, TimeZoneSpecifier{
 		zone: zone
 	}}))
 }

@@ -79,7 +79,7 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 			if passing.any(it.name == name) {
 				return sqlstate_42601('${requote_identifier(name)} is in PASSING more than once')
 			}
-			passing << JsonArgument{new_ref[ValueExpression](value), arg_format, name}
+			passing << JsonArgument{p.box[ValueExpression](value), arg_format, name}
 			if !p.accept(token_operator_comma) {
 				break
 			}
@@ -91,7 +91,7 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 		p.flag(feature)
 	}
 
-	return JsonApiCommonSyntax{new_ref[ValueExpression](context), format, path, passing, path_name}
+	return JsonApiCommonSyntax{p.box[ValueExpression](context), format, path, passing, path_name}
 }
 
 // CompiledJsonApiCommonSyntax is the compiled context item and <JSON

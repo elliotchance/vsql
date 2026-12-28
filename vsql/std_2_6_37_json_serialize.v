@@ -112,5 +112,5 @@ fn (mut p Parser) json_serialize() !JsonSerialize {
 	}
 	p.expect(token_operator_right_paren)!
 
-	return JsonSerialize{new_ref[ValueExpression](e), returning}
+	return JsonSerialize{p.box[ValueExpression](e), returning}
 }

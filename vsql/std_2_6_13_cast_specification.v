@@ -586,9 +586,9 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 	p.expect(token_operator_left_paren)!
 	operand := if p.peek() == token_null && p.peek_at(1) != token_operator_double_colon {
 		p.pos++
-		new_ref[CastOperand](CastOperand(NullSpecification{}))
+		p.box[CastOperand](CastOperand(NullSpecification{}))
 	} else {
-		new_ref[CastOperand](CastOperand(p.value_expression()!))
+		p.box[CastOperand](CastOperand(p.value_expression()!))
 	}
 	p.expect(token_as)!
 	// A <data type> of a CAST cannot have a <collate clause> in the standard,

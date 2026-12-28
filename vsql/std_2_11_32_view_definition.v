@@ -548,7 +548,7 @@ fn (mut p Parser) recursive_view_definition(head RecursiveViewHead, query QueryE
 	with_query := p.with_query_expression([element], QueryExpression{
 		body: SimpleTable(QuerySpecification{
 			exprs:            SelectList(AsteriskExpr(true))
-			table_expression: &table_expression
+			table_expression: p.box(table_expression)
 		})
 	})
 

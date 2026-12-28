@@ -45,7 +45,7 @@ fn compile_format(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	varchar := Type{ typ: .is_varchar, size: max_character_length }
 	mut args := []BoundExpr{}
 	for arg in e.args {
-		args << c.with_type(arg.compile(mut c)!, varchar)
+		args << c.compile_typed(arg, varchar)!
 	}
 	if !args[0].typ.typ.is_string() {
 		return sqlstate_42883('function does not exist: FORMAT(${args.map(it.typ.str()).join(', ')})')

@@ -43,12 +43,14 @@ fn (e NumericValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {
 		}
 
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xi
-		compiled_n, compiled_term = c.with_pair_types(compiled_n, compiled_term, same_type)
+		c.set_pair_types(mut compiled_n, mut compiled_term, same_type)
 
-		return c.compile_operator('ARITHMETIC ${e.op}', e.op, [compiled_n, compiled_term], [
+		mut compiled := c.compile_operator('ARITHMETIC ${e.op}', e.op, [compiled_n, compiled_term], [
 			compiled_n.typ,
 			compiled_term.typ,
-		], compiled_n.typ)!.with_resolved_binary()
+		], compiled_n.typ)!
+		compiled.resolve_binary()
+		return compiled
 	}
 
 	return compiled_term
@@ -88,8 +90,7 @@ fn (e Term) compile_unfolded(mut c Compiler) !BoundExpr {
 		}
 
 		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.x
-		compiled_term, compiled_factor = c.with_pair_types(compiled_term, compiled_factor,
-			same_type)
+		c.set_pair_types(mut compiled_term, mut compiled_factor, same_type)
 
 		return c.compile_operator('ARITHMETIC ${e.op}', e.op, [compiled_term, compiled_factor], [
 			compiled_term.typ,
@@ -248,20 +249,17 @@ fn arithmetic_supertype(t1 Type, t2 Type) !Type {
 	return most_specific_type(t1, t2)
 }
 
-// with_resolved_binary returns e (a + or - of two numbers) with a different
-// eval. That eval finds the function of the operator only when the types of
-// the values change (see ResolvedBinary). A folded expression, and an operator
-// that does not exist, are returned as they are.
-fn (e BoundExpr) with_resolved_binary() BoundExpr {
+// resolve_binary gives e (a + or - of two numbers) a different eval, in place.
+// That eval finds the function of the operator only when the types of the
+// values change (see ResolvedBinary). A folded expression, and an operator
+// that does not exist, stay as they are.
+fn (mut e BoundExpr) resolve_binary() {
 	if e.op == fold_op || e.data !is Operator {
-		return e
+		return
 	}
 
-	return BoundExpr{
-		...e
-		eval_fn: eval_resolved_operator
-		data:    ResolvedOperator{e.data as Operator, &ResolvedBinary{}}
-	}
+	e.eval_fn = eval_resolved_operator
+	e.data = ResolvedOperator{e.data as Operator, &ResolvedBinary{}}
 }
 
 // ResolvedOperator is the BoundData of a + or - of two numbers. It is the entry

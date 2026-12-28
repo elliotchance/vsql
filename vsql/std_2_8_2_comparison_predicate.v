@@ -227,7 +227,7 @@ fn (e ComparisonPredicate) compile_comparison(mut c Compiler, retrospective bool
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxi
-	compiled_left, compiled_right = c.with_pair_types(compiled_left, compiled_right, same_type)
+	c.set_pair_types(mut compiled_left, mut compiled_right, same_type)
 	e.op.check_ordering_operands(mut c.conn, [compiled_left.typ, compiled_right.typ])!
 	c.check_comparison(compiled_left.typ, compiled_right.typ, compiled_left.null_parameter
 		|| compiled_right.null_parameter, e.op in [.equal, .not_equal])!

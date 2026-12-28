@@ -56,8 +56,7 @@ fn (e TimeZoneExpression) pstr(params map[string]Value) string {
 
 // ISO/IEC 9075-2:2023, 6.42, <datetime value expression>, Syntax Rules, 1, 3, 4.a and 6
 fn (e TimeZoneExpression) compile(mut c Compiler) !BoundExpr {
-	mut compiled := e.expr.compile(mut c)!
-	compiled = c.with_type(compiled, new_type('TIMESTAMP WITH TIME ZONE', 6, 0))
+	compiled := c.compile_typed(e.expr, new_type('TIMESTAMP WITH TIME ZONE', 6, 0))!
 	typ := match compiled.typ.typ {
 		.is_time_with_time_zone, .is_time_without_time_zone {
 			new_type('TIME WITH TIME ZONE', compiled.typ.size, 0)
@@ -74,7 +73,7 @@ fn (e TimeZoneExpression) compile(mut c Compiler) !BoundExpr {
 	// The time zone is an INTERVAL HOUR TO MINUTE (Syntax Rule 6).
 	mut compiled_zone := ?BoundExpr(none)
 	if zone := e.specifier.zone {
-		z := c.with_type(zone.compile(mut c)!, hour_to_minute_type)
+		z := c.compile_typed(zone, hour_to_minute_type)!
 		if !z.null_parameter && (z.typ.typ != .is_interval_day_time
 			|| z.typ.interval_qualifier().start != .hour
 			|| z.typ.interval_qualifier().end != .minute) {

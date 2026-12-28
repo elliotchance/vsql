@@ -66,8 +66,7 @@ fn (e CharacterLikePredicate) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	has_escape := e.escape != none
-	compiled_l, compiled_right, compiled_escape = c.with_pattern_types(compiled_l, compiled_right,
-		compiled_escape, has_escape)
+	c.set_pattern_types(mut compiled_l, mut compiled_right, mut compiled_escape, has_escape)
 	if compiled_l.typ.typ.is_binary_string() && !e.insensitive {
 		return e.compile_octet_like(mut c, compiled_l, compiled_right, compiled_escape,
 			has_escape)

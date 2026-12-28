@@ -104,7 +104,7 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xv
-	compiled_expr := c.with_type(e.expr.compile(mut c)!, e.target)
+	compiled_expr := c.compile_typed(e.expr, e.target)!
 
 	// A Syntax Rule tells if a CAST between the types is possible. Thus vsql
 	// checks it here, not when it casts a value, also if all of the values are

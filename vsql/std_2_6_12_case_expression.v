@@ -60,8 +60,9 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 	match e {
 		CaseExpressionNullIf {
 			// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
-			compiled_a, compiled_b := c.with_pair_types(e.a.compile(mut c)!, e.b.compile(mut c)!,
-				same_type)
+			mut compiled_a := e.a.compile(mut c)!
+			mut compiled_b := e.b.compile(mut c)!
+			c.set_pair_types(mut compiled_a, mut compiled_b, same_type)
 
 			// NULLIF(V1, V2) is CASE WHEN V1 = V2 THEN NULL ELSE V1 END, so the
 			// values only need to be comparable, such as an INTEGER and a SMALLINT.
@@ -205,7 +206,7 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 		CaseExpressionSearched {
 			mut compiled_conditions := []BoundExpr{}
 			for when in e.whens {
-				compiled_condition := c.with_boolean_type(when.condition.compile(mut c)!)
+				compiled_condition := c.compile_boolean(when.condition)!
 				if compiled_condition.typ.typ != .is_boolean {
 					return sqlstate_42804('in CASE WHEN', 'BOOLEAN', compiled_condition.typ.str())
 				}

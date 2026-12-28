@@ -581,6 +581,7 @@ struct NoData {}
 // (such as the two sides of "a + b"), and eval_fn calculates the value from
 // them.
 struct BoundExpr {
+mut:
 	// eval_fn calculates the value (see EvalFn). It is nil only for an
 	// expression that vsql compiles to find its type, and never evaluates.
 	eval_fn EvalFn = unsafe { nil }
@@ -757,13 +758,6 @@ fn (e BoundExpr) key_in(lets []voidptr) ?string {
 	}
 
 	return '${e.op} ${e.typ}(${args.join(', ')})'
-}
-
-fn (c BoundExpr) with_agg(contains_agg bool) BoundExpr {
-	return BoundExpr{
-		...c
-		contains_agg: contains_agg
-	}
 }
 
 const fold_op = 'FOLD'

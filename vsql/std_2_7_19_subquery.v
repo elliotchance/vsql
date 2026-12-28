@@ -107,6 +107,37 @@ fn (mut conn Connection) keep_scopes(depth int) []SubqueryScope {
 	return previous
 }
 
+// A TrialState has what a trial changes in the connection (see begin_trial).
+struct TrialState {
+	subquery_scopes []SubqueryScope
+	subquery_tables []string
+	warnings        []IError
+	warning_count   u64
+}
+
+// begin_trial starts a trial. In a trial, vsql compiles an expression only to
+// learn about it, and this must not change the connection. A trial hides all of
+// the scopes, so a column of a different query is an unknown column. Call
+// end_trial with the result at the end of the trial.
+fn (mut conn Connection) begin_trial() TrialState {
+	state := TrialState{
+		subquery_scopes: conn.subquery_scopes
+		subquery_tables: conn.subquery_tables.clone()
+		warnings:        conn.warnings.clone()
+		warning_count:   conn.warning_count
+	}
+	conn.subquery_scopes = []
+	return state
+}
+
+// end_trial puts back what the trial changed.
+fn (mut conn Connection) end_trial(state TrialState) {
+	conn.subquery_scopes = state.subquery_scopes
+	conn.subquery_tables = state.subquery_tables.clone()
+	conn.warnings = state.warnings
+	conn.warning_count = state.warning_count
+}
+
 // outer_scope is the index of the innermost scope that has the column e, when e
 // is not a column of the Compiler (see Identifier.compile_column).
 fn (c &Compiler) outer_scope(e Identifier) ?int {

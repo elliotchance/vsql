@@ -2258,18 +2258,26 @@ fn (mut o Plan) execute_rows(_ []Row) ![]Row {
 	// clock only one time (see StepStats).
 	mut start := time.sys_mono_now()
 	for i in next .. o.operations.len {
-		mut conn := o.operations[i].connection()
-		previous := conn.enter_step(o.operations[i].step_stats())
-		rows = o.operations[i].execute(rows) or {
-			conn.leave_step(previous)
+		rows = o.execute_step(i, rows) or {
 			o.operations[i].step_stats().add(0, start)
 			return err
 		}
-		conn.leave_step(previous)
 		start = o.operations[i].step_stats().add(rows.len, start)
 	}
 
 	return rows
+}
+
+// execute_step runs the operation at i with the rows of the operation before
+// it. The caller adds the rows and the time to the stats of the step.
+fn (mut o Plan) execute_step(i int, rows []Row) ![]Row {
+	mut conn := o.operations[i].connection()
+	previous := conn.enter_step(o.operations[i].step_stats())
+	defer {
+		conn.leave_step(previous)
+	}
+
+	return o.operations[i].execute(rows)!
 }
 
 // set_row_limit sets row_limit (0 for all of the rows). A plan that only
@@ -2880,13 +2888,10 @@ fn (mut o Plan) execute_key(mut key KeyOperation, end int, max_rows int) ![]Row 
 			if batches == 1 {
 				o.operations[i].step_stats().loops++
 			}
-			previous_step := key.conn.enter_step(o.operations[i].step_stats())
-			batch = o.operations[i].execute(batch) or {
-				key.conn.leave_step(previous_step)
+			batch = o.execute_step(i, batch) or {
 				o.operations[i].step_stats().add_batch(0, start)
 				return err
 			}
-			key.conn.leave_step(previous_step)
 			start = o.operations[i].step_stats().add_batch(batch.len, start)
 		}
 		rows << batch
@@ -2976,13 +2981,10 @@ fn (mut o Plan) execute_scan(mut table TableOperation, end int, max_rows int) ![
 			if batches == 1 {
 				o.operations[i].step_stats().loops++
 			}
-			previous_step := table.conn.enter_step(o.operations[i].step_stats())
-			batch = o.operations[i].execute(batch) or {
-				table.conn.leave_step(previous_step)
+			batch = o.execute_step(i, batch) or {
 				o.operations[i].step_stats().add_batch(0, start)
 				return err
 			}
-			table.conn.leave_step(previous_step)
 			start = o.operations[i].step_stats().add_batch(batch.len, start)
 		}
 		rows << batch

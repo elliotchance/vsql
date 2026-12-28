@@ -702,7 +702,7 @@ fn (mut conn Connection) locator_value(locator Value, typ Type) !Value {
 
 // external_function returns the definition of a function, if create_function
 // registered it.
-fn (conn &Connection) external_function(f Func) ?ExternalFunction {
+fn (conn &Connection) external_function(f &Func) ?ExternalFunction {
 	for e in conn.external_functions {
 		if e.name == f.name && same_function_arg_types(e.parameter_types, f.arg_types) {
 			return e

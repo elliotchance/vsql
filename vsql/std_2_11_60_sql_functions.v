@@ -115,8 +115,8 @@ fn (f SqlFunction) specific_name() string {
 
 // func is the function that a call finds (see find_function_in). vsql does not
 // call its func, because it evaluates the body (see eval_routine).
-fn (f SqlFunction) func() Func {
-	return Func{
+fn (f SqlFunction) func() &Func {
+	return &Func{
 		name:                 f.name.entity_name
 		arg_types:            f.parameters.map(it.typ)
 		func:                 fn (_ FunctionContext, _ []Value) !Value {
@@ -390,7 +390,7 @@ fn (mut conn Connection) find_sql_function_call(schema_name string, func_name st
 // Compiler.argument_types). A schema cannot have two SQL functions with the same
 // name. Thus, there is one function at most. The VSQL schema and the
 // INFORMATION_SCHEMA have no SQL functions.
-fn (mut conn Connection) sql_function_candidates(schema_name string, func_name string, arguments int) ![]Func {
+fn (mut conn Connection) sql_function_candidates(schema_name string, func_name string, arguments int) ![]&Func {
 	name := conn.resolve_function_identifier(Identifier{
 		schema_name: schema_name
 		entity_name: func_name
@@ -406,7 +406,7 @@ fn (mut conn Connection) sql_function_candidates(schema_name string, func_name s
 // compile_sql_function_call compiles a call of an SQL function. The arguments
 // are already compiled. vsql compiles the body of the function for each call,
 // so the body uses the functions and types that exist now.
-fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Func, function SqlFunction, args []BoundExpr, arg_types []Type) !BoundExpr {
+fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func &Func, function SqlFunction, args []BoundExpr, arg_types []Type) !BoundExpr {
 	if e.distinct || e.filter != none {
 		return sqlstate_42601('${e.function_name} is not an aggregate function')
 	}
@@ -447,9 +447,7 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 	// custom_function_folds).
 	return BoundExpr{
 		...bound_expr(op, function.return_type, args, RoutineData{
-			func:          &Func{
-				...found_func
-			}
+			func:          found_func
 			func_name:     e.function_name
 			arg_types:     arg_types
 			is_external:   true

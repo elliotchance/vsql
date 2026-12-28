@@ -383,7 +383,7 @@ fn (mut f Storage) remove_expired(page_numbers []int, check_schema bool) !bool {
 	// vsql removes or merges pages only after it reads all of the pages,
 	// because a remove or a merge changes their parents and other pages.
 	for page_number, key in shrunk {
-		path, _ := f.btree.search_page(key)!
+		path := f.btree.search_path(key)!
 		if path.last() == page_number {
 			f.btree.store_leaf(path, f.btree.pager.read_page(page_number)!)!
 		}
@@ -427,7 +427,7 @@ fn (mut f Storage) remove_retained_versions(active &TransactionIDs) ! {
 // delete_object removes the object with key that the transaction tid created,
 // and its blob objects. If the object does not exist, it does nothing.
 fn (mut f Storage) delete_object(key []u8, tid u64) ! {
-	path, _ := f.btree.search_page(key)!
+	path := f.btree.search_path(key)!
 	page_number := path.last()
 	mut page := f.btree.pager.fetch_page(page_number)!
 	obj := page.get(key, tid)

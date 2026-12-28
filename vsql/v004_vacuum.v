@@ -991,7 +991,7 @@ fn (mut p Btree) move_page(from int, to int) ! {
 	if page.used == page_header_size {
 		parent_number = p.parent_of(from)!
 	} else {
-		path, _ := p.search_page(page.object_key(0))!
+		path := p.search_path(page.object_key(0))!
 		parent_number = path[path.index(from) - 1]
 	}
 	p.repoint(parent_number, {

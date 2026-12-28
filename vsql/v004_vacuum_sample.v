@@ -114,7 +114,7 @@ fn sample_table(mut btree Btree, active TransactionIDs, table Table, percent f64
 		}
 	}
 
-	path, _ := btree.search_page(start.bytes())!
+	path := btree.search_path(start.bytes())!
 	mut statistics := collector.statistics(f64(leaves.len) / f64(positions.len))
 	statistics.layout = TableLayout{
 		pages: i64(leaves.len)

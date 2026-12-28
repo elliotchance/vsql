@@ -58,180 +58,192 @@ fn (e CaseExpression) compile(mut c Compiler) !BoundExpr {
 	}
 
 	match e {
-		CaseExpressionNullIf {
-			// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
-			mut compiled_a := e.a.compile(mut c)!
-			mut compiled_b := e.b.compile(mut c)!
-			c.set_pair_types(mut compiled_a, mut compiled_b, same_type)
+		CaseExpressionNullIf { return e.compile(mut c)! }
+		CaseExpressionCoalesce { return e.compile(mut c)! }
+		CaseExpressionSimple { return e.compile(mut c)! }
+		CaseExpressionSearched { return e.compile(mut c)! }
+	}
+}
 
-			// NULLIF(V1, V2) is CASE WHEN V1 = V2 THEN NULL ELSE V1 END, so the
-			// values only need to be comparable, such as an INTEGER and a SMALLINT.
-			//
-			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 1.c
-			if !comparable_types(compiled_a.typ.typ, compiled_b.typ.typ) {
-				return sqlstate_42804('in NULLIF', compiled_a.typ.str(), compiled_b.typ.str())
-			}
+// compile compiles a NULLIF (see CaseExpression.compile).
+fn (e CaseExpressionNullIf) compile(mut c Compiler) !BoundExpr {
+	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
+	mut compiled_a := e.a.compile(mut c)!
+	mut compiled_b := e.b.compile(mut c)!
+	c.set_pair_types(mut compiled_a, mut compiled_b, same_type)
 
-			// ISO/IEC 9075-2:2023, 9.11, Equality operations, Conformance Rules, 2 and 4
-			c.flag_equality_operands(compiled_a.typ, compiled_b.typ)
-			c.check_time_zone_comparison(compiled_a.typ, compiled_b.typ)!
+	// NULLIF(V1, V2) is CASE WHEN V1 = V2 THEN NULL ELSE V1 END, so the
+	// values only need to be comparable, such as an INTEGER and a SMALLINT.
+	//
+	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 1.c
+	if !comparable_types(compiled_a.typ.typ, compiled_b.typ.typ) {
+		return sqlstate_42804('in NULLIF', compiled_a.typ.str(), compiled_b.typ.str())
+	}
 
-			// vsql evaluates V1 one time (see Let). The result is V1, not V1
-			// converted to a type.
-			v1 := new_let(compiled_a)
-			return wrap_lets([v1], bound_expr('CASE WHEN 1', compiled_a.typ, [
-				compare_fields(.equal, [v1.ref], [compiled_b]),
-				bound_expr('CASE NULL', compiled_a.typ, [], NoData{}, eval_case_null),
-				v1.ref,
-			], NoData{}, eval_case_searched))
+	// ISO/IEC 9075-2:2023, 9.11, Equality operations, Conformance Rules, 2 and 4
+	c.flag_equality_operands(compiled_a.typ, compiled_b.typ)
+	c.check_time_zone_comparison(compiled_a.typ, compiled_b.typ)!
+
+	// vsql evaluates V1 one time (see Let). The result is V1, not V1
+	// converted to a type.
+	v1 := new_let(compiled_a)
+	return wrap_lets([v1], bound_expr('CASE WHEN 1', compiled_a.typ, [
+		compare_fields(.equal, [v1.ref], [compiled_b]),
+		bound_expr('CASE NULL', compiled_a.typ, [], NoData{}, eval_case_null),
+		v1.ref,
+	], NoData{}, eval_case_searched))
+}
+
+// compile compiles a COALESCE (see CaseExpression.compile).
+fn (e CaseExpressionCoalesce) compile(mut c Compiler) !BoundExpr {
+	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
+	mut compiled_exprs := compile_all(e.exprs, mut c)!
+	c.set_types(mut compiled_exprs, same_type)
+
+	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 5: the
+	// result has the combined type of all the arguments (9.5). An ERROR
+	// (V414-01) has the type of the others.
+	mut first := 0
+	for first < compiled_exprs.len - 1 && compiled_exprs[first].is_error {
+		first++
+	}
+	first_typ := compiled_exprs[first].typ
+	mut typ := Type{
+		typ:       first_typ.typ
+		size:      first_typ.size
+		scale:     first_typ.scale
+		collation: first_typ.collation
+		distinct:  first_typ.distinct
+	}
+	for i, compiled_expr in compiled_exprs {
+		if compiled_expr.is_error || i == first {
+			continue
 		}
-		CaseExpressionCoalesce {
-			// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xvi
-			mut compiled_exprs := compile_all(e.exprs, mut c)!
-			c.set_types(mut compiled_exprs, same_type)
-
-			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 5: the
-			// result has the combined type of all the arguments (9.5). An ERROR
-			// (V414-01) has the type of the others.
-			mut first := 0
-			for first < compiled_exprs.len - 1 && compiled_exprs[first].is_error {
-				first++
-			}
-			first_typ := compiled_exprs[first].typ
-			mut typ := Type{
-				typ:       first_typ.typ
-				size:      first_typ.size
-				scale:     first_typ.scale
-				collation: first_typ.collation
-				distinct:  first_typ.distinct
-			}
-			for i, compiled_expr in compiled_exprs {
-				if compiled_expr.is_error || i == first {
-					continue
-				}
-				typ = combine_types(typ, compiled_expr.typ) or {
-					return sqlstate_42804('in argument ${i + 1} of COALESCE', typ.str(),
-						compiled_expr.typ.str())
-				}
-			}
-
-			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 1.d and 1.e:
-			//
-			//   COALESCE(V1) is V1
-			//   COALESCE(V1, V2, ...) is
-			//     CASE WHEN V1 IS NOT NULL THEN V1 ELSE COALESCE(V2, ...) END
-			//
-			// vsql evaluates each value one time (see Let), and converts it to
-			// the type of the result.
-			mut result := bound_expr('COALESCE RESULT', typ, [compiled_exprs.last()], NoData{},
-				eval_coalesce_result)
-			for i := compiled_exprs.len - 2; i >= 0; i-- {
-				v := new_let(compiled_exprs[i])
-				result = wrap_lets([v], bound_expr('CASE WHEN 1', typ, [
-					bound_expr('IS NOT NULL', new_type('BOOLEAN', 0, 0), [v.ref], NullData{true},
-						eval_null_predicate),
-					bound_expr('COALESCE RESULT', typ, [v.ref], NoData{}, eval_coalesce_result),
-					result,
-				], NoData{}, eval_case_searched))
-			}
-
-			return result
-		}
-		CaseExpressionSimple {
-			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.c
-			e.check_overlaps_when_operands()!
-
-			// vsql compiles (and evaluates) the case operand one time, not one
-			// time for each <when operand> of the equivalent searched CASE
-			// (Syntax Rules, 2.i). The result is the same, because the case
-			// operand must be deterministic and cannot change SQL-data (Syntax
-			// Rules, 2.a and 2.b).
-			//
-			// A dynamic parameter in the case operand or a <when operand> has
-			// the type of the others in the same position (see
-			// CaseWhenOperand.compile_typed). vsql records the types, and
-			// compiles the operand and the WHENs with them.
-			//
-			// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xviii
-			if c.conn.describing {
-				mut rows := [e.operand.compile_fields(mut c)!]
-				for when in e.whens {
-					for when_operand in when.operands {
-						rows << when_operand.compile_typed(mut c)!
-					}
-				}
-				c.set_row_types(mut rows)
-			}
-
-			compiled_operand := e.operand.compile_fields(mut c)!
-
-			// A case operand that is a <row subquery> needs F262, like all
-			// other rows (see flag_simple_case). Then a <when operand> that is
-			// a value also needs F262, because it must be a row of the same
-			// degree.
-			//
-			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Conformance Rules, 1 and 2
-			if c.conn.flagging && compiled_operand.len > 1 {
-				c.conn.flag('F262')
-			}
-
-			// vsql evaluates each field of the case operand one time (see
-			// Let). Each <when operand> reads it as the case operand.
-			lets := compiled_operand.map(new_let(it))
-			c.case_operands << lets.map(it.ref)
-			defer {
-				c.case_operands.pop()
-			}
-
-			// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.i:
-			// "WHEN WO1, WO2 THEN R" is "WHEN CO = WO1 OR CO = WO2 THEN R" of a
-			// searched CASE. Each <when operand> is already its predicate (see
-			// CaseWhenOperand).
-			mut conditions := []BoundExpr{}
-			for when in e.whens {
-				mut condition := when.operands[0].predicate.compile(mut c)!
-				for when_operand in when.operands[1..] {
-					condition = bound_expr('OR', new_type('BOOLEAN', 0, 0), [
-						condition,
-						when_operand.predicate.compile(mut c)!,
-					], NoData{}, eval_or)
-				}
-				conditions << condition
-			}
-
-			compiled_results, _ := compile_case_results(mut c, e.whens.map(it.result),
-				e.else_result)!
-
-			// The args are the conditions, then the results (see
-			// eval_case_searched).
-			mut args := conditions.clone()
-			args << compiled_results
-			return wrap_lets(lets, bound_expr('CASE WHEN ${conditions.len}', compiled_results[0].typ,
-				args, NoData{}, eval_case_searched))
-		}
-		CaseExpressionSearched {
-			mut compiled_conditions := []BoundExpr{}
-			for when in e.whens {
-				compiled_condition := c.compile_boolean(when.condition)!
-				if compiled_condition.typ.typ != .is_boolean {
-					return sqlstate_42804('in CASE WHEN', 'BOOLEAN', compiled_condition.typ.str())
-				}
-
-				compiled_conditions << compiled_condition
-			}
-
-			compiled_results, _ := compile_case_results(mut c, e.whens.map(it.result),
-				e.else_result)!
-
-			// The args are the conditions, then the results.
-			whens := compiled_conditions.len
-			typ := compiled_results[0].typ
-			mut args := []BoundExpr{cap: whens + compiled_results.len}
-			args << compiled_conditions
-			args << compiled_results
-			return bound_expr('CASE WHEN ${whens}', typ, args, NoData{}, eval_case_searched)
+		typ = combine_types(typ, compiled_expr.typ) or {
+			return sqlstate_42804('in argument ${i + 1} of COALESCE', typ.str(),
+				compiled_expr.typ.str())
 		}
 	}
+
+	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 1.d and 1.e:
+	//
+	//   COALESCE(V1) is V1
+	//   COALESCE(V1, V2, ...) is
+	//     CASE WHEN V1 IS NOT NULL THEN V1 ELSE COALESCE(V2, ...) END
+	//
+	// vsql evaluates each value one time (see Let), and converts it to
+	// the type of the result.
+	mut result := bound_expr('COALESCE RESULT', typ, [compiled_exprs.last()], NoData{},
+		eval_coalesce_result)
+	for i := compiled_exprs.len - 2; i >= 0; i-- {
+		v := new_let(compiled_exprs[i])
+		result = wrap_lets([v], bound_expr('CASE WHEN 1', typ, [
+			bound_expr('IS NOT NULL', new_type('BOOLEAN', 0, 0), [v.ref], NullData{true},
+				eval_null_predicate),
+			bound_expr('COALESCE RESULT', typ, [v.ref], NoData{}, eval_coalesce_result),
+			result,
+		], NoData{}, eval_case_searched))
+	}
+
+	return result
+}
+
+// compile compiles a simple CASE (see CaseExpression.compile).
+fn (e CaseExpressionSimple) compile(mut c Compiler) !BoundExpr {
+	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.c
+	e.check_overlaps_when_operands()!
+
+	// vsql compiles (and evaluates) the case operand one time, not one
+	// time for each <when operand> of the equivalent searched CASE
+	// (Syntax Rules, 2.i). The result is the same, because the case
+	// operand must be deterministic and cannot change SQL-data (Syntax
+	// Rules, 2.a and 2.b).
+	//
+	// A dynamic parameter in the case operand or a <when operand> has
+	// the type of the others in the same position (see
+	// CaseWhenOperand.compile_typed). vsql records the types, and
+	// compiles the operand and the WHENs with them.
+	//
+	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xviii
+	if c.conn.describing {
+		mut rows := [e.operand.compile_fields(mut c)!]
+		for when in e.whens {
+			for when_operand in when.operands {
+				rows << when_operand.compile_typed(mut c)!
+			}
+		}
+		c.set_row_types(mut rows)
+	}
+
+	compiled_operand := e.operand.compile_fields(mut c)!
+
+	// A case operand that is a <row subquery> needs F262, like all
+	// other rows (see flag_simple_case). Then a <when operand> that is
+	// a value also needs F262, because it must be a row of the same
+	// degree.
+	//
+	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Conformance Rules, 1 and 2
+	if c.conn.flagging && compiled_operand.len > 1 {
+		c.conn.flag('F262')
+	}
+
+	// vsql evaluates each field of the case operand one time (see
+	// Let). Each <when operand> reads it as the case operand.
+	lets := compiled_operand.map(new_let(it))
+	c.case_operands << lets.map(it.ref)
+	defer {
+		c.case_operands.pop()
+	}
+
+	// ISO/IEC 9075-2:2023, 6.12, <case expression>, Syntax Rules, 2.i:
+	// "WHEN WO1, WO2 THEN R" is "WHEN CO = WO1 OR CO = WO2 THEN R" of a
+	// searched CASE. Each <when operand> is already its predicate (see
+	// CaseWhenOperand).
+	mut conditions := []BoundExpr{}
+	for when in e.whens {
+		mut condition := when.operands[0].predicate.compile(mut c)!
+		for when_operand in when.operands[1..] {
+			condition = bound_expr('OR', new_type('BOOLEAN', 0, 0), [
+				condition,
+				when_operand.predicate.compile(mut c)!,
+			], NoData{}, eval_or)
+		}
+		conditions << condition
+	}
+
+	compiled_results, _ := compile_case_results(mut c, e.whens.map(it.result),
+		e.else_result)!
+
+	// The args are the conditions, then the results (see
+	// eval_case_searched).
+	mut args := conditions.clone()
+	args << compiled_results
+	return wrap_lets(lets, bound_expr('CASE WHEN ${conditions.len}', compiled_results[0].typ,
+		args, NoData{}, eval_case_searched))
+}
+
+// compile compiles a searched CASE (see CaseExpression.compile).
+fn (e CaseExpressionSearched) compile(mut c Compiler) !BoundExpr {
+	mut compiled_conditions := []BoundExpr{}
+	for when in e.whens {
+		compiled_condition := c.compile_boolean(when.condition)!
+		if compiled_condition.typ.typ != .is_boolean {
+			return sqlstate_42804('in CASE WHEN', 'BOOLEAN', compiled_condition.typ.str())
+		}
+
+		compiled_conditions << compiled_condition
+	}
+
+	compiled_results, _ := compile_case_results(mut c, e.whens.map(it.result),
+		e.else_result)!
+
+	// The args are the conditions, then the results.
+	whens := compiled_conditions.len
+	typ := compiled_results[0].typ
+	mut args := []BoundExpr{cap: whens + compiled_results.len}
+	args << compiled_conditions
+	args << compiled_results
+	return bound_expr('CASE WHEN ${whens}', typ, args, NoData{}, eval_case_searched)
 }
 
 // compile_case_results compiles each THEN and the ELSE (last) of a CASE. They

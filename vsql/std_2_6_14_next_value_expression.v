@@ -104,7 +104,7 @@ fn sequence_value(mut conn Connection, value i64, typ Type) !Value {
 		return new_bigint_value(value)
 	}
 
-	return cast(mut conn, 'for NEXT VALUE FOR', new_bigint_value(value), typ)
+	return cast(mut conn, new_bigint_value(value), typ)
 }
 
 // sequence_value_key is where SequenceValuesOperation keeps the value of a

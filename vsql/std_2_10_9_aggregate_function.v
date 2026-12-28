@@ -344,7 +344,7 @@ fn distinct_values(mut conn Connection, values []Value, typ Type) ![]Value {
 	mut result := []Value{}
 	for value in non_null_values(values) {
 		mut key := new_empty_bytes()
-		write_key_value(mut key, cast(mut conn, '', value, typ)!, typ)
+		write_key_value(mut key, cast(mut conn, value, typ)!, typ)
 		k := key.bytes().bytestr()
 		if k !in seen {
 			seen[k] = true
@@ -567,7 +567,7 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 				exact = exact.divide(new_numeric_from_string(values.len.str()))!
 			}
 
-			return cast(mut conn, name, new_numeric_value_from_numeric(exact), typ)!
+			return cast(mut conn, new_numeric_value_from_numeric(exact), typ)!
 		}
 	}
 
@@ -579,7 +579,7 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		sum = sum.divide(new_numeric_from_string(values.len.str()))!
 	}
 
-	return cast(mut conn, name, new_numeric_value_from_numeric(sum), typ)!
+	return cast(mut conn, new_numeric_value_from_numeric(sum), typ)!
 }
 
 // named_aggregate_functions are the general set functions that have an
@@ -974,8 +974,8 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 		return null
 	}
 
-	cy, ey := decfloat_coefficients(mut conn, name, ys)!
-	cx, ex := decfloat_coefficients(mut conn, name, xs)!
+	cy, ey := decfloat_coefficients(mut conn, ys)!
+	cx, ex := decfloat_coefficients(mut conn, xs)!
 	mut sx := big.zero_int
 	mut sy := big.zero_int
 	mut sxx := big.zero_int
@@ -1058,11 +1058,11 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 
 // decfloat_coefficients is the values cast to DECFLOAT, as coefficients that
 // all have the same exponent (the smallest one), which is also returned.
-fn decfloat_coefficients(mut conn Connection, name string, values []Value) !([]big.Integer, int) {
+fn decfloat_coefficients(mut conn Connection, values []Value) !([]big.Integer, int) {
 	decfloat := Type{ typ: .is_decfloat, size: max_decfloat_precision }
 	mut ds := []DecFloat{}
 	for value in values {
-		ds << cast(mut conn, name, value, decfloat)!.decfloat_value()
+		ds << cast(mut conn, value, decfloat)!.decfloat_value()
 	}
 
 	mut e := ds[0].exponent
@@ -1629,7 +1629,7 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 				continue
 			}
 			if !new_numeric_from_string((i + 1).str()).less_than(at_least) {
-				return cast(mut conn, name, value, result_type)!, null_eliminated
+				return cast(mut conn, value, result_type)!, null_eliminated
 			}
 		}
 	}
@@ -1641,7 +1641,7 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	factor := position.subtract(row0).f64()
 	y0 := values[row0.i64()]
 	if factor == 0 {
-		return cast(mut conn, name, y0, result_type)!, null_eliminated
+		return cast(mut conn, y0, result_type)!, null_eliminated
 	}
 
 	// The difference of two values can be too large for a DOUBLE PRECISION,
@@ -1656,9 +1656,9 @@ fn inverse_distribution_function(mut conn Connection, name string, p Value, all_
 	} else {
 		f0 + factor * diff
 	}
-	exact := cast(mut conn, name, new_double_precision_value(interpolated), typ)!
+	exact := cast(mut conn, new_double_precision_value(interpolated), typ)!
 
-	return cast(mut conn, name, exact, result_type)!, null_eliminated
+	return cast(mut conn, exact, result_type)!, null_eliminated
 }
 
 // eval_decfloat_set_function returns SUM, AVG, STDDEV_POP, STDDEV_SAMP,

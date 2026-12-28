@@ -177,8 +177,7 @@ fn (mut o ValuesOperation) execute(_ []Row) ![]Row {
 			mut data := RowData{}
 			for i in 1 .. row.data.len() + 1 {
 				column := columns[i - 1]
-				data.set(column.name.sub_entity_name, convert_to_combined_type(mut o.conn,
-					'in VALUES', row.data.value('COL${i}'), column.typ)!)
+				data.set(column.name.sub_entity_name, convert_to_combined_type(mut o.conn, row.data.value('COL${i}'), column.typ)!)
 			}
 
 			row = Row{

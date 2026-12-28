@@ -311,8 +311,8 @@ fn (mut r ResolvedBinary) eval(mut conn Connection, op Operator, typ Type, x Val
 		r.ok = true
 	}
 
-	left := if x.typ == r.left_cast { x } else { cast(mut conn, '', x, r.left_cast)! }
-	right := if y.typ == r.right_cast { y } else { cast(mut conn, '', y, r.right_cast)! }
+	left := if x.typ == r.left_cast { x } else { cast(mut conn, x, r.left_cast)! }
+	right := if y.typ == r.right_cast { y } else { cast(mut conn, y, r.right_cast)! }
 	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 1
 	if left.is_null || right.is_null {
 		return Value{

@@ -266,8 +266,8 @@ type BinaryOperatorFunc = fn (conn &Connection, a Value, b Value) !Value
 // the declared types of the operands.
 fn eval_numbers(mut conn Connection, x Value, y Value, func fn (SQLType) BinaryOperatorFunc) !Value {
 	supertype := arithmetic_supertype(x.typ, y.typ)!
-	a := cast(mut conn, '', x, implicit_cast_type(x, supertype))!
-	b := cast(mut conn, '', y, implicit_cast_type(y, supertype))!
+	a := cast(mut conn, x, implicit_cast_type(x, supertype))!
+	b := cast(mut conn, y, implicit_cast_type(y, supertype))!
 
 	// ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 1
 	if a.is_null || b.is_null {

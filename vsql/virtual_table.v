@@ -186,7 +186,7 @@ fn (mut o VirtualTableOperation) execute(_ []Row) ![]Row {
 			check_store_assignment(value, column.typ)!
 			// A value has the type of its column, as in a row of a base table.
 			data[column.name.id()] = Value{
-				...cast(mut o.conn, 'for column ${name}', value, column.typ)!
+				...cast(mut o.conn, value, column.typ)!
 				typ: column.typ
 			}
 		}

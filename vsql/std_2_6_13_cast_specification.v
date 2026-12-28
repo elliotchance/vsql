@@ -530,7 +530,7 @@ fn cast_string_to_datetime(mut conn Connection, v Value, to Type) !Value {
 		}
 	}
 
-	return cast(mut conn, 'for CAST', value, to)!
+	return cast(mut conn, value, to)!
 }
 
 // unquote_datetime_literal returns the datetime string of a datetime literal
@@ -661,10 +661,10 @@ fn cast_specification(mut conn Connection, value Value, target Type) !Value {
 	}
 
 	if value.typ.typ.is_interval() && target.typ in exact_numeric_types {
-		return cast(mut conn, 'for CAST', cast_interval_to_exact_numeric(value), target)!
+		return cast(mut conn, cast_interval_to_exact_numeric(value), target)!
 	}
 
-	result := cast(mut conn, 'for CAST', value, target)!
+	result := cast(mut conn, value, target)!
 
 	// The declared type of a CAST is the target type (Syntax Rule 2), even if
 	// the value is shorter.

@@ -371,7 +371,7 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 	raw_value := compiled.eval(mut conn, Row{}, params)!
 
 	check_store_assignment(raw_value, column.typ)!
-	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
+	value := cast(mut conn, raw_value, column.typ)!
 
 	if value.is_null && column.not_null {
 		return sqlstate_23502(table, column_name)

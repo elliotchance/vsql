@@ -79,7 +79,7 @@ fn new_group_operation(select_exprs []DerivedColumn, group_exprs []Identifier, h
 		}
 	}
 
-	return &GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}, none, StepStats{}, none}
+	return conn.own_operation(&GroupOperation{select_exprs, group_exprs, having, params, columns, tables, conn, [], map[string][]ValueExpression{}, none, StepStats{}, none})
 }
 
 // group_column finds the column for a GROUP BY expression in the tables of the

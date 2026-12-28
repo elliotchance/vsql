@@ -161,7 +161,7 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 			value_tables, from_names, params, mut conn)
 		best_score = key_score(conditions)
 		if best_score > 0 {
-			best = new_primary_key_operation(base_table, conditions, params, conn)
+			best = new_primary_key_operation(base_table, conditions, params, mut conn)
 		}
 	}
 
@@ -176,7 +176,7 @@ fn best_key_operation(factors []BooleanTest, base_table Table, table Table, valu
 			value_tables, from_names, params, mut conn)
 		score := key_score(conditions)
 		if score > best_score {
-			best = new_index_operation(base_table, index, conditions, params, conn)
+			best = new_index_operation(base_table, index, conditions, params, mut conn)
 			best_score = score
 		}
 	}
@@ -848,12 +848,12 @@ fn (o &KeyOperation) connection() &Connection {
 	return o.conn
 }
 
-fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []}
+fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, mut conn Connection) &KeyOperation {
+	return conn.own_operation(&KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []})
 }
 
-fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, conn &Connection) &KeyOperation {
-	return &KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []}
+fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, mut conn Connection) &KeyOperation {
+	return conn.own_operation(&KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []})
 }
 
 fn (o &KeyOperation) str() string {

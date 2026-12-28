@@ -164,10 +164,9 @@ fn use_join_drive(mut plan Plan, mut conn Connection) {
 	third := plan.operations[2]
 	if first is JoinOperation && second is OrderOperation && third is LimitOperation {
 		if drive := join_drive(first, second, third, mut conn) {
-			plan.operations[0] = &JoinOperation{
-				...first
-				drive: drive
-			}
+			mut join := first as JoinOperation
+			join.drive = drive
+			plan.operations[0] = conn.own_operation(new_ref(join))
 		}
 	}
 }
@@ -240,13 +239,11 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 	}
 
 	return JoinDrive{
-		order:  new_order_operation(order.order[..prefix], order.params, conn, order.columns,
-			inner_tables, order.result_columns)
+		order:  conn.own_operation(new_order_operation(order.order[..prefix], order.params, conn,
+			order.columns, inner_tables, order.result_columns))
 		lookup: driven_lookup
 		names:  names
-		limit:  &LimitOperation{
-			...limit
-		}
+		limit:  conn.own_operation(new_ref(limit))
 	}
 }
 

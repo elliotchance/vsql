@@ -87,12 +87,12 @@ fn key_union_operation(factors []BooleanTest, base_table Table, table Table, fro
 			continue
 		}
 
-		return &KeyUnionOperation{
+		return conn.own_operation(&KeyUnionOperation{
 			table: base_table
 			keys:  operations
 			text:  factor.pstr(params)
 			conn:  conn
-		}
+		})
 	}
 
 	return none

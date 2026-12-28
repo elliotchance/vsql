@@ -61,7 +61,7 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 	}
 	if table.primary_key.len > 0 && table.primary_key[0] == column {
 		if conn.optimization_enabled(optimization_primary_key_ends) {
-			mut key := new_primary_key_operation(table, [], params, conn)
+			mut key := new_primary_key_operation(table, [], params, mut conn)
 			key.ends = true
 			plan.operations[0] = key
 		}
@@ -74,7 +74,7 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 	catalog := conn.catalog_for(table.name)
 	for index in catalog.storage.table_indexes(table.id) or { []Index{} } {
 		if index.columns.len > 0 && index.columns[0].name == column {
-			mut key := new_index_operation(table, index, [], params, conn)
+			mut key := new_index_operation(table, index, [], params, mut conn)
 			key.ends = true
 			plan.operations[0] = key
 			return

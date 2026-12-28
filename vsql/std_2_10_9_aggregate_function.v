@@ -36,10 +36,9 @@ fn (e AggregateFunction) compile(mut c Compiler) !BoundExpr {
 		AggregateFunctionCount {
 			// COUNT(*) has no argument, so its filter does not change the query
 			// that it is an aggregate of (this query).
-			aggregated_columns := c.aggregated_columns
-			c.aggregated_columns = []
+			aggregate := c.begin_aggregate()
 			filter := compile_filter(mut c, e.filter, e.pstr(c.params))!
-			c.aggregated_columns = aggregated_columns
+			c.end_aggregate(aggregate)
 			key := aggregate_key('COUNT(*)', [], filter, e.pstr(c.params))
 
 			compiled := Identifier{
@@ -272,7 +271,7 @@ fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) !
 	columns := c.aggregated_columns.len
 	defer {
 		c.in_aggregate = in_aggregate
-		c.aggregated_columns = c.aggregated_columns[..columns]
+		c.aggregated_columns.trim(columns)
 	}
 
 	scope := c.aggregation_scope()!
@@ -1137,13 +1136,9 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !BoundExpr {
 	// vsql has no window functions.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.a
-	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
-	c.in_aggregate = true
-	c.aggregated_columns = []
+	aggregate := c.begin_aggregate()
 	defer {
-		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregate(aggregate)
 	}
 
 	name := e.pstr(c.params)
@@ -1189,7 +1184,7 @@ fn (e ListaggSetFunction) compile(mut c Compiler) !BoundExpr {
 	key := sorted_aggregate_key('LISTAGG${quantifier}${options}', [value], e.order, keys,
 		filter, name)
 
-	return aggregate_result(mut c, AggregateFunction(e), listagg_type(), in_aggregate,
+	return aggregate_result(mut c, AggregateFunction(e), listagg_type(), aggregate.in_aggregate,
 		key)!
 }
 
@@ -1405,13 +1400,9 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 	// functions.
 	//
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 10.a and 12.b
-	in_aggregate := c.in_aggregate
-	aggregated_columns := c.aggregated_columns
-	c.in_aggregate = true
-	c.aggregated_columns = []
+	aggregate := c.begin_aggregate()
 	defer {
-		c.in_aggregate = in_aggregate
-		c.aggregated_columns = aggregated_columns
+		c.end_aggregate(aggregate)
 	}
 
 	mut keys := []BoundExpr{cap: e.order.len}
@@ -1465,7 +1456,7 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 	c.flag_ordered_set_function(e)
 	key := sorted_aggregate_key(e.name, args, e.order, keys, filter, name)
 
-	return aggregate_result(mut c, AggregateFunction(e), typ, in_aggregate, key)!
+	return aggregate_result(mut c, AggregateFunction(e), typ, aggregate.in_aggregate, key)!
 }
 
 // eval returns the result for the rows of a group (after its filter), and

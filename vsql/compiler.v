@@ -59,8 +59,11 @@ mut:
 	recursive_refs int
 	// aggregated_columns are the column references in the argument of the
 	// aggregate function that it compiles now. They show which query the
-	// function is an aggregate of (see aggregation_scope).
+	// function is an aggregate of (see aggregation_scope). They start at
+	// aggregated_start. The column references before it are of the aggregate
+	// functions that contain this one (see begin_aggregate).
 	aggregated_columns []AggregatedColumn
+	aggregated_start   int
 	// outer_references is the number of the outer references that it compiled
 	// (see Identifier.compile_outer), and outer_columns are their names.
 	outer_references int
@@ -247,26 +250,53 @@ struct AggregatedColumn {
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6 and 8
 fn (c Compiler) aggregation_scope() !int {
-	if c.aggregated_columns.len == 0 {
+	columns := c.aggregated_columns[c.aggregated_start..]
+	if columns.len == 0 {
 		return c.aggregation_query or { -1 }
 	}
 
 	mut scope := -1
-	if c.aggregated_columns.all(it.scope >= 0) {
-		for column in c.aggregated_columns {
+	if columns.all(it.scope >= 0) {
+		for column in columns {
 			if column.scope > scope {
 				scope = column.scope
 			}
 		}
 	}
 
-	for column in c.aggregated_columns {
+	for column in columns {
 		if column.ungrouped && column.scope != scope {
 			return sqlstate_42803(column.name)
 		}
 	}
 
 	return scope
+}
+
+// AggregateStart is what begin_aggregate changed, for end_aggregate.
+struct AggregateStart {
+	in_aggregate     bool
+	aggregated_start int
+}
+
+// begin_aggregate starts the argument of an aggregate function, which has its
+// own aggregated_columns. Call end_aggregate with the result at the end of the
+// argument. The Compiler keeps the column references of all of the arguments
+// in one list, which it owns.
+fn (mut c Compiler) begin_aggregate() AggregateStart {
+	start := AggregateStart{c.in_aggregate, c.aggregated_start}
+	c.in_aggregate = true
+	c.aggregated_start = c.aggregated_columns.len
+	return start
+}
+
+// end_aggregate removes the aggregated_columns of the argument that
+// begin_aggregate started. Then the Compiler goes on with the argument that
+// contains it, if there is one.
+fn (mut c Compiler) end_aggregate(start AggregateStart) {
+	c.aggregated_columns.trim(c.aggregated_start)
+	c.in_aggregate = start.in_aggregate
+	c.aggregated_start = start.aggregated_start
 }
 
 // set_grouping_columns sets grouping_columns before vsql compiles an ORDER BY.

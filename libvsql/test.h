@@ -20,9 +20,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "libvsql.h"
-
 #include "utest.h"
+
+/* The VSQL_TEST_ macros (see "Testing" in libvsql.h) compare with utest.h. */
+#define VSQL_TEST_EQUAL(Actual, Expected, StatementText)                       \
+  EXPECT_STREQ_MSG(Actual, Expected, StatementText)
+
+#include "libvsql.h"
 
 /* INTEGER_VALUE and SMALLINT_VALUE pass a value by reference, such as the Value
  * of SQLSetStmtAttr. HANDLE_VALUE passes a descriptor handle the same way. */

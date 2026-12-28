@@ -3,31 +3,29 @@
 /* The extension is compiled into the test program (see greeting.c), but it is
  * not enabled when a connection starts. SET EXTENSIONS enables it. */
 
-#define ENABLE_GREETING "SET EXTENSIONS ENABLE 'greeting'"
+UTEST(greeting, not_enabled) {
+  SQLHDBC dbc;
+  ASSERT_EQ(VSQLConnect(&dbc, ":memory:"), SQL_SUCCESS);
 
-UTEST_F(db, greeting_not_enabled) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES hello()"), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42883");
+  VSQL_TEST_ERROR(dbc, "VALUES hello()", "42883");
+  VSQL_TEST_ROW(
+      dbc,
+      "SELECT version, description, is_enabled FROM vsql.extensions "
+      "WHERE name = 'greeting'",
+      "VERSION: 1.0.0 DESCRIPTION: Adds hello() and the table produce "
+      "IS_ENABLED: NO");
+
+  EXPECT_EQ(VSQLDisconnect(dbc), SQL_SUCCESS);
 }
 
-UTEST_F(db, greeting_function) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, ENABLE_GREETING), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES hello()"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "hello");
-}
-
-UTEST_F(db, greeting_virtual_table) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, ENABLE_GREETING), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT price FROM produce"),
+UTEST(greeting, enabled) {
+  SQLHDBC dbc;
+  ASSERT_EQ(VSQLConnect(&dbc, ":memory:"), SQL_SUCCESS);
+  ASSERT_EQ(VSQLExecDirect(dbc, "SET EXTENSIONS ENABLE 'greeting'", NULL),
             SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "42");
-}
 
-UTEST_F(db, greeting_show_extensions) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "SELECT version || ' ' || description || ' ' || is_enabled "
-                    "FROM vsql.extensions WHERE name = 'greeting'"),
-            SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1),
-               "1.0.0 Adds hello() and the table produce NO");
+  VSQL_TEST_VALUE(dbc, "VALUES hello()", "hello");
+  VSQL_TEST_ROWS(dbc, "SELECT price FROM produce", "PRICE: 42");
+
+  EXPECT_EQ(VSQLDisconnect(dbc), SQL_SUCCESS);
 }

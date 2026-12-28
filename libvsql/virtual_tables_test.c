@@ -33,16 +33,14 @@ UTEST_F(db, virtual_table) {
                 numbers),
             SQL_SUCCESS);
 
-  EXPECT_STREQ(column(utest_fixture->stmt, "SELECT n, word FROM numbers", 1),
-               "1,2,3");
-  EXPECT_STREQ(column(utest_fixture->stmt, "SELECT n, word FROM numbers", 2),
-               "other,two,other");
+  VSQL_TEST_ROWS(utest_fixture->dbc, "SELECT n, word FROM numbers",
+                 "N: 1 WORD: other\n"
+                 "N: 2 WORD: two\n"
+                 "N: 3 WORD: other");
 
   /* vsql reads the table again for each statement, and for each reference. */
-  ASSERT_EQ(
-      run_sql(utest_fixture->stmt, "SELECT COUNT(*) FROM numbers a, numbers b"),
-      SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "9");
+  VSQL_TEST_VALUE(utest_fixture->dbc,
+                  "SELECT COUNT(*) FROM numbers a, numbers b", "9");
 }
 
 /* The routines without the macros, with UserData. */
@@ -141,10 +139,10 @@ UTEST_F(db, virtual_table_nulls) {
                 "CREATE VIRTUAL TABLE nulls (x INTEGER, y VARCHAR(5))", nulls),
             SQL_SUCCESS);
 
-  EXPECT_STREQ(column(utest_fixture->stmt, "SELECT x, y FROM nulls", 1),
-               "1,2,NULL");
-  EXPECT_STREQ(column(utest_fixture->stmt, "SELECT x, y FROM nulls", 2),
-               "a,NULL,NULL");
+  VSQL_TEST_ROWS(utest_fixture->dbc, "SELECT x, y FROM nulls",
+                 "X: 1 Y: a\n"
+                 "X: 2 Y: NULL\n"
+                 "X: NULL Y: NULL");
 }
 
 /* A column macro for each SQL type. */

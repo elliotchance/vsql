@@ -25,8 +25,7 @@ UTEST_F(db, custom_function) {
                                  add_one),
             SQL_SUCCESS);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES add_one(41)"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "42");
+  VSQL_TEST_VALUE(utest_fixture->dbc, "VALUES add_one(41)", "42");
 }
 
 /* vsql calls it for each row, and with a NULL (which it gets as
@@ -38,19 +37,19 @@ UTEST_F(db, custom_function_rows) {
                                  add_one),
             SQL_SUCCESS);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INTEGER)"),
-            SQL_SUCCESS);
   ASSERT_EQ(
-      run_sql(utest_fixture->stmt, "INSERT INTO t VALUES (1), (NULL), (3)"),
+      VSQLExecDirect(utest_fixture->dbc, "CREATE TABLE t (x INTEGER)", NULL),
       SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT add_one(x) FROM t"),
+  ASSERT_EQ(VSQLExecDirect(utest_fixture->dbc,
+                           "INSERT INTO t VALUES (1), (NULL), (3)", NULL),
             SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "2,NULL,4");
 
-  ASSERT_EQ(
-      run_sql(utest_fixture->stmt, "SELECT x FROM t WHERE add_one(x) = 4"),
-      SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "3");
+  VSQL_TEST_ROWS(utest_fixture->dbc, "SELECT add_one(x) FROM t",
+                 "COL1: 2\n"
+                 "COL1: NULL\n"
+                 "COL1: 4");
+  VSQL_TEST_ROW(utest_fixture->dbc, "SELECT x FROM t WHERE add_one(x) = 4",
+                "X: 3");
 }
 
 static VSQL_FUNCTION(shout) {
@@ -75,8 +74,7 @@ UTEST_F(db, custom_function_string) {
                                  shout),
             SQL_SUCCESS);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES shout('hello')"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "HELLO");
+  VSQL_TEST_VALUE(utest_fixture->dbc, "VALUES shout('hello')", "HELLO");
 }
 
 /* A string that does not fit is truncated with SQL_SUCCESS_WITH_INFO, and the
@@ -191,8 +189,7 @@ UTEST_F(db, custom_function_error) {
                                  just_fail),
             SQL_SUCCESS);
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES just_fail()"), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "38000");
+  VSQL_TEST_ERROR(utest_fixture->dbc, "VALUES just_fail()", "38000");
 }
 
 /* A VSQL routine that fails raises its exception condition, if the function

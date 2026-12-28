@@ -123,6 +123,9 @@
 #define LIBVSQL_H
 
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -4009,6 +4012,173 @@ SQLRETURN VSQLGetExtensionOption(
  * the first module sets it.
  */
 void **vsql_module_agent(void);
+
+/*
+ * Testing
+ * -------
+ *
+ * These macros test SQL from C, such as the functions and virtual tables of an
+ * extension. Each macro executes a statement and compares the result with the
+ * text that you expect:
+ *
+ * ===============  =============  ============================================
+ * Macro            Routine        Compares
+ * ===============  =============  ============================================
+ * VSQL_TEST_VALUE  VSQLTestValue  The value of a query with one row and one
+ *                                 column
+ * VSQL_TEST_ROW    VSQLTestRow    The row of a query with one row
+ * VSQL_TEST_ROWS   VSQLTestRows   All of the rows of a query
+ * VSQL_TEST_ERROR  VSQLTestError  The SQLSTATE of a statement that fails
+ * ===============  =============  ============================================
+ *
+ * Testing example
+ * ~~~~~~~~~~~~~~~
+ *
+ * This is a full test of the extension in `Extension example`_. It does not need
+ * a test suite::
+ *
+ *   #include "libvsql.h"
+ *
+ *   int main(void) {
+ *     SQLHDBC dbc;
+ *
+ *     VSQLConnect(&dbc, ":memory:");
+ *     VSQLExecDirect(dbc, "SET EXTENSIONS ENABLE 'greeting'", NULL);
+ *
+ *     VSQL_TEST_VALUE(dbc, "VALUES hello()", "hello");
+ *     VSQL_TEST_ROWS(dbc, "SELECT price FROM produce", "PRICE: 42");
+ *
+ *     VSQLDisconnect(dbc);
+ *     return 0;
+ *   }
+ *
+ * Compile it with the extension, and link it with libvsql::
+ *
+ *   cc greeting_test.c greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib"
+ *
+ * Use a test suite
+ * ~~~~~~~~~~~~~~~~
+ *
+ * All of the macros use VSQL_TEST_EQUAL to compare two strings. Define it before
+ * you include this header, and your test suite does each comparison. For example,
+ * for utest.h::
+ *
+ *   #define VSQL_TEST_EQUAL(Actual, Expected, StatementText) \
+ *     EXPECT_STREQ_MSG(Actual, Expected, StatementText)
+ *   #include "libvsql.h"
+ *
+ * Or for Unity::
+ *
+ *   #define VSQL_TEST_EQUAL(Actual, Expected, StatementText) \
+ *     TEST_ASSERT_EQUAL_STRING_MESSAGE(Expected, Actual, StatementText)
+ *   #include "libvsql.h"
+ *
+ * Text of a result
+ * ~~~~~~~~~~~~~~~~
+ *
+ * A row has the name and the value of each column, such as "X: 1 Y: a". NULL is
+ * the text "NULL". If a statement fails, the text is the error, such as
+ * "error 42P01: no such table: ...". Thus, the test fails and shows the reason.
+ *
+ * The connection keeps the text. It is valid until the next routine of this
+ * section on the same connection, or until the connection closes. Do not free
+ * it.
+ */
+
+/*
+ * VSQL_TEST_EQUAL compares two strings for the other macros. It must use Actual
+ * only one time, because Actual executes the statement. If you do not define it,
+ * a difference shows the two strings and the statement, and exits with the
+ * status 1.
+ */
+#ifndef VSQL_TEST_EQUAL
+#define VSQL_TEST_EQUAL(Actual, Expected, StatementText)                       \
+  do {                                                                         \
+    const char *VSQLActual_ = (Actual);                                        \
+    const char *VSQLExpected_ = (Expected);                                    \
+    if (strcmp(VSQLActual_, VSQLExpected_) != 0) {                             \
+      fprintf(stderr, "%s:%d: %s\nExpected:\n%s\nActual:\n%s\n", __FILE__,     \
+              __LINE__, (StatementText), VSQLExpected_, VSQLActual_);          \
+      exit(1);                                                                 \
+    }                                                                          \
+  } while (0)
+#endif
+
+/*
+ * VSQLTestValue executes a statement and returns the value of a query that
+ * has one row and one column. If not, the text is the number of rows and columns.
+ */
+const char *VSQLTestValue(
+    SQLHDBC     ConnectionHandle,
+    const char *StatementText
+);
+
+/*
+ * VSQL_TEST_VALUE compares the text of VSQLTestValue with Expected. For example::
+ *
+ *   VSQL_TEST_VALUE(dbc, "VALUES hello()", "hello");
+ */
+#define VSQL_TEST_VALUE(ConnectionHandle, StatementText, Expected)             \
+  VSQL_TEST_EQUAL(VSQLTestValue((ConnectionHandle), (StatementText)),          \
+                  (Expected), (StatementText))
+
+/*
+ * VSQLTestRow executes a statement and returns the row of a query that has
+ * one row, such as "X: 1 Y: a". If not, the text is the number of rows.
+ */
+const char *VSQLTestRow(
+    SQLHDBC     ConnectionHandle,
+    const char *StatementText
+);
+
+/*
+ * VSQL_TEST_ROW compares the text of VSQLTestRow with Expected. For example::
+ *
+ *   VSQL_TEST_ROW(dbc, "SELECT x, y FROM t WHERE x = 1", "X: 1 Y: a");
+ */
+#define VSQL_TEST_ROW(ConnectionHandle, StatementText, Expected)               \
+  VSQL_TEST_EQUAL(VSQLTestRow((ConnectionHandle), (StatementText)),            \
+                  (Expected), (StatementText))
+
+/*
+ * VSQLTestRows executes a statement and returns a line for each row. The
+ * text is empty for a query with no rows, and for a statement that is not a
+ * query.
+ */
+const char *VSQLTestRows(
+    SQLHDBC     ConnectionHandle,
+    const char *StatementText
+);
+
+/*
+ * VSQL_TEST_ROWS compares the text of VSQLTestRows with Expected. For example::
+ *
+ *   VSQL_TEST_ROWS(dbc, "SELECT x FROM t ORDER BY x",
+ *                  "X: 1\n"
+ *                  "X: 2");
+ */
+#define VSQL_TEST_ROWS(ConnectionHandle, StatementText, Expected)              \
+  VSQL_TEST_EQUAL(VSQLTestRows((ConnectionHandle), (StatementText)),           \
+                  (Expected), (StatementText))
+
+/*
+ * VSQLTestError executes a statement and returns the SQLSTATE of its error.
+ * If the statement does not fail, the text is "00000". SQLGetDiagRec has the
+ * message of the error.
+ */
+const char *VSQLTestError(
+    SQLHDBC     ConnectionHandle,
+    const char *StatementText
+);
+
+/*
+ * VSQL_TEST_ERROR compares the text of VSQLTestError with Expected. For example::
+ *
+ *   VSQL_TEST_ERROR(dbc, "SELECT * FROM missing", "42P01");
+ */
+#define VSQL_TEST_ERROR(ConnectionHandle, StatementText, Expected)             \
+  VSQL_TEST_EQUAL(VSQLTestError((ConnectionHandle), (StatementText)),          \
+                  (Expected), (StatementText))
 
 #ifdef __cplusplus
 }

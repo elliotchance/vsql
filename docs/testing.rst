@@ -454,6 +454,14 @@ the SQLSTATE of the first diagnostic record of a handle:
      EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
    }
 
+To test the result of SQL (and not a CLI routine), use the ``VSQL_TEST_*()``
+macros of ``libvsql.h`` (see :ref:`libvsql.h:Testing`). In these tests, they
+are the same as an ``EXPECT_*()``:
+
+.. code-block:: c
+
+   VSQL_TEST_VALUE(utest_fixture->dbc, "VALUES add_one(41)", "42");
+
 A failed ``EXPECT_*()`` shows its line and continues. Thus, the test shows all
 of the failures. ``ASSERT_*()`` stops the test. Use it for a step that is
 necessary for the remaining steps of the test.

@@ -65,6 +65,8 @@ mut:
 	// owns_env is true if VSQLConnect allocated env. Thus, FreeHandle also frees
 	// it.
 	owns_env bool
+	// test_text is the last text that a routine of testing.v returned.
+	test_text string
 	// is_default is true when the connection was made to the 'DEFAULT' server.
 	is_default bool
 	// server_name is the ServerName of the last Connect, or 'DEFAULT'.

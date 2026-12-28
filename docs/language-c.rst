@@ -263,3 +263,17 @@ There is no unload or cleanup, because the functions live until the connection
 closes, and the code is part of the program. The library or binary that has the
 extension is the one that decides what it can do, so there are no privileges on
 it.
+
+Testing
+-------
+
+``libvsql.h`` also has macros that execute SQL and compare the result. They
+work with any test suite, so you can use them to test your program or extension:
+
+.. literalinclude:: ../libvsql/greeting_test.c
+   :language: c
+   :start-at: UTEST(greeting, enabled)
+
+This test uses `utest.h <https://github.com/sheredom/utest.h>`_. See
+:ref:`libvsql.h:Testing` for a test without a test suite, all of the macros, and
+how to use a different test suite.

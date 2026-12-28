@@ -1323,8 +1323,7 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
-	stmt, explain, tokens, features, names := parse_sql_all(sql_stmt,
-		conn.literal_character_set)!
+	sql := parse_sql_all(sql_stmt, conn.literal_character_set)!
 	if sql_stmt.len <= statement_cache_max_length {
 		conn.plan_cache.next_id++
 	}
@@ -1334,47 +1333,60 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		} else {
 			0
 		}
-		stmt:               stmt
-		explain:            explain
-		writes:             has_next_value(tokens)
-		dynamic_parameters: count_dynamic_parameters(tokens)
-		features:           features
-		character_sets:     names.character_sets
-		type_names:         names.types
+		stmt:               sql.stmt
+		explain:            sql.explain
+		writes:             has_next_value(sql.tokens)
+		dynamic_parameters: count_dynamic_parameters(sql.tokens)
+		features:           sql.features
+		character_sets:     sql.character_sets
+		type_names:         sql.type_names
 	}
 	conn.statement_cache.add(sql_stmt, parsed)
 
 	return parsed
 }
 
-// parse_sql parses a statement. It returns the statement, if it has EXPLAIN,
-// its tokens (without the EXPLAIN) and the features that it uses. There is no
-// catalog, so vsql cannot know if the name of a data type is a domain or a
-// distinct type. It is flagged as a domain (F251).
-fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
-	stmt, explain, tokens, mut features, names := parse_sql_all(sql_stmt, '')!
-	if names.types.len > 0 {
-		features << 'F251'
-	}
-
-	return stmt, explain, tokens, features
-}
-
-// StatementNames are the names in a statement that depend on the catalog.
-struct StatementNames {
+// ParsedSQL is a statement that the parser read, with all that the parser
+// knows about it. It owns the statement until something else takes it, such as
+// a ParsedStmt.
+struct ParsedSQL {
+	stmt Stmt
+	// explain is true for a statement that has EXPLAIN. tokens are the tokens
+	// of the statement, without the EXPLAIN.
+	explain bool
+	tokens  []Token
+	// features are the features outside of Core SQL that the statement uses
+	// (see flag).
+	features []string
 	// character_sets are the names of the character sets that are not in the
 	// INFORMATION_SCHEMA (see Connection.check_character_sets).
 	character_sets []CharacterSetName
-	// types are the names of the domains and the distinct types that are a data
-	// type (see Connection.flag_type_name).
-	types []Identifier
+	// type_names are the names of the domains and the distinct types that are a
+	// data type (see Connection.flag_type_name).
+	type_names []Identifier
 }
 
-// parse_sql_all is parse_sql, but it returns the names that depend on the
-// catalog, and it does not flag them. literal_character_set is the character
-// set of a <character string literal> without an introducer (see
-// tokenize_all).
-fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []Token, []string, StatementNames) {
+// parse_sql parses a statement, which can have EXPLAIN. There is no catalog, so
+// vsql cannot know if the name of a data type is a domain or a distinct type. It
+// is flagged as a domain (F251).
+fn parse_sql(sql_stmt string) !ParsedSQL {
+	parsed := parse_sql_all(sql_stmt, '')!
+	if parsed.type_names.len == 0 {
+		return parsed
+	}
+	mut features := parsed.features.clone()
+	features << 'F251'
+
+	return ParsedSQL{
+		...parsed
+		features: features
+	}
+}
+
+// parse_sql_all is parse_sql, but it does not flag the type_names.
+// literal_character_set is the character set of a <character string literal>
+// without an introducer (see tokenize_all).
+fn parse_sql_all(sql_stmt string, literal_character_set string) !ParsedSQL {
 	mut tokens, lexical_features, mut character_sets := tokenize_all(sql_stmt,
 		literal_character_set)!
 
@@ -1387,14 +1399,15 @@ fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []
 		tokens = tokens[1..].clone()
 	}
 
-	stmt, mut features, names := parse_statement_all(tokens, sql_stmt, sql_stmt)!
+	parsed := parse_statement(tokens, sql_stmt, sql_stmt)!
+	mut features := parsed.features.clone()
 	features << lexical_features
-	character_sets << names.character_sets
+	character_sets << parsed.character_sets
 	// EXPLAIN is possible only for a query, searched DELETE or searched
 	// UPDATE. EXPLAIN of all other statements is an error when it executes, so
 	// vsql does not flag it.
 	if explain {
-		match stmt {
+		match parsed.stmt {
 			QueryExpression { features << vsql_explain_query }
 			DeleteStatementSearched { features << vsql_explain_delete }
 			UpdateStatementSearched { features << vsql_explain_update }
@@ -1402,30 +1415,24 @@ fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []
 		}
 	}
 
-	return stmt, explain, tokens, features, StatementNames{character_sets, names.types}
+	return ParsedSQL{
+		...parsed
+		explain:        explain
+		features:       features
+		character_sets: character_sets
+	}
 }
 
 // parse_tokens parses the tokens of text. A syntax error does not say where
 // the error is.
 fn parse_tokens(tokens []Token, text string) !Stmt {
-	stmt, _ := parse_statement(tokens, text, '')!
-
-	return stmt
+	return parse_statement(tokens, text, '')!.stmt
 }
 
-// parse_statement parses a statement, and also returns the features outside
-// of Core SQL that it uses (see flag). text is the text of the tokens. source
-// is also the text if a syntax error must say where it is (see
-// describe_syntax_error).
-fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string) {
-	stmt, features, _ := parse_statement_all(tokens, text, source)!
-
-	return stmt, features
-}
-
-// parse_statement_all is parse_statement, and also returns the names that depend
-// on the catalog.
-fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []string, StatementNames) {
+// parse_statement parses a statement, which cannot have EXPLAIN. text is the
+// text of the tokens. source is also the text if a syntax error must say where
+// it is (see describe_syntax_error).
+fn parse_statement(tokens []Token, text string, source string) !ParsedSQL {
 	mut p := Parser{
 		tokens: tokens
 		text:   text
@@ -1439,7 +1446,13 @@ fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []str
 	mut features := p.features.clone()
 	features << token_features(tokens)
 
-	return stmt, features, StatementNames{p.character_sets, p.type_names}
+	return ParsedSQL{
+		stmt:           stmt
+		tokens:         tokens
+		features:       features
+		character_sets: p.character_sets
+		type_names:     p.type_names
+	}
 }
 
 // query executes a statement, and returns its result set if it has one.

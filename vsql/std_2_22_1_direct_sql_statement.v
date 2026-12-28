@@ -148,11 +148,11 @@ fn (mut conn Connection) direct_prepared(mut prepared PreparedStmt, options Dire
 //
 // ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, Conformance Rules, 1
 pub fn direct_features(sql_stmt string) ![]string {
-	stmt, _, tokens, features := parse_sql(direct_statement_text(sql_stmt)!)!
-	check_direct_parameters(tokens)!
-	check_direct_query(stmt)!
+	parsed := parse_sql(direct_statement_text(sql_stmt)!)!
+	check_direct_parameters(parsed.tokens)!
+	check_direct_query(parsed.stmt)!
 
-	return unique_features(features, 'B021')
+	return unique_features(parsed.features, 'B021')
 }
 
 // direct_statement_text returns the statement of a <direct SQL statement>. The

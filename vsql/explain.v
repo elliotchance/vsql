@@ -749,7 +749,7 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 	if sql.is_null {
 		return []Row{}
 	}
-	stmt, _, _, _ := parse_sql(sql.string_value())!
+	stmt := parse_sql(sql.string_value())!.stmt
 	if stmt !is QueryExpression && stmt !is DeleteStatementSearched
 		&& stmt !is UpdateStatementSearched {
 		return sqlstate_42601('EXPLAIN can only plan a query, UPDATE or DELETE')

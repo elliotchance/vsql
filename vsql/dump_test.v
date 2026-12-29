@@ -295,6 +295,26 @@ fn test_dump_options() {
 	assert false
 }
 
+fn test_dump_domains() {
+	mut db := open(':memory:')!
+	for stmt in [
+		'CREATE DOMAIN pos AS INTEGER DEFAULT 1 CHECK (VALUE > 0)',
+		'CREATE TABLE t (x pos, CHECK (x < 9))',
+	] {
+		db.query(stmt)!
+	}
+
+	// If the output does not have the domain, the table keeps the constraints
+	// that it got from the domain.
+	mut out := strings.new_builder(1024)
+	db.dump(mut out, schema_only: true, exclude: ['public.pos'])!
+	assert out.str().trim_space() == 'CREATE TABLE "PUBLIC"."T" (
+  "X" INTEGER DEFAULT 1,
+  CHECK (X > 0),
+  CHECK (X < 9)
+);'
+}
+
 fn test_dump_views() {
 	mut db := open(':memory:')!
 	for stmt in [

@@ -345,7 +345,7 @@ fn (mut p Parser) nonparenthesized_value_expression_primary() !NonparenthesizedV
 			return NonparenthesizedValueExpressionPrimary(new_cast_to_domain(operand, target, domain))
 		}
 		else {
-			if is_non_reserved_word(token) {
+			if is_non_reserved_word(token) || (token == token_value && p.is_domain_check) {
 				return p.column_reference_or_routine_invocation()!
 			}
 			return NonparenthesizedValueExpressionPrimary(p.unsigned_value_specification()!)

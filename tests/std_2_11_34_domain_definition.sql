@@ -19,17 +19,9 @@ VALUES ROW(TYPEOF(CAST(1 AS d1)), TYPEOF(CAST(1 AS d2)), TYPEOF(CAST('2024-03-15
 -- error 42601: syntax error: S.D3 must be in schema S3
 -- COL1: NUMERIC(10, 2) COL2: INTEGER COL3: DATE
 
--- # A domain cannot have a default or a constraint.
-CREATE DOMAIN d AS INTEGER DEFAULT 1;
-CREATE DOMAIN d AS INTEGER CHECK (VALUE > 0);
-CREATE DOMAIN d AS INTEGER CONSTRAINT c CHECK (VALUE > 0);
-CREATE DOMAIN d AS INTEGER NOT NULL;
+-- # CREATE DOMAIN and DROP DOMAIN cannot have an EXPLAIN.
 EXPLAIN CREATE DOMAIN d AS INTEGER;
 EXPLAIN DROP DOMAIN d;
--- error 42601: syntax error: a domain cannot have a default or a constraint
--- error 42601: syntax error: a domain cannot have a default or a constraint
--- error 42601: syntax error: a domain cannot have a default or a constraint
--- error 42601: syntax error: a domain cannot have a default or a constraint
 -- error 42601: syntax error: Cannot EXPLAIN CREATE DOMAIN
 -- error 42601: syntax error: Cannot EXPLAIN DROP DOMAIN
 

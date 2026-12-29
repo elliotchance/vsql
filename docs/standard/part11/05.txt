@@ -68,10 +68,10 @@
 5.17/CR/2                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 5.17/CR/3                implemented  vsql/std_1_9_6_sql_flagger.v tests/std_11_5_information_schema_flagging.sql
 # 5.18, COLUMN_DOMAIN_USAGE view
-5.18                     n/a          - - a domain has no constraints (F251)
-5.18/CR/1                n/a          - - a domain has no constraints (F251)
-5.18/CR/2                n/a          - - a domain has no constraints (F251)
-5.18/CR/3                n/a          - - a domain has no constraints (F251)
+5.18                     missing      - - there is no COLUMN_DOMAIN_USAGE view (F251, #1271)
+5.18/CR/1                missing      - - there is no COLUMN_DOMAIN_USAGE view (F251, #1271)
+5.18/CR/2                missing      - - there is no COLUMN_DOMAIN_USAGE view (F251, #1271)
+5.18/CR/3                missing      - - there is no COLUMN_DOMAIN_USAGE view (F251, #1271)
 # 5.19, COLUMN_PRIVILEGES view
 5.19                     missing      - - authorization identifiers and privileges (#732)
 5.19/CR/1                missing      - - authorization identifiers and privileges (#732)

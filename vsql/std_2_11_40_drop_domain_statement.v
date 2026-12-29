@@ -30,19 +30,21 @@ fn (stmt DropDomainStatement) execute(mut conn Connection, _ map[string]Value, e
 	domain := catalog.storage.domains[name.storage_id()] or {
 		return sqlstate_42704('domain', name.str())
 	}
+	check_no_domain_uses(catalog, [domain])!
 	drop_domain(mut catalog, domain, stmt.behavior)!
 
 	return new_result_msg('DROP DOMAIN 1', elapsed_parse, t.elapsed())
 }
 
 // drop_domain drops the domain of a catalog. A column that uses it is an error
-// with RESTRICT. With CASCADE, the column keeps the type of the domain.
+// with RESTRICT. With CASCADE, the column keeps the type of the domain, and the
+// default and the constraints that it got from the domain.
 //
 // A CAST in the definition of a table, view or function that uses it is always
 // an error. The standard drops those objects with CASCADE.
 //
 // ISO/IEC 9075-2:2023, 11.40, <drop domain statement>, Syntax Rules, 2
-// ISO/IEC 9075-2:2023, 11.40, <drop domain statement>, General Rules, 1.b.i
+// ISO/IEC 9075-2:2023, 11.40, <drop domain statement>, General Rules, 1.b
 fn drop_domain(mut catalog CatalogConnection, domain Domain, behavior string) ! {
 	id := domain.name.storage_id()
 	mut tables := []Table{}
@@ -78,6 +80,22 @@ fn drop_domain(mut catalog CatalogConnection, domain Domain, behavior string) ! 
 		})!
 	}
 	catalog.storage.delete_domain(domain)!
+}
+
+// check_no_domain_uses is an error if a CAST in the CHECK of a different domain
+// uses one of the domains.
+fn check_no_domain_uses(catalog &CatalogConnection, dropped []Domain) ! {
+	dropped_ids := dropped.map(it.name.storage_id())
+	for id, other in catalog.storage.domains {
+		if id in dropped_ids {
+			continue
+		}
+		for domain in dropped {
+			if cast_uses_domain(other.bytes(), other.name.schema_name, domain.name)! {
+				return sqlstate_2bp01('domain ${domain.name}: domain ${other.name}')
+			}
+		}
+	}
 }
 
 fn (stmt DropDomainStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

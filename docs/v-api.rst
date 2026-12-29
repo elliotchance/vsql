@@ -1010,6 +1010,10 @@ Domain
       pub:
       	name Identifier
       	typ Type
+      	default_value ?&DefaultOption
+      	default_text  string
+      	not_null ?NotNullConstraint
+      	check_constraints []CheckConstraintDefinition
       	// ... private fields
       }
 
@@ -1023,12 +1027,29 @@ Domain
 
       typ is the data type of the domain.
 
+   .. vfield:: Domain.default_value ?&DefaultOption
+
+      :vfield:`default_value <Domain.default_value>` is the DEFAULT of the domain, if there is one. :vfield:`default_text <Domain.default_text>`
+      is its text, the same as for a :vtype:`Column`.
+
+   .. vfield:: Domain.default_text string
+
+   .. vfield:: Domain.not_null ?NotNullConstraint
+
+      :vfield:`not_null <Domain.not_null>` is the NOT NULL of the domain, if there is one.
+
+   .. vfield:: Domain.check_constraints []CheckConstraintDefinition
+
+      :vfield:`check_constraints <Domain.check_constraints>` are the CHECK constraints of the domain, in the order
+      of the definition. The value of the domain is a column with the name
+      VALUE (see value_table).
+
    .. vfunc:: pub fn (d Domain) str() string
 
       str returns the CREATE DOMAIN definition (with the semicolon at the end)
       like::
 
-        CREATE DOMAIN "PUBLIC"."EMAIL" AS CHARACTER VARYING(100);
+        CREATE DOMAIN "PUBLIC"."AGE" AS INTEGER DEFAULT 1 CHECK ("VALUE" > 0);
 
 DumpCompat
 ~~~~~~~~~~

@@ -412,7 +412,7 @@ fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnect
 		}
 	}
 
-	conn.check_no_table_calls(catalog, old.name, calls, [])!
+	conn.check_no_table_calls(catalog, old.name, calls, [], '')!
 
 	if (views.len > 0 || functions.len > 0)
 		&& ((old.is_deterministic && !new.is_deterministic)

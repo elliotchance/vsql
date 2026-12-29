@@ -169,7 +169,8 @@ fn (f &Storage) resolve_column_types(table Table) !Table {
 		typ := if column.domain_name.entity_name == '' {
 			column.typ
 		} else {
-			f.domains[column.domain_name.storage_id()].typ
+			domain := f.domains[column.domain_name.storage_id()] or { Domain{} }
+			domain.typ
 		}
 		columns << Column{
 			...column

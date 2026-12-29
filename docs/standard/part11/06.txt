@@ -64,7 +64,7 @@
 6.13/DE/2                missing      - - SQL-invoked routines (#733)
 6.13/DE/3                missing      - - SQL-invoked routines (#733)
 # 6.14, CHECK_CONSTRAINTS base table
-6.14                     implemented  vsql/std_11_5_information_schema.v tests/std_11_5_14_check_constraints.sql the table check constraints (and NOT NULL), there are no domain constraints (F251) or assertions (F521)
+6.14                     partial      vsql/std_11_5_information_schema.v tests/std_11_5_14_check_constraints.sql the table check constraints (and NOT NULL), not the domain constraints (F251); there are no assertions (F521)
 6.14/DE/1                implemented  vsql/std_11_5_information_schema.v tests/std_11_5_14_check_constraints.sql
 6.14/DE/2                container    - -
 6.14/DE/2.a              implemented  vsql/std_11_5_information_schema.v tests/std_11_5_14_check_constraints.sql
@@ -151,11 +151,11 @@
 6.23/DE/1                n/a          - - type hierarchies (S024)
 6.23/DE/2                n/a          - - type hierarchies (S024)
 # 6.24, DOMAIN_CONSTRAINTS base table
-6.24                     n/a          - - a domain has no constraints (F251)
-6.24/DE/1                n/a          - - a domain has no constraints (F251)
-6.24/DE/2                n/a          - - a domain has no constraints (F251)
-6.24/DE/3                n/a          - - a domain has no constraints (F251)
-6.24/DE/4                n/a          - - a domain has no constraints (F251)
+6.24                     missing      - - there is no DOMAIN_CONSTRAINTS view (F251, #1271)
+6.24/DE/1                missing      - - there is no DOMAIN_CONSTRAINTS view (F251, #1271)
+6.24/DE/2                missing      - - there is no DOMAIN_CONSTRAINTS view (F251, #1271)
+6.24/DE/3                missing      - - there is no DOMAIN_CONSTRAINTS view (F251, #1271)
+6.24/DE/4                missing      - - there is no DOMAIN_CONSTRAINTS view (F251, #1271)
 # 6.25, DOMAINS base table
 6.25                     implemented  vsql/std_11_5_28_domains.v tests/std_11_5_28_domains.sql
 6.25/DE/1                implemented  vsql/std_11_5_28_domains.v tests/std_11_5_28_domains.sql

@@ -716,9 +716,11 @@ fn identity_descriptor(column Column) []Value {
 // (ISO/IEC 9075-2:2023, 11.4, Syntax Rules, 17.a). Thus, the view has it, in
 // the order of the columns, before the CHECK constraints in the order of
 // their definitions. The views of the INFORMATION_SCHEMA do not have
-// constraints. There are no domain constraints (F251) or assertions (F521), so
-// these are the only check constraints. The CHECK_CLAUSE is the text of the
-// <search condition> (Description, 2.a).
+// constraints. The CHECK_CLAUSE is the text of the <search condition>
+// (Description, 2.a).
+//
+// The view does not have the constraints of the domains (F251), but it has the
+// CHECK constraints that a table gets from them. There are no assertions (F521).
 //
 // The view has only the constraints of the schemas that the current user
 // owns. There are no owners (#732), so it has the constraints of all of the

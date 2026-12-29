@@ -186,7 +186,7 @@
 5.4/SR/13.a.i            implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql
 5.4/SR/13.a.ii           implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_6_33_character_transliteration.sql
 5.4/SR/13.b              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql
-5.4/SR/13.c              n/a          - - domains (F251)
+5.4/SR/13.c              implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
 5.4/SR/13.d              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_19_6_set_schema.sql
 5.4/SR/13.d.i            implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_19_6_set_schema.sql
 5.4/SR/13.d.ii           implemented  vsql/std_2_11_1_schema_definition.v tests/std_2_11_1_create_schema.sql
@@ -228,7 +228,7 @@
 5.4/GR/13                n/a          - - SQL-invoked routines (T321)
 5.4/GR/14                n/a          - - external routines (S201)
 5.4/GR/15                n/a          - - triggers (T211)
-5.4/GR/16                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql no domain constraints (F251) or assertions (F521)
+5.4/GR/16                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_6_constraint_names.sql no assertions (F521)
 5.4/GR/17                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_5_4_catalogs.sql
 5.4/GR/18                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_11_1_create_schema.sql
 5.4/GR/19                implemented  vsql/std_2_10_7_collate_clause.v tests/std_2_10_7_collate_clause.sql

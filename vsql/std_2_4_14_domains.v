@@ -15,6 +15,9 @@ module vsql
 // the statement (see Connection.domain). Thus the SQL of a view, a constraint
 // or a function keeps the name.
 //
+// ISO/IEC 9075-1:2023, 4.8.3, Domains and their components
+// ISO/IEC 9075-1:2023, 4.8.3.1, Domains
+// ISO/IEC 9075-1:2023, 4.8.3.2, Domain constraints
 // ISO/IEC 9075-1:2023, 4.8.4, User-defined types
 // ISO/IEC 9075-2:2023, 4.25.4, Domain constraints
 
@@ -146,6 +149,8 @@ fn new_domain_from_bytes(data []u8, tid u64) !Domain {
 // domain returns the domain with the name, which can be without a schema. All
 // of the domain names of a statement use it. A name that is not a domain is
 // also not a data type, because the parser finds the predefined types first.
+//
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, General Rules, 5
 fn (mut conn Connection) domain(name Identifier) !Domain {
 	ident := conn.temporary_object(`D`, name) or { conn.resolve_schema_identifier(name)! }
 	domain := conn.catalog_for(ident).storage.domains[ident.storage_id()] or {
@@ -174,6 +179,7 @@ fn (mut conn Connection) domain(name Identifier) !Domain {
 //
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 8, 13.b and 18
 // ISO/IEC 9075-2:2023, 6.7, <column reference>, Syntax Rules, 5.b
+// ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.c
 fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name string) ![]TableElement {
 	in_saved_definition := conn.in_saved_definition
 	conn.in_saved_definition = !is_temporary_catalog(catalog_name)

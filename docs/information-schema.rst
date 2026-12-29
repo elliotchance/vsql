@@ -298,6 +298,10 @@ rows are in this sequence:
 #. the ``NOT NULL`` columns, in the order of the columns
 #. the ``CHECK`` constraints, in the order that they are defined
 
+After the tables, it also has the constraints of each domain, in the same
+sequence and with the same names as ``DOMAIN_CONSTRAINTS``. Their condition uses
+``VALUE``, such as ``"VALUE" > 0``.
+
 .. code-block:: sql
 
   CREATE TABLE products (id INT PRIMARY KEY, price INT CHECK (price > 0));
@@ -313,7 +317,7 @@ rows are in this sequence:
     - Description
 
   * - ``CONSTRAINT_CATALOG``, ``CONSTRAINT_SCHEMA``
-    - The catalog and schema of the table.
+    - The catalog and schema of the table or domain.
 
   * - ``CONSTRAINT_NAME``
     - The name of the constraint. A constraint without a name gets a name from
@@ -549,6 +553,33 @@ that it uses (in the order of the columns of the table).
   * - ``DEPENDENT_COLUMN``
     - The generated column.
 
+``COLUMN_DOMAIN_USAGE``
+-----------------------
+
+One row for each column that uses a domain (see :doc:`domains`). The rows are in
+the order of the table, and then of its columns.
+
+.. code-block:: sql
+
+  CREATE DOMAIN positive AS INTEGER CHECK (VALUE > 0);
+  CREATE TABLE products (id INT, price positive);
+
+  SELECT domain_name, table_name, column_name
+  FROM information_schema.column_domain_usage;
+  -- DOMAIN_NAME: POSITIVE TABLE_NAME: PRODUCTS COLUMN_NAME: PRICE
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``
+    - The domain.
+
+  * - ``TABLE_CATALOG``, ``TABLE_SCHEMA``, ``TABLE_NAME``, ``COLUMN_NAME``
+    - The column that uses the domain.
+
 ``SEQUENCES``
 -------------
 
@@ -609,6 +640,39 @@ One row for each domain (see :doc:`domains`), ordered by schema and name.
 
   * - ``DOMAIN_DEFAULT``
     - The text of the ``DEFAULT``, otherwise ``NULL``.
+
+``DOMAIN_CONSTRAINTS``
+----------------------
+
+One row for each constraint of each domain (see :doc:`domains`), in the order of
+``DOMAINS``. The ``NOT NULL`` of a domain is before its ``CHECK`` constraints.
+``CHECK_CONSTRAINTS`` has the condition of each one.
+
+.. code-block:: sql
+
+  CREATE DOMAIN positive AS INTEGER CHECK (VALUE > 0);
+
+  SELECT constraint_name, domain_name FROM information_schema.domain_constraints;
+  -- CONSTRAINT_NAME: POSITIVE_CHECK_1 DOMAIN_NAME: POSITIVE
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``CONSTRAINT_CATALOG``, ``CONSTRAINT_SCHEMA``, ``CONSTRAINT_NAME``
+    - The constraint, which has the catalog and schema of its domain. A
+      constraint without a name gets the name ``<domain>_NOT_NULL_<n>`` or
+      ``<domain>_CHECK_<n>``, with the first number that no other constraint in
+      the schema uses. vsql does not save this name, so it can be different after
+      the schema changes.
+
+  * - ``DOMAIN_CATALOG``, ``DOMAIN_SCHEMA``, ``DOMAIN_NAME``
+    - The domain.
+
+  * - ``IS_DEFERRABLE``, ``INITIALLY_DEFERRED``
+    - ``YES`` or ``NO``, the same as in ``TABLE_CONSTRAINTS``.
 
 ``ROUTINES``
 ------------
@@ -1153,6 +1217,10 @@ them without Feature F391 ("Long identifiers"):
     - ``COL_COL_USAGE``
     - None.
 
+  * - ``COLUMN_DOMAIN_USAGE``
+    - ``COL_DOMAIN_USAGE``
+    - None.
+
   * - ``COLUMNS``
     - ``COLUMNS_S``
     - ``CHAR_MAX_LENGTH``, ``CHAR_OCTET_LENGTH``, ``NUMERIC_PREC_RADIX``,
@@ -1167,6 +1235,11 @@ them without Feature F391 ("Long identifiers"):
   * - ``CONSTRAINT_TABLE_USAGE``
     - ``CONSTR_TABLE_USAGE``
     - None.
+
+  * - ``DOMAINS``
+    - ``DOMAINS_S``
+    - ``CHAR_MAX_LENGTH``, ``CHAR_OCTET_LENGTH``, ``NUMERIC_PREC_RADIX``,
+      ``CHAR_SET_CATALOG`` and ``CHAR_SET_SCHEMA``.
 
   * - ``INFORMATION_SCHEMA_CATALOG_NAME``
     - ``CATALOG_NAME``

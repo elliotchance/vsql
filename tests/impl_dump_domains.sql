@@ -57,6 +57,8 @@ SELECT domain_default FROM information_schema.domains;
 -- CHECK_CLAUSE: Y > 0
 -- CHECK_CLAUSE: X > 0
 -- CHECK_CLAUSE: Y < 9
+-- CHECK_CLAUSE: "VALUE" IS NOT NULL
+-- CHECK_CLAUSE: "VALUE" > 0
 -- DOMAIN_DEFAULT: 1
 
 -- # A domain comes after the domains and the functions that it uses, and a

@@ -389,7 +389,7 @@
 11.5/GR/3                implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
 11.5/GR/3.a              implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
 11.5/GR/3.b              implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
-11.5/GR/3.c              n/a          - - a domain has no default (F251)
+11.5/GR/3.c              implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql the column has a copy of the default
 11.5/GR/3.d              implemented  vsql/std_2_11_32_updatable_views.v tests/std_2_11_32_updatable_views.sql
 11.5/GR/3.e              implemented  vsql/std_2_6_5_contextually_typed_value_specification.v tests/std_2_11_5_column_defaults.sql
 11.5/GR/4                n/a          - - the COLUMN_DEFAULT of the INFORMATION_SCHEMA is long enough for any default

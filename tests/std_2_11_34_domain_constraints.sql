@@ -135,6 +135,7 @@ SELECT constraint_name, check_clause FROM information_schema.check_constraints;
 -- error 42710: duplicate constraint: T_CHECK_1
 -- CONSTRAINT_NAME: T_CHECK_1 CHECK_CLAUSE: X > 0
 -- CONSTRAINT_NAME: T_CHECK_2 CHECK_CLAUSE: Y > 0
+-- CONSTRAINT_NAME: C1 CHECK_CLAUSE: "VALUE" > 0
 
 -- # ALTER TABLE ADD COLUMN also adds the default and the constraints. The rows
 -- # must satisfy the constraints.

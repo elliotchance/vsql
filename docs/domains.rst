@@ -40,9 +40,10 @@ function or table.
 
 If there is no domain with that name, the error is ``42704``.
 
-The ``DOMAINS`` view has all of the domains, and the ``COLUMNS`` view has the
-domain of each column (see :doc:`information-schema`). ``vsql out`` also writes
-the domains (see :doc:`cli-out`).
+The ``DOMAINS`` view has all of the domains, and ``DOMAIN_CONSTRAINTS`` has their
+constraints. ``COLUMN_DOMAIN_USAGE`` has the columns that use each domain (see
+:doc:`information-schema`). ``vsql out`` also writes the domains (see
+:doc:`cli-out`).
 
 Limitations
 -----------

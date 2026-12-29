@@ -100,6 +100,7 @@ A connection can have temporary objects. These statements create them:
 - ``CREATE TEMPORARY DOMAIN`` (see :doc:`create-domain`).
 - ``CREATE TEMPORARY COLLATION`` (see :doc:`create-collation`).
 - ``CREATE TEMPORARY CHARACTER SET`` (see :doc:`create-character-set`).
+- ``CREATE TEMPORARY TRANSLATION`` (see :doc:`create-translation`).
 - ``CREATE TEMPORARY SCHEMA`` (see :doc:`create-schema`).
 
 A temporary object is in a schema, the same as a permanent object. Without a schema

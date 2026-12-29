@@ -12,7 +12,7 @@ Syntax
 
 .. code-block:: text
 
-  CREATE TRANSLATION <translation_name>
+  CREATE [ TEMPORARY ] TRANSLATION <translation_name>
     FOR <source_character_set_name> TO <target_character_set_name>
     FROM <translation_source>
 
@@ -91,6 +91,33 @@ function is not deterministic.
 
 A ``CREATE TRANSLATION`` can also be an element of a ``CREATE SCHEMA`` (see
 :doc:`create-schema`).
+
+Temporary Translations
+----------------------
+
+``CREATE TEMPORARY TRANSLATION`` creates a translation that only this connection
+can use. vsql drops the translation when the connection closes, and does not write
+it to a file.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY TRANSLATION up FOR utf8 TO utf8 FROM uppercase;
+  VALUES TRANSLATE('héllo' USING public.up);
+  -- msg: CREATE TRANSLATION 1
+  -- COL1: HÉLLO
+
+- The translation is in a schema, the same as a different translation. Thus, a
+  ``TRANSLATE`` must have the name of the schema. The schema cannot have a permanent
+  translation with the same name (``42710``). No connection can create one while the
+  temporary translation exists (see
+  :ref:`catalogs-and-schemas:Temporary Objects`).
+- A query and the definition of a temporary object can use the translation. The
+  definition of a permanent object cannot (``42704``).
+- A ``DROP TRANSLATION`` of a permanent translation does not look for temporary
+  objects.
+
+``CREATE TEMPORARY TRANSLATION`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V128-01`` (see :doc:`sql-flagging`).
 
 Errors
 ------

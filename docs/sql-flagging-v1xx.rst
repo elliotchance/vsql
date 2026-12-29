@@ -199,6 +199,12 @@ for how the language is flagged.
    * - ``V126-01``
      - ``CREATE TEMPORARY CHARACTER SET`` (see :doc:`create-character-set`).
 
+   * - ``V128``
+     - ``CREATE TRANSLATION``.
+
+   * - ``V128-01``
+     - ``CREATE TEMPORARY TRANSLATION`` (see :doc:`create-translation`).
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -756,3 +762,19 @@ all connections.
    .. code-block:: sql
 
       CREATE TEMPORARY CHARACTER SET latin GET utf8;
+
+V128: CREATE TRANSLATION
+------------------------
+
+The ``CREATE TRANSLATION`` of the standard always creates a translation for all
+connections.
+
+**Conformance Rules**
+
+1. Without Feature V128-01, "``CREATE TEMPORARY TRANSLATION``", conforming SQL
+   language shall not contain a ``<transliteration definition>`` that contains
+   ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY TRANSLATION up FOR utf8 TO utf8 FROM uppercase;

@@ -87,6 +87,9 @@ fn (mut catalog CatalogConnection) temporary_name_lines() ![]string {
 	for character_set in catalog.storage.character_sets()! {
 		lines << temporary_name_line(`H`, character_set.name)
 	}
+	for translation in catalog.storage.translations()! {
+		lines << temporary_name_line(`U`, translation.name)
+	}
 	lines.sort()
 
 	return lines
@@ -202,6 +205,7 @@ fn duplicate_object(kind u8, message string) IError {
 		`D` { sqlstate_42710('domain', message) }
 		`O` { sqlstate_42710('collation', message) }
 		`H` { sqlstate_42710('character set', message) }
+		`U` { sqlstate_42710('translation', message) }
 		else { sqlstate_42p07('table', message) }
 	}
 }

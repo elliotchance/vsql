@@ -1640,8 +1640,11 @@ fn (e CharacterTransliteration) pstr(params map[string]Value) string {
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 11, 11.a, 11.b.i, 11.b.ii and 11.c
 fn (e CharacterTransliteration) compile(mut c Compiler) !BoundExpr {
 	compiled := e.value.compile(mut c)!
-	name := c.conn.resolve_catalog_identifier(e.name)!
-	translation := c.conn.translation(name)!
+	scope := c.enter_definition_schema()
+	defer {
+		c.leave_definition_schema(scope)
+	}
+	translation := c.conn.translation(e.name)!
 	mut func := builtin_transliteration_func(translation.function_name)
 	is_external := translation.function_schema == vsql_schema_name
 	if is_external {

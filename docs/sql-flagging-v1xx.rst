@@ -187,6 +187,12 @@ for how the language is flagged.
    * - ``V125-01``
      - ``CREATE TEMPORARY COLLATION`` (see :doc:`create-collation`).
 
+   * - ``V126``
+     - ``CREATE CHARACTER SET``.
+
+   * - ``V126-01``
+     - ``CREATE TEMPORARY CHARACTER SET`` (see :doc:`create-character-set`).
+
 V101: CREATE SCHEMA
 -------------------
 
@@ -709,3 +715,19 @@ connections.
    .. code-block:: sql
 
       CREATE TEMPORARY COLLATION ci FOR utf8 FROM ucs_basic_ci;
+
+V126: CREATE CHARACTER SET
+--------------------------
+
+The ``CREATE CHARACTER SET`` of the standard always creates a character set for
+all connections.
+
+**Conformance Rules**
+
+1. Without Feature V126-01, "``CREATE TEMPORARY CHARACTER SET``", conforming SQL
+   language shall not contain a ``<character set definition>`` that contains
+   ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY CHARACTER SET latin GET utf8;

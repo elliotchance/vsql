@@ -116,23 +116,47 @@ fn (mut conn Connection) character_set(name CharacterSetName) !CharacterSet {
 		conn.release_read_connection()
 	}
 
-	return conn.catalog().storage.character_set(Identifier{
+	identifier := Identifier{
 		catalog_name: conn.current_catalog
 		schema_name:  name.schema
 		entity_name:  name.name
-	})!
+	}
+	full_name := conn.temporary_object(`H`, identifier) or { identifier }
+
+	return conn.catalog_for(full_name).storage.character_set(full_name)!
 }
 
 // check_character_sets returns an error (2C000) if a character set that a
 // statement names, and that is not in the INFORMATION_SCHEMA, does not exist.
 // The parser does not know which character sets exist, so this is when the
-// statement executes.
+// statement executes. The definition of a permanent object (saved_definition is
+// true) cannot use a temporary character set.
 //
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>, Syntax Rules, 1
-fn (mut conn Connection) check_character_sets(names []CharacterSetName) ! {
+fn (mut conn Connection) check_character_sets(names []CharacterSetName, saved_definition bool) ! {
+	in_saved_definition := conn.in_saved_definition
+	conn.in_saved_definition = saved_definition
+	defer {
+		conn.in_saved_definition = in_saved_definition
+	}
+
 	for name in names {
 		conn.character_set(name)!
 	}
+}
+
+// check_no_temporary_character_set returns an error (2C000) if a column has a
+// temporary character set, such as when CREATE TABLE AS copies the column of a
+// temporary table. A permanent table cannot use it.
+fn (mut conn Connection) check_no_temporary_character_set(table Table) ! {
+	mut names := []CharacterSetName{}
+	for column in table.columns {
+		name := type_character_set(column.typ.character_set)
+		if !name.is_predefined() {
+			names << name
+		}
+	}
+	conn.check_character_sets(names, true)!
 }
 
 // is_sql_character is true if c is in the repertoire of SQL_CHARACTER: a

@@ -19,7 +19,9 @@ fn (stmt DropCharacterSetStatement) execute(mut conn Connection, _ map[string]Va
 	}
 
 	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Syntax Rules, 1, 2 and 3
-	name := conn.resolve_schema_identifier(stmt.name)!
+	name := conn.temporary_object(`H`, stmt.name) or {
+		conn.resolve_schema_identifier(stmt.name)!
+	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 	character_set := catalog.storage.character_set(name)!

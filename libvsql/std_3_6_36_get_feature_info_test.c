@@ -5,19 +5,19 @@
 UTEST_F(db, 6_36_get_feature_info) {
   SQLSMALLINT supported = -1;
 
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
+                        (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported));
   EXPECT_EQ(supported, 1);
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"S011", SQL_NTS, NULL, 0, &supported),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
+                        (SQLCHAR *)"S011", SQL_NTS, NULL, 0, &supported));
   EXPECT_EQ(supported, 0);
 
   /* The arguments are trimmed, and you can give the lengths. */
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)" FEATURE ", 9,
-                              (SQLCHAR *)"E011xx", 4, NULL, 0, &supported),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)" FEATURE ", 9,
+                        (SQLCHAR *)"E011xx", 4, NULL, 0, &supported));
   EXPECT_EQ(supported, 1);
 }
 
@@ -28,88 +28,82 @@ UTEST_F(db, 6_36_get_feature_info) {
 UTEST_F(db, 6_36_get_feature_info_after_commit) {
   SQLSMALLINT supported = -1;
 
-  EXPECT_EQ(SQLStartTran(SQL_HANDLE_DBC, utest_fixture->dbc,
-                         SQL_TRANSACTION_READ_WRITE,
-                         SQL_TRANSACTION_READ_COMMITTED),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLStartTran(SQL_HANDLE_DBC, utest_fixture->dbc,
+                                   SQL_TRANSACTION_READ_WRITE,
+                                   SQL_TRANSACTION_READ_COMMITTED));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
+                        (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported));
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT));
   supported = -1;
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
+                        (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported));
   EXPECT_EQ(supported, 1);
 }
 
 UTEST_F(db, 6_36_get_feature_info_subfeature) {
   SQLSMALLINT supported = -1;
 
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"SUBFEATURE",
-                              SQL_NTS, (SQLCHAR *)"E011", SQL_NTS,
-                              (SQLCHAR *)"01", SQL_NTS, &supported),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLGetFeatureInfo(
+      utest_fixture->dbc, (SQLCHAR *)"SUBFEATURE", SQL_NTS, (SQLCHAR *)"E011",
+      SQL_NTS, (SQLCHAR *)"01", SQL_NTS, &supported));
   EXPECT_EQ(supported, 1);
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"SUBFEATURE",
-                              SQL_NTS, (SQLCHAR *)"E011", SQL_NTS,
-                              (SQLCHAR *)"99", SQL_NTS, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(
+      utest_fixture->dbc, (SQLCHAR *)"SUBFEATURE", SQL_NTS, (SQLCHAR *)"E011",
+      SQL_NTS, (SQLCHAR *)"99", SQL_NTS, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
 }
 
 UTEST_F(db, 6_36_get_feature_info_invalid) {
   SQLSMALLINT supported;
 
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"X999", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"PACKAGE", SQL_NTS,
-                              (SQLCHAR *)"PKG001", SQL_NTS, NULL, 0,
-                              &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"OTHER", SQL_NTS,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"  ", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"  ", SQL_NTS,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"SUBFEATURE",
-                              SQL_NTS, (SQLCHAR *)"E011", SQL_NTS,
-                              (SQLCHAR *)"  ", SQL_NTS, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY090");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"E011-01", SQL_NTS, NULL, 0,
-                              &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", -5,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY090");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE",
+                                      SQL_NTS, (SQLCHAR *)"X999", SQL_NTS, NULL,
+                                      0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"PACKAGE",
+                                      SQL_NTS, (SQLCHAR *)"PKG001", SQL_NTS,
+                                      NULL, 0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"OTHER",
+                                      SQL_NTS, (SQLCHAR *)"E011", SQL_NTS, NULL,
+                                      0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE",
+                                      SQL_NTS, (SQLCHAR *)"  ", SQL_NTS, NULL,
+                                      0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"  ",
+                                      SQL_NTS, (SQLCHAR *)"E011", SQL_NTS, NULL,
+                                      0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(
+      utest_fixture->dbc, (SQLCHAR *)"SUBFEATURE", SQL_NTS, (SQLCHAR *)"E011",
+      SQL_NTS, (SQLCHAR *)"  ", SQL_NTS, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE",
+                                      SQL_NTS, (SQLCHAR *)"", SQL_NTS, NULL, 0,
+                                      &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY090");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE",
+                                      SQL_NTS, (SQLCHAR *)"E011-01", SQL_NTS,
+                                      NULL, 0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE",
+                                      -5, (SQLCHAR *)"E011", SQL_NTS, NULL, 0,
+                                      &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY090");
 }
 
 UTEST_F(env, 6_36_get_feature_info_not_connected) {
   SQLSMALLINT supported;
 
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "08003");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE",
+                                      SQL_NTS, (SQLCHAR *)"E011", SQL_NTS, NULL,
+                                      0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "08003");
 }
 
 /* An exception condition raised by the query of the SQL_FEATURES view is
@@ -118,20 +112,19 @@ UTEST_F(env, 6_36_get_feature_info_query_fails) {
   SQLSMALLINT supported = -1;
 
   remove("libvsql_get_feature_info.vsql");
-  ASSERT_EQ(SQLConnect(utest_fixture->dbc,
-                       (SQLCHAR *)"libvsql_get_feature_info.vsql", SQL_NTS,
-                       NULL, 0, NULL, 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLConnect(utest_fixture->dbc,
+                                 (SQLCHAR *)"libvsql_get_feature_info.vsql",
+                                 SQL_NTS, NULL, 0, NULL, 0));
   ASSERT_EQ(vsql_arm_fault("lock_shared", 1), 0);
-  EXPECT_EQ(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                              (SQLCHAR *)"E011", SQL_NTS, NULL, 0, &supported),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "58030");
+  VSQL_ASSERT_ERROR(SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE",
+                                      SQL_NTS, (SQLCHAR *)"E011", SQL_NTS, NULL,
+                                      0, &supported));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "58030");
   EXPECT_EQ(supported, -1);
 
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
   remove("libvsql_get_feature_info.vsql");
   remove("libvsql_get_feature_info.vsql.wal");
   remove("libvsql_get_feature_info.vsql.session");

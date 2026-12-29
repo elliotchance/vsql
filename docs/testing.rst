@@ -444,16 +444,61 @@ test its own handles. Thus, the tests are independent:
     - The same as ``db``, with a fetched row of different data types.
 
 To add a test, use ``UTEST_F()`` (or ``UTEST()`` without a fixture). Use the
-``EXPECT_*()`` and ``ASSERT_*()`` macros of utest.h. Use ``EXPECT_STATE()`` for
-the SQLSTATE of the first diagnostic record of a handle:
+macros of the "Testing" section of ``libvsql.h`` (see :ref:`libvsql.h:Testing`).
+A difference stops the test:
+
+.. list-table::
+  :header-rows: 1
+
+  * - Macro
+    - What it does
+
+  * - ``VSQL_ASSERT_EXEC(stmt, states, sql, value, ...)``
+    - Executes an SQL statement, and compares the SQLSTATE and the warnings.
+      There is a value for each ``?``. In these tests, always use the full
+      SQLSTATEs, not only the class.
+
+  * - ``VSQL_ASSERT_ROWS(stmt, row, ...)``
+    - Compares all of the remaining rows of a query.
+
+  * - ``VSQL_ASSERT_NO_ROWS(stmt)``
+    - Checks that a query has no more rows.
+
+  * - ``VSQL_ASSERT_SUCCESS(call)``
+    - Calls a routine, which must return ``SQL_SUCCESS``.
+
+  * - ``VSQL_ASSERT_ERROR(call)``
+    - Calls a routine, which must return ``SQL_ERROR``. There is one macro for
+      each return code, such as ``VSQL_ASSERT_NO_DATA()``.
+
+  * - ``VSQL_ASSERT_STATE(handle, state)``
+    - Compares all of the SQLSTATEs of a handle. Use it immediately after the
+      routine.
+
+For example:
 
 .. code-block:: c
 
    UTEST_F(db, 6_21_fetch_no_statement) {
-     EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_ERROR);
-     EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
+     VSQL_ASSERT_ERROR(SQLFetch(utest_fixture->stmt));
+     VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
    }
 
+   UTEST_F(db, 6_19_exec_direct_insert) {
+     SQLHSTMT stmt = utest_fixture->stmt;
+
+     VSQL_ASSERT_EXEC(stmt, "00000", "CREATE TABLE t (x INT)");
+     VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t (x) VALUES (?), (?)", "1", "2");
+     VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t ORDER BY x");
+     VSQL_ASSERT_ROWS(stmt, "X: 1", "X: 2");
+     VSQL_ASSERT_EXEC(stmt, "42P01", "SELECT * FROM missing");
+   }
+
+``libvsql/test.h`` makes the macros of ``libvsql.h`` use utest.h. It defines
+``VSQL_ASSERT_EQ()`` and ``VSQL_ASSERT_STREQ()``, which all of the others use,
+before it includes ``libvsql.h``.
+
+For other values, use the ``EXPECT_*()`` and ``ASSERT_*()`` macros of utest.h.
 A failed ``EXPECT_*()`` shows its line and continues. Thus, the test shows all
 of the failures. ``ASSERT_*()`` stops the test. Use it for a step that is
 necessary for the remaining steps of the test.

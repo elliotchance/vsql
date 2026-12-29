@@ -17,12 +17,12 @@ UTEST_F(db, 5_5_implicit_describe_key_type_primary_key) {
   SQLHSTMT stmt = utest_fixture->stmt;
   SQLHDESC ird = stmt_desc(stmt, SQL_ATTR_IMP_ROW_DESC);
 
-  ASSERT_EQ(run_sql(stmt, "CREATE TABLE t (a INT, b INT NOT NULL, "
-                          "c VARCHAR(10), PRIMARY KEY (c, a), UNIQUE (b))"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt, "00000",
+                   "CREATE TABLE t (a INT, b INT NOT NULL, "
+                   "c VARCHAR(10), PRIMARY KEY (c, a), UNIQUE (b))");
 
-  ASSERT_EQ(SQLPrepare(stmt, (SQLCHAR *)"SELECT * FROM t WHERE b > 0", SQL_NTS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(stmt, (SQLCHAR *)"SELECT * FROM t WHERE b > 0", SQL_NTS));
   EXPECT_EQ(desc_short(ird, 0, SQL_DESC_KEY_TYPE), 1);
   EXPECT_EQ(key_member(stmt, 1), 1);
   EXPECT_EQ(key_member(stmt, 2), 0);
@@ -30,7 +30,7 @@ UTEST_F(db, 5_5_implicit_describe_key_type_primary_key) {
   EXPECT_EQ(desc_short(ird, 3, SQL_DESC_KEY_MEMBER), 1);
 
   /* Only the first reference to a column is part of the key. */
-  ASSERT_EQ(run_sql(stmt, "SELECT a, c, a + 1, a FROM t AS x"), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT a, c, a + 1, a FROM t AS x");
   EXPECT_EQ(desc_short(ird, 0, SQL_DESC_KEY_TYPE), 1);
   EXPECT_EQ(key_member(stmt, 1), 1);
   EXPECT_EQ(key_member(stmt, 2), 1);
@@ -44,11 +44,11 @@ UTEST_F(db, 5_5_implicit_describe_key_type_preferred_key) {
   SQLHSTMT stmt = utest_fixture->stmt;
   SQLHDESC ird = stmt_desc(stmt, SQL_ATTR_IMP_ROW_DESC);
 
-  ASSERT_EQ(run_sql(stmt, "CREATE TABLE t (a INT PRIMARY KEY, b INT NOT NULL, "
-                          "c INT, UNIQUE (b), UNIQUE (c))"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt, "00000",
+                   "CREATE TABLE t (a INT PRIMARY KEY, b INT NOT NULL, "
+                   "c INT, UNIQUE (b), UNIQUE (c))");
 
-  ASSERT_EQ(run_sql(stmt, "SELECT c, b FROM t"), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT c, b FROM t");
   EXPECT_EQ(desc_short(ird, 0, SQL_DESC_KEY_TYPE), 2);
   EXPECT_EQ(key_member(stmt, 1), 0);
   EXPECT_EQ(key_member(stmt, 2), 1);
@@ -60,22 +60,21 @@ UTEST_F(db, 5_5_implicit_describe_key_type_none) {
   SQLHSTMT stmt = utest_fixture->stmt;
   SQLHDESC ird = stmt_desc(stmt, SQL_ATTR_IMP_ROW_DESC);
 
-  ASSERT_EQ(
-      run_sql(stmt, "CREATE TABLE t (a INT PRIMARY KEY, c INT, UNIQUE (c))"),
-      SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt, "00000",
+                   "CREATE TABLE t (a INT PRIMARY KEY, c INT, UNIQUE (c))");
 
-  ASSERT_EQ(run_sql(stmt, "SELECT c FROM t"), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT c FROM t");
   EXPECT_EQ(desc_short(ird, 0, SQL_DESC_KEY_TYPE), 0);
   EXPECT_EQ(key_member(stmt, 1), 0);
 
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "SELECT a FROM t GROUP BY a"), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT a FROM t GROUP BY a");
   EXPECT_EQ(desc_short(ird, 0, SQL_DESC_KEY_TYPE), 0);
   EXPECT_EQ(key_member(stmt, 1), 0);
 
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "SELECT x.a, y.a FROM t AS x JOIN t AS y ON TRUE"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
+  VSQL_ASSERT_EXEC(stmt, "00000",
+                   "SELECT x.a, y.a FROM t AS x JOIN t AS y ON TRUE");
   EXPECT_EQ(desc_short(ird, 0, SQL_DESC_KEY_TYPE), 0);
   EXPECT_EQ(key_member(stmt, 1), 0);
   EXPECT_EQ(key_member(stmt, 2), 0);

@@ -3,34 +3,32 @@
 /* 6.20 Execute */
 
 UTEST_F(db, 6_20_execute_not_prepared) {
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_ERROR(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
 
   /* ExecDirect does not keep a prepared statement. */
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_ERROR(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
 }
 
 UTEST_F(db, 6_20_execute_open_cursor) {
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1", SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
-  EXPECT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_ERROR(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "24000");
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(SQLExecute(utest_fixture->stmt));
 }
 
 /* The DYNAMIC_FUNCTION and ROW_COUNT are from the prepared statement. */
 UTEST_F(db, 6_20_execute_diagnostics) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"INSERT INTO t (x) VALUES (1), (2)", SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(utest_fixture->stmt,
+                                 (SQLCHAR *)"INSERT INTO t (x) VALUES (1), (2)",
+                                 SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLExecute(utest_fixture->stmt));
   EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, utest_fixture->stmt,
                            SQL_DIAG_DYNAMIC_FUNCTION),
                "INSERT");
@@ -43,14 +41,13 @@ UTEST_F(db, 6_20_execute_diagnostics) {
 UTEST_F(db, 6_20_execute_error) {
   SQLHSTMT stmt2;
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE bar (x INT)"), SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELECT * FROM bar", SQL_NTS),
-      SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "DROP TABLE bar"), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42P01");
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE bar (x INT)");
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELECT * FROM bar", SQL_NTS));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "DROP TABLE bar");
+  VSQL_ASSERT_ERROR(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "42P01");
 }
 
 /* An execution that fails does not replace the executed statement. Thus,
@@ -59,17 +56,16 @@ UTEST_F(db, 6_20_execute_error) {
 UTEST_F(db, 6_20_execute_failed_keeps_executed) {
   SQLINTEGER rows = 123;
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT PRIMARY KEY)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"INSERT INTO t (x) VALUES (1)", SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLExecute(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLRowCount(utest_fixture->stmt, &rows), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE TABLE t (x INT PRIMARY KEY)");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(
+      utest_fixture->stmt, (SQLCHAR *)"INSERT INTO t (x) VALUES (1)", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(SQLRowCount(utest_fixture->stmt, &rows));
   EXPECT_EQ(rows, 1);
 
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_EQ(SQLRowCount(utest_fixture->stmt, &rows), SQL_SUCCESS);
+  VSQL_ASSERT_ERROR(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(SQLRowCount(utest_fixture->stmt, &rows));
   EXPECT_EQ(rows, 0);
 }
 
@@ -78,9 +74,9 @@ UTEST_F(db, 6_20_execute_failed_keeps_executed) {
 UTEST_F(db, 6_20_execute_failed_first) {
   SQLINTEGER rows;
 
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1 / 0", SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_EQ(SQLRowCount(utest_fixture->stmt, &rows), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1 / 0", SQL_NTS));
+  VSQL_ASSERT_ERROR(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_ERROR(SQLRowCount(utest_fixture->stmt, &rows));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
 }

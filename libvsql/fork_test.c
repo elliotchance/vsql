@@ -62,8 +62,8 @@ UTEST_F(db, fork_after_routine) {
   EXPECT_EQ(fork_and_wait(0), 0);
   EXPECT_EQ(fork_and_wait(1), 0);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 7"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "7");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 7");
+  VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 7");
 }
 
 static void *fork_thread(void *status) {
@@ -92,17 +92,17 @@ static VSQL_FUNCTION(fork_status) {
 /* A custom function forks while a routine runs. Then the thread is already
  * registered. */
 UTEST_F(db, fork_in_custom_function) {
-  ASSERT_EQ(VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                                 "CREATE FUNCTION fork_status() RETURNS "
-                                 "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                                 fork_status),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
+                           "CREATE FUNCTION fork_status() RETURNS "
+                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                           fork_status));
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES fork_status()"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "0");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES fork_status()");
+  VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 0");
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 7"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "7");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 7");
+  VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 7");
 }
 
 #endif

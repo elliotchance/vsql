@@ -11,20 +11,20 @@
 
 /* With nothing to cancel, Cancel only empties the diagnostics area. */
 UTEST_F(db, 6_7_cancel) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SELECT * FROM bar"), SQL_ERROR);
-  EXPECT_EQ(SQLCancel(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_STREQ(sqlstate(SQL_HANDLE_STMT, utest_fixture->stmt), "");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "42P01", "SELECT * FROM bar");
+  VSQL_ASSERT_SUCCESS(SQLCancel(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "");
 }
 
 /* The cursor stays open. */
 UTEST_F(db, 6_7_cancel_open_cursor) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLCancel(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLCancel(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
 }
 
 UTEST_F(db, 6_7_cancel_invalid_handle) {
-  EXPECT_EQ(SQLCancel(utest_fixture->dbc), SQL_INVALID_HANDLE);
+  VSQL_ASSERT_INVALID_HANDLE(SQLCancel(utest_fixture->dbc));
 }
 
 /* Cancel cancels a query that executes in a different thread. The join
@@ -57,7 +57,6 @@ static void *run_running(void *r) {
 
 UTEST_F(db, 6_7_cancel_running) {
   struct running r;
-  SQLINTEGER count;
   int i;
 #ifdef _WIN32
   HANDLE thread;
@@ -65,13 +64,12 @@ UTEST_F(db, 6_7_cancel_running) {
   pthread_t thread;
 #endif
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t (x) VALUES (1)"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "INSERT INTO t (x) VALUES (1)");
   for (i = 0; i < 12; i++) {
-    ASSERT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t SELECT x FROM t"),
-              SQL_SUCCESS);
+    VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                     "INSERT INTO t SELECT x FROM t");
   }
 
   r.stmt = utest_fixture->stmt;
@@ -87,21 +85,17 @@ UTEST_F(db, 6_7_cancel_running) {
 #endif
 
   /* Cancel does not wait for the query to finish. */
-  EXPECT_EQ(SQLCancel(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLCancel(utest_fixture->stmt));
 #ifdef _WIN32
   WaitForSingleObject(thread, INFINITE);
   CloseHandle(thread);
 #else
   pthread_join(thread, NULL);
 #endif
-  EXPECT_EQ(r.rc, SQL_ERROR);
+  VSQL_ASSERT_ERROR(r.rc);
   EXPECT_STREQ(r.sqlstate, "HY008");
 
   /* You can use the statement and the table again. */
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT COUNT(*) FROM t"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_INTEGER, &count, 0, NULL),
-            SQL_SUCCESS);
-  EXPECT_EQ(count, 4096);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT COUNT(*) FROM t");
+  VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 4096");
 }

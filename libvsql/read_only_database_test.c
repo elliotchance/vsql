@@ -8,25 +8,25 @@ UTEST_F(env, read_only_database_query) {
   FILE *f;
 
   remove("libvsql_read_only.vsql");
-  ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)"libvsql_read_only.vsql",
-                       SQL_NTS, NULL, 0, NULL, 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "CREATE TABLE t (x INT)"), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "INSERT INTO t (x) VALUES (1)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLConnect(utest_fixture->dbc,
+                                 (SQLCHAR *)"libvsql_read_only.vsql", SQL_NTS,
+                                 NULL, 0, NULL, 0));
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt));
+  VSQL_ASSERT_EXEC(stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t (x) VALUES (1)");
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT));
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
 
   /* A new connection copies the log into the file, so that the log does not
    * put the header back. Then, the test makes the write version (at offset 10)
    * newer than this version of vsql. */
-  ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)"libvsql_read_only.vsql",
-                       SQL_NTS, NULL, 0, NULL, 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLConnect(utest_fixture->dbc,
+                                 (SQLCHAR *)"libvsql_read_only.vsql", SQL_NTS,
+                                 NULL, 0, NULL, 0));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
   f = fopen("libvsql_read_only.vsql", "r+b");
   ASSERT_TRUE(f != NULL);
   fseek(f, 10, SEEK_SET);
@@ -34,20 +34,19 @@ UTEST_F(env, read_only_database_query) {
   fputc(0xff, f);
   fclose(f);
 
-  ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)"libvsql_read_only.vsql",
-                       SQL_NTS, NULL, 0, NULL, 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(stmt, "SELECT CAST(x AS VARCHAR(10)) FROM t"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(stmt, 1), "1");
-  EXPECT_EQ(run_sql(stmt, "INSERT INTO t (x) VALUES (2)"), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt, "25006");
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLConnect(utest_fixture->dbc,
+                                 (SQLCHAR *)"libvsql_read_only.vsql", SQL_NTS,
+                                 NULL, 0, NULL, 0));
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt));
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT CAST(x AS VARCHAR(10)) FROM t");
+  VSQL_ASSERT_ROWS(stmt, "COL1: 1");
+  VSQL_ASSERT_EXEC(stmt, "25006", "INSERT INTO t (x) VALUES (2)");
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT));
 
-  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
   remove("libvsql_read_only.vsql");
   remove("libvsql_read_only.vsql.wal");
   remove("libvsql_read_only.vsql.session");

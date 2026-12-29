@@ -12,20 +12,18 @@ UTEST_F(db, lob_describe_col) {
   SQLHDESC ird;
   SQLINTEGER n = 0;
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "CREATE TABLE t (a CLOB(10), b BLOB(20), c CLOB)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT a, b, c FROM t"), SQL_SUCCESS);
-  EXPECT_EQ(describe(utest_fixture->stmt, 1, &col), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE TABLE t (a CLOB(10), b BLOB(20), c CLOB)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT a, b, c FROM t");
+  VSQL_ASSERT_SUCCESS(describe(utest_fixture->stmt, 1, &col));
   EXPECT_EQ(col.type, SQL_CLOB);
   EXPECT_EQ(col.size, 40);
   EXPECT_EQ(col.digits, 0);
-  EXPECT_EQ(describe(utest_fixture->stmt, 2, &col), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(describe(utest_fixture->stmt, 2, &col));
   EXPECT_EQ(col.type, SQL_BLOB);
   EXPECT_EQ(col.size, 20);
-  EXPECT_EQ(
-      SQLColAttribute(utest_fixture->stmt, 2, SQL_DESC_TYPE, NULL, 0, NULL, &n),
-      SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLColAttribute(utest_fixture->stmt, 2, SQL_DESC_TYPE,
+                                      NULL, 0, NULL, &n));
   EXPECT_EQ(n, SQL_BLOB);
 
   ird = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_ROW_DESC);
@@ -48,35 +46,34 @@ UTEST_F(db, lob_get_data) {
   unsigned char b[10];
   SQLINTEGER len = 0;
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "VALUES (CAST('hello' AS CLOB), CAST(X'0001FF' AS BLOB))"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_CLOB, s, sizeof(s), &len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "VALUES (CAST('hello' AS CLOB), CAST(X'0001FF' AS BLOB))");
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_CLOB, s, sizeof(s), &len));
   EXPECT_EQ(len, 5);
   EXPECT_STREQ(s, "hello");
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_DEFAULT, s, sizeof(s), &len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_DEFAULT, s, sizeof(s), &len));
   EXPECT_STREQ(s, "hello");
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, s, 3, &len),
-            SQL_SUCCESS_WITH_INFO);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01004");
+  VSQL_ASSERT_SUCCESS_WITH_INFO(
+      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, s, 3, &len));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "01004");
   EXPECT_STREQ(s, "he");
 
   memset(b, 7, sizeof(b));
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &len));
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\x00\x01\xff\x07", 4), 0);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_DEFAULT, b, sizeof(b), &len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 2, SQL_DEFAULT, b, sizeof(b), &len));
   EXPECT_EQ(len, 3);
 
   /* SQLGetData cannot retrieve a BLOB as a character string. */
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_CHAR, s, sizeof(s), NULL),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
+  VSQL_ASSERT_ERROR(
+      SQLGetData(utest_fixture->stmt, 2, SQL_CHAR, s, sizeof(s), NULL));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "07006");
 }
 
 UTEST_F(db, lob_bind_col) {
@@ -84,14 +81,13 @@ UTEST_F(db, lob_bind_col) {
   unsigned char b[4];
   SQLINTEGER s_len = 0, b_len = 0;
 
-  ASSERT_EQ(SQLBindCol(utest_fixture->stmt, 1, SQL_CLOB, s, sizeof(s), &s_len),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLBindCol(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &b_len),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "VALUES (CAST('abc' AS CLOB), CAST(X'CAFE' AS BLOB))"),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLBindCol(utest_fixture->stmt, 1, SQL_CLOB, s, sizeof(s), &s_len));
+  VSQL_ASSERT_SUCCESS(
+      SQLBindCol(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &b_len));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "VALUES (CAST('abc' AS CLOB), CAST(X'CAFE' AS BLOB))");
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
   EXPECT_EQ(s_len, 3);
   EXPECT_STREQ(s, "abc");
   EXPECT_EQ(b_len, 2);
@@ -105,48 +101,43 @@ UTEST_F(db, lob_bind_parameter) {
   char s[10];
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (a CLOB, b BLOB(4))"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
-                             SQL_CLOB, SQL_CLOB, 100, 0, (SQLPOINTER) "hi", 0,
-                             NULL),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 2, SQL_PARAM_MODE_IN,
-                             SQL_BLOB, SQL_BLOB, 4, 0, in, 0, &in_len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE TABLE t (a CLOB, b BLOB(4))");
+  VSQL_ASSERT_SUCCESS(SQLBindParameter(utest_fixture->stmt, 1,
+                                       SQL_PARAM_MODE_IN, SQL_CLOB, SQL_CLOB,
+                                       100, 0, (SQLPOINTER) "hi", 0, NULL));
+  VSQL_ASSERT_SUCCESS(SQLBindParameter(utest_fixture->stmt, 2,
+                                       SQL_PARAM_MODE_IN, SQL_BLOB, SQL_BLOB, 4,
+                                       0, in, 0, &in_len));
   EXPECT_EQ(desc_short(ipd, 1, SQL_DESC_TYPE), SQL_CLOB);
   EXPECT_EQ(desc_int(ipd, 1, SQL_DESC_LENGTH), 100);
   EXPECT_EQ(desc_short(ipd, 2, SQL_DESC_TYPE), SQL_BLOB);
   EXPECT_EQ(desc_int(ipd, 2, SQL_DESC_LENGTH), 4);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t (a, b) VALUES (?, ?)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND_PARAMETERS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "INSERT INTO t (a, b) VALUES (?, ?)");
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND_PARAMETERS));
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT a, b FROM t"), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, s, sizeof(s), NULL),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT a, b FROM t");
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, s, sizeof(s), NULL));
   EXPECT_STREQ(s, "hi");
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &len));
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\xab\x00\xcd", 3), 0);
-  ASSERT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(utest_fixture->stmt));
 
   /* A character string cannot be a BLOB. */
-  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
-                             SQL_CHAR, SQL_BLOB, 4, 0, (SQLPOINTER) "ab", 0,
-                             NULL),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(? AS BLOB)"), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "07006");
+  VSQL_ASSERT_SUCCESS(SQLBindParameter(utest_fixture->stmt, 1,
+                                       SQL_PARAM_MODE_IN, SQL_CHAR, SQL_BLOB, 4,
+                                       0, (SQLPOINTER) "ab", 0, NULL));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "07006", "VALUES CAST(? AS BLOB)");
 }
 
 UTEST_F(db, lob_columns) {
-  ASSERT_EQ(
-      run_sql(utest_fixture->stmt, "CREATE TABLE t (a CLOB(10), b BLOB(20))"),
-      SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE TABLE t (a CLOB(10), b BLOB(20))");
 
 #define COLUMNS(column)                                                        \
   (SQLColumns(utest_fixture->stmt, NULL, 0, NULL, 0, (SQLCHAR *)"T", SQL_NTS,  \
@@ -164,9 +155,9 @@ UTEST_F(db, lob_columns) {
 }
 
 UTEST_F(db, lob_get_type_info) {
-  ASSERT_EQ(SQLGetTypeInfo(utest_fixture->stmt, SQL_CLOB), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLGetTypeInfo(utest_fixture->stmt, SQL_CLOB));
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "CHARACTER LARGE OBJECT");
-  ASSERT_EQ(SQLGetTypeInfo(utest_fixture->stmt, SQL_BLOB), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLGetTypeInfo(utest_fixture->stmt, SQL_BLOB));
   EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 4), "X'");
 }
 
@@ -176,30 +167,29 @@ UTEST_F(db, lob_set_desc_field) {
 
   /* Setting TYPE sets the default LENGTH, which is the maximum length, and the
    * character set of a CLOB. */
-  ASSERT_EQ(SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0));
   EXPECT_EQ(desc_int(ipd, 1, SQL_DESC_LENGTH), 2147483647);
   EXPECT_STREQ(desc_string(ipd, 1, SQL_DESC_CHARACTER_SET_NAME), "UTF8");
-  ASSERT_EQ(SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(ipd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0));
   EXPECT_EQ(desc_int(ipd, 1, SQL_DESC_LENGTH), 2147483647);
 
   /* The LENGTH must be at least 1 (one) when the DATA_POINTER is set. */
-  ASSERT_EQ(SQLSetDescField(ipd, 1, SQL_DESC_LENGTH, INTEGER_VALUE(0), 0),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLSetDescField(ipd, 1, SQL_DESC_DATA_POINTER, (SQLPOINTER) "1", 0),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DESC, ipd, "HY021");
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(ipd, 1, SQL_DESC_LENGTH, INTEGER_VALUE(0), 0));
+  VSQL_ASSERT_ERROR(
+      SQLSetDescField(ipd, 1, SQL_DESC_DATA_POINTER, (SQLPOINTER) "1", 0));
+  VSQL_ASSERT_STATE(ipd, "HY021");
 
   /* Both are application data types, but their locators are not supported. */
-  EXPECT_EQ(SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLSetDescField(apd, 1, SQL_DESC_TYPE,
-                            SMALLINT_VALUE(SQL_CLOB_LOCATOR), 0),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DESC, apd, "HYC00");
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CLOB), 0));
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_BLOB), 0));
+  VSQL_ASSERT_ERROR(SQLSetDescField(apd, 1, SQL_DESC_TYPE,
+                                    SMALLINT_VALUE(SQL_CLOB_LOCATOR), 0));
+  VSQL_ASSERT_STATE(apd, "HYC00");
 }
 
 /* SQLPutData can give a CLOB and a BLOB in pieces. */
@@ -209,32 +199,30 @@ UTEST_F(db, lob_put_data) {
   unsigned char b[10];
   SQLPOINTER p;
 
-  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
-                             SQL_CLOB, SQL_CLOB, 10, 0, s, sizeof(s), &at_exec),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 2, SQL_PARAM_MODE_IN,
-                             SQL_BLOB, SQL_BLOB, 10, 0, b, sizeof(b), &at_exec),
-            SQL_SUCCESS);
-  ASSERT_EQ(
-      run_sql(utest_fixture->stmt, "VALUES (CAST(? AS CLOB), CAST(? AS BLOB))"),
-      SQL_NEED_DATA);
-  ASSERT_EQ(SQLParamData(utest_fixture->stmt, &p), SQL_NEED_DATA);
-  EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "ab", SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "c", SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLParamData(utest_fixture->stmt, &p), SQL_NEED_DATA);
-  EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "\x01\x00", 2),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "\x02", 1),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLParamData(utest_fixture->stmt, &p), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, s, sizeof(s), NULL),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLBindParameter(utest_fixture->stmt, 1,
+                                       SQL_PARAM_MODE_IN, SQL_CLOB, SQL_CLOB,
+                                       10, 0, s, sizeof(s), &at_exec));
+  VSQL_ASSERT_SUCCESS(SQLBindParameter(utest_fixture->stmt, 2,
+                                       SQL_PARAM_MODE_IN, SQL_BLOB, SQL_BLOB,
+                                       10, 0, b, sizeof(b), &at_exec));
+  VSQL_ASSERT_NEED_DATA(run_sql(utest_fixture->stmt,
+                                "VALUES (CAST(? AS CLOB), CAST(? AS BLOB))"));
+  VSQL_ASSERT_NEED_DATA(SQLParamData(utest_fixture->stmt, &p));
+  VSQL_ASSERT_SUCCESS(
+      SQLPutData(utest_fixture->stmt, (SQLPOINTER) "ab", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(
+      SQLPutData(utest_fixture->stmt, (SQLPOINTER) "c", SQL_NTS));
+  VSQL_ASSERT_NEED_DATA(SQLParamData(utest_fixture->stmt, &p));
+  VSQL_ASSERT_SUCCESS(
+      SQLPutData(utest_fixture->stmt, (SQLPOINTER) "\x01\x00", 2));
+  VSQL_ASSERT_SUCCESS(SQLPutData(utest_fixture->stmt, (SQLPOINTER) "\x02", 1));
+  VSQL_ASSERT_SUCCESS(SQLParamData(utest_fixture->stmt, &p));
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, s, sizeof(s), NULL));
   EXPECT_STREQ(s, "abc");
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 2, SQL_BLOB, b, sizeof(b), &len));
   EXPECT_EQ(len, 3);
   EXPECT_EQ(memcmp(b, "\x01\x00\x02", 3), 0);
 }
@@ -243,13 +231,11 @@ UTEST_F(db, lob_put_data) {
 UTEST_F(db, lob_prepare) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
 
-  ASSERT_EQ(
-      run_sql(utest_fixture->stmt, "CREATE TABLE t (a CLOB(5), b BLOB(6))"),
-      SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"INSERT INTO t (a, b) VALUES (?, ?)",
-                       SQL_NTS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE TABLE t (a CLOB(5), b BLOB(6))");
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt,
+                 (SQLCHAR *)"INSERT INTO t (a, b) VALUES (?, ?)", SQL_NTS));
   EXPECT_EQ(desc_short(ipd, 1, SQL_DESC_TYPE), SQL_CLOB);
   EXPECT_EQ(desc_int(ipd, 1, SQL_DESC_LENGTH), 5);
   EXPECT_EQ(desc_short(ipd, 2, SQL_DESC_TYPE), SQL_BLOB);

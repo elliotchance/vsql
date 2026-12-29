@@ -376,6 +376,15 @@ fn run_subquery(mut conn Connection, plan SubqueryPlan, data Row) ![]Row {
 		}
 	}
 
+	// vsql can keep the rows (see below), so these can be the only warnings of
+	// the subquery. Thus, they are not muted, also when it gives the range of a
+	// key (see KeyOperation.ranges).
+	muted := conn.warnings_muted
+	conn.warnings_muted = false
+	defer {
+		conn.warnings_muted = muted
+	}
+
 	mut p := plan.plan
 	rows := p.execute_subquery(mut conn)!
 

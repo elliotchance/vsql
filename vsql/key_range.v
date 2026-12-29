@@ -774,9 +774,15 @@ fn is_exact_key_value(mut conn Connection, value BoundExpr, typ Type, params map
 		return true
 	}
 
+	// A value that adds a warning is not exact. Only the WHERE clause adds the
+	// warning (see ranges), so vsql must examine the condition again.
+	result := value.eval_keeping_warnings(mut conn, Row{}, params) or { return false }
+	if result.warnings.len > 0 {
+		return false
+	}
+
 	// NULL is not exact, because it is not equal to itself.
-	v := value.eval(mut conn, Row{}, params) or { return false }
-	exact_cast(mut conn, v, typ) or { return false }
+	exact_cast(mut conn, result.value, typ) or { return false }
 
 	return true
 }
@@ -1066,7 +1072,16 @@ struct KeyRange {
 // same.
 //
 // The other IN lists are not used for the ranges.
+//
+// The values do not add their warnings here. The WHERE clause (or the join
+// condition) calculates them again for each row of the range, and adds the
+// warnings then.
 fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []KeyRange {
+	muted := o.conn.mute_warnings()
+	defer {
+		o.conn.warnings_muted = muted
+	}
+
 	mut conditions := []KeyCondition{}
 	mut list := ?KeyCondition(none)
 	for condition in o.conditions {

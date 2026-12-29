@@ -3284,7 +3284,10 @@ fn pushed_down_query(query QueryExpression, subplan &Plan, body QuerySpecificati
 		if pushed := pushed_down_factor(factor, exprs, table, same_names
 			&& query.with_list.len == 0, params, mut conn)
 		{
-			factors << pushed
+			factors << BooleanTest{
+				...pushed
+				pushed: true
+			}
 			texts << factor.pstr(params)
 		}
 	}

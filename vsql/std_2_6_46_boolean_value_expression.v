@@ -185,10 +185,14 @@ struct BooleanTest {
 	// inverse is true if a unary NOT comes before the test. More than one NOT
 	// inverts this value again, so vsql does not keep each NOT.
 	inverse bool
+	// pushed is true for a part that pushed_down_query added to the query of a
+	// view or derived table. It does not add warnings, because the query that
+	// reads the view calculates the same part again and adds them.
+	pushed bool
 }
 
 fn new_boolean_test(expr &BooleanPrimary, not bool, value ?Value, inverse bool) BooleanTest {
-	return BooleanTest{expr, not, value, inverse}
+	return BooleanTest{expr, not, value, inverse, false}
 }
 
 fn (e BooleanTest) pstr(params map[string]Value) string {
@@ -252,7 +256,21 @@ fn (e BooleanTest) compile(mut c Compiler) !BoundExpr {
 		return bound_expr('NOT', compiled.typ, [compiled], NoData{}, eval_boolean_not)
 	}
 
+	if e.pushed {
+		return bound_expr('PUSHED', compiled.typ, [compiled], NoData{}, eval_pushed)
+	}
+
 	return compiled
+}
+
+// eval_pushed calculates a pushed part of a WHERE clause without its warnings
+// (see BooleanTest.pushed).
+fn eval_pushed(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
+	muted := conn.mute_warnings()
+	defer {
+		conn.warnings_muted = muted
+	}
+	return e.args[0].eval(mut conn, data, params)!
 }
 
 // BooleanTestData is the BoundData of IS. value is the truth value after IS.
@@ -373,7 +391,7 @@ fn (mut p Parser) boolean_factor(first ?Operand) !BooleanTest {
 
 	b := p.boolean_test(none)!
 
-	return BooleanTest{b.expr, b.not, b.value, !b.inverse}
+	return BooleanTest{b.expr, b.not, b.value, !b.inverse, b.pushed}
 }
 
 // boolean_test is a <boolean test>, with the operand of its boolean_primary if

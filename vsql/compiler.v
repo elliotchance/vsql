@@ -894,13 +894,16 @@ fn (e &BoundExpr) eval_keeping_warnings(mut conn Connection, data Row, params ma
 	warning_count := conn.warning_count
 	more_conditions := conn.more_conditions
 	condition_area_limit := conn.condition_area_limit
+	muted := conn.warnings_muted
 	conn.warnings = []
+	conn.warnings_muted = false
 	conn.condition_area_limit = max_int
 	defer {
 		conn.warnings = warnings
 		conn.warning_count = warning_count
 		conn.more_conditions = more_conditions
 		conn.condition_area_limit = condition_area_limit
+		conn.warnings_muted = muted
 	}
 
 	value := e.eval(mut conn, data, params)!

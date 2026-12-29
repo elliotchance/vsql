@@ -343,6 +343,10 @@ mut:
 	cancel_state &stdatomic.AtomicVal[u32] = stdatomic.new_atomic[u32](statement_idle)
 	// warning_count is the number of warnings that the connection ever added.
 	warning_count u64
+	// warnings_muted is true while vsql compiles something only to learn about
+	// it, or compiles it again. Then add_warning counts a warning, but does not
+	// keep it (see mute_warnings).
+	warnings_muted bool
 	// statement_number increases for each statement that runs, see
 	// DecorrelatedExists.
 	statement_number u64
@@ -2221,8 +2225,19 @@ fn (mut conn Connection) begin_row() {
 	}
 }
 
+// mute_warnings makes add_warning not keep new warnings, and returns the old
+// value of warnings_muted. The caller must put the old value back.
+fn (mut conn Connection) mute_warnings() bool {
+	muted := conn.warnings_muted
+	conn.warnings_muted = true
+	return muted
+}
+
 fn (mut conn Connection) add_warning(warning IError) {
 	conn.warning_count++
+	if conn.warnings_muted {
+		return
+	}
 	conn.warnings << warning
 	if conn.warnings.len > conn.condition_area_limit {
 		conn.warnings = conn.warnings[conn.warnings.len - conn.condition_area_limit..]

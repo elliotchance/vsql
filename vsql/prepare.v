@@ -515,10 +515,10 @@ pub fn (mut p PreparedStmt) resolve_names() ! {
 
 	mut c := p.c
 	c.open_read_connection()!
-	warnings := c.warnings.clone()
+	muted := c.mute_warnings()
 	defer {
 		c.release_read_connection()
-		c.warnings = warnings
+		c.warnings_muted = muted
 	}
 
 	resolve_statement_names(p.stmt, params, mut c) or {

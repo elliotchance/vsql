@@ -89,8 +89,9 @@ mut:
 	// connection owns them, and a call in a statement borrows its function.
 	funcs []&Func
 	// external_functions are the definitions of the functions that
-	// create_function registered.
-	external_functions []ExternalFunction
+	// create_function registered. The connection owns them, and a call in a
+	// statement borrows its definition.
+	external_functions []&ExternalFunction
 	// cast_rules are for CAST() (see cast.v).
 	cast_rules map[string]CastFunc
 	// current_schema is the schema of a table name that has no schema (the

@@ -38,7 +38,7 @@ struct VsqlRoutine {
 	specific_name string
 	func          Func
 	// external is its CREATE FUNCTION.
-	external ExternalFunction
+	external &ExternalFunction
 }
 
 // is_vsql_routine is true for a function that is a routine of the VSQL schema:

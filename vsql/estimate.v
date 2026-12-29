@@ -459,7 +459,7 @@ fn (mut e Estimator) key_estimate_with_table_rows(operation KeyOperation, names 
 		position := table_names.index(key_columns[condition.column])
 		mut value := ?f64(none)
 		if condition.value.constant {
-			if v := condition.value.eval(mut e.conn, Row{}, operation.params) {
+			if v := e.constant_value(condition.value, operation.params) {
 				value = number_value(v)
 			}
 		}
@@ -814,7 +814,17 @@ fn (mut e Estimator) constant_number(expr RowValueConstructorPredicand, params m
 		}
 	}
 	value := expr.compile(mut c) or { return none }
-	return number_value(value.eval(mut e.conn, Row{}, params) or { return none })
+	return number_value(e.constant_value(value, params)?)
+}
+
+// constant_value is the value of a constant expression. An estimate must not add
+// warnings, because the statement adds them when it runs.
+fn (mut e Estimator) constant_value(expr BoundExpr, params map[string]Value) ?Value {
+	muted := e.conn.mute_warnings()
+	defer {
+		e.conn.warnings_muted = muted
+	}
+	return expr.eval(mut e.conn, Row{}, params) or { return none }
 }
 
 // group_estimate is the number of groups of a GROUP BY: the product of the

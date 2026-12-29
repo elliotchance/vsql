@@ -111,7 +111,7 @@ fn (mut conn Connection) keep_scopes(depth int) []SubqueryScope {
 struct TrialState {
 	subquery_scopes []SubqueryScope
 	subquery_tables []string
-	warnings        []IError
+	warnings_muted  bool
 	warning_count   u64
 }
 
@@ -123,7 +123,7 @@ fn (mut conn Connection) begin_trial() TrialState {
 	state := TrialState{
 		subquery_scopes: conn.subquery_scopes
 		subquery_tables: conn.subquery_tables.clone()
-		warnings:        conn.warnings.clone()
+		warnings_muted:  conn.mute_warnings()
 		warning_count:   conn.warning_count
 	}
 	conn.subquery_scopes = []
@@ -134,7 +134,7 @@ fn (mut conn Connection) begin_trial() TrialState {
 fn (mut conn Connection) end_trial(state TrialState) {
 	conn.subquery_scopes = state.subquery_scopes
 	conn.subquery_tables = state.subquery_tables.clone()
-	conn.warnings = state.warnings
+	conn.warnings_muted = state.warnings_muted
 	conn.warning_count = state.warning_count
 }
 

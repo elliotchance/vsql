@@ -242,9 +242,9 @@ fn (s DumpSchema) names() []string {
 }
 
 // dump writes the schemas, collations, sequences, tables, rows, indexes,
-// foreign keys, functions and views of the current catalog as SQL. To load the output into a new database,
-// run each statement from split_statements. A pattern of include that does not
-// match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
+// foreign keys, functions and views of the current catalog as SQL. To load the
+// output into a new database, run each statement from split_statements. A
+// pattern of include that does not match anything is an error. dump cannot include INFORMATION_SCHEMA or VSQL.
 pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	if options.data_only && options.schema_only {
 		return error('data_only and schema_only cannot be used together')
@@ -253,75 +253,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		return error('no_schema and create_public_schema cannot be used together')
 	}
 	mut catalog := conn.catalog()
-	// Virtual schemas and tables are not in the output.
-	mut schemas := catalog.schemas()!.filter(!it.is_virtual)
-
-	for pattern in options.include {
-		schema_name := pattern.to_upper().all_before('.')
-		if schema_name in system_schema_names {
-			return error('${pattern}: ${schema_name} cannot be included')
-		}
-	}
-	selection := DumpFilter{
-		include: new_dump_patterns(if options.include.len == 0 {
-			['*.*']
-		} else {
-			options.include
-		})!
-		exclude: new_dump_patterns(options.exclude)!
-	}
-
-	// To make the output the same each time, the objects are in the order of
-	// their names (not of the printed names, which can have quotes). The rows
-	// are in the order that a SELECT * returns them.
-	schemas.sort_with_compare(fn (a &Schema, b &Schema) int {
-		return a.name.compare(b.name)
-	})
-
+	selection := options.filter()!
 	// dump reads the objects first, so that a bad pattern does not write a part
 	// of the output.
-	mut objects := []DumpSchema{}
-	for schema in schemas {
-		mut collations := catalog.storage.collations.values().filter(it.name.schema_name == schema.name)
-		collations.sort_with_compare(fn (a &CollationObject, b &CollationObject) int {
-			return a.name.entity_name.compare(b.name.entity_name)
-		})
-		mut domains := catalog.storage.domains.values().filter(it.name.schema_name == schema.name)
-		domains.sort_with_compare(fn (a &Domain, b &Domain) int {
-			return a.name.entity_name.compare(b.name.entity_name)
-		})
-		mut distinct_types := catalog.storage.distinct_types.values().filter(it.name.schema_name == schema.name)
-		distinct_types.sort_with_compare(fn (a &DistinctType, b &DistinctType) int {
-			return a.name.entity_name.compare(b.name.entity_name)
-		})
-		mut sequences := catalog.sequences(schema.name)!
-		sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
-			return a.name.entity_name.compare(b.name.entity_name)
-		})
-
-		mut tables := catalog.schema_tables(schema.name)!.filter(!it.is_virtual)
-		tables.sort_with_compare(fn (a &Table, b &Table) int {
-			return a.name.entity_name.compare(b.name.entity_name)
-		})
-		schema_indexes := catalog.indexes(schema.name)!
-		mut indexes := []Index{}
-		for table in tables {
-			for index in schema_indexes {
-				if index.table_name.entity_name == table.name.entity_name
-					&& !table.is_constraint_index(index) {
-					indexes << index
-				}
-			}
-		}
-		mut views := catalog.storage.all_views()!.values().filter(it.name.schema_name == schema.name)
-		views.sort_with_compare(fn (a &View, b &View) int {
-			return a.name.entity_name.compare(b.name.entity_name)
-		})
-		functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
-		procedures := catalog.storage.all_sql_procedures(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
-		objects << DumpSchema{schema, collations, domains, distinct_types, sequences, tables, indexes, views, functions, procedures}
-	}
-
+	objects := catalog.dump_schemas()!
 	for pattern in options.include {
 		parsed := new_dump_pattern(pattern)!
 		if !objects.any(it.matches(parsed)) {
@@ -337,31 +272,193 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		write_line(mut w, 'START TRANSACTION;\n')!
 	}
 
-	// A cast is not in a schema (see UserDefinedCast), so a filter cannot
-	// select it. It is in every schema dump (also with a filter), because a
-	// dump without it would not restore the database.
 	if !options.data_only {
-		mut casts := catalog.storage.casts.values().filter(it.is_independent())
-		casts.sort_with_compare(fn (a &UserDefinedCast, b &UserDefinedCast) int {
-			order := a.source.str().compare(b.source.str())
-			if order != 0 {
-				return order
-			}
+		write_casts(mut w, catalog.storage)!
+	}
 
-			return a.target.str().compare(b.target.str())
-		})
-		for cast in casts {
-			write_line(mut w, '${cast}\n')!
+	dump_tables, foreign_keys := order_tables(objects, selection, options)
+
+	// The functions usually come after the tables. But if a CHECK constraint
+	// (also of a domain) or a generated column calls a function, all of the
+	// functions (which cannot read a table) must come before the tables. A
+	// function can call a function of a different schema, so then all of the
+	// schemas come before the functions.
+	functions := selected_functions(objects, selection, options.data_only)
+	distinct_types := selected_distinct_types(objects, selection, options.data_only)
+	domains := selected_domains(objects, selection, options.data_only)
+	// A cast that uses an SQL function comes after the function, but a function or a
+	// CHECK can use the cast. Thus, the casts are in order with the functions.
+	casts := selected_casts(catalog.storage, functions, distinct_types)
+	mut functions_first := casts.len > 0
+	if functions.len > 0 {
+		routine_ids := functions.map(it.routine_id())
+		for domain in domains {
+			functions_first = functions_first || conn.table_routines(domain.value_table()).any(it in routine_ids)
+		}
+		for tables in dump_tables {
+			for dump_table in tables {
+				functions_first = functions_first || conn.table_routines(dump_table.table).any(it in routine_ids)
+			}
+		}
+	}
+	// A table can use a domain or a distinct type of a schema that comes after
+	// it. Thus, if there are any, all of the schemas come first.
+	schemas_first := functions_first || domains.len > 0 || distinct_types.len > 0
+	if schemas_first {
+		for object in objects {
+			write_schema(mut w, catalog.storage, object, selection, options)!
+		}
+	}
+	for typ in distinct_types {
+		write_line(mut w, '${DistinctType{
+			...typ
+			name: options.output_name(typ.name)
+		}}\n')!
+	}
+	first_functions := if functions_first { functions } else { []SqlFunction{} }
+	conn.write_domains_and_functions(mut w, catalog, domains, first_functions, casts, options)!
+
+	for i, object in objects {
+		if !schemas_first {
+			write_schema(mut w, catalog.storage, object, selection, options)!
+		}
+		for sequence in object.sequences {
+			if selection.selected(object.schema.name, sequence.name.entity_name) {
+				write_sequence(mut w, catalog.storage, sequence, options)!
+			}
+		}
+		for dump_table in dump_tables[i] {
+			conn.write_table(mut w, dump_table, object.table_indexes(dump_table.table), selection,
+				options)!
 		}
 	}
 
-	// A FOREIGN KEY is part of the CREATE TABLE when it can be (see
-	// is_inline_foreign_key), so the tables come after the tables that they
-	// reference (see dump_order). The output adds the other FOREIGN KEYs after
-	// all of the tables and rows, because each one references one of these:
-	// - A table that comes after it (also in a schema that comes after it).
-	// - A row that can come after it in the same table.
-	// - A table that is not in the output.
+	for foreign_key in foreign_keys {
+		write_line(mut w, foreign_key)!
+	}
+
+	// The functions (if they are not first) and then the views come after
+	// everything else, because a view can read any table and call any function
+	// (and a table cannot read a view). The procedures come after the views,
+	// because their bodies can read them.
+	last_functions := if functions_first { []SqlFunction{} } else { functions }
+	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
+	procedures := selected_procedures(objects, selection, options.data_only)
+	if (last_functions.len > 0 || views.len > 0 || procedures.len > 0) && foreign_keys.len > 0 {
+		write_line(mut w, '')!
+	}
+	write_functions(mut w, catalog.storage, last_functions, options)!
+	for view in views {
+		write_view(mut w, catalog.storage, view, options)!
+	}
+	for procedure in procedures {
+		write_line(mut w, SqlProcedure{
+			...procedure
+			name: options.output_name(procedure.name)
+		}.bytes().bytestr() + ';')!
+	}
+
+	if options.transaction {
+		if foreign_keys.len > 0 || last_functions.len > 0 || views.len > 0 || procedures.len > 0 {
+			write_line(mut w, '')!
+		}
+		write_line(mut w, 'COMMIT;')!
+	}
+}
+
+// filter is the objects that the include and exclude patterns select.
+fn (o DumpOptions) filter() !DumpFilter {
+	for pattern in o.include {
+		schema_name := pattern.to_upper().all_before('.')
+		if schema_name in system_schema_names {
+			return error('${pattern}: ${schema_name} cannot be included')
+		}
+	}
+	return DumpFilter{
+		include: new_dump_patterns(if o.include.len == 0 {
+			['*.*']
+		} else {
+			o.include
+		})!
+		exclude: new_dump_patterns(o.exclude)!
+	}
+}
+
+// dump_schemas reads the objects of each schema. Virtual schemas and tables are
+// not in the output.
+fn (mut conn CatalogConnection) dump_schemas() ![]DumpSchema {
+	mut schemas := conn.schemas()!.filter(!it.is_virtual)
+
+	// To make the output the same each time, the objects are in the order of
+	// their names (not of the printed names, which can have quotes). The rows
+	// are in the order that a SELECT * returns them.
+	schemas.sort_with_compare(fn (a &Schema, b &Schema) int {
+		return a.name.compare(b.name)
+	})
+
+	mut objects := []DumpSchema{cap: schemas.len}
+	for schema in schemas {
+		objects << conn.dump_schema(schema)!
+	}
+
+	return objects
+}
+
+// dump_schema reads the objects of one schema.
+fn (mut conn CatalogConnection) dump_schema(schema Schema) !DumpSchema {
+	mut collations := conn.storage.collations.values().filter(it.name.schema_name == schema.name)
+	collations.sort_with_compare(fn (a &CollationObject, b &CollationObject) int {
+		return a.name.entity_name.compare(b.name.entity_name)
+	})
+	mut domains := conn.storage.domains.values().filter(it.name.schema_name == schema.name)
+	domains.sort_with_compare(fn (a &Domain, b &Domain) int {
+		return a.name.entity_name.compare(b.name.entity_name)
+	})
+	mut distinct_types := conn.storage.distinct_types.values().filter(it.name.schema_name == schema.name)
+	distinct_types.sort_with_compare(fn (a &DistinctType, b &DistinctType) int {
+		return a.name.entity_name.compare(b.name.entity_name)
+	})
+	mut sequences := conn.sequences(schema.name)!
+	sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
+		return a.name.entity_name.compare(b.name.entity_name)
+	})
+
+	mut tables := conn.schema_tables(schema.name)!.filter(!it.is_virtual)
+	tables.sort_with_compare(fn (a &Table, b &Table) int {
+		return a.name.entity_name.compare(b.name.entity_name)
+	})
+	schema_indexes := conn.indexes(schema.name)!
+	mut indexes := []Index{}
+	for table in tables {
+		for index in schema_indexes {
+			if index.table_name.entity_name == table.name.entity_name
+				&& !table.is_constraint_index(index) {
+				indexes << index
+			}
+		}
+	}
+	mut views := conn.storage.all_views()!.values().filter(it.name.schema_name == schema.name)
+	views.sort_with_compare(fn (a &View, b &View) int {
+		return a.name.entity_name.compare(b.name.entity_name)
+	})
+	functions := conn.storage.all_sql_functions(conn.catalog_name)!.filter(it.name.schema_name == schema.name)
+	procedures := conn.storage.all_sql_procedures(conn.catalog_name)!.filter(it.name.schema_name == schema.name)
+
+	return DumpSchema{schema, collations, domains, distinct_types, sequences, tables, indexes, views, functions, procedures}
+}
+
+// order_tables returns the tables of the output for each schema of objects. It
+// also returns the statements that add the other FOREIGN KEYs, which are not part
+// of a CREATE TABLE.
+//
+// A FOREIGN KEY is part of the CREATE TABLE when it can be (see
+// is_inline_foreign_key), so the tables come after the tables that they
+// reference (see dump_order). The output adds the other FOREIGN KEYs after
+// all of the tables and rows, because each one references one of these:
+// - A table that comes after it (also in a schema that comes after it).
+// - A row that can come after it in the same table.
+// - A table that is not in the output.
+fn order_tables(objects []DumpSchema, selection DumpFilter, options DumpOptions) ([][]DumpTable, []string) {
 	mut written := map[string]bool{}
 	mut dump_tables := [][]DumpTable{}
 	mut inline_keys := map[string]bool{}
@@ -384,229 +481,191 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 
 	mut foreign_keys := []string{}
-
-	// The functions usually come after the tables. But if a CHECK constraint
-	// (also of a domain) or a generated column calls a function, all of the functions (which cannot
-	// read a table) must come before the tables. A function can call a function
-	// of a different schema, so then all of the schemas come before the
-	// functions.
-	functions := selected_functions(objects, selection, options.data_only)
-	distinct_types := selected_distinct_types(objects, selection, options.data_only)
-	domains := selected_domains(objects, selection, options.data_only)
-	// A cast that uses an SQL function comes after the function, but a function or a
-	// CHECK can use the cast. Thus, the casts are in order with the functions.
-	casts := selected_casts(catalog.storage, functions, distinct_types)
-	mut functions_first := casts.len > 0
-	if functions.len > 0 {
-		for domain in domains {
-			functions_first = functions_first || conn.table_routines(domain.value_table()).any(it in functions.map(it.routine_id()))
-		}
-		for tables in dump_tables {
-			for dump_table in tables {
-				functions_first = functions_first || conn.table_routines(dump_table.table).any(it in functions.map(it.routine_id()))
-			}
-		}
-	}
-	// A table can use a domain or a distinct type of a schema that comes after
-	// it. Thus, if there are any, all of the schemas come first.
-	schemas_first := functions_first || domains.len > 0 || distinct_types.len > 0
-	if schemas_first {
-		for object in objects {
-			write_schema(mut w, catalog.storage, object, selection, options)!
-		}
-	}
-	for typ in distinct_types {
-		write_line(mut w, '${DistinctType{
-			...typ
-			name: options.output_name(typ.name)
-		}}\n')!
-	}
-	conn.write_domains_and_functions(mut w, catalog, domains, if functions_first {
-		functions
-	} else {
-		[]SqlFunction{}
-	}, casts, options)!
-
-	for i, object in objects {
-		schema := object.schema
-		if !schemas_first {
-			write_schema(mut w, catalog.storage, object, selection, options)!
-		}
-
-		for sequence in object.sequences.filter(selection.selected(schema.name, it.name.entity_name)) {
-			if !options.data_only {
-				comment := catalog.storage.object_comment(sequence_object_key(sequence.name), sequence.tid)!
-				write_sql_comment(mut w, comment)!
-				write_line(mut w, '${Sequence{ ...sequence, name: options.output_name(sequence.name) }}\n')!
-				write_object_comment(mut w, 'SEQUENCE', options.output_name(sequence.name).storage_sql(),
-					comment)!
-			}
-			if options.schema_only {
-				continue
-			}
-
-			// The output keeps START WITH for RESTART, so it sets the current
-			// position (if it moved) with another statement. A used sequence
-			// returns its last value again, so that it is still used (which is
-			// important for ALTER SEQUENCE, see Sequence.unused).
-			name := options.output_name(sequence.name).storage_sql()
-			if sequence.unused {
-				next_value := sequence.next_value() or { sequence.start_value }
-				if next_value != sequence.start_value {
-					write_line(mut w, 'ALTER SEQUENCE ${name} RESTART WITH ${next_value};\n')!
-				}
-			} else {
-				write_line(mut w, 'ALTER SEQUENCE ${name} RESTART WITH ${sequence.current_value};')!
-				write_line(mut w, 'SELECT NEXT VALUE FOR ${name} FROM (VALUES 1) AS t;\n')!
-			}
-		}
-
+	for object in objects {
 		// A foreign key is selected separately from its table.
 		for table in object.tables {
 			name := options.output_name(table.name).storage_sql()
 			for key in table.foreign_keys {
-				if !options.data_only && selection.selected(schema.name, key.name)
+				if !options.data_only && selection.selected(object.schema.name, key.name)
 					&& table.name.storage_id() + '.' + key.name !in inline_keys {
 					foreign_keys << 'ALTER TABLE ${name} ADD CONSTRAINT ${delimit_identifier(key.name)} ${options.output_foreign_key(key)};'
 				}
 			}
 		}
+	}
 
-		for dump_table in dump_tables[i] {
-			table := dump_table.table
-			indexes := object.table_indexes(table)
-			if !options.data_only {
-				// A column in a CHECK or generation expression can have only
-				// the table name as its qualifier. That name refers to the
-				// table only when the schema of the table is the current schema
-				// at the CREATE TABLE.
-				is_schema_needed := !options.no_schema
-					&& table.name.schema_name != default_schema_name
-					&& (table.check_constraints.len > 0 || table.columns.any(it.generated != none))
-				if is_schema_needed {
-					// The value of SET SCHEMA is an identifier, so the output
-					// delimits it to keep its case.
-					delimited := '"' + table.name.schema_name.replace('"', '""') + '"'
-					write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
-				}
-				comments := catalog.storage.table_comments(table)!
-				definition := options.output_definition(without_catalog_qualifiers(Table{
-					...table
-					name:              options.output_name(table.name)
-					columns:           table.columns.map(options.output_column(it, selection))
-					check_constraints: table.own_check_constraints(catalog.storage.domains, selection)!
-					foreign_keys:      dump_table.foreign_keys.map(options.output_foreign_key(it))
-				}.str())!, table.name)!
-				write_line(mut w, with_sql_comments(definition, table, comments) + '\n')!
-				if is_schema_needed {
-					write_line(mut w, "SET SCHEMA '${default_schema_name}';\n")!
-				}
-				write_comments(mut w, table, comments, options)!
-			}
-			if options.schema_only {
-				if write_indexes(mut w, indexes, options, catalog.storage)! {
-					write_line(mut w, '')!
-				}
-				continue
-			}
+	return dump_tables, foreign_keys
+}
 
-			name := options.output_name(table.name).storage_sql()
-			// The INSERT cannot have a generated column. The new database
-			// calculates it again from the other columns.
-			mut column_names := []string{}
-			for col in table.columns {
-				if col.generated == none {
-					column_names << col.name.sub_entity_name
-				}
-			}
-			columns := column_names.map(delimit_identifier(it)).join(', ')
-
-			// An INSERT can put a value into a GENERATED ALWAYS identity column
-			// only with OVERRIDING SYSTEM VALUE.
-			identity_column := table.identity_column()
-			mut overriding := ''
-			if column := identity_column {
-				if (column.identity or { &IdentityColumn{} }).always {
-					overriding = ' OVERRIDING SYSTEM VALUE'
-				}
-			}
-
-			for row in conn.query('SELECT * FROM ${table.name.storage_sql()}')! {
-				// When all of the columns are generated, there are no values to
-				// insert.
-				if column_names.len == 0 {
-					write_line(mut w, 'INSERT INTO ${name} DEFAULT VALUES;')!
-					continue
-				}
-
-				mut data := []string{}
-				for col in column_names {
-					data << (row.get(col)!).dump_literal()
-				}
-
-				write_line(mut w, 'INSERT INTO ${name} (${columns})${overriding} VALUES (${data.join(', ')});')!
-			}
-
-			// The indexes come after the rows, so that the new database builds
-			// each index one time.
-			if !options.data_only {
-				write_indexes(mut w, indexes, options, catalog.storage)!
-			}
-
-			// The INSERTs do not move the sequence of the identity column, so
-			// the output restarts it at the value of the next row. A sequence
-			// at its limit (without CYCLE) has no next value. Thus, the output
-			// restarts it at its last value, which is the nearest value.
-			if column := identity_column {
-				sequence := catalog.identity_sequence(table)!
-				next_value := (sequence.next() or { sequence }).current_value
-				if !sequence.unused || next_value != sequence.start_value {
-					write_line(mut w, 'ALTER TABLE ${name} ALTER COLUMN ${delimit_identifier(column.name.sub_entity_name)} RESTART WITH ${next_value};')!
-				}
-			}
-
-			write_line(mut w, '')!
+// write_casts writes the CREATE CAST of each cast that is independent (see
+// selected_casts for the other casts). A cast is not in a schema (see
+// UserDefinedCast), so a filter cannot select it. It is in every schema dump
+// (also with a filter), because a dump without it would not restore the database.
+fn write_casts(mut w io.Writer, storage &Storage) ! {
+	mut casts := storage.casts.values().filter(it.is_independent())
+	casts.sort_with_compare(fn (a &UserDefinedCast, b &UserDefinedCast) int {
+		order := a.source.str().compare(b.source.str())
+		if order != 0 {
+			return order
 		}
-	}
 
-	for foreign_key in foreign_keys {
-		write_line(mut w, foreign_key)!
+		return a.target.str().compare(b.target.str())
+	})
+	for cast in casts {
+		write_line(mut w, '${cast}\n')!
 	}
+}
 
-	// The functions (if they are not first) and then the views come after
-	// everything else, because a view can read any table and call any function
-	// (and a table cannot read a view). The procedures come after the views,
-	// because their bodies can read them.
-	last_functions := if functions_first { []SqlFunction{} } else { functions }
-	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
-	procedures := selected_procedures(objects, selection, options.data_only)
-	if (last_functions.len > 0 || views.len > 0 || procedures.len > 0) && foreign_keys.len > 0 {
-		write_line(mut w, '')!
-	}
-	write_functions(mut w, catalog.storage, last_functions, options)!
-	for view in views {
-		comment := catalog.storage.object_comment(view_object_key(view.name), view.tid)!
+// write_sequence writes the CREATE SEQUENCE of a sequence, and the statements
+// that set its position.
+fn write_sequence(mut w io.Writer, storage &Storage, sequence Sequence, options DumpOptions) ! {
+	name := options.output_name(sequence.name).storage_sql()
+	if !options.data_only {
+		comment := storage.object_comment(sequence_object_key(sequence.name), sequence.tid)!
 		write_sql_comment(mut w, comment)!
-		write_line(mut w, View{
-			...view
-			name: options.output_name(view.name)
-		}.bytes().bytestr() + ';')!
-		write_object_comment(mut w, 'VIEW', options.output_name(view.name).storage_sql(),
-			comment)!
+		write_line(mut w, '${Sequence{ ...sequence, name: options.output_name(sequence.name) }}\n')!
+		write_object_comment(mut w, 'SEQUENCE', name, comment)!
 	}
-	for procedure in procedures {
-		write_line(mut w, SqlProcedure{
-			...procedure
-			name: options.output_name(procedure.name)
-		}.bytes().bytestr() + ';')!
+	if options.schema_only {
+		return
 	}
 
-	if options.transaction {
-		if foreign_keys.len > 0 || last_functions.len > 0 || views.len > 0 || procedures.len > 0 {
+	// The output keeps START WITH for RESTART, so it sets the current
+	// position (if it moved) with another statement. A used sequence
+	// returns its last value again, so that it is still used (which is
+	// important for ALTER SEQUENCE, see Sequence.unused).
+	if sequence.unused {
+		next_value := sequence.next_value() or { sequence.start_value }
+		if next_value != sequence.start_value {
+			write_line(mut w, 'ALTER SEQUENCE ${name} RESTART WITH ${next_value};\n')!
+		}
+	} else {
+		write_line(mut w, 'ALTER SEQUENCE ${name} RESTART WITH ${sequence.current_value};')!
+		write_line(mut w, 'SELECT NEXT VALUE FOR ${name} FROM (VALUES 1) AS t;\n')!
+	}
+}
+
+// write_table writes the CREATE TABLE, the rows and the indexes of a table.
+fn (mut conn Connection) write_table(mut w io.Writer, dump_table DumpTable, indexes []Index, selection DumpFilter, options DumpOptions) ! {
+	mut catalog := conn.catalog()
+	table := dump_table.table
+	if !options.data_only {
+		write_table_definition(mut w, catalog.storage, dump_table, selection, options)!
+	}
+	if options.schema_only {
+		if write_indexes(mut w, indexes, options, catalog.storage)! {
 			write_line(mut w, '')!
 		}
-		write_line(mut w, 'COMMIT;')!
+		return
 	}
+
+	conn.write_rows(mut w, table, options)!
+	// The indexes come after the rows, so that the new database builds each
+	// index one time.
+	if !options.data_only {
+		write_indexes(mut w, indexes, options, catalog.storage)!
+	}
+	catalog.write_identity_position(mut w, table, options)!
+	write_line(mut w, '')!
+}
+
+// write_table_definition writes the CREATE TABLE of a table, and its comments.
+fn write_table_definition(mut w io.Writer, storage &Storage, dump_table DumpTable, selection DumpFilter, options DumpOptions) ! {
+	table := dump_table.table
+	// A column in a CHECK or generation expression can have only
+	// the table name as its qualifier. That name refers to the
+	// table only when the schema of the table is the current schema
+	// at the CREATE TABLE.
+	is_schema_needed := !options.no_schema
+		&& table.name.schema_name != default_schema_name
+		&& (table.check_constraints.len > 0 || table.columns.any(it.generated != none))
+	if is_schema_needed {
+		// The value of SET SCHEMA is an identifier, so the output
+		// delimits it to keep its case.
+		delimited := '"' + table.name.schema_name.replace('"', '""') + '"'
+		write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
+	}
+	comments := storage.table_comments(table)!
+	definition := options.output_definition(without_catalog_qualifiers(Table{
+		...table
+		name:              options.output_name(table.name)
+		columns:           table.columns.map(options.output_column(it, selection))
+		check_constraints: table.own_check_constraints(storage.domains, selection)!
+		foreign_keys:      dump_table.foreign_keys.map(options.output_foreign_key(it))
+	}.str())!, table.name)!
+	write_line(mut w, with_sql_comments(definition, table, comments) + '\n')!
+	if is_schema_needed {
+		write_line(mut w, "SET SCHEMA '${default_schema_name}';\n")!
+	}
+	write_comments(mut w, table, comments, options)!
+}
+
+// write_rows writes an INSERT for each row of a table.
+fn (mut conn Connection) write_rows(mut w io.Writer, table Table, options DumpOptions) ! {
+	name := options.output_name(table.name).storage_sql()
+	// The INSERT cannot have a generated column. The new database
+	// calculates it again from the other columns.
+	mut column_names := []string{}
+	for col in table.columns {
+		if col.generated == none {
+			column_names << col.name.sub_entity_name
+		}
+	}
+	columns := column_names.map(delimit_identifier(it)).join(', ')
+
+	// An INSERT can put a value into a GENERATED ALWAYS identity column
+	// only with OVERRIDING SYSTEM VALUE.
+	mut overriding := ''
+	if column := table.identity_column() {
+		if (column.identity or { &IdentityColumn{} }).always {
+			overriding = ' OVERRIDING SYSTEM VALUE'
+		}
+	}
+
+	for row in conn.query('SELECT * FROM ${table.name.storage_sql()}')! {
+		// When all of the columns are generated, there are no values to
+		// insert.
+		if column_names.len == 0 {
+			write_line(mut w, 'INSERT INTO ${name} DEFAULT VALUES;')!
+			continue
+		}
+
+		mut data := []string{}
+		for col in column_names {
+			data << (row.get(col)!).dump_literal()
+		}
+
+		write_line(mut w, 'INSERT INTO ${name} (${columns})${overriding} VALUES (${data.join(', ')});')!
+	}
+}
+
+// write_identity_position writes the statement that sets the position of the
+// identity column of a table, if it has one that moved.
+fn (mut conn CatalogConnection) write_identity_position(mut w io.Writer, table Table, options DumpOptions) ! {
+	// The INSERTs do not move the sequence of the identity column, so
+	// the output restarts it at the value of the next row. A sequence
+	// at its limit (without CYCLE) has no next value. Thus, the output
+	// restarts it at its last value, which is the nearest value.
+	if column := table.identity_column() {
+		sequence := conn.identity_sequence(table)!
+		next_value := (sequence.next() or { sequence }).current_value
+		if !sequence.unused || next_value != sequence.start_value {
+			name := options.output_name(table.name).storage_sql()
+			write_line(mut w, 'ALTER TABLE ${name} ALTER COLUMN ${delimit_identifier(column.name.sub_entity_name)} RESTART WITH ${next_value};')!
+		}
+	}
+}
+
+// write_view writes the CREATE VIEW of a view, and its comment.
+fn write_view(mut w io.Writer, storage &Storage, view View, options DumpOptions) ! {
+	comment := storage.object_comment(view_object_key(view.name), view.tid)!
+	write_sql_comment(mut w, comment)!
+	write_line(mut w, View{
+		...view
+		name: options.output_name(view.name)
+	}.bytes().bytestr() + ';')!
+	write_object_comment(mut w, 'VIEW', options.output_name(view.name).storage_sql(),
+		comment)!
 }
 
 // write_schema writes the CREATE SCHEMA and the collations of a schema, and

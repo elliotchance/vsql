@@ -206,6 +206,9 @@ extension ``pg`` adds the names of PostgreSQL. Each name is a temporary domain
   * - ``timestamptz``
     - ``TIMESTAMP(6) WITH TIME ZONE``
 
+  * - ``datetime`` (from MySQL and SQLite)
+    - ``TIMESTAMP(6) WITHOUT TIME ZONE``
+
   * - ``name``, ``regclass``, ``regnamespace``, ``regproc`` and ``regtype``
     - ``CHARACTER VARYING(255)``
 

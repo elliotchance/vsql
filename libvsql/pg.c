@@ -522,6 +522,12 @@ VSQL_EXTENSION_ENABLE(pg) {
     return 1;
   }
 
+  /* PostgreSQL does not have datetime, but MySQL and SQLite do. */
+  if (create_type(ConnectionHandle, "CREATE TEMPORARY DOMAIN datetime AS "
+                                    "TIMESTAMP(6) WITHOUT TIME ZONE")) {
+    return 1;
+  }
+
   /* The types that the queries of the system catalog use. A type that names an
    * object, such as regclass, is only text. */
   if (create_type(ConnectionHandle, "CREATE TEMPORARY DOMAIN oid AS INTEGER")) {

@@ -2,6 +2,7 @@
 /* postgresql */
 SELECT domain_name, data_type, character_maximum_length AS len, datetime_precision AS prec FROM information_schema.domains;
 -- DOMAIN_NAME: BOOL DATA_TYPE: BOOLEAN LEN: NULL PREC: NULL
+-- DOMAIN_NAME: DATETIME DATA_TYPE: TIMESTAMP LEN: NULL PREC: 6
 -- DOMAIN_NAME: FLOAT4 DATA_TYPE: REAL LEN: NULL PREC: NULL
 -- DOMAIN_NAME: FLOAT8 DATA_TYPE: DOUBLE PRECISION LEN: NULL PREC: NULL
 -- DOMAIN_NAME: INT2 DATA_TYPE: SMALLINT LEN: NULL PREC: NULL
@@ -40,6 +41,20 @@ VALUES ROW('a'::name, 'b'::regclass, 'c'::regtype, 'd'::regproc, 'e'::regnamespa
 /* extensions V303-01 */
 VALUES ROW('TIME ''01:02:03.5+00:00'''::timetz, 'TIMESTAMP ''2024-01-02 03:04:05.5+00:00'''::timestamptz);
 -- COL1: 01:02:03.500000+0000 (TIME(6) WITH TIME ZONE) COL2: 2024-01-02T03:04:05.500000+0000 (TIMESTAMP(6) WITH TIME ZONE)
+
+-- # DATETIME is not a type of PostgreSQL, but MySQL and SQLite have it. The name
+-- # is not reserved.
+/* postgresql */
+/* types */
+/* extensions V303-01 */
+VALUES '2024-01-02 03:04:05.5'::datetime;
+CREATE TABLE t (datetime DATETIME);
+INSERT INTO t (datetime) VALUES (TIMESTAMP '2024-01-02 03:04:05.123456');
+SELECT datetime FROM t;
+-- COL1: 2024-01-02T03:04:05.500000 (TIMESTAMP(6) WITHOUT TIME ZONE)
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- DATETIME: 2024-01-02T03:04:05.123456 (TIMESTAMP(6) WITHOUT TIME ZONE)
 
 -- # A permanent table has the standard types.
 /* postgresql */

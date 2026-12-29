@@ -30,8 +30,8 @@ UTEST_F(db, extension_load) {
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", DYNAMIC_EXTENSIONS);
   VSQL_ASSERT_NO_ROWS(utest_fixture->stmt);
 
-  VSQL_ASSERT_SUCCESS(VSQLLoadExtension(
-      utest_fixture->dbc, (SQLCHAR *)GREETING_EXTENSION, SQL_NTS));
+  VSQL_ASSERT_SUCCESS(
+      VSQLLoadExtension(utest_fixture->dbc, GREETING_EXTENSION));
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES hello()");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: hello");
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT price FROM produce");
@@ -47,9 +47,7 @@ UTEST_F(db, extension_load) {
       SQLConnect(dbc2, (SQLCHAR *)":memory:", SQL_NTS, NULL, 0, NULL, 0));
   VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, dbc2, &stmt2));
   VSQL_ASSERT_EXEC(stmt2, "42883", "VALUES hello()");
-  VSQL_ASSERT_SUCCESS(
-      VSQLLoadExtension(dbc2, (SQLCHAR *)GREETING_EXTENSION,
-                        (SQLSMALLINT)strlen(GREETING_EXTENSION)));
+  VSQL_ASSERT_SUCCESS(VSQLLoadExtension(dbc2, GREETING_EXTENSION));
   VSQL_ASSERT_EXEC(stmt2, "00000", "VALUES hello()");
   VSQL_ASSERT_ROWS(stmt2, "COL1: hello");
   VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt2));
@@ -61,39 +59,34 @@ UTEST_F(db, extension_load) {
    * point fails. The first diagnostic is the error of the routine that the
    * entry point called (the function already exists). The second is the failure
    * of the entry point. */
-  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc,
-                                      (SQLCHAR *)GREETING_EXTENSION, SQL_NTS));
+  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc, GREETING_EXTENSION));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "42723 HY000");
 }
 
 UTEST_F(db, extension_load_errors) {
   /* An entry point that does not return 0. The connection stays
    * established, and does not have the extension. */
-  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc,
-                                      (SQLCHAR *)FAILING_EXTENSION, SQL_NTS));
+  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc, FAILING_EXTENSION));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "HY000");
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", DYNAMIC_EXTENSIONS);
   VSQL_ASSERT_NO_ROWS(utest_fixture->stmt);
 
   /* A library with no extension, which is libvsql. */
-  VSQL_ASSERT_ERROR(
-      VSQLLoadExtension(utest_fixture->dbc, (SQLCHAR *)NO_EXTENSION, SQL_NTS));
+  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc, NO_EXTENSION));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "HY000");
 
   /* A file that does not exist. */
-  VSQL_ASSERT_ERROR(VSQLLoadExtension(
-      utest_fixture->dbc, (SQLCHAR *)EXTENSION_DIR "/missing.so", SQL_NTS));
+  VSQL_ASSERT_ERROR(
+      VSQLLoadExtension(utest_fixture->dbc, EXTENSION_DIR "/missing.so"));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "HY000");
 
-  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc, NULL, 0));
+  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc, NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "HY009");
 
-  VSQL_ASSERT_INVALID_HANDLE(
-      VSQLLoadExtension(99999, (SQLCHAR *)GREETING_EXTENSION, SQL_NTS));
+  VSQL_ASSERT_INVALID_HANDLE(VSQLLoadExtension(99999, GREETING_EXTENSION));
 }
 
 UTEST_F(env, extension_load_not_connected) {
-  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc,
-                                      (SQLCHAR *)GREETING_EXTENSION, SQL_NTS));
+  VSQL_ASSERT_ERROR(VSQLLoadExtension(utest_fixture->dbc, GREETING_EXTENSION));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "08003");
 }

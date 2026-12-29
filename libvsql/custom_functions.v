@@ -79,7 +79,7 @@ __global cli_function_calls_mutex = sync.new_mutex()
 __global cli_last_function_call = i64(0)
 
 @[export: 'VSQLCreateFunction']
-fn vsql_create_function(connection_handle SQLInteger, statement &char, statement_length i16, func CFunctionPtr, user_data voidptr) i16 {
+fn vsql_create_function(connection_handle SQLInteger, statement &char, func CFunctionPtr, user_data voidptr) i16 {
 	entry := enter(sql_handle_dbc, i64(connection_handle))
 	defer {
 		entry.leave()
@@ -87,19 +87,19 @@ fn vsql_create_function(connection_handle SQLInteger, statement &char, statement
 	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
-	return create_function(mut dbc, statement, statement_length, func, user_data) or {
+	return create_function(mut dbc, statement, func, user_data) or {
 		dbc.diag.error(err)
 	}
 }
 
 // create_function registers the C function as the body of the CREATE FUNCTION
 // (see vsql.Connection.create_function).
-fn create_function(mut dbc Dbc, statement &char, statement_length i16, func CFunctionPtr, user_data voidptr) !i16 {
+fn create_function(mut dbc Dbc, statement &char, func CFunctionPtr, user_data voidptr) !i16 {
 	mut conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
 	if statement == unsafe { nil } || func == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
-	text := input_string(statement, i64(statement_length))!
+	text := input_string(statement, sql_nts)!
 
 	mut f := &CFunction{
 		dbc:       dbc.handle
@@ -399,13 +399,13 @@ fn locator_c_type(typ i16, locator i16) i16 {
 }
 
 @[export: 'VSQLSetError']
-fn vsql_set_error(handle SQLInteger, sqlstate &char, message &char, message_length i16) i16 {
+fn vsql_set_error(handle SQLInteger, sqlstate &char, message &char) i16 {
 	registered := register_thread()
 	defer {
 		unregister_thread(registered)
 	}
 	if mut read := find_table_read(handle) {
-		state, text := routine_exception(sqlstate, message, i64(message_length)) or {
+		state, text := routine_exception(sqlstate, message) or {
 			return read.fail(err)
 		}
 		read.err = cli_error(state, text)
@@ -414,7 +414,7 @@ fn vsql_set_error(handle SQLInteger, sqlstate &char, message &char, message_leng
 	mut call := find_call(handle) or { return sql_invalid_handle }
 	call.diag.clear()
 
-	state, text := routine_exception(sqlstate, message, i64(message_length)) or {
+	state, text := routine_exception(sqlstate, message) or {
 		return call.fail(err)
 	}
 	call.err = cli_error(state, text)
@@ -425,7 +425,7 @@ fn vsql_set_error(handle SQLInteger, sqlstate &char, message &char, message_leng
 // routine_exception is the SQLSTATE and message of an exception condition that
 // a C function raises. The SQLSTATE cannot be in the classes of successful
 // completion (00), warning (01) or no data (02).
-fn routine_exception(sqlstate &char, message &char, message_length i64) !(string, string) {
+fn routine_exception(sqlstate &char, message &char) !(string, string) {
 	if sqlstate == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
@@ -435,5 +435,5 @@ fn routine_exception(sqlstate &char, message &char, message_length i64) !(string
 		return cli_error('HY024', 'invalid attribute value')
 	}
 
-	return state, input_string(message, message_length)!
+	return state, input_string(message, sql_nts)!
 }

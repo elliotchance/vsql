@@ -3772,8 +3772,7 @@ For example (or see Custom function macros for a shorter way)::
       return SQL_SUCCESS; // the result is NULL
     }
     if (amount < 0) {
-      VSQLSetError(Call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative",
-                   SQL_NTS);
+      VSQLSetError(Call, "22003", "amount is negative");
       return SQL_ERROR;
     }
 
@@ -3782,9 +3781,9 @@ For example (or see Custom function macros for a shorter way)::
   }
 
   VSQLCreateFunction(dbc,
-                     (SQLCHAR *)"CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
-                                "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
-                     SQL_NTS, no_pennies, NULL);
+                     "CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
+                     "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
+                     no_pennies, NULL);
 
 A function with the same name and parameter types as a function that already
 exists is an error 42723. A statement that is not valid SQL is an error
@@ -3807,8 +3806,8 @@ CLOB can be AS LOCATOR (otherwise, it is an error 42601).
 Each time a statement calls the SQL function, vsql calls the C function on
 the same thread. It does not call it for RETURNS NULL ON NULL INPUT when an
 argument is NULL. The C function gets a :c:type:`VSQLHFUNC` for the call, the number of
-arguments, and the UserData that you registered with it. The :c:type:`VSQLHFUNC` is
-valid only until the C function returns. The C function can:
+arguments, and the UserData that you registered with it (or NULL). The
+:c:type:`VSQLHFUNC` is valid only until the C function returns. The C function can:
 
 - Describe the type of each parameter with :c:func:`VSQLDescribeArgument`.
 - Get the arguments with :c:func:`VSQLGetArgument`.
@@ -3837,7 +3836,7 @@ same SQL-environment. That routine would wait for the statement forever.
 
 
 
-.. c:function:: SQLRETURN VSQLCreateFunction(SQLHDBC ConnectionHandle, SQLCHAR *CreateFunction, SQLSMALLINT CreateFunctionLength, VSQLFUNCTION Function, SQLPOINTER UserData)
+.. c:function:: SQLRETURN VSQLCreateFunction(SQLHDBC ConnectionHandle, const char *CreateFunction, VSQLFUNCTION Function, SQLPOINTER UserData)
 
 
 .. c:function:: SQLRETURN VSQLDescribeArgument(VSQLHFUNC Call, SQLSMALLINT ArgumentNumber, SQLSMALLINT *DataType, SQLINTEGER *ArgumentSize, SQLSMALLINT *DecimalDigits)
@@ -3897,7 +3896,7 @@ same SQL-environment. That routine would wait for the statement forever.
      SQLDOUBLE result = 3.45;
      VSQLSetResult(call, SQL_DOUBLE, &result, 0);
 
-.. c:function:: SQLRETURN VSQLSetError(VSQLHFUNC Call, SQLCHAR *Sqlstate, SQLCHAR *MessageText, SQLSMALLINT TextLength)
+.. c:function:: SQLRETURN VSQLSetError(VSQLHFUNC Call, const char *Sqlstate, const char *MessageText)
 
    :c:func:`VSQLSetError` sets the exception condition that the statement fails with when
    the C function returns :c:macro:`SQL_ERROR`. Call can also be a :c:type:`VSQLHTABLE` (see
@@ -3908,7 +3907,7 @@ same SQL-environment. That routine would wait for the statement forever.
 
    For example::
 
-     VSQLSetError(call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative", SQL_NTS);
+     VSQLSetError(call, "22003", "amount is negative");
      return SQL_ERROR;
 
 Custom function macros
@@ -3920,10 +3919,6 @@ UserData. They have the maybe unused attribute, so there are no warnings for
 the parameters that a function does not use. Thus, the function does not need
 ``(void)`` casts. It can be static, or not static if a different file
 registers the function.
-
-:c:macro:`VSQL_CREATE_FUNCTION`\ (ConnectionHandle, CreateFunction, Function) is
-:c:func:`VSQLCreateFunction` with a CREATE FUNCTION as a null terminated string, and no
-UserData.
 
 You can use the other macros only in a :c:macro:`VSQL_FUNCTION`, because they use its
 Call. Their names come from the SQL types, and each one uses the simplest C
@@ -4097,17 +4092,13 @@ For example::
     VSQL_RETURN_DOUBLE_PRECISION(round(amount / 0.05) * 0.05);
   }
 
-  VSQL_CREATE_FUNCTION(dbc,
-                       "CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
-                       "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
-                       no_pennies);
+  VSQLCreateFunction(dbc,
+                     "CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
+                     "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
+                     no_pennies, NULL);
 
 
 .. c:macro:: VSQL_FUNCTION(Name)
-
-
-
-.. c:macro:: VSQL_CREATE_FUNCTION(ConnectionHandle, CreateFunction, Function)
 
 
 
@@ -4282,9 +4273,9 @@ is the same as a virtual table in V)::
   SQLRETURN produce(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);
 
   VSQLCreateVirtualTable(dbc,
-                         (SQLCHAR *)"CREATE VIRTUAL TABLE produce (name VARCHAR(50), "
-                                    "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
-                         SQL_NTS, produce, NULL);
+                         "CREATE VIRTUAL TABLE produce (name VARCHAR(50), "
+                         "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
+                         produce, NULL);
 
 All other statements are an error 42601, also a CREATE TABLE, a constraint
 (such as NOT NULL or PRIMARY KEY) and a DEFAULT. A table that already exists
@@ -4297,7 +4288,7 @@ thread again and again, until it calls :c:func:`VSQLEndTable`. The C function ge
 - The number of the call (Batch, from 0 for each read). Thus, the C function
   can give the rows in batches, and it does not have to keep a state between
   the calls.
-- The UserData that you registered with it.
+- The UserData that you registered with it (or NULL).
 
 The C function sets the columns of a row with :c:func:`VSQLSetColumn`, adds the row
 with :c:func:`VSQLAddRow`, and returns :c:macro:`SQL_SUCCESS` (also if it did not add rows). Or it
@@ -4324,7 +4315,7 @@ the same SQL-environment.
 
 
 
-.. c:function:: SQLRETURN VSQLCreateVirtualTable(SQLHDBC ConnectionHandle, SQLCHAR *CreateTable, SQLSMALLINT CreateTableLength, VSQLTABLEFUNCTION Function, SQLPOINTER UserData)
+.. c:function:: SQLRETURN VSQLCreateVirtualTable(SQLHDBC ConnectionHandle, const char *CreateTable, VSQLTABLEFUNCTION Function, SQLPOINTER UserData)
 
 
 .. c:function:: SQLRETURN VSQLSetColumn(VSQLHTABLE Table, SQLSMALLINT ColumnNumber, SQLSMALLINT ValueType, SQLPOINTER Value, SQLINTEGER StrLen_or_Ind)
@@ -4357,10 +4348,6 @@ Virtual table macros
 :c:macro:`VSQL_TABLE`\ (Name) declares a function with the name Name, and with the
 parameters Table, Batch and UserData, which have the maybe unused attribute.
 Thus, the function does not need ``(void)`` casts for them.
-
-:c:macro:`VSQL_CREATE_VIRTUAL_TABLE`\ (ConnectionHandle, CreateTable, Function) is
-:c:func:`VSQLCreateVirtualTable` with a CREATE VIRTUAL TABLE as a null terminated
-string, and no UserData.
 
 You can use the other macros only in a :c:macro:`VSQL_TABLE`, because they use its
 Table. If a routine fails, the C function returns :c:macro:`SQL_ERROR`, so the statement
@@ -4458,10 +4445,10 @@ For example::
     VSQL_END_TABLE();
   }
 
-  VSQL_CREATE_VIRTUAL_TABLE(dbc,
-                            "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), "
-                            "organic BOOLEAN, picked DATE)",
-                            produce);
+  VSQLCreateVirtualTable(dbc,
+                         "CREATE VIRTUAL TABLE produce (name VARCHAR(50), "
+                         "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
+                         produce, NULL);
 
 For a batch, the C function checks Batch::
 
@@ -4482,10 +4469,6 @@ For a batch, the C function checks Batch::
   }
 
 .. c:macro:: VSQL_TABLE(Name)
-
-
-
-.. c:macro:: VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle, CreateTable, Function)
 
 
 
@@ -4606,16 +4589,16 @@ https://vsql.readthedocs.io/en/latest/install.html#amalgamation)::
   }
 
   VSQL_EXTENSION_ENABLE(greeting) {
-    if (VSQL_CREATE_FUNCTION(
+    if (VSQLCreateFunction(
             ConnectionHandle,
             "CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL",
-            hello) != SQL_SUCCESS) {
+            hello, NULL) != SQL_SUCCESS) {
       return 1;
     }
 
-    if (VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle,
-                                  "CREATE VIRTUAL TABLE produce (price INTEGER)",
-                                  produce) != SQL_SUCCESS) {
+    if (VSQLCreateVirtualTable(ConnectionHandle,
+                               "CREATE VIRTUAL TABLE produce (price INTEGER)",
+                               produce, NULL) != SQL_SUCCESS) {
       return 1;
     }
 
@@ -4717,9 +4700,9 @@ virtual tables of the extension can all use it as their UserData::
 
     return VSQLCreateFunction(
         ConnectionHandle,
-        (SQLCHAR *)"CREATE FUNCTION next_number() RETURNS INTEGER "
-                   "LANGUAGE C NO SQL EXTERNAL",
-        SQL_NTS, next_number, c);
+        "CREATE FUNCTION next_number() RETURNS INTEGER "
+        "LANGUAGE C NO SQL EXTERNAL",
+        next_number, c);
   }
 
   VSQL_EXTENSION_DISABLE(counter) {
@@ -4831,7 +4814,7 @@ An extension uses these macros:
      - Declares the C function that frees the State of the extension after the connection closes.
    * - :c:macro:`VSQL_FUNCTION`
      - Declares the C function of an SQL function.
-   * - :c:macro:`VSQL_CREATE_FUNCTION`
+   * - :c:func:`VSQLCreateFunction`
      - Registers a :c:macro:`VSQL_FUNCTION` on the connection.
    * - ``VSQL_ARG_*``
      - Declares a variable with the value of an argument, in a :c:macro:`VSQL_FUNCTION`. There is one for each SQL type.
@@ -4843,7 +4826,7 @@ An extension uses these macros:
      - Returns an error from a :c:macro:`VSQL_FUNCTION`.
    * - :c:macro:`VSQL_TABLE`
      - Declares the C function that gives the rows of a virtual table.
-   * - :c:macro:`VSQL_CREATE_VIRTUAL_TABLE`
+   * - :c:func:`VSQLCreateVirtualTable`
      - Registers a :c:macro:`VSQL_TABLE` on the connection.
    * - ``VSQL_COLUMN_*``
      - Sets a column of the row, in a :c:macro:`VSQL_TABLE`. There is one for each SQL type.
@@ -4888,7 +4871,7 @@ macro, and `Virtual table macros`_ shows each ``VSQL_COLUMN_*`` macro.
    It does not allocate, and it does not need V's runtime, because a constructor
    can run before vsql initializes it.
 
-.. c:function:: SQLRETURN VSQLLoadExtension(SQLHDBC ConnectionHandle, SQLCHAR *Path, SQLSMALLINT PathLength)
+.. c:function:: SQLRETURN VSQLLoadExtension(SQLHDBC ConnectionHandle, const char *Path)
 
    :c:func:`VSQLLoadExtension` loads the shared library Path, and runs each extension in
    it for an established connection. Only this connection has the extensions:

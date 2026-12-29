@@ -165,7 +165,7 @@ virtual table ``produce``:
 
 ``VSQL_EXTENSION_ENABLE(greeting)`` runs on each connection that enables the
 extension, with the connection handle. It registers the objects with
-``VSQL_CREATE_FUNCTION`` and ``VSQL_CREATE_VIRTUAL_TABLE``.
+``VSQLCreateFunction`` and ``VSQLCreateVirtualTable``.
 
 The connection handle is an SQL-connection. Thus, ``VSQL_EXTENSION_ENABLE`` can
 also use the other routines of the SQL/CLI on it, such as ``SQLExecDirect`` to
@@ -229,7 +229,7 @@ enabled, and other connections do not:
 
 .. code-block:: c
 
-   VSQLLoadExtension(dbc, (SQLCHAR *)"bin/greeting.so", SQL_NTS);
+   VSQLLoadExtension(dbc, "bin/greeting.so");
 
 The shared library does not contain vsql. It gets the routines of ``libvsql.h``
 from the program that loads it. On Windows it links against ``libvsql.dll``, so

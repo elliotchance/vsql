@@ -10,11 +10,11 @@ Syntax
 
   CREATE CAST ( <source data type> AS <target data type> )
     WITH FUNCTION <routine name> [ ( <source data type> ) ]
-    [ AS ASSIGNMENT | AS IMPLICIT ]
+    [ AS ASSIGNMENT ]
 
   CREATE CAST ( <source data type> AS <target data type> )
     WITH SPECIFIC FUNCTION <specific name>
-    [ AS ASSIGNMENT | AS IMPLICIT ]
+    [ AS ASSIGNMENT ]
 
 A user-defined cast is a function that converts a value of one data type to a
 different data type. An explicit ``CAST`` between the two types uses the function,
@@ -55,9 +55,10 @@ The function can be one of these:
 
 An SQL function (see :doc:`create-function`) cannot be a cast function (``0A000``).
 
-``WITH FUNCTION`` can have the data type of the parameter. Without it, ``WITH
-FUNCTION`` is an extension (``V121-03``). ``WITH SPECIFIC FUNCTION`` uses the
-specific name of the function (see :doc:`information-schema`).
+``WITH FUNCTION`` can have the data type of the parameter, which must be the source
+data type. It is optional, because vsql finds the function with the source data type
+if more than one function has the name. ``WITH SPECIFIC FUNCTION`` uses the specific
+name of the function (see :doc:`information-schema`).
 
 vsql ignores the length and precision of the two data types, but not the qualifier
 of an interval. Thus, a cast from ``CHARACTER VARYING`` is also for a
@@ -66,11 +67,11 @@ of an interval. Thus, a cast from ``CHARACTER VARYING`` is also for a
 
 vsql does not call the function for ``NULL``. The result is ``NULL``.
 
-AS ASSIGNMENT and AS IMPLICIT
------------------------------
+AS ASSIGNMENT
+-------------
 
-Without ``AS ASSIGNMENT`` or ``AS IMPLICIT``, only an explicit ``CAST`` uses the
-cast. An ``INSERT`` or ``UPDATE`` does not use it:
+Without ``AS ASSIGNMENT``, only an explicit ``CAST`` uses the cast. An ``INSERT``
+or ``UPDATE`` does not use it:
 
 .. code-block:: sql
 
@@ -96,9 +97,6 @@ assign the value without it:
 An assignment that is possible without the cast does not change. For example, a cast
 from ``INTEGER`` to ``BIGINT`` does not change the ``INSERT`` of an ``INTEGER`` into
 a ``BIGINT`` column.
-
-``AS IMPLICIT`` is an extension (``V121-02``), which is the same as ``AS
-ASSIGNMENT``.
 
 See Also
 --------

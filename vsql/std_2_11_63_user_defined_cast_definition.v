@@ -16,27 +16,6 @@ import time
 // docs).
 const casts_file_format_version = u16(15)
 
-// CastOption is the <cast option> of a <user-defined cast definition>. An
-// explicit CAST can use each cast.
-enum CastOption {
-	// explicit is without a <cast option>. Only an explicit CAST uses the cast.
-	explicit
-	// assignment is AS ASSIGNMENT. A store assignment, such as an INSERT, also
-	// uses the cast.
-	assignment
-	// implicit is AS IMPLICIT (V121-02). vsql has no other implicit casts that
-	// use it, so it is the same as assignment.
-	implicit
-}
-
-fn (o CastOption) str() string {
-	return match o {
-		.explicit { 'EXPLICIT' }
-		.assignment { 'ASSIGNMENT' }
-		.implicit { 'IMPLICIT' }
-	}
-}
-
 // UserDefinedCast is a <user-defined cast descriptor>: a cast from source to
 // target with the function that does it.
 struct UserDefinedCast {
@@ -50,8 +29,9 @@ mut:
 	// function_name is the <routine name> of the <cast function>. Its schema is
 	// VSQL or empty (see check_cast_function).
 	function_name Identifier
-	// option is the <cast option>, which is explicit without one.
-	option CastOption
+	// is_assignment is AS ASSIGNMENT. A store assignment, such as an INSERT, also
+	// uses the cast. Without it, only an explicit CAST uses the cast.
+	is_assignment bool
 }
 
 // str is the CREATE CAST statement with a semicolon at the end, such as:
@@ -64,12 +44,9 @@ fn (c UserDefinedCast) str() string {
 // sql is the CREATE CAST statement without the semicolon, which the file has
 // (see definition_bytes).
 fn (c UserDefinedCast) sql() string {
-	mut s := 'CREATE CAST (${cast_type_sql(c.source)} AS ${cast_type_sql(c.target)}) WITH FUNCTION ${c.function_name.storage_sql()}'
-	if c.option != .explicit {
-		s += ' AS ${c.option}'
-	}
+	assignment := if c.is_assignment { ' AS ASSIGNMENT' } else { '' }
 
-	return s
+	return 'CREATE CAST (${cast_type_sql(c.source)} AS ${cast_type_sql(c.target)}) WITH FUNCTION ${c.function_name.storage_sql()}${assignment}'
 }
 
 // definition_bytes is how the cast is stored in the file: its CREATE CAST
@@ -89,7 +66,7 @@ fn new_user_defined_cast_from_bytes(definition_data []u8, tid u64) !UserDefinedC
 			source:        cast_type(stmt.cast.source)
 			target:        cast_type(stmt.cast.target)
 			function_name: stmt.cast.function_name
-			option:        stmt.cast.option
+			is_assignment: stmt.cast.is_assignment
 			tid:           tid
 		}
 	}
@@ -284,19 +261,11 @@ fn (mut p Parser) user_defined_cast_definition() !Stmt {
 			}
 			p.expect(token_operator_right_paren)!
 			parameter_types = types
-		} else {
-			p.flag(vsql_cast_function_shorthand)
 		}
 	}
-	mut option := CastOption.explicit
-	if p.accept(token_as) {
-		if p.accept(token_assignment) {
-			option = .assignment
-		} else {
-			p.expect(token_implicit)!
-			p.flag(vsql_cast_implicit)
-			option = .implicit
-		}
+	is_assignment := p.accept(token_as)
+	if is_assignment {
+		p.expect(token_assignment)!
 	}
 	// ISO/IEC 9075-2:2023, 11.63, <user-defined cast definition>, Conformance Rules, 1
 	p.flag('S211')
@@ -307,7 +276,7 @@ fn (mut p Parser) user_defined_cast_definition() !Stmt {
 			source:        source
 			target:        target
 			function_name: function_name
-			option:        option
+			is_assignment: is_assignment
 		}
 		parameter_types: parameter_types
 		specific:        specific
@@ -345,7 +314,7 @@ fn (conn &Connection) user_defined_cast(source Type, target Type) ?UserDefinedCa
 fn (conn &Connection) assignment_cast(source Type, target Type) ?UserDefinedCast {
 	cast := conn.user_defined_cast(source, target)?
 
-	return if cast.option == .explicit { none } else { cast }
+	return if cast.is_assignment { cast } else { none }
 }
 
 // compile compiles a CAST of operand to target that uses the cast. operand has

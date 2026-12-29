@@ -434,9 +434,9 @@ fn cast_datetime(conn Connection, v Value, t Type) !Value {
 }
 
 // assignable_value is v if vsql can assign it to a column of type t (see
-// check_store_assignment). If not, a user-defined cast that is AS ASSIGNMENT or
-// AS IMPLICIT replaces it (S211). Without such a cast, it is an error. Thus, a
-// user-defined cast never changes an assignment that is possible without it.
+// check_store_assignment). If not, a user-defined cast that is AS ASSIGNMENT
+// replaces it (S211). Without such a cast, it is an error. Thus, a user-defined
+// cast never changes an assignment that is possible without it.
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, Syntax Rules, 3
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 2

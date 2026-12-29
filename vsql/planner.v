@@ -435,111 +435,32 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 
 	left_names := before_right.filter(it !in before_left)
 	right_names := tables.keys().filter(it !in before_right)
-	// A FULL join needs all of the rows of the right side to find the rows
-	// that did not match. Thus, it does not use a lookup. A JSON_TABLE on the
-	// right side of an INNER or LEFT join can refer to the left side. Thus,
-	// vsql reads the right side again for each row of the left side
-	// (lateral).
-	//
 	// ISO/IEC 9075-2:2023, 7.6, <table reference>, Syntax Rules, 5
 	lateral := join.join_type in [.inner, .left] && contains_json_table(join.right_table)
-	// An INNER join can read either side first. Sometimes only the right side
-	// has a key that the WHERE clause can use. Then vsql reads the rows of the
-	// right side first. For each of them, it finds the rows of the left side
-	// with a lookup, and does not read all of the left side. An example is
-	// "FROM t1 JOIN t2 ON t1.x = t2.y WHERE t2.z = 1", with a PRIMARY KEY on x
-	// and an index on z (see Q305-01). When the left side has no lookup, vsql
-	// reads the left side first.
-	swap_by_key := join.join_type == .inner && !lateral && reads_by_key(right)
-		&& !reads_by_key(left) && conn.optimization_enabled(optimization_join_order)
-	// With statistics, an INNER join also reads the right side first when it
-	// has fewer estimated rows than the left side (see Q305-02). Thus, the
-	// join finds the rows of the larger side with fewer lookups.
-	swap_by_rows := !swap_by_key && join.join_type == .inner && !lateral
-		&& !conn.keep_join_order && conn.optimization_enabled(optimization_join_order_rows)
-		&& has_fewer_rows(right, left)
-	swap := swap_by_key || swap_by_rows
-	left_lookup := if join.join_type == .right || swap {
-		join_lookup(join.left_table, left_names, right_names, specification, tables,
-			params, mut conn, allow_virtual)
-	} else {
-		none
-	}
-	outer_is_right := join.join_type == .right || (swap && left_lookup != none)
-	lookup := if join.join_type == .full || lateral {
-		none
-	} else if outer_is_right {
-		left_lookup
-	} else {
-		join_lookup(join.right_table, right_names, left_names, specification, tables,
-			params, mut conn, allow_virtual)
-	}
+	side := choose_join_side(join, left, right, lateral, conn)
+	lookup, outer_is_right := find_join_lookup(join, side, left_names, right_names, specification,
+		lateral, tables, params, mut conn, allow_virtual)
 	mut scan_plan := ?&Plan(none)
 	if l := lookup {
 		// EXPLAIN shows the lookup instead of reading the whole table.
-		inner := if outer_is_right { '\$1' } else { '\$2' }
-		mut inner_plan := plan.subplans[inner] or { &Plan{} }
-		if l.table.name.id() == l.base_table.name.id() {
-			// A PRIMARY KEY lookup reads the rows in the same order as reading
-			// the table. Thus, the join can read the table instead, see
-			// JoinOperation.scan_plan.
-			if l.operation.index == none && inner_plan.operations.len == 1
-				&& inner_plan.subplans.len == 0 {
-				mut scan := conn.new_plan()
-				scan.operations = inner_plan.operations.clone()
-				scan.params = inner_plan.params
-				scan_plan = scan
-			}
-			inner_plan.operations[0] = l.operation
-		} else {
-			// The TableOperation gets its rows from its own subplans, which
-			// are the subplans of inner_plan. The lookup replaces the table
-			// there (below). Thus, the TableOperation of scan_plan needs its
-			// own subplans, or it would read the table with the lookup
-			// (without a row, so it would read all of the rows).
-			first := inner_plan.operations[0]
-			if l.operation.index == none && inner_plan.operations.len == 1
-				&& inner_plan.subplans.len == 1 && first is TableOperation {
-				if table_plan := inner_plan.subplans[l.table.name.id()] {
-					subplans := {
-						l.table.name.id(): table_plan
-					}
-					mut scan := conn.new_operation_plan(conn.own_operation(&TableOperation{
-						...first as TableOperation
-						subplans: subplans
-					}))
-					scan.params = inner_plan.params
-					scan.subplans = subplans.clone()
-					scan_plan = scan
-				}
-			}
-			inner_plan.subplans[l.table.name.id()] = conn.new_operation_plan(l.operation)
-		}
-		plan.subplans[inner] = inner_plan
+		mut inner_plan := if outer_is_right { left } else { right }
+		scan_plan = inner_plan.use_lookup(l, mut conn)
 	}
 
 	// The tables on the side that is not preserved can be all NULLs, for all
 	// declared types of their columns.
-	null_extended := match join.join_type {
-		.inner { []string{} }
-		.left { tables.keys().filter(it !in before_right) }
-		.right { before_right.filter(it !in before_left) }
-		.full { tables.keys().filter(it !in before_left) }
+	if join.join_type in [.right, .full] {
+		add_possible_nulls(left_names, mut tables, mut conn)
 	}
-	for name, table in tables.clone() {
-		if name in null_extended {
-			tables[name] = conn.own_table(&Table{
-				...table
-				columns: possibly_nullable_columns(table.columns)
-			})
-		}
+	if join.join_type in [.left, .full] {
+		add_possible_nulls(right_names, mut tables, mut conn)
 	}
 
 	mut join_operation := new_join_operation(left_columns, join.join_type, right_columns,
 		specification, common_columns, params, mut conn, plan, join_tables, lookup, lateral,
 		outer_is_right)
 	join_operation.scan_plan = scan_plan
-	join_operation.fewer_rows_first = swap_by_rows && outer_is_right
+	join_operation.fewer_rows_first = side == .right_has_fewer_rows && outer_is_right
 	plan.operations << join_operation
 	if where_join_condition {
 		plan.add_optimization(plan.operations.len - 1, optimization_where_join_condition)
@@ -551,6 +472,130 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 	}
 
 	return plan.id
+}
+
+// JoinSide is the side of a join that vsql reads first, and why. When the
+// other side has no lookup, vsql reads the left side first (see
+// find_join_lookup).
+enum JoinSide {
+	left
+	// right is a RIGHT join, which keeps all of the rows of the right side.
+	right
+	// right_has_key is an INNER join where only the right side has a key that
+	// the WHERE clause can use. vsql reads the rows of the right side first. For
+	// each of them, it finds the rows of the left side with a lookup, and does
+	// not read all of the left side. An example is "FROM t1 JOIN t2 ON
+	// t1.x = t2.y WHERE t2.z = 1", with a PRIMARY KEY on x and an index on z
+	// (see Q305-01).
+	right_has_key
+	// right_has_fewer_rows is an INNER join where the statistics estimate fewer
+	// rows for the right side (see Q305-02). Thus, the join finds the rows of
+	// the larger side with fewer lookups.
+	right_has_fewer_rows
+}
+
+// choose_join_side is the side of the join that vsql reads first. left and
+// right are the plans of the sides.
+fn choose_join_side(join QualifiedJoin, left &Plan, right &Plan, lateral bool, conn &Connection) JoinSide {
+	if join.join_type == .right {
+		return .right
+	}
+	if join.join_type != .inner || lateral {
+		return .left
+	}
+	if reads_by_key(right) && !reads_by_key(left)
+		&& conn.optimization_enabled(optimization_join_order) {
+		return .right_has_key
+	}
+	if !conn.keep_join_order && conn.optimization_enabled(optimization_join_order_rows)
+		&& has_fewer_rows(right, left) {
+		return .right_has_fewer_rows
+	}
+
+	return .left
+}
+
+// find_join_lookup returns the lookup that finds the rows of the inner side for
+// each row of the outer side, if there is one. It also returns true if the outer
+// side is the right side.
+//
+// A FULL join needs all of the rows of the right side to find the rows that did
+// not match. Thus, it does not use a lookup. A JSON_TABLE on the right side of
+// an INNER or LEFT join can refer to the left side. Thus, vsql reads the right
+// side again for each row of the left side (lateral).
+fn find_join_lookup(join QualifiedJoin, side JoinSide, left_names []string, right_names []string, specification BooleanValueExpression, lateral bool, tables map[string]&Table, params map[string]Value, mut conn Connection, allow_virtual bool) (?JoinLookup, bool) {
+	if join.join_type == .full || lateral {
+		return none, false
+	}
+	if side != .left {
+		lookup := join_lookup(join.left_table, left_names, right_names, specification,
+			tables, params, mut conn, allow_virtual)
+		if lookup != none || side == .right {
+			return lookup, true
+		}
+	}
+
+	return join_lookup(join.right_table, right_names, left_names, specification, tables,
+		params, mut conn, allow_virtual), false
+}
+
+// use_lookup changes the plan of the inner side of a join, so that it reads its
+// table with the lookup. It returns a plan that reads all of the table in the
+// same order as the lookup, if there is one (see JoinOperation.scan_plan).
+fn (mut plan Plan) use_lookup(l JoinLookup, mut conn Connection) ?&Plan {
+	mut scan_plan := ?&Plan(none)
+	if l.table.name.id() == l.base_table.name.id() {
+		// A PRIMARY KEY lookup reads the rows in the same order as reading
+		// the table. Thus, the join can read the table instead, see
+		// JoinOperation.scan_plan.
+		if l.operation.index == none && plan.operations.len == 1
+			&& plan.subplans.len == 0 {
+			mut scan := conn.new_plan()
+			scan.operations = plan.operations.clone()
+			scan.params = plan.params
+			scan_plan = scan
+		}
+		plan.operations[0] = l.operation
+	} else {
+		// The TableOperation gets its rows from its own subplans, which
+		// are the subplans of plan. The lookup replaces the table
+		// there (below). Thus, the TableOperation of scan_plan needs its
+		// own subplans, or it would read the table with the lookup
+		// (without a row, so it would read all of the rows).
+		first := plan.operations[0]
+		if l.operation.index == none && plan.operations.len == 1
+			&& plan.subplans.len == 1 && first is TableOperation {
+			if table_plan := plan.subplans[l.table.name.id()] {
+				subplans := {
+					l.table.name.id(): table_plan
+				}
+				mut scan := conn.new_operation_plan(conn.own_operation(&TableOperation{
+					...first as TableOperation
+					subplans: subplans
+				}))
+				scan.params = plan.params
+				scan.subplans = subplans.clone()
+				scan_plan = scan
+			}
+		}
+		plan.subplans[l.table.name.id()] = conn.new_operation_plan(l.operation)
+	}
+
+	return scan_plan
+}
+
+// add_possible_nulls changes the tables with the names, so that each of their
+// columns can be NULL. An outer join does this for the side that is not
+// preserved.
+fn add_possible_nulls(names []string, mut tables map[string]&Table, mut conn Connection) {
+	for name in names {
+		if table := tables[name] {
+			tables[name] = conn.own_table(&Table{
+				...table
+				columns: possibly_nullable_columns(table.columns)
+			})
+		}
+	}
 }
 
 // add_where_join_condition adds the WHERE conditions to the join condition. A

@@ -23,7 +23,8 @@ default and the constraints of the domain.
 A domain is not a different type. Thus, you can compare or assign the value of a
 column that uses a domain to any value of the same data type.
 
-Use :doc:`create-domain` to create a domain, and :doc:`drop-domain` to delete it.
+Use :doc:`create-domain` to create a domain, :doc:`alter-domain` to change it, and
+:doc:`drop-domain` to delete it.
 
 Use a Domain
 ------------
@@ -48,7 +49,11 @@ Limitations
 -----------
 
 - A constraint of a domain cannot be ``NOT ENFORCED``.
-- There is no ``ALTER DOMAIN``.
+- ``ALTER DOMAIN ... DROP CONSTRAINT`` needs a name. Thus, you cannot remove a
+  ``CHECK`` that was created without a name.
+- ``ALTER DOMAIN ... ADD`` checks the columns that use the domain. It does not
+  check a ``CAST`` to the domain in a constraint or a generated column again for
+  the rows that exist.
 - ``ALTER TABLE ... ALTER COLUMN ... SET DATA TYPE`` cannot use a domain.
 - The parameters and the result of a function cannot use a domain.
 
@@ -56,6 +61,7 @@ See Also
 --------
 
 - :doc:`create-domain`
+- :doc:`alter-domain`
 - :doc:`drop-domain`
 - :doc:`data-types`
 - :doc:`create-table`

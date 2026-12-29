@@ -7,7 +7,8 @@ import builtin.closure
 import time
 
 // Stmt is one of the statements that vsql can prepare and execute.
-type Stmt = AlterSequenceGeneratorStatement
+type Stmt = AlterDomainStatement
+	| AlterSequenceGeneratorStatement
 	| AlterTableStatement
 	| CharacterSetDefinition
 	| CloseStatement
@@ -168,6 +169,9 @@ fn (p PreparedStmt) creates_saved_object() bool {
 	return match stmt {
 		AlterTableStatement {
 			p.c.temporary_table(stmt.table_name) == none
+		}
+		AlterDomainStatement {
+			p.c.temporary_object(`D`, stmt.name) == none
 		}
 		CharacterSetDefinition, DomainDefinition, SchemaFunction, TableDefinition,
 		TransliterationDefinition, ViewDefinition {
@@ -353,6 +357,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 	}
 
 	return match p.stmt {
+		AlterDomainStatement { 'ALTER DOMAIN', 3 }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
 		CharacterSetDefinition { 'CREATE CHARACTER SET', 8 }
@@ -721,6 +726,13 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 		ConnectStatement, SetConnectionStatement, DisconnectStatement, DeclareCursor,
 		QueryExpression {
 			return sqlstate_42601('a connection statement can only be used in direct SQL')
+		}
+		AlterDomainStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		AlterSequenceGeneratorStatement {
 			if p.explain {

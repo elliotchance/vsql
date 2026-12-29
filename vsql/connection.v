@@ -226,6 +226,10 @@ mut:
 	// OPTION. vsql then does not use the WHERE of each view that it reads, see
 	// check_view_option.
 	without_view_where bool
+	// altered_domain is the domain that ALTER DOMAIN adds a CHECK to, while vsql
+	// compiles that CHECK. The CHECK cannot use the domain (see
+	// check_domain_not_in_use). It is empty at all other times.
+	altered_domain Identifier
 	// nondeterministic_not_allowed is the object that vsql creates (a view
 	// with CHECK OPTION) while it plans its query, when the query cannot
 	// contain a potential source of non-determinism, see check_deterministic.

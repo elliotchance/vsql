@@ -670,24 +670,21 @@ fn (o DumpOptions) output_column(column Column, selection DumpFilter) Column {
 // must have. If the output has the domain of a column, the table gets the
 // constraints of that domain again. Thus, they are not in the result.
 fn (t Table) own_check_constraints(domains map[string]Domain, selection DumpFilter) ![]CheckConstraintDefinition {
-	mut checks := t.check_constraints.clone()
+	mut table := t
+	mut used := map[string]bool{}
 	for column in t.columns {
 		name := column.domain_name
-		if name.entity_name == '' || !selection.selected(name.schema_name, name.entity_name) {
+		id := name.storage_id()
+		if name.entity_name == '' || id in used
+			|| !selection.selected(name.schema_name, name.entity_name) {
 			continue
 		}
-		domain := domains[name.storage_id()] or { Domain{} }
-		for domain_check in domain.column_checks(column.name.sub_entity_name)! {
-			for i, check in checks {
-				if check.str() == domain_check.str() {
-					checks.delete(i)
-					break
-				}
-			}
-		}
+		used[id] = true
+		domain := domains[id] or { Domain{} }
+		table.check_constraints = table.checks_without_domain(domain)!
 	}
 
-	return checks
+	return table.check_constraints
 }
 
 fn write_functions(mut w io.Writer, storage &Storage, functions []SqlFunction, options DumpOptions) ! {

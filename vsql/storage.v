@@ -1005,6 +1005,7 @@ fn (mut f Storage) create_table(definition Table) ! {
 	}
 
 	f.check_concurrent_referenced_tables(definition, [])!
+	f.check_concurrent_domains(definition)!
 	f.check_concurrent_name(`T`, definition.name)!
 	f.check_concurrent_name(`W`, definition.name)!
 
@@ -1077,6 +1078,7 @@ fn (mut f Storage) update_table(definition Table) ! {
 	old := f.table(definition.name.storage_id())
 	f.check_concurrent_rows(definition)!
 	f.check_concurrent_referenced_tables(definition, old.foreign_keys)!
+	f.check_concurrent_domains(definition)!
 
 	table := Table{
 		...f.resolve_column_types(definition)!
@@ -1220,11 +1222,37 @@ fn (mut f Storage) create_domain(domain Domain) ! {
 	f.schema_changed()!
 }
 
+// update_domain replaces the definition of a domain with a new version that has
+// the same name (see AlterDomainStatement).
+fn (mut f Storage) update_domain(domain Domain) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// The key also finds a domain that a different active transaction changed.
+	key := 'D${domain.name.storage_id()}'.bytes()
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on domain ${domain.name}')
+	}
+	f.check_concurrent_domain_uses(domain)!
+
+	f.save_schema()
+	f.btree.update(new_page_object(key, f.transaction_id, 0, domain.bytes()))!
+	f.domains[domain.name.storage_id()] = Domain{
+		...domain
+		tid: f.transaction_id
+	}
+	f.schema_changed()!
+}
+
 fn (mut f Storage) delete_domain(domain Domain) ! {
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
 	}
+
+	f.check_concurrent_domain_uses(domain)!
 
 	f.save_schema()
 	f.btree.expire('D${domain.name.storage_id()}'.bytes(), domain.tid, f.transaction_id)!
@@ -1643,6 +1671,51 @@ fn (mut f Storage) check_concurrent_references(t Table) ! {
 			if key.referenced_table.storage_id() == t.name.storage_id() {
 				return sqlstate_40001('avoiding concurrent write on referencing table definition')
 			}
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+}
+
+// check_concurrent_domains returns a SQLSTATE 40001 if a different active
+// transaction changed or dropped the domain of a column of definition. That
+// change is not visible. Thus, without this error, the table does not get it.
+// Call it only in an isolation block.
+fn (mut f Storage) check_concurrent_domains(definition Table) ! {
+	for column in definition.columns {
+		if column.domain_name.entity_name == '' {
+			continue
+		}
+		key := named_object_key(`D`, column.domain_name)
+		if f.has_concurrent_objects(key, key)! {
+			return sqlstate_40001('avoiding concurrent write on domain ${column.domain_name}')
+		}
+	}
+}
+
+// check_concurrent_domain_uses is the opposite of check_concurrent_domains. It
+// returns a SQLSTATE 40001 if a different active transaction created, changed or
+// dropped a table with a column that uses the domain. Call it only in an
+// isolation block.
+fn (mut f Storage) check_concurrent_domain_uses(domain Domain) ! {
+	// Only a different transaction can write a concurrent object. If there is
+	// no such transaction, do not read the objects.
+	if !f.may_have_concurrent_writes() {
+		return
+	}
+
+	id := domain.name.storage_id()
+	mut iter := f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
+	for {
+		object := iter.next() or { break }
+		if !f.is_concurrent_write(object) {
+			continue
+		}
+
+		table := new_table_from_bytes(object.key, object.value, object.tid, domain.name.catalog_name)!
+		if table.columns.any(it.uses_domain(id)) {
+			return sqlstate_40001('avoiding concurrent write on table ${table.name}, which uses domain ${domain.name}')
 		}
 	}
 	if err := iter.err {

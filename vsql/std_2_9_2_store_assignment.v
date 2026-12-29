@@ -46,8 +46,8 @@ pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
 fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 	// - GR 1. T is t and V is v.
 
-	// - GR 2. There are no user-defined cast functions (S211), so V is never
-	// replaced by UDCF(V).
+	// - GR 2. A user-defined cast function already replaced V (see
+	// assignable_value).
 
 	// - GR 3.a. V is the null value.
 	if v.is_null {
@@ -431,6 +431,26 @@ fn cast_datetime(conn Connection, v Value, t Type) !Value {
 	}
 
 	return sqlstate_42846(v.typ, t)
+}
+
+// assignable_value is v if vsql can assign it to a column of type t (see
+// check_store_assignment). If not, a user-defined cast that is AS ASSIGNMENT or
+// AS IMPLICIT replaces it (S211). Without such a cast, it is an error. Thus, a
+// user-defined cast never changes an assignment that is possible without it.
+//
+// ISO/IEC 9075-2:2023, 9.2, Store assignment, Syntax Rules, 3
+// ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 2
+fn assignable_value(mut conn Connection, v Value, t Type) !Value {
+	if v.is_null {
+		return v
+	}
+	check_assignable(v.typ, t) or {
+		cast := conn.assignment_cast(v.typ, t) or { return err }
+
+		return cast.apply(mut conn, v, t)!
+	}
+
+	return v
 }
 
 // check_store_assignment returns an error if vsql cannot assign a value to a

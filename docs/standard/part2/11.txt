@@ -2825,78 +2825,78 @@
 11.62/SR/4.c.v           n/a          - - SQL-invoked routines (T321)
 11.62/SR/4.d             n/a          - - SQL-invoked routines (T321)
 11.62/SR/4.d.i           n/a          - - SQL-invoked routines (T321)
-11.62/SR/4.d.ii          n/a          - - SQL-invoked routines (T321)
+11.62/SR/4.d.ii          n/a          - - an SQL function cannot be a cast function
 11.62/SR/5               n/a          - - SQL-invoked routines (T321)
 11.62/AR/1               n/a          - - SQL-invoked routines (T321)
 11.62/GR/1               n/a          - - SQL-invoked routines (T321)
 11.62/GR/2               n/a          - - SQL-invoked routines (T321)
-11.62/GR/3               n/a          - - SQL-invoked routines (T321)
+11.62/GR/3               n/a          - - an SQL function cannot be a cast function
 11.62/GR/4               n/a          - - SQL-invoked routines (T321)
 11.62/GR/5               n/a          - - SQL-invoked routines (T321)
 11.62/GR/6               implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql
 11.62/CR/1               implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql
 11.62/CR/2               n/a          - - SQL-invoked routines (T321)
 # 11.63, <user-defined cast definition>
-11.63                    n/a          - - user-defined casts (S211)
-11.63/SR/1               n/a          - - user-defined casts (S211)
-11.63/SR/2               n/a          - - user-defined casts (S211)
-11.63/SR/3               n/a          - - user-defined casts (S211)
-11.63/SR/4               n/a          - - user-defined casts (S211)
-11.63/SR/5               n/a          - - user-defined casts (S211)
-11.63/SR/6               n/a          - - user-defined casts (S211)
-11.63/SR/7               n/a          - - user-defined casts (S211)
-11.63/SR/8               n/a          - - user-defined casts (S211)
-11.63/SR/9               n/a          - - user-defined casts (S211)
-11.63/SR/10              n/a          - - user-defined casts (S211)
-11.63/SR/10.a            n/a          - - user-defined casts (S211)
-11.63/SR/10.b            n/a          - - user-defined casts (S211)
-11.63/SR/10.c            n/a          - - user-defined casts (S211)
-11.63/SR/10.d            n/a          - - user-defined casts (S211)
-11.63/SR/10.e            n/a          - - user-defined casts (S211)
-11.63/SR/10.f            n/a          - - user-defined casts (S211)
+11.63                    implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql a cast is only between predefined types (V121-01)
+11.63/SR/1               definition   - -
+11.63/SR/2               definition   - -
+11.63/SR/3               implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/4               deviates     vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql a cast is between predefined types, because there are no user-defined types (#1270)
+11.63/SR/5               n/a          - - user-defined types (S023)
+11.63/SR/6               n/a          - - user-defined types (S023)
+11.63/SR/7               n/a          - - user-defined types (S023)
+11.63/SR/8               n/a          - - user-defined types (S023)
+11.63/SR/9               n/a          - - user-defined types (S023)
+11.63/SR/10              implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/10.a            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/10.b            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/10.c            n/a          - - user-defined types (S023)
+11.63/SR/10.d            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/10.e            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/SR/10.f            implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
 11.63/AR/1               n/a          - - user-defined casts (S211)
-11.63/AR/2               n/a          - - user-defined casts (S211)
-11.63/AR/3               n/a          - - user-defined casts (S211)
-11.63/GR/1               n/a          - - user-defined casts (S211)
-11.63/CR/1               n/a          - - user-defined casts (S211)
+11.63/AR/2               n/a          - - user-defined types (S023)
+11.63/AR/3               n/a          - - user-defined types (S023)
+11.63/GR/1               implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
+11.63/CR/1               implemented  vsql/std_2_11_63_user_defined_cast_definition.v tests/std_2_11_63_cast_definition.sql
 # 11.64, <drop user-defined cast statement>
-11.64                    n/a          - - user-defined casts (S211)
-11.64/SR/1               n/a          - - user-defined casts (S211)
-11.64/SR/2               n/a          - - user-defined casts (S211)
-11.64/SR/3               n/a          - - user-defined casts (S211)
-11.64/SR/4               n/a          - - user-defined casts (S211)
-11.64/SR/5               n/a          - - user-defined casts (S211)
-11.64/SR/5.a             n/a          - - user-defined casts (S211)
-11.64/SR/5.b             n/a          - - user-defined casts (S211)
-11.64/SR/5.c             n/a          - - user-defined casts (S211)
-11.64/SR/5.d             n/a          - - user-defined casts (S211)
-11.64/SR/6               n/a          - - user-defined casts (S211)
-11.64/SR/7               n/a          - - user-defined casts (S211)
-11.64/SR/7.a             n/a          - - user-defined casts (S211)
-11.64/SR/7.b             n/a          - - user-defined casts (S211)
-11.64/SR/7.c             n/a          - - user-defined casts (S211)
-11.64/SR/7.d             n/a          - - user-defined casts (S211)
+11.64                    implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql a cast is only between predefined types (V121-01)
+11.64/SR/1               definition   - -
+11.64/SR/2               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/SR/3               definition   - -
+11.64/SR/4               definition   - -
+11.64/SR/5               definition   - -
+11.64/SR/5.a             definition   - -
+11.64/SR/5.b             definition   - -
+11.64/SR/5.c             definition   - -
+11.64/SR/5.d             definition   - -
+11.64/SR/6               definition   - -
+11.64/SR/7               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/SR/7.a             implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/SR/7.b             implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/SR/7.c             implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/SR/7.d             n/a          - - triggers (T211)
 11.64/AR/1               n/a          - - user-defined casts (S211)
-11.64/GR/1               n/a          - - user-defined casts (S211)
-11.64/GR/1.a             n/a          - - user-defined casts (S211)
-11.64/GR/1.b             n/a          - - user-defined casts (S211)
-11.64/GR/2               n/a          - - user-defined casts (S211)
-11.64/GR/2.a             n/a          - - user-defined casts (S211)
-11.64/GR/2.b             n/a          - - user-defined casts (S211)
-11.64/GR/3               n/a          - - user-defined casts (S211)
-11.64/GR/3.a             n/a          - - user-defined casts (S211)
-11.64/GR/3.b             n/a          - - user-defined casts (S211)
-11.64/GR/4               n/a          - - user-defined casts (S211)
-11.64/GR/4.a             n/a          - - user-defined casts (S211)
-11.64/GR/4.b             n/a          - - user-defined casts (S211)
-11.64/GR/5               n/a          - - user-defined casts (S211)
-11.64/GR/5.a             n/a          - - user-defined casts (S211)
-11.64/GR/5.b             n/a          - - user-defined casts (S211)
-11.64/GR/6               n/a          - - user-defined casts (S211)
-11.64/GR/6.a             n/a          - - user-defined casts (S211)
-11.64/GR/6.b             n/a          - - user-defined casts (S211)
-11.64/GR/7               n/a          - - user-defined casts (S211)
-11.64/CR/1               n/a          - - user-defined casts (S211)
+11.64/GR/1               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/GR/1.a             implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/GR/1.b             implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/GR/2               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/GR/2.a             implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/GR/2.b             implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/GR/3               missing      - - CASCADE does not drop the table of the CHECK, it is 2BP01 (#1270)
+11.64/GR/3.a             missing      - - CASCADE does not drop the table of the CHECK, it is 2BP01 (#1270)
+11.64/GR/3.b             missing      - - CASCADE does not drop the table of the CHECK, it is 2BP01 (#1270)
+11.64/GR/4               n/a          - - assertions (F521)
+11.64/GR/4.a             n/a          - - assertions (F521)
+11.64/GR/4.b             n/a          - - assertions (F521)
+11.64/GR/5               n/a          - - a domain has no constraints
+11.64/GR/5.a             n/a          - - a domain has no constraints
+11.64/GR/5.b             n/a          - - a domain has no constraints
+11.64/GR/6               n/a          - - triggers (T211)
+11.64/GR/6.a             n/a          - - triggers (T211)
+11.64/GR/6.b             n/a          - - triggers (T211)
+11.64/GR/7               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
+11.64/CR/1               implemented  vsql/std_2_11_64_drop_user_defined_cast_statement.v tests/std_2_11_63_cast_definition.sql
 # 11.65, <user-defined ordering definition>
 11.65                    n/a          - - user-defined orderings (S251)
 11.65/SR/1               n/a          - - user-defined orderings (S251)

@@ -552,6 +552,7 @@ Non-reserved Words
    * ``IMMEDIATE``
    * ``IMMEDIATELY``
    * ``IMPLEMENTATION``
+   * ``IMPLICIT``
    * ``INCLUDING``
    * ``INCREMENT``
    * ``INITIALLY``

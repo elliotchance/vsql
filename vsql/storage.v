@@ -100,6 +100,8 @@ mut:
 	// domains are the domains of the schemas, by their storage_id (see
 	// Domain).
 	domains map[string]Domain
+	// casts are the user-defined casts of the catalog, by cast_key.
+	casts map[string]UserDefinedCast
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -207,6 +209,7 @@ mut:
 	schemas           map[string]Schema
 	collations        map[string]CollationObject
 	domains           map[string]Domain
+	casts             map[string]UserDefinedCast
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -277,6 +280,7 @@ fn (mut f Storage) save_schema() {
 		f.snapshot.schemas = f.schemas.clone()
 		f.snapshot.collations = f.collations.clone()
 		f.snapshot.domains = f.domains.clone()
+		f.snapshot.casts = f.casts.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -548,6 +552,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.schemas = f.snapshot.schemas.clone()
 		f.collations = f.snapshot.collations.clone()
 		f.domains = f.snapshot.domains.clone()
+		f.casts = f.snapshot.casts.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -739,6 +744,19 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		if f.is_visible(object.tid, object.xid) {
 			domain := new_domain_from_bytes(object.value, object.tid)!
 			f.domains[domain.name.storage_id()] = domain
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
+	f.casts = map[string]UserDefinedCast{}
+	iter = f.btree.new_range_iterator('Y'.bytes(), 'Z'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			cast := new_user_defined_cast_from_bytes(object.value, object.tid)!
+			f.casts[cast_key(cast.source, cast.target)] = cast
 		}
 	}
 	if err := iter.err {
@@ -1440,6 +1458,54 @@ fn (mut f Storage) delete_sequence(name Identifier, tid u64) ! {
 	f.expire_object_properties(sequence_object_key(name), tid)!
 	f.btree.expire(value_obj.key, value_obj.tid, f.transaction_id)!
 	f.schema_loads++
+}
+
+// cast_key is the key of the definition of a user-defined cast in the B-tree.
+// The casts have their own range (Y), after the views (W).
+fn cast_key(source Type, target Type) string {
+	return 'Y${source} AS ${target}'
+}
+
+fn (mut f Storage) create_user_defined_cast(cast UserDefinedCast) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A cast that a different active transaction created or dropped is not
+	// visible (see has_concurrent_objects).
+	name := cast_key(cast.source, cast.target)
+	key := name.bytes()
+	if f.has_concurrent_objects(key, key)! {
+		return sqlstate_40001('avoiding concurrent write on cast ${cast.source} AS ${cast.target}')
+	}
+
+	// An older version of vsql would ignore the cast, so it must not change
+	// this file.
+	if f.header.write_version < casts_file_format_version {
+		f.header.write_version = casts_file_format_version
+	}
+
+	f.save_schema()
+	f.btree.add(new_page_object(key, f.transaction_id, 0, cast.definition_bytes()))!
+	f.casts[name] = UserDefinedCast{
+		...cast
+		tid: f.transaction_id
+	}
+	f.schema_changed()!
+}
+
+fn (mut f Storage) delete_user_defined_cast(cast UserDefinedCast) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	f.save_schema()
+	name := cast_key(cast.source, cast.target)
+	f.btree.expire(name.bytes(), cast.tid, f.transaction_id)!
+	f.casts.delete(name)
+	f.schema_changed()!
 }
 
 fn (mut f Storage) delete_row(table_name string, mut row Row) ! {

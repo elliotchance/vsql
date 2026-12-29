@@ -569,6 +569,7 @@ type BoundData = AtTimeZoneData
 	| Type
 	| TypeofData
 	| UniqueData
+	| UserDefinedCastData
 	| Value
 	| bool
 

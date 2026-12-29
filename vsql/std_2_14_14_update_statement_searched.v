@@ -203,8 +203,9 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			if i !in compiled_set {
 				compiled_set[i] = clause.source.compile(mut c)!
 			}
-			raw_value := compiled_set[i] or { return error('not compiled') }.eval(mut conn, row,
+			set_value := compiled_set[i] or { return error('not compiled') }.eval(mut conn, row,
 				params)!
+			raw_value := assignable_value(mut conn, set_value, table_column.typ)!
 
 			if table_column.not_null && raw_value.is_null {
 				return sqlstate_23502(table, column_name)
@@ -213,7 +214,6 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			// Here, NULL is like a known value (but not in most comparisons).
 			// A change from a value that is not NULL to NULL is a change, and a
 			// NULL that stays NULL is not a change.
-			check_store_assignment(raw_value, table_column.typ)!
 			column_id := if is_view {
 				table_column.name.id()
 			} else {
@@ -328,8 +328,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			c.null_type = table_column.typ
 			c.default_value = table_column.default_value
 			c.identity = identity_of(table, table_column)
-			raw_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
-			check_store_assignment(raw_value, table_column.typ)!
+			set_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
+			raw_value := assignable_value(mut conn, set_value, table_column.typ)!
 			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
 		}
 	}

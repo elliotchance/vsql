@@ -54,7 +54,7 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 		}
 	}
 
-	views, functions := conn.dependents(catalog, [], [], [function.routine_id()])!
+	views, functions := conn.dependents(catalog, [], [], [function.routine_id()], [])!
 	if (views.len > 0 || functions.len > 0) && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
@@ -93,6 +93,7 @@ fn (f SqlFunction) routine_id() string {
 // - A table or view in tables.
 // - A column in columns.
 // - A routine in routines.
+// - A user-defined cast in casts (see cast_name).
 //
 // It also returns the views and functions that use those views and functions,
 // and so on. A view or a function that vsql cannot compile does not use anything.
@@ -100,8 +101,9 @@ fn (f SqlFunction) routine_id() string {
 // after the objects that they use are gone.
 //
 // The body of a function cannot read a table, so only a function can depend
-// on a function. vsql reads the functions only when it drops a routine.
-fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string) !([]View, []SqlFunction) {
+// on a function. vsql reads the functions only when it drops a routine or a
+// cast.
+fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string, casts []string) !([]View, []SqlFunction) {
 	views := catalog.sorted_views()!
 	mut view_usages := map[string]ViewUsage{}
 	for view in views {
@@ -110,7 +112,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		}
 	}
 
-	functions := if routines.len > 0 {
+	functions := if routines.len > 0 || casts.len > 0 {
 		catalog.storage.all_sql_functions(catalog.catalog_name)!
 	} else {
 		[]SqlFunction{}
@@ -132,7 +134,8 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		for function in functions {
 			id := function.routine_id()
 			usage := function_usages[id] or { continue }
-			if id !in used_routines && usage.routines.any(it.storage_id() in used_routines) {
+			if id !in used_routines && (usage.routines.any(it.storage_id() in used_routines)
+				|| usage.casts.any(it in casts)) {
 				used_routines << id
 				dependent_functions << function
 				found = true
@@ -143,7 +146,8 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 			usage := view_usages[id] or { continue }
 			if id !in used && (usage.tables.any(it.catalog_name == catalog.catalog_name && it.storage_id() in used)
 				|| usage.columns.any(it.catalog_name == catalog.catalog_name && it.storage_id() in columns)
-				|| usage.routines.any(it.storage_id() in used_routines)) {
+				|| usage.routines.any(it.storage_id() in used_routines)
+				|| usage.casts.any(it in casts)) {
 				used << id
 				dependent_views << view
 				found = true
@@ -175,10 +179,16 @@ fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name I
 }
 
 // table_routines returns the routines (each by its storage_id) that the CHECK
-// constraints and the generated columns of a table call. One that vsql cannot
-// compile (such as when it calls a function that is not registered) does not
-// call anything.
+// constraints and the generated columns of a table call (see table_usage).
 fn (mut conn Connection) table_routines(table Table) []string {
+	return conn.table_usage(table).routines.map(it.storage_id())
+}
+
+// table_usage returns the routines and user-defined casts that the CHECK
+// constraints and the generated columns of a table use. One that vsql cannot
+// compile (such as when it calls a function that is not registered) does not
+// use anything.
+fn (mut conn Connection) table_usage(table Table) &ViewUsage {
 	view_usage := conn.view_usage
 	mut usage := &ViewUsage{}
 	conn.view_usage = usage
@@ -193,7 +203,7 @@ fn (mut conn Connection) table_routines(table Table) []string {
 		generated.compile(mut conn, table, column, true) or { continue }
 	}
 
-	return usage.routines.map(it.storage_id())
+	return usage
 }
 
 // sql_function_usage returns the routines that the body of a function calls

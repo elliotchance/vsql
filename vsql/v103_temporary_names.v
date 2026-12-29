@@ -6,7 +6,7 @@ import os
 // its temporary objects (see v103_temporary_objects.v). The other connections
 // need the names to know that:
 //
-// - They cannot create a permanent object with one of the names.
+// - They cannot create a permanent object or schema with one of the names.
 // - They cannot drop a schema that has one of the objects.
 //
 // The objects are only in the memory of their connection. Thus, a connection
@@ -53,6 +53,13 @@ fn escape_line(name string) string {
 // temporary_name_lines are the lines for all of the objects in the catalog.
 fn (mut catalog CatalogConnection) temporary_name_lines() ![]string {
 	mut lines := []string{}
+	for _, schema in catalog.storage.schemas {
+		if schema.is_temporary {
+			lines << temporary_name_line(`S`, Identifier{
+				schema_name: schema.name
+			})
+		}
+	}
 	for _, table in catalog.storage.tables {
 		lines << temporary_name_line(`T`, table.name)
 	}
@@ -196,6 +203,17 @@ fn duplicate_object(kind u8, message string) IError {
 		`O` { sqlstate_42710('collation', message) }
 		`H` { sqlstate_42710('character set', message) }
 		else { sqlstate_42p07('table', message) }
+	}
+}
+
+// check_new_schema is an error if a different connection has a temporary schema
+// with the name.
+fn (n &TemporaryNames) check_new_schema(schema_name string) ! {
+	line := temporary_name_line(`S`, Identifier{
+		schema_name: schema_name
+	})
+	if line in n.others()! {
+		return sqlstate_42p06('${schema_name} is a temporary schema of another connection')
 	}
 }
 

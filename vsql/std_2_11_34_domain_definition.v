@@ -44,7 +44,7 @@ fn (stmt DomainDefinition) create(mut conn Connection) ! {
 
 	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 4
 	character_set := if stmt.typ.typ.is_string() && stmt.typ.character_set == '' {
-		conn.catalog_for(name.as_permanent()).storage.schemas[name.schema_name].character_set
+		conn.schema_character_set(name)
 	} else {
 		stmt.typ.character_set
 	}

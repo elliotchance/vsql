@@ -43,6 +43,11 @@ fn (mut catalog CatalogConnection) register_schemata_view() ! {
 			}
 			names.sort()
 			for name in names {
+				// The catalog of the temporary objects has copies of the schemas
+				// that are not temporary.
+				if is_temporary_catalog(c.catalog_name) && !c.storage.schemas[name].is_temporary {
+					continue
+				}
 				// A schema without a DEFAULT CHARACTER SET (and a system schema)
 				// has UTF8.
 				character_set := type_character_set(c.storage.schemas[name].character_set)

@@ -17,6 +17,9 @@ struct SchemaDefinition {
 	// INFORMATION_SCHEMA in the elements. They are checked after the elements
 	// create their character sets (see create_elements).
 	character_sets []CharacterSetName
+	// is_temporary is a CREATE TEMPORARY SCHEMA (V101-02), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 type SchemaElement = CharacterSetDefinition
@@ -36,7 +39,6 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 	}
 
 	identifier := conn.resolve_catalog_identifier(stmt.schema_name)!
-	mut catalog := conn.catalog_for(identifier)
 	schema_name := stmt.schema_name.schema_name
 
 	// The name cannot be the same as a different schema. The
@@ -44,7 +46,8 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 	// file does not have them.
 	//
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, Syntax Rules, 3
-	if schema_name in catalog.storage.schemas || schema_name in system_schema_names {
+	if schema_name in conn.catalog_for(identifier).storage.schemas
+		|| schema_name in system_schema_names || conn.is_temporary_schema(identifier) {
 		if stmt.if_not_exists {
 			return new_result_msg('CREATE SCHEMA 0', elapsed_parse, t.elapsed())
 		}
@@ -52,8 +55,15 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 		return sqlstate_42p06(schema_name) // duplicate schema
 	}
 
-	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.a and 1.c
-	catalog.storage.create_schema(schema_name, stmt.character_set)!
+	if stmt.is_temporary {
+		conn.create_temporary_schema(identifier, stmt.character_set)!
+	} else {
+		mut catalog := conn.catalog_for(identifier)
+		catalog.temporary_names.check_new_schema(schema_name)!
+
+		// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.a and 1.c
+		catalog.storage.create_schema(schema_name, stmt.character_set, false)!
+	}
 
 	// ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
 	stmt.create_elements(mut conn, identifier)!
@@ -96,7 +106,7 @@ fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifie
 			element.create(mut conn)!
 		}
 	}
-	conn.check_character_sets(stmt.character_sets, true)!
+	conn.check_character_sets(stmt.character_sets, !stmt.is_temporary)!
 	for element in stmt.elements {
 		if element is TransliterationDefinition {
 			// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 1
@@ -166,10 +176,14 @@ fn (stmt SchemaDefinition) explain(mut _ Connection, _ map[string]Value, _ time.
 }
 
 // schema_definition is a <schema definition>, which is flagged with F171. IF
-// NOT EXISTS is not in the standard (V101-01). Its elements are tables, views,
+// NOT EXISTS and TEMPORARY are not in the standard (V101-01 and V101-02). Its elements are tables, views,
 // sequences, collations, character sets and translations.
 fn (mut p Parser) schema_definition() !Stmt {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_schema)
+	}
 	p.expect(token_schema)!
 	if_not_exists := p.if_not_exists()!
 	if if_not_exists {
@@ -200,7 +214,10 @@ fn (mut p Parser) schema_definition() !Stmt {
 	}
 	mut elements := []SchemaElement{}
 	for p.peek() == token_create {
-		match p.peek_at(1) {
+		// An element of a temporary schema must also be TEMPORARY. Without it, the
+		// statement fails when it creates the element (see new_object_name).
+		element := if is_temporary && p.peek_at(1) == token_temporary { 2 } else { 1 }
+		match p.peek_at(element) {
 			token_table {
 				elements << SchemaElement(p.table_definition()!)
 			}
@@ -234,6 +251,7 @@ fn (mut p Parser) schema_definition() !Stmt {
 		if_not_exists:  if_not_exists
 		character_set:  character_set
 		character_sets: p.character_sets.clone()
+		is_temporary:   is_temporary
 	})
 }
 

@@ -1073,7 +1073,7 @@ fn (mut f Storage) update_table(definition Table) ! {
 
 // create_schema creates a schema. character_set is its default character set,
 // as Type.character_set has it (an empty name is UTF8).
-fn (mut f Storage) create_schema(schema_name string, character_set string) ! {
+fn (mut f Storage) create_schema(schema_name string, character_set string, is_temporary bool) ! {
 	f.isolation_start()!
 	defer {
 		f.end_isolation()
@@ -1088,6 +1088,7 @@ fn (mut f Storage) create_schema(schema_name string, character_set string) ! {
 		tid:           f.transaction_id
 		name:          schema_name
 		character_set: character_set
+		is_temporary:  is_temporary
 	}
 	if character_set != '' {
 		f.use_schema_character_set()

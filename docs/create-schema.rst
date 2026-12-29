@@ -11,7 +11,7 @@ Syntax
 
 .. code-block:: text
 
-  CREATE SCHEMA [ IF NOT EXISTS ] <schema_name>
+  CREATE [ TEMPORARY ] SCHEMA [ IF NOT EXISTS ] <schema_name>
       [ DEFAULT CHARACTER SET <character set> ]
       [ <schema_element> ... ]
 
@@ -79,6 +79,46 @@ the statement is the same as ``CREATE SCHEMA``, and the result is
 ``IF NOT EXISTS`` is a vsql extension, not standard SQL. The SQL flagger flags
 it with ``V101-01`` (see :doc:`sql-flagging`).
 
+Temporary Schemas
+-----------------
+
+``CREATE TEMPORARY SCHEMA`` creates a schema that only this connection can use.
+vsql drops the schema and its objects when the connection closes, and does not
+write them to a file.
+
+All of the objects in the schema must be temporary, and you must write
+``TEMPORARY`` in the statement that creates each object:
+
+.. code-block:: sql
+
+  CREATE TEMPORARY SCHEMA tmp;
+
+  CREATE TABLE tmp.basket (id INT);
+  -- error 42601: syntax error: an object in a temporary schema must be TEMPORARY: ":memory:".TMP.BASKET
+
+  CREATE TEMPORARY TABLE tmp.basket (id INT);
+  INSERT INTO tmp.basket VALUES (1);
+
+  SELECT * FROM tmp.basket;
+  -- ID: 1
+
+- You can create each type of temporary object in the schema (see
+  :ref:`catalogs-and-schemas:Temporary Objects`). A translation cannot be
+  temporary. Thus, it cannot be in a temporary schema.
+- Each schema element must also have ``TEMPORARY``, such as
+  ``CREATE TEMPORARY SCHEMA tmp CREATE TEMPORARY TABLE basket (id INT)``.
+- The name cannot be the name of a different schema (``42P06``). No connection can
+  create a permanent schema with the name while the temporary schema exists. But
+  two connections can each have a temporary schema with the same name.
+- The definition of a permanent object cannot use the schema (``3F000``).
+- After ``SET SCHEMA 'tmp'``, a new temporary object without a schema is in
+  ``tmp``.
+- Transactions include the schema. A ``ROLLBACK`` also undoes the
+  ``CREATE TEMPORARY SCHEMA``.
+
+``CREATE TEMPORARY SCHEMA`` is a vsql extension, not standard SQL. The SQL
+flagger flags it with ``V101-02`` (see :doc:`sql-flagging`).
+
 Errors
 ------
 
@@ -90,6 +130,9 @@ Errors
 
   * - ``2C000``
     - The ``DEFAULT CHARACTER SET`` is not a character set.
+
+  * - ``42601``
+    - An element of a temporary schema does not have ``TEMPORARY``.
 
   * - ``42P06``
     - The schema exists (without ``IF NOT EXISTS``).

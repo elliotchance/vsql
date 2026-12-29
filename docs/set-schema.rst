@@ -22,6 +22,9 @@ in the string. For example, use ``SET SCHEMA '"foo"'`` for a schema from
 The name can also have a catalog, such as ``SET SCHEMA '"my db".foo'``. Then
 the statement also sets the current catalog.
 
+The schema can also be a temporary schema (see
+:ref:`create-schema:Temporary Schemas`).
+
 The default schema is ``PUBLIC``. vsql creates it when it creates the database
 file.
 

@@ -477,6 +477,9 @@ fn (mut p Parser) create_statement() !Stmt {
 			return Stmt(p.table_definition()!)
 		}
 		token_temporary {
+			if p.peek_at(2) == token_schema {
+				return p.schema_definition()!
+			}
 			if p.peek_at(2) in [token_view, token_recursive] {
 				return Stmt(p.view_definition()!)
 			}

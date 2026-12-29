@@ -390,8 +390,18 @@ fn mark_stored_parameters(stmt Stmt, mut references []HostParameterReference) {
 fn update_sources(set []SetClause) []ValueExpression {
 	mut sources := []ValueExpression{}
 	for clause in set {
-		if clause.source is ValueExpression {
-			sources << ValueExpression(clause.source)
+		match clause.source {
+			ValueExpression {
+				sources << ValueExpression(clause.source)
+			}
+			AssignedRow {
+				for element in clause.source.elements {
+					if element is ValueExpression {
+						sources << ValueExpression(element)
+					}
+				}
+			}
+			ContextuallyTypedValueSpecification {}
 		}
 	}
 

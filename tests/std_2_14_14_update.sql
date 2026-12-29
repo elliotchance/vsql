@@ -389,3 +389,111 @@ UPDATE foo SET d = b * 2;
 -- msg: CREATE TABLE 1
 -- warning 02000: no data
 -- msg: UPDATE 0
+
+-- # A multiple column assignment (T641) sets each column from the row.
+CREATE TABLE m (a INT, b INT, c INT);
+INSERT INTO m VALUES (1, 2, 3);
+UPDATE m SET (a, b) = (10, 20);
+SELECT * FROM m;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- A: 10 B: 20 C: 3
+
+-- # The row can be a row subquery or ROW, and can mix with a single assignment.
+CREATE TABLE m (a INT, b INT, c INT);
+INSERT INTO m VALUES (1, 2, 3);
+/* extensions V201-01 */
+UPDATE m SET (a, b) = (SELECT 30, 40), c = 50;
+SELECT * FROM m;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- A: 30 B: 40 C: 50
+
+CREATE TABLE m (a INT, b INT, c INT);
+INSERT INTO m VALUES (1, 2, 3);
+UPDATE m SET (a, b) = ROW(4, 5), (c) = ROW(6);
+SELECT * FROM m;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- A: 4 B: 5 C: 6
+
+-- # A row can have NULL and DEFAULT.
+CREATE TABLE n (a INT DEFAULT 7, b INT DEFAULT 8);
+INSERT INTO n VALUES (1, 2);
+UPDATE n SET (a, b) = (NULL, DEFAULT);
+SELECT * FROM n;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- A: NULL B: 8
+
+-- # A column can be set only once, and the row must have one value for each
+-- # column.
+CREATE TABLE m (a INT, b INT);
+UPDATE m SET (a, a) = (1, 2);
+UPDATE m SET a = 1, (a, b) = (1, 2);
+UPDATE m SET (a, b) = (1, 2, 3);
+UPDATE m SET (a, b) = (1);
+/* extensions V201-01 */
+UPDATE m SET (a, b) = (SELECT 1);
+-- msg: CREATE TABLE 1
+-- error 42601: syntax error: column A is set more than once
+-- error 42601: syntax error: column A is set more than once
+-- error 42601: syntax error: the row has more values than the 2 columns of the SET
+-- error 42601: syntax error: the row has 1 value for the 2 columns of the SET
+-- error 42601: syntax error: the row has 1 value for the 2 columns of the SET
+
+-- # A subquery in a row is a scalar subquery, so it has one column. Only a row
+-- # subquery that is all of the assigned row can have more than one.
+CREATE TABLE m (a INT, b INT, c INT);
+/* extensions V201-01 */
+UPDATE m SET (a, b, c) = (1, (SELECT 2, 3));
+UPDATE m SET (a, b) = (1, (SELECT 2, 3));
+-- msg: CREATE TABLE 1
+-- error 42601: syntax error: subquery must return only one column
+-- error 42601: syntax error: subquery must return only one column
+
+-- # The flags include T641.
+/* flags */
+CREATE TABLE f (x INT);
+UPDATE f SET (x) = (1);
+-- #flags
+-- msg: CREATE TABLE 1
+-- #flags T641
+-- warning 02000: no data
+-- msg: UPDATE 0
+
+-- # A row with one element is the same as a single assignment.
+CREATE TABLE m (a INT, b INT);
+INSERT INTO m VALUES (1, 2);
+UPDATE m SET (a) = 3;
+SELECT * FROM m;
+/* extensions V201-01 */
+UPDATE m SET (a) = (SELECT 4);
+SELECT * FROM m;
+UPDATE m SET (a) = (NULL);
+SELECT * FROM m;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- A: 3 B: 2
+-- msg: UPDATE 1
+-- A: 4 B: 2
+-- msg: UPDATE 1
+-- A: NULL B: 2
+
+-- # A generated column is not set by a row (it gets its own value).
+CREATE TABLE g (a INT, b INT GENERATED ALWAYS AS (a * 2));
+INSERT INTO g (a) VALUES (1);
+UPDATE g SET (a, b) = (3, DEFAULT);
+SELECT * FROM g;
+UPDATE g SET (a, b) = (3, DEFAULT) WHERE FALSE;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: UPDATE 1
+-- A: 3 B: 6
+-- warning 02000: no data
+-- msg: UPDATE 0

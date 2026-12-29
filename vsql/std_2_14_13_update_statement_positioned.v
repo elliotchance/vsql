@@ -24,11 +24,13 @@ fn (stmt UpdateStatementPositioned) execute(mut conn Connection, params map[stri
 	//
 	// ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 13 and 14
 	for clause in stmt.set {
-		if clause.column_name in cursor.sort_columns {
-			return sqlstate_42601('column ${clause.column_name} is used by a sort key of cursor ${cursor.name}')
-		}
-		if cursor.update_columns.len > 0 && clause.column_name !in cursor.update_columns {
-			return sqlstate_42601('column ${clause.column_name} is not updatable by cursor ${cursor.name}')
+		for column_name in clause.column_names {
+			if column_name in cursor.sort_columns {
+				return sqlstate_42601('column ${column_name} is used by a sort key of cursor ${cursor.name}')
+			}
+			if cursor.update_columns.len > 0 && column_name !in cursor.update_columns {
+				return sqlstate_42601('column ${column_name} is not updatable by cursor ${cursor.name}')
+			}
 		}
 	}
 

@@ -1039,6 +1039,11 @@ fn (f Storage) schema_constraint_names(table_name Identifier) []string {
 			names << table.constraint_names()
 		}
 	}
+	for _, domain in f.domains {
+		if domain.name.schema_name == table_name.schema_name {
+			names << domain.constraint_names().map(it.entity_name)
+		}
+	}
 
 	return names
 }

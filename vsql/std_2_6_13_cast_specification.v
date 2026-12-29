@@ -68,11 +68,14 @@ fn (e CastSpecification) pstr(params map[string]Value) string {
 fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	check_data_type(e.target)!
 	if e.domain.entity_name != '' {
-		return CastSpecification{
+		domain := c.cast_domain(e.domain)!
+		cast := CastSpecification{
 			...e
-			target: c.domain_type(e.domain)!
+			target: domain.typ
 			domain: Identifier{}
-		}.compile(mut c)
+		}.compile(mut c)!
+
+		return domain.compile_constraints(mut c, cast)
 	}
 	if e.target.collation & collation_unresolved != 0 {
 		return CastSpecification{

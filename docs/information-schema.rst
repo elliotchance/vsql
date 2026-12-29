@@ -590,10 +590,10 @@ One row for each domain (see :doc:`domains`), ordered by schema and name.
 
 .. code-block:: sql
 
-  CREATE DOMAIN email AS VARCHAR(100);
+  CREATE DOMAIN positive AS INTEGER DEFAULT 1 CHECK (VALUE > 0);
 
-  SELECT domain_name, data_type FROM information_schema.domains;
-  -- DOMAIN_NAME: EMAIL DATA_TYPE: CHARACTER VARYING
+  SELECT domain_name, data_type, domain_default FROM information_schema.domains;
+  -- DOMAIN_NAME: POSITIVE DATA_TYPE: INTEGER DOMAIN_DEFAULT: 1
 
 .. list-table::
   :header-rows: 1
@@ -608,7 +608,7 @@ One row for each domain (see :doc:`domains`), ordered by schema and name.
     - The data type, the same as in ``COLUMNS``.
 
   * - ``DOMAIN_DEFAULT``
-    - Always ``NULL`` (a domain cannot have a default).
+    - The text of the ``DEFAULT``, otherwise ``NULL``.
 
 ``ROUTINES``
 ------------

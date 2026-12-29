@@ -653,7 +653,6 @@ fn (mut work KeptWork) run() ! {
 	mut conn := work.conn
 	if work.postgresql {
 		register_pg_functions(mut conn, work.pg_database)!
-		register_pg_virtual_tables(mut conn, work.pg_database)!
 		return
 	}
 	if work.open {
@@ -665,7 +664,7 @@ fn (mut work KeptWork) run() ! {
 }
 
 // register_postgresql registers the functions and tables that PostgreSQL
-// clients use (see register_pg_functions and register_pg_virtual_tables). It
+// clients use (see register_pg_functions). It
 // registers them in a frame of kept, like the built-in functions, because
 // their closures refer to the catalog. If not, vsql never releases those
 // closures, and thus the full database, also after the connection closes.
@@ -1798,13 +1797,6 @@ pub fn (ctx FunctionContext) in_transaction() bool {
 // "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2))".
 pub fn (mut conn Connection) create_virtual_table(create_table string, data VirtualTableProviderFn) ! {
 	conn.plan_cache.epoch++
-	conn.create_flagged_virtual_table(create_table, data, [])!
-}
-
-// create_flagged_virtual_table is create_virtual_table for a table that the
-// SQL Flagger flags with features when a statement reads it, such as the
-// PostgreSQL system catalog (see pg.v).
-fn (mut conn Connection) create_flagged_virtual_table(create_table string, data VirtualTableProviderFn, features []string) ! {
 	stmt := parse_virtual_table(create_table)!
 	stmt.check_limits(stmt.table_name)!
 
@@ -1836,7 +1828,6 @@ fn (mut conn Connection) create_flagged_virtual_table(create_table string, data 
 			table_name: table_name
 		}
 		data:              data
-		features:          features
 	}
 }
 

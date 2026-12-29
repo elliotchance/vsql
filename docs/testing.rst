@@ -1476,7 +1476,7 @@ Each value is one of these:
 Directive: postgresql
 ^^^^^^^^^^^^^^^^^^^^^
 
-The server registers functions and virtual tables for PostgreSQL clients (such
+The server registers functions and tables for PostgreSQL clients (such
 as ``version()`` and ``pg_class``). A test gets them only with the
 ``postgresql`` directive. Thus, the test has them when it runs through the
 server, and when it does not:

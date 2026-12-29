@@ -579,14 +579,43 @@ fn test_pg_objects_only_for_server() ! {
 	assert client.query('SELECT COUNT(*) FROM pg_class')!.rows.len == 1
 	assert client.query('VALUES version()')!.rows.len == 1
 	assert client.query('VALUES current_database()')!.rows == ['COL1: db']
+	assert client.query('SELECT datname FROM pg_database')!.rows == ['DATNAME: db']
 
-	// Without the extension, a client has only the tables.
+	// Without the extension, a client has none of them.
 	mut without := new_pg_test_client(server.port()!, 'other')!
 	defer {
 		without.close()
 	}
-	assert without.query('SELECT datname FROM pg_database')!.rows == ['DATNAME: other']
+	assert without.query('SELECT datname FROM pg_database')!.error == 'error 42P01: no such table: ":memory:".PUBLIC.PG_DATABASE'
 	assert without.query('VALUES version()')!.error == 'error 42883: function does not exist: VERSION()'
+}
+
+// A connection that is not a client of the server can enable the extension. If
+// the schema already has a table with the name of a table of the extension, the
+// connection uses that table.
+fn test_enable_pg_extension() ! {
+	mut db := open(':memory:')!
+	defer {
+		db.close()
+	}
+	add_pg_extension(mut db)!
+	db.query('CREATE TABLE pg_type (x INT)')!
+	db.query('CREATE TABLE pg_attrdef (x INT)')!
+	db.query("SET EXTENSIONS ENABLE 'pg'")!
+
+	for row in db.query('SELECT datname FROM pg_database')! {
+		assert row.get_string('DATNAME')! == ':memory:'
+	}
+	db.query('SELECT x FROM pg_type')!
+	db.query('SELECT x FROM pg_attrdef')!
+	db.query('SELECT oid FROM pg_class')!
+
+	// pg_attribute uses the oid of pg_type.
+	if _ := db.query('SELECT * FROM pg_attribute') {
+		assert false, 'pg_attribute exists'
+	} else {
+		assert err is SQLState42P01
+	}
 }
 
 // start_extended_query_test starts a server for a test of the extended query

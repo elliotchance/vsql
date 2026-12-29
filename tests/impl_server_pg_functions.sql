@@ -16,7 +16,7 @@ VALUES current_setting('server_version_num');
 SELECT * FROM (VALUES current_setting('server_version_num')) AS t1 (ver_num);
 -- VER_NUM: 90310 (CHARACTER VARYING(10485760))
 
--- # pg_database is a virtual table that's registered for PostgreSQL clients.
+-- # pg_database is a temporary view of the extension pg.
 -- # The only database has the name that the client connected with, which is
 -- # also the current_database().
 /* postgresql */
@@ -25,6 +25,6 @@ SELECT oid, datname = current_database(), datdba, encoding, datistemplate, datal
 
 /* postgresql */
 /* extensions V001-01 */
-EXPLAIN SELECT datname FROM pg_database;
--- STEP: 1 DESCRIPTION: Read all of virtual table PG_DATABASE
--- STEP: 2 DESCRIPTION: Calculate DATNAME from step 1
+EXPLAIN SELECT rolname FROM pg_roles;
+-- STEP: 1 DESCRIPTION: Read all of virtual table PG_ROLES
+-- STEP: 2 DESCRIPTION: Calculate ROLNAME from step 1

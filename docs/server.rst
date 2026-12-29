@@ -136,70 +136,23 @@ System Catalog
 --------------
 
 Clients also read the system catalog of PostgreSQL to list the schemas, tables
-and columns. Each connection of a client (but no other connection) has the
-parts of the catalog that clients use. The tables and ``current_database()`` are
-flagged as ``V5XX`` (see :doc:`sql-flagging-v5xx`):
+and columns. The parts of the catalog that clients use are in the extension
+``pg``, which is a part of the ``vsql`` command. The server enables it on the
+connection of each client:
 
-.. list-table::
-  :header-rows: 1
-
-  * - Tables or functions
-    - What they have
-
-  * - ``pg_namespace``, ``pg_class``, ``pg_attribute``, ``pg_attrdef`` and
-      ``pg_statio_user_tables``
-    - The schemas, tables and columns of the database. Each object has its own
-      oid.
-
-  * - ``pg_database``
-    - The only database, with the name that the client used to connect. This
-      name is also ``current_database()``.
-
-  * - ``pg_type``
-    - The built-in types (in the ``pg_catalog`` schema). ``format_type()``
-      gives the SQL name of a type.
-
-  * - ``pg_roles``, ``pg_tablespace``, ``pg_conversion``, ``pg_collation``,
-      ``pg_am`` and ``pg_language``
-    - The only user, tablespace, encoding (``UTF8``), collation and index
-      access method, and the built-in languages.
-
-  * - ``pg_settings``
-    - The run-time parameters.
-
-  * - ``pg_description``, ``pg_shdescription``, ``pg_constraint``,
-      ``pg_index``, ``pg_trigger``, ``pg_rewrite``, ``pg_proc``,
-      ``pg_aggregate``, ``pg_enum``, ``pg_extension``,
-      ``pg_available_extensions``, ``pg_event_trigger``,
-      ``pg_foreign_data_wrapper``, ``pg_foreign_server``, ``pg_depend``,
-      ``pg_inherits`` and ``pg_default_acl``
-    - No rows. There are no comments, constraints, indexes, triggers, rules,
-      functions, enums or extensions to show.
-
-  * - ``pg_get_userbyid()``, ``pg_get_function_identity_arguments()``,
-      ``obj_description()``, ``shobj_description()``, ``pg_get_expr()``,
-      ``pg_get_indexdef()``, ``pg_get_constraintdef()``,
-      ``pg_get_ruledef()``, ``pg_tablespace_location()`` and
-      ``pg_encoding_to_char()``
-    - Functions that return a fixed value. The only user is ``vsql``, there are
-      no comments, and a definition is empty.
-
-  * - ``pg_database_size()``, ``pg_total_relation_size()``,
-      ``pg_relation_size()``, ``pg_table_size()``, ``pg_indexes_size()`` and
-      ``pg_stat_get_numscans()``
-    - Size functions that return ``NULL``.
-
-The functions are in the extension ``pg``, which is a part of the ``vsql``
-command. The server enables it on the connection of each client:
-
-- The functions are C functions in the ``VSQL`` schema (see
-  :ref:`language-c:Extensions`). Other connections do not have them, and vsql
-  does not write them to the database.
-- A client sees them in the ``ROUTINES`` view of the ``INFORMATION_SCHEMA`` and
-  in ``VSQL.FUNCTIONS``.
+- Other connections do not have the extension, and vsql does not write its
+  objects to the database.
+- A client sees the functions and some of the tables of the extension in the
+  ``INFORMATION_SCHEMA``.
+- The tables are in the schema ``PUBLIC``. After a ``SET SCHEMA``, a client must
+  use the name with its schema, such as ``public.pg_class``.
+- If ``PUBLIC`` already has a table with the same name as one of the extension,
+  the client uses that table.
+- While a client is connected, some names of the system catalog, such as
+  ``pg_class``, are not available in ``PUBLIC``. Another connection gets an error
+  if it creates a table or view with one of these names.
 - A connection that is not a client can enable the extension with
-  ``SET EXTENSIONS ENABLE 'pg'`` (see :doc:`set-extensions`). It then has all of
-  the functions, but not ``current_database()`` and the tables.
+  ``SET EXTENSIONS ENABLE 'pg'`` (see :doc:`set-extensions`).
 
 ``vsql server`` also accepts the PostgreSQL syntax that clients use in these
 queries:
@@ -302,10 +255,10 @@ are on for ``vsql server``, but they are off by default:
   * - ``lower_case_names``
     - The server sends the column names in lowercase.
 
-The `PostgreSQL Types`_ and the functions of the `System Catalog`_ are in an extension, which only the
-``vsql`` command has by default. It is a C extension, ``libvsql/pg.c``. To have
-them in your application, call ``libvsql.use_connection_hooks()``
-before the server starts:
+The `PostgreSQL Types`_ and the `System Catalog`_ are in an extension, which
+only the ``vsql`` command has by default. It is a C extension,
+``libvsql/pg.c``. To have them in your application, call
+``libvsql.use_connection_hooks()`` before the server starts:
 
 .. code-block:: v
 
@@ -325,4 +278,4 @@ Then compile the extension into the application:
 The default C compiler of V (tcc) does not register the extension on Linux
 ARM64. Thus, use ``-cc cc``.
 
-Without the extension, a client has the tables but not the types and functions.
+Without the extension, a client does not have the types and the system catalog.

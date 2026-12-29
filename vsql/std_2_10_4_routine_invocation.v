@@ -281,7 +281,8 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	}
 	is_exact := func_name in ['ABS', 'MOD', 'FLOOR', 'CEIL', 'CEILING', 'ROUND', 'TRUNC', 'SIGN']
 		&& return_type.typ in [.is_numeric, .is_decimal]
-	is_external := c.conn.external_function(found_func) != none
+	external := c.conn.external_function(found_func)
+	is_external := external != none
 
 	// A function that is not deterministic, or that can add a warning, has no
 	// op. A function that create_function registers has its specific name in
@@ -304,6 +305,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 			is_text:       is_text
 			is_exact:      is_exact
 			is_external:   is_external
+			external:      external
 			return_type:   return_type
 			// See FunctionResults.
 			keeps_results: is_external && found_func.is_deterministic
@@ -384,6 +386,9 @@ struct RoutineData {
 	is_exact    bool
 	is_external bool
 	return_type Type
+	// external is the definition of a function that create_function registered
+	// (see Connection.call_external).
+	external ?&ExternalFunction
 	// body is the compiled body of an SQL function (sql_function), which vsql
 	// evaluates for the arguments, not func.
 	body         ?&BoundExpr
@@ -554,7 +559,11 @@ fn call_routine(mut conn Connection, d &RoutineData, args []Value) !Value {
 		return cast(mut conn, 'RETURN of ${d.func_name}', value, d.return_type)
 	}
 
-	result := d.func.func(FunctionContext{ conn: conn }, args)!
+	result := if external := d.external {
+		conn.call_external(external, d.func, args)!
+	} else {
+		d.func.func(FunctionContext{ conn: conn }, args)!
+	}
 	// A custom function can return infinity or NaN, which are not SQL
 	// values (see check_finite).
 	check_finite(result)!
@@ -639,8 +648,8 @@ struct Func {
 	// is true for:
 	//
 	// - QUOTE, CONCAT, CONCAT_WS, FORMAT, ERROR and the PostgreSQL functions.
-	// - The functions that create_function registers. For RETURNS NULL ON NULL
-	//   INPUT, create_function gives a function that returns NULL itself.
+	// - The functions that create_function registers. call_external returns the
+	//   NULL of RETURNS NULL ON NULL INPUT.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
 	called_on_null_input bool

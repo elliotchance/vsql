@@ -212,7 +212,7 @@ fn routines_columns() string {
 // a function. Its routine schema is empty for a function that is not in a
 // schema, such as UPPER. external is the CREATE FUNCTION of a function that
 // create_function registered.
-fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction) []Value {
+fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?&ExternalFunction) []Value {
 	// The CREATE FUNCTION of a function that create_function registered gives
 	// PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON NULL INPUT or
 	// not, and the EXTERNAL NAME.

@@ -1198,6 +1198,7 @@ ExternalFunction
 
    .. code-block:: v
 
+      @[heap]
       pub struct ExternalFunction {
       pub:
       	name string

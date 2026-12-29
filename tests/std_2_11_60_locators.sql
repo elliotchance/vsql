@@ -6,6 +6,15 @@ VALUES show_locators(CAST(NULL AS CLOB), X'03', 4);
 -- COL1: [1][2][3]
 -- COL1: [NULL][3][4]
 
+-- # A parameter that is AS LOCATOR also gets a locator with RETURNS NULL ON NULL
+-- # INPUT, when no argument is NULL.
+/* external_function CREATE FUNCTION strict_locators(a CLOB AS LOCATOR, b INTEGER) RETURNS VARCHAR(50) LANGUAGE C NO SQL RETURNS NULL ON NULL INPUT EXTERNAL */
+/* external_function CREATE FUNCTION strict_clob(x CLOB AS LOCATOR) RETURNS CLOB(10) AS LOCATOR LANGUAGE C NO SQL RETURNS NULL ON NULL INPUT EXTERNAL */
+VALUES strict_locators('abc', 7);
+VALUES ROW(strict_locators(CAST(NULL AS CLOB), 7), strict_clob('hello'), strict_clob(CAST(NULL AS CLOB)));
+-- COL1: [1][7]
+-- COL1: NULL COL2: hello COL3: NULL
+
 -- # A function that RETURNS ... AS LOCATOR returns a locator, and the result is
 -- # the value that the locator identifies. It is assigned to the type of the
 -- # result.

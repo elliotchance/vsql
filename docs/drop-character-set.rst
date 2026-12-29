@@ -19,6 +19,7 @@ cannot drop the predefined character sets in the ``INFORMATION_SCHEMA``.
 You cannot drop the character set while one of these objects uses it:
 
 - A column, a ``CHECK`` constraint, a ``DEFAULT`` or a view (``2BP01``).
+- An SQL function (see :doc:`create-function`) (``2BP01``).
 - A translation (see :doc:`create-translation`) (``2BP01``).
 - ``SET NAMES`` (see :doc:`set-names`) (``2C000``).
 

@@ -22,14 +22,14 @@ again. Thus, two values that were different can become the same (``23505``).
   :header-rows: 1
 
   * - Option
-    - When a view or a ``CHECK`` constraint uses the collation
+    - When a view, an SQL function or a ``CHECK`` constraint uses the collation
 
   * - ``RESTRICT``
     - The error is ``2BP01``, and nothing changes.
 
   * - ``CASCADE``
-    - vsql drops the views and the ``CHECK`` constraints. It also drops the
-      views that use a dropped view.
+    - vsql drops the views, the functions and the ``CHECK`` constraints. It
+      also drops the views and functions that use a dropped view or function.
 
 :doc:`drop-schema` with ``CASCADE`` also drops the collations of the schema.
 
@@ -48,8 +48,9 @@ Errors
     - Two values of a key become the same with the default collation.
 
   * - ``2BP01``
-    - A view or a ``CHECK`` constraint uses the collation, and the statement
-      has ``RESTRICT``.
+    - A view, an SQL function or a ``CHECK`` constraint uses the collation, and
+      the statement has ``RESTRICT``. It is also the error if a table or a
+      domain calls one of the functions, with ``RESTRICT`` or ``CASCADE``.
 
   * - ``42501``
     - The collation is in ``INFORMATION_SCHEMA``.

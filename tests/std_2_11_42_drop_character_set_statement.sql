@@ -127,3 +127,28 @@ SELECT COUNT(*) FROM information_schema.character_sets WHERE character_set_schem
 -- msg: CREATE TABLE 1
 -- msg: DROP SCHEMA 1
 -- COL1: 0
+
+-- # A function that has the character set in a parameter, in its RETURNS or in its
+-- # body prevents the DROP.
+CREATE CHARACTER SET names AS GET utf8;
+CREATE FUNCTION f(x VARCHAR(10) CHARACTER SET public.names) RETURNS INTEGER CONTAINS SQL RETURN 1;
+DROP CHARACTER SET names;
+DROP FUNCTION f RESTRICT;
+CREATE FUNCTION g(x INTEGER) RETURNS VARCHAR(10) CHARACTER SET public.names CONTAINS SQL RETURN 'a';
+DROP CHARACTER SET names;
+DROP FUNCTION g RESTRICT;
+CREATE FUNCTION h(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN CHARACTER_LENGTH(CAST(x AS VARCHAR(10) CHARACTER SET public.names));
+DROP CHARACTER SET names;
+DROP FUNCTION h RESTRICT;
+DROP CHARACTER SET names;
+-- msg: CREATE CHARACTER SET 1
+-- msg: CREATE FUNCTION 1
+-- error 2BP01: dependent objects still exist on character set ":memory:".PUBLIC.NAMES: function ":memory:".PUBLIC.F
+-- msg: DROP FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- error 2BP01: dependent objects still exist on character set ":memory:".PUBLIC.NAMES: function ":memory:".PUBLIC.G
+-- msg: DROP FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- error 2BP01: dependent objects still exist on character set ":memory:".PUBLIC.NAMES: function ":memory:".PUBLIC.H
+-- msg: DROP FUNCTION 1
+-- msg: DROP CHARACTER SET 1

@@ -54,11 +54,11 @@ fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, chara
 
 	// The name of the character set can be the default character set of a
 	// schema. It can also be in a column, a CHECK constraint (or a DEFAULT) of
-	// a table, and the query of a view. So can a translation, which has a
-	// source and a target character set, and a domain. There are no user-defined
-	// types, fields, collations or SQL routines in the file.
+	// a table, the query of a view, and an SQL function. So can a translation,
+	// which has a source and a target character set, and a domain. There are no
+	// user-defined types, fields or collations in the file.
 	//
-	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Syntax Rules, 4, 4.a, 4.e, 4.f and 4.h
+	// ISO/IEC 9075-2:2023, 11.42, <drop character set statement>, Syntax Rules, 4, 4.a, 4.e, 4.f, 4.h and 4.i
 	type_name := CharacterSetName{name.schema_name, name.entity_name}.type_name()
 	for _, schema in catalog.storage.schemas {
 		if schema.name != dropped_schema && schema.character_set == type_name {
@@ -78,6 +78,11 @@ fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, chara
 	for _, view in catalog.storage.all_views()! {
 		if references_character_set(view.query, name)! {
 			return sqlstate_2bp01('character set ${name}: view ${view.name}')
+		}
+	}
+	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
+		if references_character_set(function.bytes().bytestr(), name)! {
+			return sqlstate_2bp01('character set ${name}: function ${function.name}')
 		}
 	}
 	for translation in catalog.storage.translations()! {

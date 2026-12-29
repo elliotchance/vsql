@@ -128,3 +128,63 @@ SELECT * FROM t;
 -- error 23505: violates unique constraint: UNIQUE INDEX T_UNIQUE_1 on ":memory:".PUBLIC.T
 -- X: a
 -- X: a
+
+-- # RESTRICT is an error when a function uses the collation. CASCADE drops the
+-- # function, and the functions and views that use it.
+CREATE COLLATION ci FOR utf8 FROM ucs_basic_ci;
+CREATE FUNCTION f(x VARCHAR(10)) RETURNS BOOLEAN CONTAINS SQL RETURN x COLLATE public.ci = 'A';
+CREATE FUNCTION g(x VARCHAR(10)) RETURNS BOOLEAN CONTAINS SQL RETURN f(x);
+CREATE FUNCTION other(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x + 1;
+CREATE VIEW v AS SELECT g('a') AS y FROM (VALUES 1) AS t (z);
+DROP COLLATION ci RESTRICT;
+SELECT y FROM v;
+DROP COLLATION ci CASCADE;
+SELECT y FROM v;
+VALUES f('a');
+VALUES g('a');
+VALUES other(1);
+-- msg: CREATE COLLATION 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE VIEW 1
+-- error 2BP01: dependent objects still exist on PUBLIC.CI
+-- Y: TRUE
+-- msg: DROP COLLATION 1
+-- error 42P01: no such table: ":memory:".PUBLIC.V
+-- error 42883: function does not exist: F(CHARACTER(1))
+-- error 42883: function does not exist: G(CHARACTER(1))
+-- COL1: 2
+
+-- # A table that calls the function is an error, also with CASCADE.
+CREATE COLLATION ci FOR utf8 FROM ucs_basic_ci;
+CREATE FUNCTION f(x VARCHAR(10)) RETURNS BOOLEAN DETERMINISTIC CONTAINS SQL RETURN x COLLATE public.ci = 'A';
+CREATE TABLE t (x VARCHAR(10), CHECK (f(x)));
+DROP COLLATION ci CASCADE;
+INSERT INTO t (x) VALUES ('a');
+DROP TABLE t RESTRICT;
+DROP COLLATION ci CASCADE;
+VALUES f('a');
+-- msg: CREATE COLLATION 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE TABLE 1
+-- error 2BP01: dependent objects still exist on function ":memory:".PUBLIC.F: table ":memory:".PUBLIC.T
+-- msg: INSERT 1
+-- msg: DROP TABLE 1
+-- msg: DROP COLLATION 1
+-- error 42883: function does not exist: F(CHARACTER(1))
+
+-- # DROP SCHEMA drops a function in a different schema that uses a collation of
+-- # the schema.
+CREATE SCHEMA s;
+CREATE COLLATION s.ci FOR utf8 FROM ucs_basic_ci;
+CREATE FUNCTION public.f(x VARCHAR(10)) RETURNS BOOLEAN CONTAINS SQL RETURN x COLLATE s.ci = 'A';
+CREATE FUNCTION s.f(x VARCHAR(10)) RETURNS BOOLEAN CONTAINS SQL RETURN x COLLATE s.ci = 'A';
+DROP SCHEMA s CASCADE;
+VALUES public.f('a');
+-- msg: CREATE SCHEMA 1
+-- msg: CREATE COLLATION 1
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- msg: DROP SCHEMA 1
+-- error 42883: function does not exist: PUBLIC.F(CHARACTER(1))

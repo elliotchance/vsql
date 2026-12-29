@@ -19,8 +19,8 @@ the page of a related statement:
   * - ``ABORT``
     - :doc:`rollback`
 
-  * - ``RELEASE SAVEPOINT`` and ``ROLLBACK TO SAVEPOINT``
-    - :doc:`savepoint`
+  * - ``ROLLBACK TO SAVEPOINT``
+    - :doc:`rollback`
 
   * - ``TABLE``, and ``UNION``, ``EXCEPT`` and ``INTERSECT`` of queries
     - :doc:`select`
@@ -40,6 +40,7 @@ the page of a related statement:
    connect.rst
    create-character-set.rst
    create-collation.rst
+   create-domain.rst
    create-function.rst
    create-index.rst
    create-schema.rst
@@ -52,6 +53,7 @@ the page of a related statement:
    disconnect.rst
    drop-character-set.rst
    drop-collation.rst
+   drop-domain.rst
    drop-function.rst
    drop-index.rst
    drop-schema.rst
@@ -63,6 +65,7 @@ the page of a related statement:
    fetch.rst
    insert.rst
    open.rst
+   release-savepoint.rst
    rollback.rst
    savepoint.rst
    select.rst

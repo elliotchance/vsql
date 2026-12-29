@@ -29,9 +29,9 @@ of an interval.
     - vsql also drops those views and functions, and the views and functions that
       use them.
 
-You cannot drop a cast that a ``CHECK`` constraint or a generated column of a table
-uses, also with ``CASCADE``. Drop the constraint or the column first. In the SQL
-standard, ``CASCADE`` drops the table.
+You cannot drop a cast that a ``CHECK`` constraint of a table or domain uses, or a
+generated column, also with ``CASCADE``. Drop the constraint or the column first. In
+the SQL standard, ``CASCADE`` drops the table.
 
 The SQL standard must have ``CASCADE`` or ``RESTRICT``. vsql also accepts a
 statement without them, which is the same as ``RESTRICT``. The SQL flagger flags
@@ -48,7 +48,7 @@ Errors
 
   * - ``2BP01``
     - A view or an SQL function uses the cast, and the statement does not have
-      ``CASCADE``. Or, a table uses the cast.
+      ``CASCADE``. Or, a table or domain uses the cast.
 
   * - ``42704``
     - There is no user-defined cast between the two types.

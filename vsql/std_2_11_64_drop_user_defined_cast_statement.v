@@ -11,7 +11,8 @@ import time
 // The standard requires CASCADE or RESTRICT. Without it, the behavior is
 // RESTRICT (V120-01). With RESTRICT, you cannot drop a cast that a view, an SQL
 // function or a table uses. CASCADE also drops the views and functions, but a
-// table (in a CHECK constraint or a generated column) is an error for both.
+// table (in a CHECK constraint or a generated column) or a domain is an error for
+// both.
 struct DropUserDefinedCastStatement {
 	source   Type
 	target   Type
@@ -84,9 +85,9 @@ fn (c UserDefinedCast) dependent_error(object string) IError {
 	return sqlstate_2bp01('cast ${cast_name(c)}: ${object}')
 }
 
-// check_no_table_casts returns an error (2BP01) if a table uses the cast in a
-// CHECK constraint or a generated column. The same is true if the table calls
-// one of the functions, which DROP CAST also drops.
+// check_no_table_casts returns an error (2BP01) if a CHECK constraint of a table or
+// domain uses the cast, or if a generated column uses it. The same is true if one of
+// them calls one of the functions, which DROP CAST also drops.
 //
 // ISO/IEC 9075-2:2023, 11.64, <drop user-defined cast statement>, Syntax Rules, 7.c
 fn (mut conn Connection) check_no_table_casts(catalog &CatalogConnection, cast UserDefinedCast, functions []SqlFunction) ! {
@@ -99,6 +100,12 @@ fn (mut conn Connection) check_no_table_casts(catalog &CatalogConnection, cast U
 		usage := conn.table_usage(table)
 		if cast_name(cast) in usage.casts || usage.routines.any(it.storage_id() in routines) {
 			return cast.dependent_error('table ${table.name}')
+		}
+	}
+	for _, domain in catalog.storage.domains {
+		usage := conn.table_usage(domain.value_table())
+		if cast_name(cast) in usage.casts || usage.routines.any(it.storage_id() in routines) {
+			return cast.dependent_error('domain ${domain.name}')
 		}
 	}
 }

@@ -141,6 +141,23 @@ DROP CAST (CHARACTER VARYING AS INTEGER) CASCADE;
 -- msg: CREATE TABLE 1
 -- error 2BP01: dependent objects still exist on cast CHARACTER VARYING AS INTEGER: table ":memory:".PUBLIC.T
 
+-- # A CHECK constraint of a domain that uses the cast is also a dependent.
+/* extensions V121-01 */
+CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
+CREATE DOMAIN d AS VARCHAR(5) CHECK (CAST(VALUE AS INTEGER) > 2);
+VALUES CAST('abc' AS d);
+VALUES CAST('9' AS d);
+DROP CAST (CHARACTER VARYING AS INTEGER) CASCADE;
+DROP DOMAIN d RESTRICT;
+DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT;
+-- msg: CREATE CAST 1
+-- msg: CREATE DOMAIN 1
+-- COL1: abc
+-- error 23514: violates check constraint: CHECK (CAST("VALUE" AS INTEGER) > 2) on domain ":memory:".PUBLIC.D
+-- error 2BP01: dependent objects still exist on cast CHARACTER VARYING AS INTEGER: domain ":memory:".PUBLIC.D
+-- msg: DROP DOMAIN 1
+-- msg: DROP CAST 1
+
 -- # A ROLLBACK removes an uncommitted cast from the cache.
 /* extensions V121-01 */
 START TRANSACTION;

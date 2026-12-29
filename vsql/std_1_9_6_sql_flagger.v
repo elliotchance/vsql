@@ -199,6 +199,13 @@ import arrays
 // V119: DROP VIEW.
 // - V119-01: DROP VIEW without a <drop behavior> (it is RESTRICT).
 //
+// V120: DROP CAST.
+// - V120-01: DROP CAST without a <drop behavior> (it is RESTRICT).
+//
+// V121: CREATE CAST.
+// - V121-01: CREATE CAST between predefined types.
+// - V121-02: CREATE TEMPORARY CAST.
+//
 // V122: CREATE FUNCTION.
 // - V122-01: CREATE OR REPLACE FUNCTION.
 // - V122-02: CREATE TEMPORARY FUNCTION.
@@ -630,6 +637,7 @@ const vsql_execute_immediate_literal = 'V118-01'
 const vsql_drop_view_behavior = 'V119-01'
 const vsql_drop_cast_behavior = 'V120-01'
 const vsql_create_cast = 'V121-01'
+const vsql_create_temporary_cast = 'V121-02'
 const vsql_create_or_replace_function = 'V122-01'
 const vsql_create_temporary_function = 'V122-02'
 const vsql_create_temporary_view = 'V123-01'

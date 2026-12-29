@@ -13,6 +13,8 @@ Syntax
 
   DROP CAST ( <source data type> AS <target data type> ) [ CASCADE | RESTRICT ]
 
+The cast can be permanent or temporary (see :ref:`create-cast:Temporary Casts`).
+
 vsql ignores the length and precision of the two data types, but not the qualifier
 of an interval.
 

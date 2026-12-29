@@ -109,6 +109,9 @@ struct UserDefinedCastDefinition {
 	// specific is true for WITH SPECIFIC FUNCTION, which names the function by
 	// its specific name (see vsql_routines).
 	specific bool
+	// is_temporary is a CREATE TEMPORARY CAST (V121-02), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 fn (stmt UserDefinedCastDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -153,14 +156,25 @@ fn (stmt UserDefinedCastDefinition) create(mut conn Connection) ! {
 		}
 	}
 	cast = check_cast_function(mut conn, cast)!
-	mut catalog := conn.catalog()
-
-	// ISO/IEC 9075-2:2023, 11.63, <user-defined cast definition>, Syntax Rules, 3
-	if cast_key(cast.source, cast.target) in catalog.storage.casts {
-		return sqlstate_42710('cast', cast_name(cast))
+	// A cast is not in a schema, so its name has only the catalog.
+	catalog_name := conn.catalog().catalog_name
+	name := Identifier{
+		catalog_name: if stmt.is_temporary {
+			temporary_catalog_name(catalog_name)
+		} else {
+			catalog_name
+		}
+		entity_name:  cast_name(cast)
 	}
 
+	// ISO/IEC 9075-2:2023, 11.63, <user-defined cast definition>, Syntax Rules, 3
+	if conn.has_object(`Y`, name)! {
+		return duplicate_object(`Y`, cast_name(cast))
+	}
+	conn.check_name_of_other_connections([`Y`], name)!
+
 	// ISO/IEC 9075-2:2023, 11.63, <user-defined cast definition>, General Rules, 1
+	mut catalog := conn.catalog_for(name)
 	catalog.storage.create_user_defined_cast(cast)!
 }
 
@@ -236,6 +250,10 @@ fn (stmt UserDefinedCastDefinition) explain(mut _ Connection, _ map[string]Value
 // flagged with S211.
 fn (mut p Parser) user_defined_cast_definition() !Stmt {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_cast)
+	}
 	p.expect(token_cast)!
 	p.expect(token_operator_left_paren)!
 	source := p.data_type()!
@@ -280,6 +298,7 @@ fn (mut p Parser) user_defined_cast_definition() !Stmt {
 		}
 		parameter_types: parameter_types
 		specific:        specific
+		is_temporary:    is_temporary
 	})
 }
 
@@ -298,15 +317,26 @@ fn cast_name(cast UserDefinedCast) string {
 }
 
 // user_defined_cast returns the user-defined cast from source to target in the
-// current catalog, if there is one.
+// current catalog, if there is one. It can be a temporary cast, except in the
+// definition of a permanent object.
 fn (conn &Connection) user_defined_cast(source Type, target Type) ?UserDefinedCast {
+	if temporary := conn.temporary_catalog(Identifier{}) {
+		if cast := temporary.storage.user_defined_cast(source, target) {
+			return cast
+		}
+	}
 	catalog := conn.catalogs[conn.current_catalog] or { return none }
+
+	return catalog.storage.user_defined_cast(source, target)
+}
+
+fn (f &Storage) user_defined_cast(source Type, target Type) ?UserDefinedCast {
 	// Most catalogs have no casts.
-	if catalog.storage.casts.len == 0 {
+	if f.casts.len == 0 {
 		return none
 	}
 
-	return catalog.storage.casts[cast_key(cast_type(source), cast_type(target))] or { return none }
+	return f.casts[cast_key(cast_type(source), cast_type(target))] or { return none }
 }
 
 // assignment_cast returns the user-defined cast that a store assignment from

@@ -8,11 +8,11 @@ Syntax
 
 .. code-block:: text
 
-  CREATE CAST ( <source data type> AS <target data type> )
+  CREATE [ TEMPORARY ] CAST ( <source data type> AS <target data type> )
     WITH FUNCTION <routine name> [ ( <source data type> ) ]
     [ AS ASSIGNMENT ]
 
-  CREATE CAST ( <source data type> AS <target data type> )
+  CREATE [ TEMPORARY ] CAST ( <source data type> AS <target data type> )
     WITH SPECIFIC FUNCTION <specific name>
     [ AS ASSIGNMENT ]
 
@@ -97,6 +97,31 @@ assign the value without it:
 An assignment that is possible without the cast does not change. For example, a cast
 from ``INTEGER`` to ``BIGINT`` does not change the ``INSERT`` of an ``INTEGER`` into
 a ``BIGINT`` column.
+
+Temporary Casts
+---------------
+
+``CREATE TEMPORARY CAST`` creates a cast that only this connection can use. vsql
+drops the cast when the connection closes, and does not write it to a file.
+
+.. code-block:: sql
+
+  CREATE TEMPORARY CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
+  VALUES CAST('abcd' AS INTEGER);
+  -- msg: CREATE CAST 1
+  -- COL1: 4
+
+- The catalog cannot have a permanent and a temporary cast between the same two
+  types (``42710``). No connection can create a permanent one while the temporary
+  cast exists (see :ref:`catalogs-and-schemas:Temporary Objects`).
+- Each statement of the connection can use the cast, and so can the definition of a
+  temporary object. With ``AS ASSIGNMENT``, an ``INSERT`` or ``UPDATE`` of a
+  permanent table also uses it.
+- The definition of a permanent object, such as a view or a ``CHECK`` constraint, does
+  not use the cast. It uses the built-in conversion.
+
+``CREATE TEMPORARY CAST`` is a vsql extension, not standard SQL. The SQL flagger
+flags it with ``V121-02`` (see :doc:`sql-flagging`).
 
 See Also
 --------

@@ -101,11 +101,13 @@ A connection can have temporary objects. These statements create them:
 - ``CREATE TEMPORARY COLLATION`` (see :doc:`create-collation`).
 - ``CREATE TEMPORARY CHARACTER SET`` (see :doc:`create-character-set`).
 - ``CREATE TEMPORARY TRANSLATION`` (see :doc:`create-translation`).
+- ``CREATE TEMPORARY CAST`` (see :doc:`create-cast`).
 - ``CREATE TEMPORARY SCHEMA`` (see :doc:`create-schema`).
 
-A temporary object is in a schema, the same as a permanent object. Without a schema
-in its name, it is in the current schema. But only the connection that created it
-can find it, and vsql drops it when the connection closes.
+A temporary object is in a schema, the same as a permanent object. Only a cast is
+not in a schema. Without a schema in its name, an object is in the current schema.
+But only the connection that created it can find it, and vsql drops it when the
+connection closes.
 
 .. code-block:: sql
 

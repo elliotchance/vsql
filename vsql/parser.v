@@ -510,6 +510,9 @@ fn (mut p Parser) create_statement() !Stmt {
 			if p.peek_at(2) == token_translation {
 				return Stmt(p.transliteration_definition()!)
 			}
+			if p.peek_at(2) == token_cast {
+				return p.user_defined_cast_definition()!
+			}
 			return Stmt(p.table_definition()!)
 		}
 		token_view, token_recursive {

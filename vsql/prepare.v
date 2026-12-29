@@ -191,6 +191,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 		CollationDefinition { stmt.is_temporary, stmt.name }
 		CharacterSetDefinition { stmt.is_temporary, stmt.name }
 		TransliterationDefinition { stmt.is_temporary, stmt.name }
+		UserDefinedCastDefinition { stmt.is_temporary, Identifier{} }
 		SchemaDefinition { stmt.is_temporary, stmt.schema_name }
 		else { false, Identifier{} }
 	}

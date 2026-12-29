@@ -109,7 +109,10 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	// A user-defined cast replaces the value (S211), so it can cast between
 	// types that CAST cannot. It is used before the check of the types.
 	if !compiled_expr.null_parameter {
-		if user_cast := c.conn.user_defined_cast(compiled_expr.typ, e.target) {
+		scope := c.enter_definition_schema()
+		found := c.conn.user_defined_cast(compiled_expr.typ, e.target)
+		c.leave_definition_schema(scope)
+		if user_cast := found {
 			return user_cast.compile(mut c, compiled_expr, e.target)!
 		}
 	}

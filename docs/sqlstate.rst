@@ -1262,8 +1262,9 @@ A savepoint could not be used.
 ``3B001`` savepoint exception: invalid specification
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``3B001`` is returned when :doc:`savepoint` uses the name of a savepoint that
-does not exist in the current transaction.
+``3B001`` is returned when :doc:`release-savepoint` or ``ROLLBACK TO SAVEPOINT``
+(see :doc:`rollback`) uses the name of a savepoint that does not exist in the
+current transaction.
 
 Class ``3D``: Invalid Catalog Name
 ----------------------------------

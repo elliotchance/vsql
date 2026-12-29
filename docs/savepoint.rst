@@ -13,22 +13,9 @@ Syntax
 
   SAVEPOINT <name>
 
-  RELEASE SAVEPOINT <name>
-
-  ROLLBACK [ WORK ] [ AND NO CHAIN ] TO SAVEPOINT <name>
-
-``ROLLBACK TO SAVEPOINT`` cancels all of the changes after the savepoint, and
-destroys the savepoints after it. The savepoint itself stays, so you can roll
-back to it again. The transaction continues, and it must end with a
-:doc:`commit` or :doc:`rollback`. vsql does not give back the values from
-sequences, because sequences are not part of a transaction. Other connections
-cannot see these changes, because the transaction did not commit them.
-
-``ROLLBACK TO SAVEPOINT`` closes each cursor that is not holdable. A holdable
-cursor stays open, with the rows that it already has.
-
-``RELEASE SAVEPOINT`` destroys the savepoint and the savepoints after it, and
-keeps the changes.
+To go back to the savepoint, use ``ROLLBACK TO SAVEPOINT`` (see
+:ref:`rollback:TO SAVEPOINT`). To destroy it and keep the changes, use
+:doc:`release-savepoint`.
 
 A ``SAVEPOINT`` with the name of a savepoint that exists destroys the old
 savepoint, but not the savepoints after it. There is no limit to the number of
@@ -36,25 +23,11 @@ savepoints.
 
 ``COMMIT``, ``ROLLBACK`` and a serialization failure destroy all of the
 savepoints. A statement outside of a transaction is its own transaction, so
-``SAVEPOINT`` is not useful there. The savepoint ends with the statement, thus a
-``RELEASE SAVEPOINT`` after it causes ``3B001``. With
-``vsql cli -autocommit=false``, ``SAVEPOINT`` starts a transaction.
+``SAVEPOINT`` is not useful there, because the savepoint ends with the statement.
+With ``vsql cli -autocommit=false``, ``SAVEPOINT`` starts a transaction.
 
 vsql keeps the changes in memory until the transaction ends. Thus, a large
 transaction with a savepoint uses more memory.
-
-Errors
-------
-
-.. list-table::
-  :header-rows: 1
-
-  * - SQLSTATE
-    - Cause
-
-  * - ``3B001``
-    - The savepoint of ``RELEASE SAVEPOINT`` or ``ROLLBACK TO SAVEPOINT`` does
-      not exist.
 
 Examples
 --------
@@ -81,6 +54,7 @@ Examples
 See Also
 --------
 
-- :doc:`commit`
+- :doc:`release-savepoint`
 - :doc:`rollback`
+- :doc:`commit`
 - :doc:`transactions`

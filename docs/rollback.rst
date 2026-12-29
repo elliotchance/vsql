@@ -34,13 +34,23 @@ same access mode, isolation level, ``DIAGNOSTICS SIZE`` and constraint modes.
 ``ROLLBACK AND CHAIN`` outside of a transaction does not start one.
 ``AND NO CHAIN`` is the same as no ``AND`` clause.
 
-``TO SAVEPOINT`` rolls back only a part of the transaction (see
-:doc:`savepoint`).
-
 A statement that fails does not end the transaction. vsql discards only the
 changes of that statement. An error of class ``40`` (such as ``40001``) rolls
 back the whole transaction. See
 :ref:`errors-and-warnings:Errors in a Transaction`.
+
+TO SAVEPOINT
+------------
+
+``ROLLBACK TO SAVEPOINT`` cancels all of the changes after the savepoint (see
+:doc:`savepoint`), and destroys the savepoints after it. The savepoint itself
+stays, so you can roll back to it again. The transaction continues, and it must
+end with a :doc:`commit` or ``ROLLBACK``. vsql does not give back the values from
+sequences, because sequences are not part of a transaction. Other connections
+cannot see these changes, because the transaction did not commit them.
+
+``ROLLBACK TO SAVEPOINT`` closes each cursor that is not holdable. A holdable
+cursor stays open, with the rows that it already has.
 
 Errors
 ------
@@ -85,4 +95,5 @@ See Also
 - :doc:`start-transaction`
 - :doc:`commit`
 - :doc:`savepoint`
+- :doc:`release-savepoint`
 - :doc:`transactions`

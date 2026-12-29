@@ -179,13 +179,13 @@ for how the language is flagged.
      - ``CREATE TEMPORARY VIEW`` (see :doc:`create-view`).
 
    * - ``V124``
-     - ``CREATE DOMAIN``.
+     - ``CREATE DOMAIN`` (see :doc:`create-domain`).
 
    * - ``V124-01``
-     - ``CREATE TEMPORARY DOMAIN`` (see :doc:`domains`).
+     - ``CREATE TEMPORARY DOMAIN`` (see :doc:`create-domain`).
 
    * - ``V124-02``
-     - ``NOT NULL`` as a constraint of a domain (see :doc:`domains`).
+     - ``NOT NULL`` as a constraint of a domain (see :doc:`create-domain`).
 
    * - ``V125``
      - ``CREATE COLLATION``.

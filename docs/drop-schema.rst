@@ -38,7 +38,7 @@ The statement must have ``CASCADE`` or ``RESTRICT``:
 the default collation.
 
 ``CASCADE`` drops each domain of the schema like ``DROP DOMAIN`` with ``CASCADE``
-(see :doc:`domains`). Thus, a column in a different schema that uses the domain
+(see :doc:`drop-domain`). Thus, a column in a different schema that uses the domain
 keeps the data type. If a ``CAST`` in a different schema uses the domain, the
 error is ``2BP01``.
 

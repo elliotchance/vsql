@@ -21,19 +21,16 @@ struct scroll {
 };
 
 UTEST_F_SETUP(scroll) {
-  ASSERT_EQ(SQLAllocEnv(&utest_fixture->env), SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocConnect(utest_fixture->env, &utest_fixture->dbc),
-            SQL_SUCCESS);
-  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &utest_fixture->stmt),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_SCROLLABLE,
-                           INTEGER_VALUE(SQL_SCROLLABLE), 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2, 3, 4, 5"), SQL_SUCCESS);
-  ASSERT_EQ(SQLBindCol(utest_fixture->stmt, 1, SQL_INTEGER, &utest_fixture->x,
-                       sizeof(SQLINTEGER), NULL),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocEnv(&utest_fixture->env));
+  VSQL_ASSERT_SUCCESS(SQLAllocConnect(utest_fixture->env, &utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(connect_memory(utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(SQLSetStmtAttr(utest_fixture->stmt,
+                                     SQL_ATTR_CURSOR_SCROLLABLE,
+                                     INTEGER_VALUE(SQL_SCROLLABLE), 0));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1, 2, 3, 4, 5");
+  VSQL_ASSERT_SUCCESS(SQLBindCol(utest_fixture->stmt, 1, SQL_INTEGER,
+                                 &utest_fixture->x, sizeof(SQLINTEGER), NULL));
 }
 
 UTEST_F_TEARDOWN(scroll) {
@@ -58,22 +55,19 @@ UTEST_F(scroll, 6_22_fetch_scroll) {
 /* Moving past the last row (or before the first) is no data, and the next
  * fetch continues from there. */
 UTEST_F(scroll, 6_22_fetch_scroll_no_data) {
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, 6),
-            SQL_NO_DATA);
+  VSQL_ASSERT_NO_DATA(
+      SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, 6));
   EXPECT_EQ(SCROLL(SQL_FETCH_PRIOR, 0), 5);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_RELATIVE, -10),
-            SQL_NO_DATA);
+  VSQL_ASSERT_NO_DATA(
+      SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_RELATIVE, -10));
   EXPECT_EQ(SCROLL(SQL_FETCH_NEXT, 0), 1);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0),
-            SQL_NO_DATA);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0),
-            SQL_NO_DATA);
+  VSQL_ASSERT_NO_DATA(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0));
+  VSQL_ASSERT_NO_DATA(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0));
   EXPECT_EQ(SCROLL(SQL_FETCH_RELATIVE, 2), 2);
   EXPECT_EQ(SCROLL(SQL_FETCH_LAST, 0), 5);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0),
-            SQL_NO_DATA);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_RELATIVE, 1),
-            SQL_NO_DATA);
+  VSQL_ASSERT_NO_DATA(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0));
+  VSQL_ASSERT_NO_DATA(
+      SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_RELATIVE, 1));
 }
 
 /* ABSOLUTE 0 is the first row. */
@@ -87,70 +81,61 @@ UTEST_F(db, 6_22_fetch_scroll_rowset) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLINTEGER x[2];
 
-  ASSERT_EQ(SQLSetDescField(ard, 0, SQL_DESC_ARRAY_SIZE, INTEGER_VALUE(2), 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_SCROLLABLE,
-                           INTEGER_VALUE(SQL_SCROLLABLE), 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2, 3, 4, 5"), SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLBindCol(utest_fixture->stmt, 1, SQL_INTEGER, x, sizeof(x[0]), NULL),
-      SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(ard, 0, SQL_DESC_ARRAY_SIZE, INTEGER_VALUE(2), 0));
+  VSQL_ASSERT_SUCCESS(SQLSetStmtAttr(utest_fixture->stmt,
+                                     SQL_ATTR_CURSOR_SCROLLABLE,
+                                     INTEGER_VALUE(SQL_SCROLLABLE), 0));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1, 2, 3, 4, 5");
+  VSQL_ASSERT_SUCCESS(
+      SQLBindCol(utest_fixture->stmt, 1, SQL_INTEGER, x, sizeof(x[0]), NULL));
 
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_LAST, 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_LAST, 0));
   EXPECT_EQ(x[0], 4);
   EXPECT_EQ(x[1], 5);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0));
   EXPECT_EQ(x[0], 2);
   EXPECT_EQ(x[1], 3);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_PRIOR, 0));
   EXPECT_EQ(x[0], 1);
   EXPECT_EQ(x[1], 2);
   /* There are no rows before the first rowset. */
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_RELATIVE, -1),
-            SQL_NO_DATA);
+  VSQL_ASSERT_NO_DATA(
+      SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_RELATIVE, -1));
 }
 
 /* Without a scrollable cursor, you can use only NEXT. */
 UTEST_F(db, 6_22_fetch_scroll_not_scrollable) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2"), SQL_SUCCESS);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_FIRST, 0), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY106");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1, 2");
+  VSQL_ASSERT_SUCCESS(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0));
+  VSQL_ASSERT_ERROR(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_FIRST, 0));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY106");
 }
 
 UTEST_F(scroll, 6_22_fetch_scroll_invalid_orientation) {
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, 7, 0), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY106");
+  VSQL_ASSERT_ERROR(SQLFetchScroll(utest_fixture->stmt, 7, 0));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY106");
 }
 
 UTEST_F(db, 6_22_fetch_scroll_no_cursor) {
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
+  VSQL_ASSERT_ERROR(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_ERROR(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_NEXT, 0));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "24000");
 }
 
 /* An empty result has no rows to scroll to. */
 UTEST_F(db, 6_22_fetch_scroll_empty) {
-  ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_SCROLLABLE,
-                           INTEGER_VALUE(SQL_SCROLLABLE), 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT * FROM t"), SQL_SUCCESS);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_FIRST, 0),
-            SQL_NO_DATA);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_LAST, 0),
-            SQL_NO_DATA);
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, 1),
-            SQL_NO_DATA);
+  VSQL_ASSERT_SUCCESS(SQLSetStmtAttr(utest_fixture->stmt,
+                                     SQL_ATTR_CURSOR_SCROLLABLE,
+                                     INTEGER_VALUE(SQL_SCROLLABLE), 0));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT * FROM t");
+  VSQL_ASSERT_NO_DATA(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_FIRST, 0));
+  VSQL_ASSERT_NO_DATA(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_LAST, 0));
+  VSQL_ASSERT_NO_DATA(
+      SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, 1));
 }
 
 /* An absolute position before the first row, but by not more than the rowset
@@ -159,18 +144,17 @@ UTEST_F(db, 6_22_fetch_scroll_absolute_before_first_rowset) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLINTEGER x[2];
 
-  ASSERT_EQ(SQLSetDescField(ard, 0, SQL_DESC_ARRAY_SIZE, INTEGER_VALUE(2), 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_CURSOR_SCROLLABLE,
-                           INTEGER_VALUE(SQL_SCROLLABLE), 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1, 2, 3, 4, 5"), SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLBindCol(utest_fixture->stmt, 1, SQL_INTEGER, x, sizeof(x[0]), NULL),
-      SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(ard, 0, SQL_DESC_ARRAY_SIZE, INTEGER_VALUE(2), 0));
+  VSQL_ASSERT_SUCCESS(SQLSetStmtAttr(utest_fixture->stmt,
+                                     SQL_ATTR_CURSOR_SCROLLABLE,
+                                     INTEGER_VALUE(SQL_SCROLLABLE), 0));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1, 2, 3, 4, 5");
+  VSQL_ASSERT_SUCCESS(
+      SQLBindCol(utest_fixture->stmt, 1, SQL_INTEGER, x, sizeof(x[0]), NULL));
 
-  EXPECT_EQ(SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, -7),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLFetchScroll(utest_fixture->stmt, SQL_FETCH_ABSOLUTE, -7));
   EXPECT_EQ(x[0], 1);
   EXPECT_EQ(x[1], 2);
 }

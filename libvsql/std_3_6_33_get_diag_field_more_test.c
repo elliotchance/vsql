@@ -8,31 +8,29 @@
   "FROM (VALUES 1) AS t (x)"
 
 UTEST_F(db, 6_33_get_diag_field_more_every_condition_kept) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, TWO_WARNINGS), SQL_SUCCESS_WITH_INFO);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01004");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "01004 01004", TWO_WARNINGS);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 2);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 0);
 }
 
 UTEST_F(db, 6_33_get_diag_field_more_condition_dropped) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 1"),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, TWO_WARNINGS), SQL_SUCCESS_WITH_INFO);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01004");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "SET TRANSACTION DIAGNOSTICS SIZE 1");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "01004", TWO_WARNINGS);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 1);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 1);
 
   /* The next statement of the SQL-transaction starts again. */
-  EXPECT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(utest_fixture->stmt));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 0);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 0);
 }
 
 UTEST_F(db, 6_33_get_diag_field_more_conditions_fit) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 2"),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, TWO_WARNINGS), SQL_SUCCESS_WITH_INFO);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "SET TRANSACTION DIAGNOSTICS SIZE 2");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "01004 01004", TWO_WARNINGS);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 2);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 0);
 }
@@ -40,23 +38,19 @@ UTEST_F(db, 6_33_get_diag_field_more_conditions_fit) {
 /* The exception condition is the first condition, so it needs a condition area
  * of its own. */
 UTEST_F(db, 6_33_get_diag_field_more_exception) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 1"),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt,
-                    "SELECT CAST('abc' AS CHAR(1)) AS a, 1 / x AS b "
-                    "FROM (VALUES 0) AS t (x)"),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22012");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "SET TRANSACTION DIAGNOSTICS SIZE 1");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "22012",
+                   "SELECT CAST('abc' AS CHAR(1)) AS a, 1 / x AS b "
+                   "FROM (VALUES 0) AS t (x)");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 1);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 1);
 }
 
 UTEST_F(db, 6_33_get_diag_field_more_exception_fits) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt,
-                    "SELECT CAST('abc' AS CHAR(1)) AS a, 1 / x AS b "
-                    "FROM (VALUES 0) AS t (x)"),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "22012");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "22012 01004",
+                   "SELECT CAST('abc' AS CHAR(1)) AS a, 1 / x AS b "
+                   "FROM (VALUES 0) AS t (x)");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 2);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 0);
 }
@@ -65,37 +59,34 @@ UTEST_F(db, 6_33_get_diag_field_more_exception_fits) {
  * cannot execute it in an SQL-transaction. The limit is only for the next
  * SQL-transaction. */
 UTEST_F(db, 6_33_get_diag_field_more_set_transaction) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 1"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "SET TRANSACTION DIAGNOSTICS SIZE 1");
   EXPECT_EQ(
       diag_int(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_DIAG_TRANSACTION_ACTIVE),
       0);
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, TWO_WARNINGS), SQL_SUCCESS_WITH_INFO);
-  EXPECT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 1"),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "25001");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "01004", TWO_WARNINGS);
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(utest_fixture->stmt));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "25001",
+                   "SET TRANSACTION DIAGNOSTICS SIZE 1");
 
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, TWO_WARNINGS), SQL_SUCCESS_WITH_INFO);
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "01004 01004", TWO_WARNINGS);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 2);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_MORE), 0);
 }
 
 /* A warning of a <set transaction statement>, when the limit is too big. */
 UTEST_F(db, 6_33_get_diag_field_more_limit_reduced) {
-  EXPECT_EQ(
-      run_sql(utest_fixture->stmt, "SET TRANSACTION DIAGNOSTICS SIZE 101"),
-      SQL_SUCCESS_WITH_INFO);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01012");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "01012",
+                   "SET TRANSACTION DIAGNOSTICS SIZE 101");
 }
 
 /* A completion condition: no data does not have a status record. */
 UTEST_F(db, 6_33_get_diag_field_more_no_data) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE foo (x INTEGER)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "DELETE FROM foo"), SQL_NO_DATA);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE TABLE foo (x INTEGER)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "02000", "DELETE FROM foo");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt, SQL_DIAG_NUMBER), 0);
 }

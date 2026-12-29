@@ -7,17 +7,16 @@ UTEST_F(db, 6_50_prepare_describe) {
   SQLSMALLINT n = 0;
   struct column col;
 
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES ROW(1, 'abc')",
-                       SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLNumResultCols(utest_fixture->stmt, &n), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLPrepare(utest_fixture->stmt,
+                                 (SQLCHAR *)"VALUES ROW(1, 'abc')", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLNumResultCols(utest_fixture->stmt, &n));
   EXPECT_EQ(n, 2);
-  EXPECT_EQ(describe(utest_fixture->stmt, 2, &col), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(describe(utest_fixture->stmt, 2, &col));
   EXPECT_EQ(col.type, SQL_CHAR);
 
   /* But Fetch cannot fetch from it yet. */
-  EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_ERROR(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
 }
 
 /* The IPD describes each parameter. The position of the parameter in the
@@ -26,12 +25,12 @@ UTEST_F(db, 6_50_prepare_describe_parameter) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
   struct column col;
 
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"VALUES ROW(CAST(? AS BIGINT), "
-                                  "CAST(? AS VARCHAR(7)), "
-                                  "CAST(? AS NUMERIC(5, 2)), CAST(? AS DATE))",
-                       SQL_NTS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt,
+                 (SQLCHAR *)"VALUES ROW(CAST(? AS BIGINT), "
+                            "CAST(? AS VARCHAR(7)), "
+                            "CAST(? AS NUMERIC(5, 2)), CAST(? AS DATE))",
+                 SQL_NTS));
   EXPECT_EQ(desc_short(ipd, 0, SQL_DESC_COUNT), 4);
   EXPECT_EQ(desc_short(ipd, 0, SQL_DESC_TOP_LEVEL_COUNT), 4);
   for (SQLSMALLINT i = 1; i <= 4; i++) {
@@ -49,7 +48,7 @@ UTEST_F(db, 6_50_prepare_describe_parameter) {
   EXPECT_EQ(desc_short(ipd, 4, SQL_DESC_DATETIME_INTERVAL_CODE), SQL_CODE_DATE);
 
   /* The IRD has the types of the parameters. */
-  EXPECT_EQ(describe(utest_fixture->stmt, 1, &col), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(describe(utest_fixture->stmt, 1, &col));
   EXPECT_EQ(col.type, SQL_BIGINT);
 }
 
@@ -58,18 +57,16 @@ UTEST_F(db, 6_50_prepare_describe_parameter_count) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
   SQLINTEGER x = 0;
 
-  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 2, SQL_PARAM_MODE_IN,
-                             SQL_INTEGER, SQL_INTEGER, 0, 0, &x, sizeof(x),
-                             NULL),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLBindParameter(utest_fixture->stmt, 2,
+                                       SQL_PARAM_MODE_IN, SQL_INTEGER,
+                                       SQL_INTEGER, 0, 0, &x, sizeof(x), NULL));
   EXPECT_EQ(desc_short(ipd, 0, SQL_DESC_COUNT), 2);
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1", SQL_NTS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1", SQL_NTS));
   EXPECT_EQ(desc_short(ipd, 0, SQL_DESC_COUNT), 0);
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"VALUES ROW(1 = ?, 'a' = ?, ? = TRUE)",
-                       SQL_NTS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt,
+                 (SQLCHAR *)"VALUES ROW(1 = ?, 'a' = ?, ? = TRUE)", SQL_NTS));
   EXPECT_EQ(desc_short(ipd, 0, SQL_DESC_COUNT), 3);
   EXPECT_EQ(desc_short(ipd, 1, SQL_DESC_TYPE), SQL_INTEGER);
   EXPECT_EQ(desc_short(ipd, 2, SQL_DESC_TYPE), SQL_CHAR);
@@ -84,23 +81,23 @@ UTEST_F(db, 6_50_prepare_populated_ipd) {
   char s[] = "42";
   SQLINTEGER y = 0;
 
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1 + ?", SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CHAR), 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLSetDescField(apd, 1, SQL_DESC_DATA_POINTER, s, 0), SQL_SUCCESS);
-  ASSERT_EQ(SQLExecute(utest_fixture->stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_INTEGER, &y, 0, NULL),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1 + ?", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(apd, 1, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_CHAR), 0));
+  VSQL_ASSERT_SUCCESS(SQLSetDescField(apd, 1, SQL_DESC_DATA_POINTER, s, 0));
+  VSQL_ASSERT_SUCCESS(SQLExecute(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_INTEGER, &y, 0, NULL));
   EXPECT_EQ(y, 43);
 }
 
 /* If Prepare cannot find the type of a parameter, it is a syntax error. */
 UTEST_F(db, 6_50_prepare_undetermined_parameter) {
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES ? + ?", SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42601");
+  VSQL_ASSERT_ERROR(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES ? + ?", SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "42601");
 }
 
 /* The value of SET SCHEMA is a character string, whatever type the application
@@ -109,48 +106,45 @@ UTEST_F(db, 6_50_prepare_set_schema_parameter_type) {
   SQLHDESC ipd = stmt_desc(utest_fixture->stmt, SQL_ATTR_IMP_PARAM_DESC);
   SQLINTEGER x = 5;
 
-  ASSERT_EQ(SQLBindParameter(utest_fixture->stmt, 1, SQL_PARAM_MODE_IN,
-                             SQL_INTEGER, SQL_BIGINT, 0, 0, &x, sizeof(x),
-                             NULL),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SET SCHEMA ?", SQL_NTS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLBindParameter(utest_fixture->stmt, 1,
+                                       SQL_PARAM_MODE_IN, SQL_INTEGER,
+                                       SQL_BIGINT, 0, 0, &x, sizeof(x), NULL));
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SET SCHEMA ?", SQL_NTS));
   EXPECT_EQ(desc_short(ipd, 0, SQL_DESC_COUNT), 1);
   EXPECT_EQ(desc_short(ipd, 1, SQL_DESC_TYPE), SQL_VARCHAR);
 }
 
 UTEST_F(db, 6_50_prepare_syntax_error) {
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELEC 1", SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42601");
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"COMMIT", SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42000");
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"", SQL_NTS), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY090");
+  VSQL_ASSERT_ERROR(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELEC 1", SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "42601");
+  VSQL_ASSERT_ERROR(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"COMMIT", SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "42000");
+  VSQL_ASSERT_ERROR(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"", SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY090");
 }
 
 /* These fail in Prepare, not in Execute. */
 /* A table or column that does not exist is an error from Prepare. */
 UTEST_F(db, 6_50_prepare_unknown_name) {
-  EXPECT_EQ(
-      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELECT * FROM bar", SQL_NTS),
-      SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42P01");
+  VSQL_ASSERT_ERROR(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"SELECT * FROM bar", SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "42P01");
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE bar (x INT)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"INSERT INTO bar (y) VALUES (?)", SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42703");
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"SELECT x FROM bar WHERE y = ?", SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42703");
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt,
-                       (SQLCHAR *)"SELECT x FROM bar WHERE x = ?", SQL_NTS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE bar (x INT)");
+  VSQL_ASSERT_ERROR(SQLPrepare(utest_fixture->stmt,
+                               (SQLCHAR *)"INSERT INTO bar (y) VALUES (?)",
+                               SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "42703");
+  VSQL_ASSERT_ERROR(SQLPrepare(utest_fixture->stmt,
+                               (SQLCHAR *)"SELECT x FROM bar WHERE y = ?",
+                               SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "42703");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(utest_fixture->stmt,
+                                 (SQLCHAR *)"SELECT x FROM bar WHERE x = ?",
+                                 SQL_NTS));
 }
 
 UTEST_F(db, 6_50_prepare_not_preparable) {
@@ -165,18 +159,17 @@ UTEST_F(db, 6_50_prepare_not_preparable) {
   };
 
   for (size_t i = 0; i < sizeof(statements) / sizeof(statements[0]); i++) {
-    EXPECT_EQ(
-        SQLPrepare(utest_fixture->stmt, (SQLCHAR *)statements[i], SQL_NTS),
-        SQL_ERROR);
-    EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "42000");
+    VSQL_ASSERT_ERROR(
+        SQLPrepare(utest_fixture->stmt, (SQLCHAR *)statements[i], SQL_NTS));
+    VSQL_ASSERT_STATE(utest_fixture->stmt, "42000");
   }
 }
 
 UTEST_F(db, 6_50_prepare_open_cursor) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 2", SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_ERROR(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 2", SQL_NTS));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "24000");
 }
 
 /* The cursor of a positioned statement must exist. An error does not remove
@@ -184,29 +177,26 @@ UTEST_F(db, 6_50_prepare_open_cursor) {
 UTEST_F(db, 6_50_prepare_positioned_invalid_cursor) {
   SQLHSTMT stmt2;
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt2, (SQLCHAR *)"VALUES 1", SQL_NTS), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt2, (SQLCHAR *)"VALUES 1", SQL_NTS));
 
-  EXPECT_EQ(SQLPrepare(stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1",
-                       SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "34000");
+  VSQL_ASSERT_ERROR(SQLPrepare(
+      stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1", SQL_NTS));
+  VSQL_ASSERT_STATE(stmt2, "34000");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, stmt2, SQL_DIAG_DYNAMIC_FUNCTION_CODE),
             54);
-  EXPECT_EQ(SQLPrepare(stmt2,
-                       (SQLCHAR *)"UPDATE t SET x = 1 WHERE CURRENT OF c1",
-                       SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "34000");
+  VSQL_ASSERT_ERROR(SQLPrepare(
+      stmt2, (SQLCHAR *)"UPDATE t SET x = 1 WHERE CURRENT OF c1", SQL_NTS));
+  VSQL_ASSERT_STATE(stmt2, "34000");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, stmt2, SQL_DIAG_DYNAMIC_FUNCTION_CODE),
             55);
 
   /* A syntax error is the same. */
-  EXPECT_EQ(SQLPrepare(stmt2, (SQLCHAR *)"SELEC 1", SQL_NTS), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "42601");
+  VSQL_ASSERT_ERROR(SQLPrepare(stmt2, (SQLCHAR *)"SELEC 1", SQL_NTS));
+  VSQL_ASSERT_STATE(stmt2, "42601");
 
-  EXPECT_EQ(SQLExecute(stmt2), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt2));
   EXPECT_STREQ(fetch_strings(stmt2, 1), "1");
 }
 
@@ -216,22 +206,19 @@ UTEST_F(db, 6_50_prepare_positioned_no_cursor_yet) {
   SQLHSTMT stmt2;
   SQLHSTMT stmt = utest_fixture->stmt;
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(stmt, (SQLCHAR *)"c1", SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt, (SQLCHAR *)"SELECT x FROM t", SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLPrepare(stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1",
-                       SQL_NTS),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "34000");
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_SUCCESS(SQLSetCursorName(stmt, (SQLCHAR *)"c1", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt, (SQLCHAR *)"SELECT x FROM t", SQL_NTS));
+  VSQL_ASSERT_ERROR(SQLPrepare(
+      stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1", SQL_NTS));
+  VSQL_ASSERT_STATE(stmt2, "34000");
 
-  ASSERT_EQ(SQLExecute(stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
-  EXPECT_EQ(
-      SQLPrepare(stmt, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1", SQL_NTS),
-      SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt, "34000");
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt));
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
+  VSQL_ASSERT_ERROR(SQLPrepare(
+      stmt, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1", SQL_NTS));
+  VSQL_ASSERT_STATE(stmt, "34000");
 }
 
 /* You can execute a prepared positioned statement on each row. It stays
@@ -240,36 +227,33 @@ UTEST_F(db, 6_50_prepare_positioned) {
   SQLHSTMT stmt2, stmt3;
   SQLHSTMT stmt = utest_fixture->stmt;
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt3), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt3, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt3, "INSERT INTO t (x) VALUES (1), (2)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(stmt, (SQLCHAR *)"C1", SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt, (SQLCHAR *)"SELECT x FROM t", SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLExecute(stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt3));
+  VSQL_ASSERT_EXEC(stmt3, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_EXEC(stmt3, "00000", "INSERT INTO t (x) VALUES (1), (2)");
+  VSQL_ASSERT_SUCCESS(SQLSetCursorName(stmt, (SQLCHAR *)"C1", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt, (SQLCHAR *)"SELECT x FROM t", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt));
 
-  ASSERT_EQ(SQLPrepare(stmt2,
-                       (SQLCHAR *)"UPDATE t SET x = x + 10 WHERE CURRENT OF c1",
-                       SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(stmt2), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLPrepare(
+      stmt2, (SQLCHAR *)"UPDATE t SET x = x + 10 WHERE CURRENT OF c1",
+      SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLFetch(stmt));
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt2));
 
   /* A closed cursor is not removed. Thus, a statement can still refer to
    * it. */
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLPrepare(stmt3, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1",
-                       SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLExecute(stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(stmt2), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(stmt3), SQL_SUCCESS);
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
+  VSQL_ASSERT_SUCCESS(SQLPrepare(
+      stmt3, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt));
+  VSQL_ASSERT_SUCCESS(SQLFetch(stmt));
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt2));
+  VSQL_ASSERT_SUCCESS(SQLFetch(stmt));
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt3));
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
 
-  ASSERT_EQ(SQLExecute(stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt));
   EXPECT_STREQ(fetch_strings(stmt, 1), "21");
 }
 
@@ -280,31 +264,29 @@ UTEST_F(db, 6_50_prepare_positioned_destroyed) {
   SQLHSTMT stmt2, stmt3;
   SQLHSTMT stmt = utest_fixture->stmt;
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt3), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "INSERT INTO t (x) VALUES (1), (2)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(stmt, (SQLCHAR *)"c1", SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "SELECT x FROM t"), SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1",
-                       SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt3, (SQLCHAR *)"VALUES 1", SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt3));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_EXEC(stmt2, "00000", "INSERT INTO t (x) VALUES (1), (2)");
+  VSQL_ASSERT_SUCCESS(SQLSetCursorName(stmt, (SQLCHAR *)"c1", SQL_NTS));
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(
+      stmt2, (SQLCHAR *)"DELETE FROM t WHERE CURRENT OF c1", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt3, (SQLCHAR *)"VALUES 1", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
 
-  ASSERT_EQ(SQLPrepare(stmt, (SQLCHAR *)"SELECT x FROM t", SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLExecute(stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(stmt2), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "HY010");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt, (SQLCHAR *)"SELECT x FROM t", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt));
+  VSQL_ASSERT_SUCCESS(SQLFetch(stmt));
+  VSQL_ASSERT_ERROR(SQLExecute(stmt2));
+  VSQL_ASSERT_STATE(stmt2, "HY010");
 
   /* A statement that does not refer to it stays prepared. */
-  EXPECT_EQ(SQLExecute(stmt3), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt3));
 
   /* The row is not deleted. */
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLExecute(stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
+  VSQL_ASSERT_SUCCESS(SQLExecute(stmt));
   EXPECT_STREQ(fetch_strings(stmt, 1), "1,2");
 }
 
@@ -315,33 +297,33 @@ UTEST_F(db, 6_50_prepare_positioned_destroyed_free) {
   SQLHSTMT stmt = utest_fixture->stmt;
   const char *sql = "DELETE FROM t WHERE CURRENT OF c1";
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(stmt, (SQLCHAR *)"c1", SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "SELECT x FROM t"), SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(SQLFreeStmt(stmt, SQL_REALLOCATE), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(stmt2), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "HY010");
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_SUCCESS(SQLSetCursorName(stmt, (SQLCHAR *)"c1", SQL_NTS));
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(stmt, SQL_REALLOCATE));
+  VSQL_ASSERT_ERROR(SQLExecute(stmt2));
+  VSQL_ASSERT_STATE(stmt2, "HY010");
 
   /* The same name does not remove it. */
-  ASSERT_EQ(run_sql(stmt, "SELECT x FROM t"), SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(stmt, (SQLCHAR *)"C1", SQL_NTS), SQL_SUCCESS);
-  EXPECT_EQ(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(stmt, (SQLCHAR *)"c2", SQL_NTS), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(stmt2), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "HY010");
-  EXPECT_EQ(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "34000");
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
+  VSQL_ASSERT_SUCCESS(SQLSetCursorName(stmt, (SQLCHAR *)"C1", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLSetCursorName(stmt, (SQLCHAR *)"c2", SQL_NTS));
+  VSQL_ASSERT_ERROR(SQLExecute(stmt2));
+  VSQL_ASSERT_STATE(stmt2, "HY010");
+  VSQL_ASSERT_ERROR(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS));
+  VSQL_ASSERT_STATE(stmt2, "34000");
 
   /* A free of a statement. */
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt3), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(stmt3, (SQLCHAR *)"c1", SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt3, "SELECT x FROM t"), SQL_SUCCESS);
-  ASSERT_EQ(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS), SQL_SUCCESS);
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt3), SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(stmt2), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "HY010");
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt3));
+  VSQL_ASSERT_SUCCESS(SQLSetCursorName(stmt3, (SQLCHAR *)"c1", SQL_NTS));
+  VSQL_ASSERT_EXEC(stmt3, "00000", "SELECT x FROM t");
+  VSQL_ASSERT_SUCCESS(SQLPrepare(stmt2, (SQLCHAR *)sql, SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt3));
+  VSQL_ASSERT_ERROR(SQLExecute(stmt2));
+  VSQL_ASSERT_STATE(stmt2, "HY010");
 }

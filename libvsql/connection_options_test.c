@@ -41,15 +41,15 @@ UTEST_F(env, connection_options_set) {
       {SQL_ATTR_VSQL_FULL_FSYNC, SQL_TRUE},
   };
   for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
-    EXPECT_EQ(set_attr(dbc, values[i].attribute, values[i].value), SQL_SUCCESS);
+    VSQL_ASSERT_SUCCESS(set_attr(dbc, values[i].attribute, values[i].value));
     EXPECT_EQ(get_attr(dbc, values[i].attribute), values[i].value);
   }
 
   /* The connection is opened with them. */
-  ASSERT_EQ(SQLConnect(dbc, (SQLCHAR *)"DEFAULT", SQL_NTS, NULL, 0, NULL, 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLConnect(dbc, (SQLCHAR *)"DEFAULT", SQL_NTS, NULL, 0, NULL, 0));
   EXPECT_EQ(get_attr(dbc, SQL_ATTR_VSQL_PAGE_SIZE), 1024);
-  EXPECT_EQ(SQLDisconnect(dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(dbc));
 }
 
 UTEST_F(env, connection_options_invalid) {
@@ -66,31 +66,31 @@ UTEST_F(env, connection_options_invalid) {
       {SQL_ATTR_VSQL_FULL_FSYNC, 2},
   };
   for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
-    EXPECT_EQ(set_attr(dbc, values[i].attribute, values[i].value), SQL_ERROR);
-    EXPECT_STATE(SQL_HANDLE_DBC, dbc, "HY024");
+    VSQL_ASSERT_ERROR(set_attr(dbc, values[i].attribute, values[i].value));
+    VSQL_ASSERT_STATE(dbc, "HY024");
   }
   EXPECT_EQ(get_attr(dbc, SQL_ATTR_VSQL_PAGE_SIZE), 16384);
 
-  EXPECT_EQ(SQLSetConnectAttr(dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, NULL, 0),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, dbc, "HY009");
+  VSQL_ASSERT_ERROR(
+      SQLSetConnectAttr(dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, NULL, 0));
+  VSQL_ASSERT_STATE(dbc, "HY009");
 }
 
 /* You cannot set them while the connection is established, but you can read
  * them. You can set them again after the connection is disconnected. */
 UTEST_F(db, connection_options_connected) {
-  EXPECT_EQ(set_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, 0),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY011");
+  VSQL_ASSERT_ERROR(
+      set_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, 0));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY011");
   EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT), 5000);
 
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, utest_fixture->stmt));
   utest_fixture->stmt = SQL_NULL_HANDLE;
-  ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
-  EXPECT_EQ(set_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, 0),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(
+      set_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT, 0));
   EXPECT_EQ(get_attr(utest_fixture->dbc, SQL_ATTR_VSQL_LOCK_TIMEOUT), 0);
 }
 
@@ -102,47 +102,44 @@ UTEST_F(env, connection_options_lock_timeout) {
   SQLHSTMT stmt, other_stmt;
 
   remove("libvsql_connection_options.vsql");
-  ASSERT_EQ(SQLConnect(utest_fixture->dbc,
-                       (SQLCHAR *)"libvsql_connection_options.vsql", SQL_NTS,
-                       NULL, 0, NULL, 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "CREATE TABLE t (x INT)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt, "INSERT INTO t (x) VALUES (1)"), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLConnect(utest_fixture->dbc,
+                                 (SQLCHAR *)"libvsql_connection_options.vsql",
+                                 SQL_NTS, NULL, 0, NULL, 0));
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt));
+  VSQL_ASSERT_EXEC(stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_COMMIT));
+  VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t (x) VALUES (1)");
 
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &other),
-            SQL_SUCCESS);
-  ASSERT_EQ(set_attr(other, SQL_ATTR_VSQL_LOCK_TIMEOUT, 0), SQL_SUCCESS);
-  ASSERT_EQ(SQLConnect(other, (SQLCHAR *)"libvsql_connection_options.vsql",
-                       SQL_NTS, NULL, 0, NULL, 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, other, &other_stmt), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(other_stmt, "INSERT INTO t (x) VALUES (2)"), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, other_stmt, "40001");
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &other));
+  VSQL_ASSERT_SUCCESS(set_attr(other, SQL_ATTR_VSQL_LOCK_TIMEOUT, 0));
+  VSQL_ASSERT_SUCCESS(SQLConnect(other,
+                                 (SQLCHAR *)"libvsql_connection_options.vsql",
+                                 SQL_NTS, NULL, 0, NULL, 0));
+  VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, other, &other_stmt));
+  VSQL_ASSERT_EXEC(other_stmt, "40001", "INSERT INTO t (x) VALUES (2)");
   SQLEndTran(SQL_HANDLE_DBC, other, SQL_ROLLBACK);
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, other_stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLDisconnect(other), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, other_stmt));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(other));
 
-  ASSERT_EQ(set_attr(other, SQL_ATTR_VSQL_ISOLATION_LEVEL,
-                     SQL_TRANSACTION_READ_COMMITTED),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLConnect(other, (SQLCHAR *)"libvsql_connection_options.vsql",
-                       SQL_NTS, NULL, 0, NULL, 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, other, &other_stmt), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(other_stmt, "INSERT INTO t (x) VALUES (3)"), SQL_SUCCESS);
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, other, SQL_ROLLBACK), SQL_SUCCESS);
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, other_stmt), SQL_SUCCESS);
-  ASSERT_EQ(SQLDisconnect(other), SQL_SUCCESS);
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_DBC, other), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(set_attr(other, SQL_ATTR_VSQL_ISOLATION_LEVEL,
+                               SQL_TRANSACTION_READ_COMMITTED));
+  VSQL_ASSERT_SUCCESS(SQLConnect(other,
+                                 (SQLCHAR *)"libvsql_connection_options.vsql",
+                                 SQL_NTS, NULL, 0, NULL, 0));
+  VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, other, &other_stmt));
+  VSQL_ASSERT_EXEC(other_stmt, "00000", "INSERT INTO t (x) VALUES (3)");
+  VSQL_ASSERT_SUCCESS(SQLEndTran(SQL_HANDLE_DBC, other, SQL_ROLLBACK));
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, other_stmt));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(other));
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_DBC, other));
 
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
-  EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK));
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
   remove("libvsql_connection_options.vsql");
   remove("libvsql_connection_options.vsql.wal");
   remove("libvsql_connection_options.vsql.session");
@@ -158,20 +155,18 @@ UTEST_F(env, connection_options_read_uncommitted_new_database) {
   remove("libvsql_read_uncommitted.vsql");
   for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
     SQLHSTMT stmt;
-    ASSERT_EQ(set_attr(utest_fixture->dbc, SQL_ATTR_VSQL_ISOLATION_LEVEL,
-                       SQL_TRANSACTION_READ_UNCOMMITTED),
-              SQL_SUCCESS);
-    ASSERT_EQ(SQLConnect(utest_fixture->dbc, (SQLCHAR *)paths[i], SQL_NTS, NULL,
-                         0, NULL, 0),
-              SQL_SUCCESS);
-    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
-              SQL_SUCCESS);
-    EXPECT_EQ(run_sql(stmt, "CREATE TABLE t (x INT)"), SQL_ERROR);
-    EXPECT_STATE(SQL_HANDLE_STMT, stmt, "25006");
-    EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
-              SQL_SUCCESS);
-    ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
-    EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+    VSQL_ASSERT_SUCCESS(set_attr(utest_fixture->dbc,
+                                 SQL_ATTR_VSQL_ISOLATION_LEVEL,
+                                 SQL_TRANSACTION_READ_UNCOMMITTED));
+    VSQL_ASSERT_SUCCESS(SQLConnect(utest_fixture->dbc, (SQLCHAR *)paths[i],
+                                   SQL_NTS, NULL, 0, NULL, 0));
+    VSQL_ASSERT_SUCCESS(
+        SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt));
+    VSQL_ASSERT_EXEC(stmt, "25006", "CREATE TABLE t (x INT)");
+    VSQL_ASSERT_SUCCESS(
+        SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK));
+    VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt));
+    VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
   }
   remove("libvsql_read_uncommitted.vsql");
   remove("libvsql_read_uncommitted.vsql.wal");

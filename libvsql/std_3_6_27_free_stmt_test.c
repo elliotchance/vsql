@@ -3,51 +3,49 @@
 /* 6.27 FreeStmt */
 
 UTEST_F(db, 6_27_free_stmt_close_cursor) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE_CURSOR), SQL_SUCCESS);
-  EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 2"), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE_CURSOR));
+  VSQL_ASSERT_ERROR(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "24000");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 2");
 }
 
 /* Unlike CloseCursor, an open cursor is not necessary. */
 UTEST_F(db, 6_27_free_stmt_close_no_cursor) {
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE));
 }
 
 UTEST_F(db, 6_27_free_stmt_free_handle) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_FREE_HANDLE), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE), SQL_INVALID_HANDLE);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_FREE_HANDLE));
+  VSQL_ASSERT_INVALID_HANDLE(SQLFreeStmt(utest_fixture->stmt, SQL_CLOSE));
 }
 
 UTEST_F(db, 6_27_free_stmt_unbind) {
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND_COLUMNS), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND_PARAMETERS),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND_COLUMNS));
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND_PARAMETERS));
 }
 
 /* REALLOCATE forgets the executed statement. */
 UTEST_F(db, 6_27_free_stmt_reallocate) {
   SQLINTEGER rows;
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_REALLOCATE), SQL_SUCCESS);
-  EXPECT_EQ(SQLRowCount(utest_fixture->stmt, &rows), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 2"), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_REALLOCATE));
+  VSQL_ASSERT_ERROR(SQLRowCount(utest_fixture->stmt, &rows));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 2");
 }
 
 UTEST_F(db, 6_27_free_stmt_invalid_option) {
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, 5), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY092");
+  VSQL_ASSERT_ERROR(SQLFreeStmt(utest_fixture->stmt, 5));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY092");
 }
 
 UTEST_F(db, 6_27_free_stmt_invalid_handle) {
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->dbc, SQL_CLOSE), SQL_INVALID_HANDLE);
+  VSQL_ASSERT_INVALID_HANDLE(SQLFreeStmt(utest_fixture->dbc, SQL_CLOSE));
 }
 
 UTEST_F(db, 6_27_free_stmt_unbind_columns) {
@@ -55,13 +53,12 @@ UTEST_F(db, 6_27_free_stmt_unbind_columns) {
   SQLINTEGER i;
   SQLPOINTER p = &i;
 
-  ASSERT_EQ(
-      SQLSetDescField(ard, 2, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_INTEGER), 0),
-      SQL_SUCCESS);
-  ASSERT_EQ(SQLSetDescField(ard, 2, SQL_DESC_DATA_POINTER, &i, 0), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetDescField(ard, 2, SQL_DESC_DATA_POINTER, &p, 0, NULL),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(ard, 2, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_INTEGER), 0));
+  VSQL_ASSERT_SUCCESS(SQLSetDescField(ard, 2, SQL_DESC_DATA_POINTER, &i, 0));
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_UNBIND));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetDescField(ard, 2, SQL_DESC_DATA_POINTER, &p, 0, NULL));
   EXPECT_TRUE(p == NULL);
   EXPECT_EQ(desc_short(ard, 2, SQL_DESC_TYPE), SQL_INTEGER);
 }
@@ -72,15 +69,13 @@ UTEST_F(db, 6_27_free_stmt_reallocate_descriptors) {
   SQLHDESC ard = stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC);
   SQLHDESC desc;
 
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DESC, utest_fixture->dbc, &desc),
-            SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLSetDescField(ard, 2, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_INTEGER), 0),
-      SQL_SUCCESS);
-  ASSERT_EQ(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC,
-                           HANDLE_VALUE(desc), 0),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(utest_fixture->stmt, SQL_REALLOCATE), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_DESC, utest_fixture->dbc, &desc));
+  VSQL_ASSERT_SUCCESS(
+      SQLSetDescField(ard, 2, SQL_DESC_TYPE, SMALLINT_VALUE(SQL_INTEGER), 0));
+  VSQL_ASSERT_SUCCESS(SQLSetStmtAttr(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC,
+                                     HANDLE_VALUE(desc), 0));
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(utest_fixture->stmt, SQL_REALLOCATE));
   EXPECT_EQ(stmt_desc(utest_fixture->stmt, SQL_ATTR_APP_ROW_DESC), ard);
   EXPECT_EQ(desc_short(ard, 0, SQL_DESC_COUNT), 0);
 }

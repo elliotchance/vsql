@@ -23,30 +23,28 @@ static SQLINTEGER get_autocommit(SQLHDBC dbc) {
  * SQLEndTran. */
 UTEST_F(db, autocommit_off) {
   EXPECT_EQ(get_autocommit(utest_fixture->dbc), SQL_AUTOCOMMIT_OFF);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
 }
 
 /* A statement that is not a query is committed when it finishes. */
 UTEST_F(db, autocommit_statement) {
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON));
   EXPECT_EQ(get_autocommit(utest_fixture->dbc), SQL_AUTOCOMMIT_ON);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t (x) VALUES (1)"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "INSERT INTO t (x) VALUES (1)");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, utest_fixture->stmt,
                      SQL_DIAG_TRANSACTIONS_COMMITTED),
             1);
 
   /* It was committed, so a rollback does not undo it. */
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SELECT * FROM t"), SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "1");
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT * FROM t");
+  VSQL_ASSERT_ROWS(utest_fixture->stmt, "X: 1");
 }
 
 /* A query is committed when its cursor is closed, and only once every cursor
@@ -54,83 +52,78 @@ UTEST_F(db, autocommit_statement) {
 UTEST_F(db, autocommit_query) {
   SQLHSTMT stmt2;
 
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON));
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
-  EXPECT_EQ(run_sql(stmt2, "VALUES 2"), SQL_SUCCESS);
-  EXPECT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt2, "00000", "VALUES 2");
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(utest_fixture->stmt));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
-  EXPECT_EQ(SQLFreeStmt(stmt2, SQL_CLOSE), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(stmt2, SQL_CLOSE));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 
   /* SQLFreeHandle of the statement, or SQLMoreResults, also closes it. */
-  EXPECT_EQ(run_sql(stmt2, "VALUES 2"), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt2), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt2, "00000", "VALUES 2");
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt2));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
-  EXPECT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 3", SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLExecute(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 3", SQL_NTS));
+  VSQL_ASSERT_SUCCESS(SQLExecute(utest_fixture->stmt));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
-  EXPECT_EQ(SQLMoreResults(utest_fixture->stmt), SQL_NO_DATA);
+  VSQL_ASSERT_NO_DATA(SQLMoreResults(utest_fixture->stmt));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 
   /* You can disconnect a connection that has an open cursor. */
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
 }
 
 /* A statement that fails is rolled back. */
 UTEST_F(db, autocommit_error) {
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO missing (x) VALUES (1)"),
-            SQL_ERROR);
+  VSQL_ASSERT_SUCCESS(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "42P01",
+                   "INSERT INTO missing (x) VALUES (1)");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 }
 
 /* A transaction that SQLStartTran starts continues until SQLEndTran. */
 UTEST_F(db, autocommit_start_tran) {
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLStartTran(SQL_HANDLE_DBC, utest_fixture->dbc,
-                         SQL_TRANSACTION_READ_WRITE,
-                         SQL_TRANSACTION_READ_COMMITTED),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO t (x) VALUES (1)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_SUCCESS(SQLStartTran(SQL_HANDLE_DBC, utest_fixture->dbc,
+                                   SQL_TRANSACTION_READ_WRITE,
+                                   SQL_TRANSACTION_READ_COMMITTED));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "INSERT INTO t (x) VALUES (1)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(utest_fixture->stmt));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
-  EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "SELECT COUNT(*) FROM t"),
-            SQL_SUCCESS);
-  EXPECT_STREQ(fetch_strings(utest_fixture->stmt, 1), "0");
+  VSQL_ASSERT_SUCCESS(
+      SQLEndTran(SQL_HANDLE_DBC, utest_fixture->dbc, SQL_ROLLBACK));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT COUNT(*) FROM t");
+  VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 0");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 }
 
 /* When you set it to on, it commits the active transaction. When you set it
  * to off, the transaction of an open cursor continues until SQLEndTran. */
 UTEST_F(db, autocommit_set) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
-  EXPECT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 0);
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_OFF),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLCloseCursor(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_OFF));
+  VSQL_ASSERT_SUCCESS(SQLCloseCursor(utest_fixture->stmt));
   EXPECT_EQ(ACTIVE(utest_fixture->dbc), 1);
 
-  EXPECT_EQ(set_autocommit(utest_fixture->dbc, 2), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY024");
-  EXPECT_EQ(SQLSetConnectAttr(utest_fixture->dbc, SQL_ATTR_AUTOCOMMIT, NULL, 0),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "HY009");
+  VSQL_ASSERT_ERROR(set_autocommit(utest_fixture->dbc, 2));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY024");
+  VSQL_ASSERT_ERROR(
+      SQLSetConnectAttr(utest_fixture->dbc, SQL_ATTR_AUTOCOMMIT, NULL, 0));
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "HY009");
 }
 
 /* An SQL-session statement does not start an SQL-transaction. Thus, the
@@ -147,35 +140,33 @@ UTEST_F(env, session_statement_starts_no_transaction) {
   size_t i;
 
   for (i = 0; i < sizeof(statements) / sizeof(statements[0]); i++) {
-    ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
-    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
-              SQL_SUCCESS);
-    EXPECT_EQ(run_sql(stmt, statements[i]), SQL_SUCCESS);
-    ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+    VSQL_ASSERT_SUCCESS(connect_memory(utest_fixture->dbc));
+    VSQL_ASSERT_SUCCESS(
+        SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt));
+    VSQL_ASSERT_EXEC(stmt, "00000", statements[i]);
+    VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
   }
 
   /* If it fails, there is no SQL-transaction to roll back. */
-  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt),
-            SQL_SUCCESS);
-  EXPECT_EQ(run_sql(stmt, "SET EXTENSIONS ENABLE 'missing'"), SQL_ERROR);
+  VSQL_ASSERT_SUCCESS(connect_memory(utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &stmt));
+  VSQL_ASSERT_EXEC(stmt, "22023", "SET EXTENSIONS ENABLE 'missing'");
   EXPECT_EQ(diag_int(SQL_HANDLE_STMT, stmt, SQL_DIAG_TRANSACTIONS_ROLLED_BACK),
             0);
-  ASSERT_EQ(SQLDisconnect(utest_fixture->dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(utest_fixture->dbc));
 }
 
 /* SET CONSTRAINTS is for the next SQL-transaction, also with AUTOCOMMIT. */
 UTEST_F(db, autocommit_set_constraints) {
-  ASSERT_EQ(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt,
-                    "CREATE TABLE dc (x INTEGER, CONSTRAINT dcu UNIQUE (x) "
-                    "DEFERRABLE)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SET CONSTRAINTS dcu DEFERRED"),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(set_autocommit(utest_fixture->dbc, SQL_AUTOCOMMIT_ON));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE TABLE dc (x INTEGER, CONSTRAINT dcu UNIQUE (x) "
+                   "DEFERRABLE)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "SET CONSTRAINTS dcu DEFERRED");
 
   /* The deferred constraint fails at the commit. */
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "INSERT INTO dc VALUES (1), (1)"),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "40002");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "40002",
+                   "INSERT INTO dc VALUES (1), (1)");
 }

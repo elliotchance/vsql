@@ -140,15 +140,15 @@ UTEST_F(db, threads) {
 #endif
 
   remove(THREADS_FILE);
-  ASSERT_EQ(SQLAllocConnect(utest_fixture->env, &dbc), SQL_SUCCESS);
-  ASSERT_EQ(SQLConnect(dbc, (SQLCHAR *)THREADS_FILE, SQL_NTS, NULL, 0, NULL, 0),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLAllocStmt(dbc, &stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocConnect(utest_fixture->env, &dbc));
+  VSQL_ASSERT_SUCCESS(
+      SQLConnect(dbc, (SQLCHAR *)THREADS_FILE, SQL_NTS, NULL, 0, NULL, 0));
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(dbc, &stmt));
   for (i = 0; i < THREADS; i++) {
     sprintf(sql, "CREATE TABLE t%d (x INT)", i);
-    ASSERT_EQ(run_sql(stmt, sql), SQL_SUCCESS);
+    VSQL_ASSERT_EXEC(stmt, "00000", sql);
   }
-  ASSERT_EQ(SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_COMMIT), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_COMMIT));
 
   for (i = 0; i < THREADS; i++) {
     workers[i].n = i;
@@ -174,11 +174,11 @@ UTEST_F(db, threads) {
 
   for (i = 0; i < THREADS; i++) {
     sprintf(sql, "SELECT COUNT(*) FROM t%d", i);
-    ASSERT_EQ(run_sql(stmt, sql), SQL_SUCCESS);
-    ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
-    ASSERT_EQ(SQLGetData(stmt, 1, SQL_INTEGER, &count, 0, NULL), SQL_SUCCESS);
+    VSQL_ASSERT_EXEC(stmt, "00000", sql);
+    VSQL_ASSERT_SUCCESS(SQLFetch(stmt));
+    VSQL_ASSERT_SUCCESS(SQLGetData(stmt, 1, SQL_INTEGER, &count, 0, NULL));
     EXPECT_EQ(count, ROWS);
-    ASSERT_EQ(SQLCloseCursor(stmt), SQL_SUCCESS);
+    VSQL_ASSERT_SUCCESS(SQLCloseCursor(stmt));
   }
 
   SQLEndTran(SQL_HANDLE_DBC, dbc, SQL_COMMIT);

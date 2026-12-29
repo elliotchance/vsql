@@ -4,21 +4,20 @@
 
 /* A query has only one result set, which is closed. */
 UTEST_F(db, 6_46_more_results) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLMoreResults(utest_fixture->stmt), SQL_NO_DATA);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "02001");
-  EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_NO_DATA(SQLMoreResults(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "02001");
+  VSQL_ASSERT_ERROR(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "24000");
 }
 
 UTEST_F(db, 6_46_more_results_not_executed) {
-  EXPECT_EQ(SQLMoreResults(utest_fixture->stmt), SQL_NO_DATA);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "02001");
+  VSQL_ASSERT_NO_DATA(SQLMoreResults(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "02001");
 }
 
 UTEST_F(db, 6_46_more_results_not_a_query) {
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "CREATE TABLE t (x INT)"),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLMoreResults(utest_fixture->stmt), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INT)");
+  VSQL_ASSERT_ERROR(SQLMoreResults(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
 }

@@ -7,17 +7,15 @@
 UTEST_F(db, 6_40_get_param_data) {
   SQLINTEGER value, indicator;
 
-  EXPECT_EQ(SQLGetParamData(utest_fixture->stmt, 1, SQL_INTEGER, &value, 0,
-                            &indicator),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetParamData(utest_fixture->stmt, 1, SQL_INTEGER, &value, 0,
-                            &indicator),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
-  EXPECT_EQ(SQLGetParamData(-1, 1, SQL_INTEGER, &value, 0, &indicator),
-            SQL_INVALID_HANDLE);
+  VSQL_ASSERT_ERROR(SQLGetParamData(utest_fixture->stmt, 1, SQL_INTEGER, &value,
+                                    0, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_ERROR(SQLGetParamData(utest_fixture->stmt, 1, SQL_INTEGER, &value,
+                                    0, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_INVALID_HANDLE(
+      SQLGetParamData(-1, 1, SQL_INTEGER, &value, 0, &indicator));
 }
 
 UTEST_F(db, 6_40_get_param_data_implicit_set_connection) {
@@ -27,8 +25,8 @@ UTEST_F(db, 6_40_get_param_data_implicit_set_connection) {
 
   stmt2 = inactive_stmt(utest_fixture->env, utest_fixture->stmt, &dbc2);
   ASSERT_NE(stmt2, SQL_NULL_HANDLE);
-  EXPECT_EQ(SQLGetParamData(stmt2, 1, SQL_INTEGER, &value, 0, &indicator),
-            SQL_ERROR);
+  VSQL_ASSERT_ERROR(
+      SQLGetParamData(stmt2, 1, SQL_INTEGER, &value, 0, &indicator));
   EXPECT_STRNE(sqlstate(SQL_HANDLE_STMT, stmt2), "0A001");
   free_inactive_stmt(utest_fixture->dbc, dbc2, stmt2);
 }

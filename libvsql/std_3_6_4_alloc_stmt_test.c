@@ -5,16 +5,16 @@
 UTEST_F(db, 6_4_alloc_stmt) {
   SQLHSTMT stmt;
 
-  EXPECT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt));
   EXPECT_NE(stmt, utest_fixture->stmt);
-  EXPECT_EQ(run_sql(stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeStmt(stmt, SQL_DROP), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLFreeStmt(stmt, SQL_DROP));
 }
 
 UTEST_F(env, 6_4_alloc_stmt_not_connected) {
   SQLHSTMT stmt = 123;
 
-  EXPECT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt), SQL_ERROR);
+  VSQL_ASSERT_ERROR(SQLAllocStmt(utest_fixture->dbc, &stmt));
   EXPECT_EQ(stmt, 0);
-  EXPECT_STATE(SQL_HANDLE_DBC, utest_fixture->dbc, "08003");
+  VSQL_ASSERT_STATE(utest_fixture->dbc, "08003");
 }

@@ -31,7 +31,7 @@ static SQLRETURN select_as_char(SQLHSTMT stmt, const char *type,
                                                                                \
     ASSERT_EQ(select_as_char(utest_fixture->stmt, type, literal),              \
               SQL_SUCCESS);                                                    \
-    ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);                     \
+    VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));                        \
     EXPECT_EQ(SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, value,              \
                          sizeof(value), &ind),                                 \
               SQL_SUCCESS);                                                    \
@@ -55,7 +55,7 @@ static SQLRETURN select_as_char(SQLHSTMT stmt, const char *type,
     EXPECT_EQ(SQLBindCol(utest_fixture->stmt, 2, SQL_CHAR, cast, sizeof(cast), \
                          NULL),                                                \
               SQL_SUCCESS);                                                    \
-    ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);                     \
+    VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));                        \
     EXPECT_STREQ(value, expected);                                             \
     EXPECT_STREQ(value, cast);                                                 \
     EXPECT_EQ(ind, (SQLINTEGER)strlen(expected));                              \
@@ -94,18 +94,15 @@ UTEST_F(db, 6_30_get_data_as_char_pieces) {
   char buf[10];
   SQLINTEGER ind;
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES DATE '2022-06-30'"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(
-      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind),
-      SQL_SUCCESS_WITH_INFO);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01004");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES DATE '2022-06-30'");
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS_WITH_INFO(
+      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "01004");
   EXPECT_STREQ(buf, "DATE '202");
   EXPECT_EQ(ind, 17);
-  EXPECT_EQ(
-      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind),
-      SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind));
   EXPECT_STREQ(buf, "2-06-30'");
   EXPECT_EQ(ind, 8);
 }
@@ -114,12 +111,11 @@ UTEST_F(db, 5_8_implicit_fetch_as_char_truncated) {
   char buf[5];
   SQLINTEGER ind;
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 4.56e0"), SQL_SUCCESS);
-  EXPECT_EQ(
-      SQLBindCol(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind),
-      SQL_SUCCESS);
-  EXPECT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS_WITH_INFO);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "01004");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 4.56e0");
+  VSQL_ASSERT_SUCCESS(
+      SQLBindCol(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind));
+  VSQL_ASSERT_SUCCESS_WITH_INFO(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "01004");
   EXPECT_STREQ(buf, "4.56");
   EXPECT_EQ(ind, 6);
 }
@@ -129,11 +125,9 @@ UTEST_F(db, 6_30_get_data_as_char_null) {
   char buf[10];
   SQLINTEGER ind;
 
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES CAST(NULL AS DATE)"),
-            SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
-  EXPECT_EQ(
-      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind),
-      SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES CAST(NULL AS DATE)");
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_CHAR, buf, sizeof(buf), &ind));
   EXPECT_EQ(ind, SQL_NULL_DATA);
 }

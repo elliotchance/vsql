@@ -5,8 +5,8 @@ module vsql
 // The DOMAINS view has a row for each domain (CREATE DOMAIN), ordered by schema
 // and name (Description, 1 of ISO/IEC 9075-11:2006, 6.25, DOMAINS base table).
 // The data type has the same description as the data type of a column (see
-// data_type_descriptor). DOMAIN_DEFAULT is always NULL, because a domain cannot
-// have a default.
+// data_type_descriptor). DOMAIN_DEFAULT is the text of the default (Description,
+// 3), or NULL.
 //
 // The view only has the domains that the current user has the USAGE privilege
 // on. There are no privileges (#732), so it has every domain.
@@ -52,7 +52,7 @@ fn (mut catalog CatalogConnection) register_domains_view() ! {
 					new_varchar_value(domain.name.entity_name), // DOMAIN_NAME
 				]
 				row << data_type_descriptor(c.catalog_name, domain.typ)
-				row << new_null_value(.is_varchar) // DOMAIN_DEFAULT
+				row << optional_varchar_value(domain.default_value != none, domain.default_text) // DOMAIN_DEFAULT
 				t.next_values(row)
 			}
 			t.done()

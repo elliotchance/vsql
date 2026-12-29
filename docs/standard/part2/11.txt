@@ -280,7 +280,7 @@
 11.4/SR/6.d              n/a          - - system-versioned tables (T180)
 11.4/SR/7                implemented  vsql/std_2_6_1_data_type.v tests/std_2_6_1_domain_data_type.sql
 11.4/SR/8                implemented  vsql/std_2_4_14_domains.v tests/std_2_6_1_domain_data_type.sql
-11.4/SR/9                n/a          - - a domain has no constraints (F251)
+11.4/SR/9                implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql a temporary table is an extension (V103-04), which can also use a domain that has constraints
 11.4/SR/10               implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_generated_column.sql
 11.4/SR/10.a             definition   - -
 11.4/SR/10.b             definition   - -
@@ -341,12 +341,12 @@
 11.4/GR/5.l              implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/5.l.i            implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
 11.4/GR/5.l.ii           implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_3_create_table.sql
-11.4/GR/6                n/a          - - a domain has no constraints (F251)
-11.4/GR/6.a              n/a          - - a domain has no constraints (F251)
-11.4/GR/6.b              n/a          - - a domain has no constraints (F251)
-11.4/GR/6.c              n/a          - - a domain has no constraints (F251)
-11.4/GR/6.d              n/a          - - a domain has no constraints (F251)
-11.4/GR/6.e              n/a          - - a domain has no constraints (F251)
+11.4/GR/6                implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql the table has a copy of each constraint
+11.4/GR/6.a              implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql the table has a copy of the constraint, with its own name
+11.4/GR/6.b              implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql the table has a copy of the constraint, with its own name
+11.4/GR/6.c              implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql the table has a copy of the constraint, with its own name
+11.4/GR/6.d              implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql the table has a copy of the constraint, with its own name
+11.4/GR/6.e              implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql the table has a copy of the constraint, with its own name
 11.4/CR/1                implemented  vsql/std_2_11_4_column_definition.v tests/std_2_11_4_column_collation.sql
 11.4/CR/2                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
 11.4/CR/3                implemented  vsql/std_2_11_4_column_definition.v tests/std_1_9_6_flagging.sql
@@ -1291,30 +1291,30 @@
 11.33/GR/5               implemented  vsql/std_2_11_33_drop_view_statement.v tests/std_2_11_33_drop_view_statement.sql
 11.33/CR/1               implemented  vsql/std_2_11_33_drop_view_statement.v tests/v119_01_drop_view_behavior.sql
 # 11.34, <domain definition>
-11.34                    partial      vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql no <default clause>, <domain constraint> or <collate clause> after the type
+11.34                    partial      vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql no <collate clause> after the type
 11.34/SR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
-11.34/SR/2               n/a          - - a domain has no constraints (F251)
+11.34/SR/2               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
 11.34/SR/3               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/SR/4               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/SR/5               n/a          - - a <collate clause> is only part of the type
-11.34/SR/6               n/a          - - a domain has no constraints (F251)
+11.34/SR/6               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
 11.34/SR/7               n/a          - - a <collate clause> is only part of the type
-11.34/SR/8               n/a          - - a domain has no constraints (F251)
-11.34/SR/8.a             n/a          - - a domain has no constraints (F251)
-11.34/SR/8.b             n/a          - - a domain has no constraints (F251)
-11.34/SR/8.c             n/a          - - a domain has no constraints (F251)
-11.34/SR/8.d             n/a          - - a domain has no constraints (F251)
+11.34/SR/8               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/SR/8.a             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/SR/8.b             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/SR/8.c             partial      vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql a constraint without a name does not get one in the domain
+11.34/SR/8.d             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
 11.34/AR/1               n/a          - - privileges (E081, #732)
 11.34/GR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/GR/2               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/GR/3               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/GR/4               n/a          - - privileges (E081, #732)
-11.34/GR/5               n/a          - - a domain has no constraints (F251)
-11.34/GR/5.a             n/a          - - a domain has no constraints (F251)
-11.34/GR/5.b             n/a          - - a domain has no constraints (F251)
-11.34/GR/5.c             n/a          - - a domain has no constraints (F251)
-11.34/GR/5.d             n/a          - - a domain has no constraints (F251)
-11.34/GR/5.e             n/a          - - a domain has no constraints (F251)
+11.34/GR/5               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/GR/5.a             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/GR/5.b             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/GR/5.c             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/GR/5.d             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
+11.34/GR/5.e             implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_constraints.sql
 11.34/CR/1               implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 11.34/CR/2               n/a          - - a <collate clause> is only part of the type
 # 11.35, <alter domain statement>
@@ -1368,11 +1368,11 @@
 11.40/GR/1.a             definition   - -
 11.40/GR/1.b             implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/GR/1.b.i           implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
-11.40/GR/1.b.ii          n/a          - - a domain has no default (F251)
-11.40/GR/1.b.iii         n/a          - - a domain has no constraints (F251)
-11.40/GR/1.b.iii.1       n/a          - - a domain has no constraints (F251)
-11.40/GR/1.b.iii.2       n/a          - - a domain has no constraints (F251)
-11.40/GR/1.b.iii.3       n/a          - - a domain has no constraints (F251)
+11.40/GR/1.b.ii          implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_constraints.sql
+11.40/GR/1.b.iii         implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_constraints.sql
+11.40/GR/1.b.iii.1       implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_constraints.sql
+11.40/GR/1.b.iii.2       implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_constraints.sql
+11.40/GR/1.b.iii.3       implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_constraints.sql
 11.40/GR/2               n/a          - - privileges (E081, #732)
 11.40/GR/3               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql
 11.40/CR/1               implemented  vsql/std_2_11_40_drop_domain_statement.v tests/std_2_11_34_domain_definition.sql

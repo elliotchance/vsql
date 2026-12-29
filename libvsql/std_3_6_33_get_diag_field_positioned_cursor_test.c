@@ -12,26 +12,23 @@ UTEST_F(db, 6_33_get_diag_field_positioned_cursor_name) {
   SQLCHAR name[32];
   SQLSMALLINT len;
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(utest_fixture->stmt, (SQLCHAR *)"c1", SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT x FROM t"), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_SUCCESS(
+      SQLSetCursorName(utest_fixture->stmt, (SQLCHAR *)"c1", SQL_NTS));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT x FROM t");
 
-  EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "24000");
+  VSQL_ASSERT_EXEC(stmt2, "24000", "DELETE FROM t WHERE CURRENT OF c1");
   EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, stmt2, SQL_DIAG_CURSOR_NAME), "c1");
 
-  EXPECT_EQ(run_sql(stmt2, "UPDATE t SET x = 2 WHERE CURRENT OF C1"),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "24000");
+  VSQL_ASSERT_EXEC(stmt2, "24000", "UPDATE t SET x = 2 WHERE CURRENT OF C1");
   EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, stmt2, SQL_DIAG_CURSOR_NAME), "c1");
 
   /* The handle that raised it has its own implicit name. */
-  ASSERT_EQ(SQLGetCursorName(stmt2, name, sizeof(name), &len), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLGetCursorName(stmt2, name, sizeof(name), &len));
   EXPECT_STRNE((const char *)name, "c1");
 
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt2), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt2));
 }
 
 /* The implicit name of a cursor that was never given one. */
@@ -41,19 +38,18 @@ UTEST_F(db, 6_33_get_diag_field_positioned_cursor_implicit_name) {
   SQLSMALLINT len;
   char sql[128];
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT x FROM t"), SQL_SUCCESS);
-  ASSERT_EQ(SQLGetCursorName(utest_fixture->stmt, name, sizeof(name), &len),
-            SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT x FROM t");
+  VSQL_ASSERT_SUCCESS(
+      SQLGetCursorName(utest_fixture->stmt, name, sizeof(name), &len));
 
   snprintf(sql, sizeof(sql), "DELETE FROM t WHERE CURRENT OF %s", name);
-  EXPECT_EQ(run_sql(stmt2, sql), SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "24000");
+  VSQL_ASSERT_EXEC(stmt2, "24000", sql);
   EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, stmt2, SQL_DIAG_CURSOR_NAME),
                (const char *)name);
 
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, stmt2), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, stmt2));
 }
 
 /* The condition outlives the statement of the cursor, which only leaves the
@@ -61,16 +57,16 @@ UTEST_F(db, 6_33_get_diag_field_positioned_cursor_implicit_name) {
 UTEST_F(db, 6_33_get_diag_field_positioned_cursor_freed) {
   SQLHSTMT stmt2;
 
-  ASSERT_EQ(SQLAllocStmt(utest_fixture->dbc, &stmt2), SQL_SUCCESS);
-  ASSERT_EQ(run_sql(stmt2, "CREATE TABLE t (x INTEGER)"), SQL_SUCCESS);
-  ASSERT_EQ(SQLSetCursorName(utest_fixture->stmt, (SQLCHAR *)"c1", SQL_NTS),
-            SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "SELECT x FROM t"), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocStmt(utest_fixture->dbc, &stmt2));
+  VSQL_ASSERT_EXEC(stmt2, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_SUCCESS(
+      SQLSetCursorName(utest_fixture->stmt, (SQLCHAR *)"c1", SQL_NTS));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT x FROM t");
 
-  EXPECT_EQ(run_sql(stmt2, "DELETE FROM t WHERE CURRENT OF c1"), SQL_ERROR);
-  ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_STMT, utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(stmt2, "24000", "DELETE FROM t WHERE CURRENT OF c1");
+  VSQL_ASSERT_SUCCESS(SQLFreeHandle(SQL_HANDLE_STMT, utest_fixture->stmt));
   utest_fixture->stmt = stmt2;
 
-  EXPECT_STATE(SQL_HANDLE_STMT, stmt2, "24000");
+  VSQL_ASSERT_STATE(stmt2, "24000");
   EXPECT_STREQ(diag_string(SQL_HANDLE_STMT, stmt2, SQL_DIAG_CURSOR_NAME), "C1");
 }

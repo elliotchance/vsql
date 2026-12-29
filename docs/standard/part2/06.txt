@@ -208,7 +208,7 @@
 6.4/SR/3                 missing      - - USER (#732)
 6.4/SR/4                 impl-defined vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_11_5_column_defaults.sql CURRENT_CATALOG and CURRENT_SCHEMA are CHARACTER VARYING; CURRENT_USER, CURRENT_ROLE, SESSION_USER, SYSTEM_USER and CURRENT_PATH aren't supported (F321, T332, S071)
 6.4/SR/5                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_6_4_collation_for.sql
-6.4/SR/6                 n/a          - - domains (F251)
+6.4/SR/6                 implemented  vsql/parser.v tests/std_2_11_34_domain_constraints.sql
 6.4/SR/7                 n/a          - - triggers (T211)
 6.4/SR/8                 n/a          - - array element assignment (S097)
 6.4/SR/8.a               n/a          - - array element assignment (S097)
@@ -819,7 +819,7 @@
 6.13/GR/21.a.ii          implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/21.b             implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/GR/22               implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_6_1_json.sql
-6.13/GR/23               n/a          - - a domain has no constraints (F251)
+6.13/GR/23               implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql
 6.13/GR/24               implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast.sql
 6.13/CR/1                implemented  vsql/std_2_6_13_cast_specification.v tests/std_2_6_13_cast_lob.sql
 6.13/CR/2                n/a          - - a national character string type is the same as a character string type (6.1), so no value has a national declared type; F421 is flagged on the type instead (6.1, Conformance Rules, 6)

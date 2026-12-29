@@ -196,6 +196,9 @@ for how the language is flagged.
    * - ``V124-01``
      - ``CREATE TEMPORARY DOMAIN`` (see :doc:`domains`).
 
+   * - ``V124-02``
+     - ``NOT NULL`` as a constraint of a domain (see :doc:`domains`).
+
    * - ``V125``
      - ``CREATE COLLATION``.
 
@@ -748,7 +751,8 @@ V124: CREATE DOMAIN
 -------------------
 
 The ``CREATE DOMAIN`` of the standard always creates a domain for all
-connections.
+connections. Its only ``<domain constraint>`` is ``CHECK``, but vsql also has
+``NOT NULL``.
 
 **Conformance Rules**
 
@@ -759,6 +763,16 @@ connections.
    .. code-block:: sql
 
       CREATE TEMPORARY DOMAIN email AS VARCHAR(100);
+
+2. Without Feature V124-02, "``NOT NULL`` as a constraint of a domain",
+   conforming SQL language shall not contain a ``<domain definition>`` that
+   contains a ``NOT NULL`` constraint.
+
+   .. code-block:: sql
+
+      CREATE DOMAIN age AS INTEGER NOT NULL;
+
+   In standard SQL, ``CHECK (VALUE IS NOT NULL)`` has the same effect.
 
 V125: CREATE COLLATION
 ----------------------

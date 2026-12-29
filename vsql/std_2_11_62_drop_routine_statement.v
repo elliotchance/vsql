@@ -60,7 +60,7 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	}
 	mut dropped := [function.routine_id()]
 	dropped << functions.map(it.routine_id())
-	conn.check_no_table_calls(catalog, name, dropped, [])!
+	conn.check_no_table_calls(catalog, name, dropped, [], '')!
 	for view in views {
 		catalog.storage.delete_view(view)!
 	}
@@ -158,15 +158,19 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 	return dependent_views, dependent_functions
 }
 
-// check_no_table_calls returns an error (2BP01) if a CHECK constraint or a
-// generated column of a table calls one of the routines (each is the routine_id
-// of a function). name is the function that the statement drops or replaces.
+// check_no_table_calls returns an error (2BP01) if one of these calls one of the
+// routines (each is the routine_id of a function):
+//
+// - A CHECK constraint or a generated column of a table.
+// - A CHECK of a domain.
+//
+// name is the function that the statement drops or replaces.
 // dropped are the tables (each by its storage_id) that the statement also
-// drops.
+// drops. dropped_schema is the schema that the statement drops, or empty.
 //
 // With CASCADE, the standard drops the constraint. vsql does not do this, so
 // CASCADE is the same error.
-fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name Identifier, routines []string, dropped []string) ! {
+fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name Identifier, routines []string, dropped []string, dropped_schema string) ! {
 	for table_name, _ in catalog.storage.tables {
 		if table_name in dropped {
 			continue
@@ -174,6 +178,11 @@ fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name I
 		table := catalog.storage.table(table_name)
 		if conn.table_routines(table).any(it in routines) {
 			return sqlstate_2bp01('function ${name}: table ${table.name}')
+		}
+	}
+	for _, domain in catalog.storage.domains {
+		if domain.name.schema_name != dropped_schema && conn.table_routines(domain.value_table()).any(it in routines) {
+			return sqlstate_2bp01('function ${name}: domain ${domain.name}')
 		}
 	}
 }

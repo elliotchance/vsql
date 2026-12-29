@@ -208,6 +208,7 @@ import arrays
 //
 // V124: CREATE DOMAIN.
 // - V124-01: CREATE TEMPORARY DOMAIN.
+// - V124-02: NOT NULL as a constraint of a domain.
 //
 // V125: CREATE COLLATION.
 // - V125-01: CREATE TEMPORARY COLLATION.
@@ -630,6 +631,7 @@ const vsql_create_or_replace_function = 'V122-01'
 const vsql_create_temporary_function = 'V122-02'
 const vsql_create_temporary_view = 'V123-01'
 const vsql_create_temporary_domain = 'V124-01'
+const vsql_domain_not_null = 'V124-02'
 const vsql_create_temporary_collation = 'V125-01'
 const vsql_create_temporary_character_set = 'V126-01'
 const vsql_select_without_from = 'V201-01'

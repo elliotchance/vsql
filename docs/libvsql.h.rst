@@ -338,6 +338,14 @@ Return codes
    ``(-2)``: not an allocated handle
 
 
+.. c:function:: const char *VSQLReturnName(SQLRETURN ReturnCode)
+
+   :c:func:`VSQLReturnName` returns the name of the constant for a return code, such as
+   ":c:macro:`SQL_NO_DATA`" for 100. All other values are "(unknown)". The string is
+   static, so do not free it. For example::
+
+     printf("%s", VSQLReturnName(SQLFetch(stmt)));
+
 Handle types
 ~~~~~~~~~~~~
 
@@ -4977,4 +4985,228 @@ The options of :c:macro:`VSQL_EXTENSION_SET`.
    uses it, so that the SQL-client modules in a program share the same SQL-agent
    (Feature F181, "Multiple module support"). It is a pointer that is NULL until
    the first module sets it.
+
+Testing
+-------
+
+These macros test a program (or an extension) that uses vsql::
+
+  VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt));
+
+  VSQL_ASSERT_EXEC(stmt, "00000", "CREATE TABLE t (x INT, y VARCHAR(10))");
+  VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t VALUES (?, ?)", "1", "a");
+  VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t VALUES (?, ?)", "2", NULL);
+
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x, y FROM t ORDER BY x");
+  VSQL_ASSERT_ROWS(stmt, "X: 1 Y: a", "X: 2 Y: NULL");
+
+  VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t WHERE x = 9");
+  VSQL_ASSERT_NO_ROWS(stmt);
+
+  VSQL_ASSERT_EXEC(stmt, "42P01", "SELECT * FROM missing");
+
+  VSQL_ASSERT_ERROR(SQLFetch(stmt));
+  VSQL_ASSERT_STATE(stmt, "24000");
+
+There is a macro for each return code of a routine. After the routine,
+:c:macro:`VSQL_ASSERT_STATE` compares the SQLSTATE.
+
+One statement can execute all of the SQL. But a query keeps its cursor
+open until :c:macro:`VSQL_ASSERT_ROWS`, :c:macro:`VSQL_ASSERT_NO_ROWS` or :c:func:`SQLCloseCursor` closes it.
+Until then, the statement cannot execute more SQL (24000).
+
+Testing example
+~~~~~~~~~~~~~~~
+
+This is a full test of the extension in `Extension example`_. It does not
+need a test suite::
+
+  #include "libvsql.h"
+
+  int main(void) {
+    SQLHENV env;
+    SQLHDBC dbc;
+    SQLHSTMT stmt;
+
+    VSQL_ASSERT_SUCCESS(
+        SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env));
+    VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc));
+    VSQL_ASSERT_SUCCESS(SQLConnect(dbc, (SQLCHAR *)":memory:", SQL_NTS, NULL,
+                                   0, NULL, 0));
+    VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt));
+
+    VSQL_ASSERT_EXEC(stmt, "00000", "SET EXTENSIONS ENABLE 'greeting'");
+    VSQL_ASSERT_EXEC(stmt, "00000", "VALUES hello()");
+    VSQL_ASSERT_ROWS(stmt, "COL1: hello");
+    VSQL_ASSERT_EXEC(stmt, "00000", "SELECT price FROM produce");
+    VSQL_ASSERT_ROWS(stmt, "PRICE: 42");
+
+    return 0;
+  }
+
+Compile it with the extension, and link it with libvsql::
+
+  cc greeting_test.c greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib"
+
+Use a different test suite
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+All of the assertions use :c:macro:`VSQL_ASSERT_EQ` to compare integers, or
+:c:macro:`VSQL_ASSERT_STREQ` to compare strings. By default, a difference is printed to
+stderr and then stops the program with abort(), also if you define NDEBUG.
+
+To use a test suite, define these two macros before you include this header.
+Use each argument only one time, because it can be a call. For example, for
+utest.h::
+
+  #define VSQL_ASSERT_EQ(Expected, Actual) ASSERT_EQ(Actual, Expected)
+  #define VSQL_ASSERT_STREQ(Expected, Actual) ASSERT_STREQ(Actual, Expected)
+  #include "utest.h"
+  #include "libvsql.h"
+
+Or for Unity::
+
+  #define VSQL_ASSERT_EQ(Expected, Actual) \
+    TEST_ASSERT_EQUAL(Expected, Actual)
+  #define VSQL_ASSERT_STREQ(Expected, Actual) \
+    TEST_ASSERT_EQUAL_STRING(Expected, Actual)
+  #include "unity.h"
+  #include "libvsql.h"
+
+Assertions
+~~~~~~~~~~
+
+.. c:macro:: VSQL_ASSERT_EQ(Expected, Actual)
+
+   :c:macro:`VSQL_ASSERT_EQ` compares two integers, such as a value that you fetched. For
+   example::
+
+     VSQL_ASSERT_EQ(42, price);
+
+.. c:macro:: VSQL_ASSERT_STREQ(Expected, Actual)
+
+   :c:macro:`VSQL_ASSERT_STREQ` compares two strings. For example::
+
+     VSQL_ASSERT_STREQ("apple", name);
+
+.. c:macro:: VSQL_ASSERT_SUCCESS(Call)
+
+   :c:macro:`VSQL_ASSERT_SUCCESS` calls a routine, which must return :c:macro:`SQL_SUCCESS`. A failure
+   shows the name of the return code (see :c:func:`VSQLReturnName`). For example::
+
+     VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt));
+
+.. c:macro:: VSQL_ASSERT_SUCCESS_WITH_INFO(Call)
+
+   :c:macro:`VSQL_ASSERT_SUCCESS_WITH_INFO` calls a routine, which must return
+   :c:macro:`SQL_SUCCESS_WITH_INFO`. Use :c:macro:`VSQL_ASSERT_STATE` after it to compare the
+   warnings. For example::
+
+     VSQL_ASSERT_SUCCESS_WITH_INFO(SQLGetData(stmt, 1, SQL_CHAR, buf, 2, NULL));
+
+.. c:macro:: VSQL_ASSERT_NO_DATA(Call)
+
+   :c:macro:`VSQL_ASSERT_NO_DATA` calls a routine, which must return :c:macro:`SQL_NO_DATA`. For
+   example, there are no more rows::
+
+     VSQL_ASSERT_NO_DATA(SQLFetch(stmt));
+
+.. c:macro:: VSQL_ASSERT_NEED_DATA(Call)
+
+   :c:macro:`VSQL_ASSERT_NEED_DATA` calls a routine, which must return :c:macro:`SQL_NEED_DATA`. For
+   example, a parameter has the length :c:macro:`SQL_DATA_AT_EXEC`::
+
+     VSQL_ASSERT_NEED_DATA(SQLExecute(stmt));
+
+.. c:macro:: VSQL_ASSERT_ERROR(Call)
+
+   :c:macro:`VSQL_ASSERT_ERROR` calls a routine, which must return :c:macro:`SQL_ERROR`. Use
+   :c:macro:`VSQL_ASSERT_STATE` after it to compare the SQLSTATE. For example::
+
+     VSQL_ASSERT_ERROR(SQLFetch(stmt));
+
+.. c:macro:: VSQL_ASSERT_INVALID_HANDLE(Call)
+
+   :c:macro:`VSQL_ASSERT_INVALID_HANDLE` calls a routine, which must return
+   :c:macro:`SQL_INVALID_HANDLE`. There is no SQLSTATE. For example::
+
+     VSQL_ASSERT_INVALID_HANDLE(SQLFetch(SQL_NULL_HANDLE));
+
+.. c:macro:: VSQL_ASSERT_STATE(Handle, States)
+
+   :c:macro:`VSQL_ASSERT_STATE` compares the SQLSTATEs of a handle of any type. Use it
+   immediately after the routine, because the next routine removes them. States
+   must include all of the diagnostic records, in order, with a space between
+   them. It is "" if there are none. For example::
+
+     VSQL_ASSERT_ERROR(SQLSetCursorName(stmt, NULL, 0));
+     VSQL_ASSERT_STATE(stmt, "HY009");
+
+   A failure also shows the message.
+
+.. c:macro:: VSQL_ASSERT_EXEC(StatementHandle, States, ...)
+
+   :c:macro:`VSQL_ASSERT_EXEC` executes an SQL statement with :c:func:`SQLExecDirect`. The arguments
+   after States are the SQL, and then a value for each parameter ("?")::
+
+     VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t (x) VALUES (1)");
+     VSQL_ASSERT_EXEC(stmt, "00000", "DELETE FROM t WHERE x = ?", "1");
+
+   Each value is a string (or NULL for a null value). vsql converts it to the
+   type that the SQL needs. If there are no values, a statement with parameters
+   uses those of :c:func:`SQLBindParameter`. If there are values, they replace them, and
+   the macro then removes the parameters and the diagnostic records.
+
+   States is the SQLSTATE that the statement must have, which is also the return
+   code:
+
+   .. list-table::
+      :widths: auto
+
+      * - States
+        - Return code
+        - Result
+      * - "00000"
+        - :c:macro:`SQL_SUCCESS`
+        - No warnings
+      * - "01004"
+        - :c:macro:`SQL_SUCCESS_WITH_INFO`
+        - One warning
+      * - "01003 01004"
+        - :c:macro:`SQL_SUCCESS_WITH_INFO`
+        - All of the warnings, in order
+      * - "02000"
+        - :c:macro:`SQL_NO_DATA`
+        - Such as a DELETE that found no rows
+      * - "42P01"
+        - :c:macro:`SQL_ERROR`
+        - All other SQLSTATEs are an error
+
+   A failure also shows the message and the SQL. A query that finds no rows is
+   "00000".
+
+   States can also be less specific. If it has two characters, only the class of
+   the first SQLSTATE must be the same. If it is NULL, the statement can have
+   any result, and the macro never fails. Thus, use NULL only when the result is
+   not important, such as to remove a table that possibly does not exist::
+
+     VSQL_ASSERT_EXEC(stmt, "01", "SELECT CAST('abc' AS CHAR(1)) FROM t");
+     VSQL_ASSERT_EXEC(stmt, NULL, "DROP TABLE t");
+
+.. c:macro:: VSQL_ASSERT_ROWS(StatementHandle, ...)
+
+   :c:macro:`VSQL_ASSERT_ROWS` compares the remaining rows of a query, and closes the
+   cursor. There is one string for each row, which has the name and the value of
+   each column. A NULL is "NULL". There must not be more rows. For example::
+
+     VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x, y FROM t ORDER BY x");
+     VSQL_ASSERT_ROWS(stmt, "X: 1 Y: a", "X: 2 Y: NULL");
+
+.. c:macro:: VSQL_ASSERT_NO_ROWS(StatementHandle)
+
+   :c:macro:`VSQL_ASSERT_NO_ROWS` checks that a query has no more rows, and closes the
+   cursor. It fails for a statement that is not a query. For example::
+
+     VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t WHERE x = 9");
+     VSQL_ASSERT_NO_ROWS(stmt);
 

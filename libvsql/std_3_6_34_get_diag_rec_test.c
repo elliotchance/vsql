@@ -6,24 +6,21 @@
 UTEST_F(db, 6_34_get_diag_rec_no_diagnostics) {
   SQLCHAR state[6];
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1, state, NULL,
-                          NULL, 0, NULL),
-            SQL_NO_DATA);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_NO_DATA(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1,
+                                    state, NULL, NULL, 0, NULL));
 }
 
 UTEST_F(db, 6_34_get_diag_rec_invalid_handle) {
   SQLCHAR state[6];
 
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt + 1000, 1, state,
-                          NULL, NULL, 0, NULL),
-            SQL_INVALID_HANDLE);
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_DBC, utest_fixture->stmt, 1, state, NULL,
-                          NULL, 0, NULL),
-            SQL_INVALID_HANDLE);
-  EXPECT_EQ(
-      SQLGetDiagRec(7, utest_fixture->stmt, 1, state, NULL, NULL, 0, NULL),
-      SQL_INVALID_HANDLE);
+  VSQL_ASSERT_INVALID_HANDLE(SQLGetDiagRec(SQL_HANDLE_STMT,
+                                           utest_fixture->stmt + 1000, 1, state,
+                                           NULL, NULL, 0, NULL));
+  VSQL_ASSERT_INVALID_HANDLE(SQLGetDiagRec(SQL_HANDLE_DBC, utest_fixture->stmt,
+                                           1, state, NULL, NULL, 0, NULL));
+  VSQL_ASSERT_INVALID_HANDLE(
+      SQLGetDiagRec(7, utest_fixture->stmt, 1, state, NULL, NULL, 0, NULL));
 }
 
 UTEST_F(db, 6_34_get_diag_rec) {
@@ -31,11 +28,11 @@ UTEST_F(db, 6_34_get_diag_rec) {
   SQLINTEGER native = 123;
   SQLSMALLINT msg_length;
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_ERROR);
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1, state,
-                          &native, msg, sizeof(msg), &msg_length),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "24000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1,
+                                    state, &native, msg, sizeof(msg),
+                                    &msg_length));
   EXPECT_STREQ((char *)state, "24000");
   EXPECT_EQ(native, 0);
   EXPECT_STREQ((char *)msg, "invalid");
@@ -46,24 +43,20 @@ UTEST_F(db, 6_34_get_diag_rec) {
 UTEST_F(db, 6_34_get_diag_rec_errors) {
   SQLCHAR state[6], msg[8];
 
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_ERROR);
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 2, state, NULL,
-                          NULL, 0, NULL),
-            SQL_NO_DATA);
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 0, state, NULL,
-                          NULL, 0, NULL),
-            SQL_ERROR);
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1, state, NULL,
-                          msg, 0, NULL),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "24000");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "24000", "VALUES 1");
+  VSQL_ASSERT_NO_DATA(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 2,
+                                    state, NULL, NULL, 0, NULL));
+  VSQL_ASSERT_ERROR(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 0,
+                                  state, NULL, NULL, 0, NULL));
+  VSQL_ASSERT_ERROR(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1,
+                                  state, NULL, msg, 0, NULL));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "24000");
 }
 
 UTEST_F(db, 6_34_get_diag_rec_null_pointers) {
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_ERROR);
-  EXPECT_EQ(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1, NULL, NULL,
-                          NULL, 0, NULL),
-            SQL_SUCCESS);
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "24000", "VALUES 1");
+  VSQL_ASSERT_SUCCESS(SQLGetDiagRec(SQL_HANDLE_STMT, utest_fixture->stmt, 1,
+                                    NULL, NULL, NULL, 0, NULL));
 }

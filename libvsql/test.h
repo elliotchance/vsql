@@ -20,9 +20,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "libvsql.h"
-
 #include "utest.h"
+
+/* The macros of the "Testing" section of libvsql.h use utest.h. A difference
+ * stops the test. */
+#define VSQL_ASSERT_EQ(Expected, Actual) ASSERT_EQ(Actual, Expected)
+#define VSQL_ASSERT_STREQ(Expected, Actual) ASSERT_STREQ(Actual, Expected)
+#include "libvsql.h"
 
 /* INTEGER_VALUE and SMALLINT_VALUE pass a value by reference, such as the Value
  * of SQLSetStmtAttr. HANDLE_VALUE passes a descriptor handle the same way. */
@@ -30,12 +34,10 @@
 #define SMALLINT_VALUE(n) ((SQLPOINTER)(&(SQLSMALLINT){(n)}))
 #define HANDLE_VALUE(h) INTEGER_VALUE(h)
 
-/* EXPECT_STATE checks the SQLSTATE of the first diagnostic record. */
-#define EXPECT_STATE(type, handle, expected)                                   \
-  EXPECT_STREQ(sqlstate(type, handle), expected)
-
 const char *sqlstate(SQLSMALLINT type, SQLINTEGER handle);
 
+/* run_sql executes a statement and returns the return code. To check the return
+ * code, use VSQL_ASSERT_EXEC. */
 SQLRETURN run_sql(SQLHSTMT stmt, const char *sql);
 
 /* vsql_arm_fault makes a fault (see "Directive: fault" in docs/testing.rst)
@@ -92,12 +94,10 @@ struct env {
 };
 
 UTEST_F_SETUP(env) {
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
-      SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
-      SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env));
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc));
 }
 
 UTEST_F_TEARDOWN(env) {
@@ -111,16 +111,13 @@ struct db {
 };
 
 UTEST_F_SETUP(db) {
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
-      SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
-      SQL_SUCCESS);
-  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &utest_fixture->stmt),
-      SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env));
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(connect_memory(utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc,
+                                     &utest_fixture->stmt));
 }
 
 UTEST_F_TEARDOWN(db) {
@@ -146,18 +143,15 @@ struct row {
 };
 
 UTEST_F_SETUP(row) {
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env),
-      SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc),
-      SQL_SUCCESS);
-  ASSERT_EQ(connect_memory(utest_fixture->dbc), SQL_SUCCESS);
-  ASSERT_EQ(
-      SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc, &utest_fixture->stmt),
-      SQL_SUCCESS);
-  ASSERT_EQ(run_sql(utest_fixture->stmt, ROW_SQL), SQL_SUCCESS);
-  ASSERT_EQ(SQLFetch(utest_fixture->stmt), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &utest_fixture->env));
+  VSQL_ASSERT_SUCCESS(
+      SQLAllocHandle(SQL_HANDLE_DBC, utest_fixture->env, &utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(connect_memory(utest_fixture->dbc));
+  VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, utest_fixture->dbc,
+                                     &utest_fixture->stmt));
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", ROW_SQL);
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
 }
 
 UTEST_F_TEARDOWN(row) {

@@ -529,6 +529,7 @@ type BoundData = AtTimeZoneData
 	| DeferredError
 	| DiagnosticsData
 	| DistinctData
+	| DomainData
 	| ExistsData
 	| ExtractData
 	| ExtractIntervalData

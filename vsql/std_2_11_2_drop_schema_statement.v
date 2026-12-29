@@ -195,7 +195,7 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 		mut routines := functions.map(it.routine_id())
 		_, callers := conn.dependents(catalog, [], [], routines, [])!
 		routines << callers.map(it.routine_id())
-		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names)!
+		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names, schema_name)!
 	}
 
 	// Each table is dropped like a DROP TABLE CASCADE, so the FOREIGN KEYs of
@@ -242,6 +242,7 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	// another schema uses it.
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 3
+	check_no_domain_uses(catalog, o.domains)!
 	for domain in o.domains {
 		drop_domain(mut catalog, domain, 'CASCADE')!
 	}

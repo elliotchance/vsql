@@ -6,40 +6,37 @@
 UTEST_F(db, 6_39_get_length) {
   SQLINTEGER length, indicator;
 
-  EXPECT_EQ(SQLGetLength(utest_fixture->stmt, SQL_CLOB_LOCATOR, 1, &length,
-                         &indicator),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "0F001");
-  EXPECT_EQ(SQLGetLength(utest_fixture->stmt, SQL_BLOB_LOCATOR, 1, &length,
-                         &indicator),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "0F001");
-  EXPECT_EQ(SQLGetLength(-1, SQL_CLOB_LOCATOR, 1, &length, &indicator),
-            SQL_INVALID_HANDLE);
+  VSQL_ASSERT_ERROR(SQLGetLength(utest_fixture->stmt, SQL_CLOB_LOCATOR, 1,
+                                 &length, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "0F001");
+  VSQL_ASSERT_ERROR(SQLGetLength(utest_fixture->stmt, SQL_BLOB_LOCATOR, 1,
+                                 &length, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "0F001");
+  VSQL_ASSERT_INVALID_HANDLE(
+      SQLGetLength(-1, SQL_CLOB_LOCATOR, 1, &length, &indicator));
 }
 
 UTEST_F(db, 6_39_get_length_invalid_locator_type) {
   SQLINTEGER length, indicator;
 
-  EXPECT_EQ(SQLGetLength(utest_fixture->stmt, SQL_CHAR, 1, &length, &indicator),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY024");
+  VSQL_ASSERT_ERROR(
+      SQLGetLength(utest_fixture->stmt, SQL_CHAR, 1, &length, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY024");
 }
 
 /* The statement handle must not have a prepared or executed statement. */
 UTEST_F(db, 6_39_get_length_prepared) {
   SQLINTEGER length, indicator;
 
-  ASSERT_EQ(SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1", SQL_NTS),
-            SQL_SUCCESS);
-  EXPECT_EQ(SQLGetLength(utest_fixture->stmt, SQL_CHAR, 1, &length, &indicator),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
-  ASSERT_EQ(run_sql(utest_fixture->stmt, "VALUES 1"), SQL_SUCCESS);
-  EXPECT_EQ(SQLGetLength(utest_fixture->stmt, SQL_CLOB_LOCATOR, 1, &length,
-                         &indicator),
-            SQL_ERROR);
-  EXPECT_STATE(SQL_HANDLE_STMT, utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_SUCCESS(
+      SQLPrepare(utest_fixture->stmt, (SQLCHAR *)"VALUES 1", SQL_NTS));
+  VSQL_ASSERT_ERROR(
+      SQLGetLength(utest_fixture->stmt, SQL_CHAR, 1, &length, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 1");
+  VSQL_ASSERT_ERROR(SQLGetLength(utest_fixture->stmt, SQL_CLOB_LOCATOR, 1,
+                                 &length, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
 }
 
 UTEST_F(db, 6_39_get_length_implicit_set_connection) {
@@ -49,7 +46,7 @@ UTEST_F(db, 6_39_get_length_implicit_set_connection) {
 
   stmt2 = inactive_stmt(utest_fixture->env, utest_fixture->stmt, &dbc2);
   ASSERT_NE(stmt2, SQL_NULL_HANDLE);
-  EXPECT_EQ(SQLGetLength(stmt2, SQL_CHAR, 1, &length, &indicator), SQL_ERROR);
+  VSQL_ASSERT_ERROR(SQLGetLength(stmt2, SQL_CHAR, 1, &length, &indicator));
   EXPECT_STRNE(sqlstate(SQL_HANDLE_STMT, stmt2), "0A001");
   free_inactive_stmt(utest_fixture->dbc, dbc2, stmt2);
 }

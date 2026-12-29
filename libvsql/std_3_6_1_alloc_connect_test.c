@@ -5,16 +5,16 @@
 UTEST_F(env, 6_1_alloc_connect) {
   SQLHDBC dbc;
 
-  EXPECT_EQ(SQLAllocConnect(utest_fixture->env, &dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(SQLAllocConnect(utest_fixture->env, &dbc));
   EXPECT_NE(dbc, utest_fixture->dbc);
-  EXPECT_EQ(connect_memory(dbc), SQL_SUCCESS);
-  EXPECT_EQ(SQLDisconnect(dbc), SQL_SUCCESS);
-  EXPECT_EQ(SQLFreeConnect(dbc), SQL_SUCCESS);
+  VSQL_ASSERT_SUCCESS(connect_memory(dbc));
+  VSQL_ASSERT_SUCCESS(SQLDisconnect(dbc));
+  VSQL_ASSERT_SUCCESS(SQLFreeConnect(dbc));
 }
 
 UTEST_F(env, 6_1_alloc_connect_invalid_handle) {
   SQLHDBC dbc = 123;
 
-  EXPECT_EQ(SQLAllocConnect(utest_fixture->dbc, &dbc), SQL_INVALID_HANDLE);
+  VSQL_ASSERT_INVALID_HANDLE(SQLAllocConnect(utest_fixture->dbc, &dbc));
   EXPECT_EQ(dbc, 0);
 }

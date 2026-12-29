@@ -41,6 +41,11 @@ mut:
 	// cast_domains are the names of the domains that are the type of a CAST in
 	// the statement (see cast_uses_domain).
 	cast_domains []Identifier
+	// is_domain_check is true in the CHECK of a domain, where VALUE is the value
+	// of the domain. The parser reads it as the name of a column.
+	//
+	// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>, Syntax Rules, 6
+	is_domain_check bool
 	// sort_key_parts and sort_key_starts find what each <sort key> contains (see
 	// flag_sort_key).
 	sort_key_parts  []SortKeyPart
@@ -345,6 +350,10 @@ fn (mut p Parser) identifier() !IdentifierChain {
 	if is_non_reserved_word(token) {
 		p.pos++
 		return IdentifierChain{token_labels[token]}
+	}
+	if token == token_value && p.is_domain_check {
+		p.pos++
+		return IdentifierChain{'VALUE'}
 	}
 
 	return unhandled()

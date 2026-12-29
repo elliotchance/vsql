@@ -372,14 +372,18 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 
 	mut foreign_keys := []string{}
 
-	// The functions usually come after the tables. But if a CHECK constraint or
-	// a generated column calls a function, all of the functions (which cannot
+	// The functions usually come after the tables. But if a CHECK constraint
+	// (also of a domain) or a generated column calls a function, all of the functions (which cannot
 	// read a table) must come before the tables. A function can call a function
 	// of a different schema, so then all of the schemas come before the
 	// functions.
 	functions := selected_functions(objects, selection, options.data_only)
+	domains := selected_domains(objects, selection, options.data_only)
 	mut functions_first := false
 	if functions.len > 0 {
+		for domain in domains {
+			functions_first = functions_first || conn.table_routines(domain.value_table()).any(it in functions.map(it.routine_id()))
+		}
 		for tables in dump_tables {
 			for dump_table in tables {
 				functions_first = functions_first || conn.table_routines(dump_table.table).any(it in functions.map(it.routine_id()))
@@ -388,16 +392,17 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 	// A table can use a domain of a schema that comes after it, so if there are
 	// domains, all of the schemas also come first.
-	schemas_first := functions_first || objects.any(it.domains.len > 0)
+	schemas_first := functions_first || domains.len > 0
 	if schemas_first {
 		for object in objects {
 			write_schema(mut w, catalog.storage, object, selection, options)!
 		}
 	}
-	if functions_first {
-		write_functions(mut w, catalog.storage, functions, options)!
-		write_line(mut w, '')!
-	}
+	write_domains_and_functions(mut w, catalog.storage, domains, if functions_first {
+		functions
+	} else {
+		[]SqlFunction{}
+	}, options)!
 
 	for i, object in objects {
 		schema := object.schema
@@ -464,9 +469,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 				comments := catalog.storage.table_comments(table)!
 				definition := options.output_definition(without_catalog_qualifiers(Table{
 					...table
-					name:         options.output_name(table.name)
-					columns:      table.columns.map(options.output_column(it, selection))
-					foreign_keys: dump_table.foreign_keys.map(options.output_foreign_key(it))
+					name:              options.output_name(table.name)
+					columns:           table.columns.map(options.output_column(it, selection))
+					check_constraints: table.own_check_constraints(catalog.storage.domains, selection)!
+					foreign_keys:      dump_table.foreign_keys.map(options.output_foreign_key(it))
 				}.str())!, table.name)!
 				write_line(mut w, with_sql_comments(definition, table, comments) + '\n')!
 				if is_schema_needed {
@@ -601,15 +607,47 @@ fn write_schema(mut w io.Writer, storage &Storage, object DumpSchema, selection 
 				comment)!
 		}
 	}
+}
 
-	for domain in object.domains.filter(selection.selected(schema.name, it.name.entity_name)) {
-		if !options.data_only {
+// write_domains_and_functions writes the domains and the functions in an order
+// where each one comes after the domains and functions that it uses (see
+// dump_order_by_names). A CHECK of a domain can call a function, and the body
+// of a function can have a CAST to a domain.
+fn write_domains_and_functions(mut w io.Writer, storage &Storage, domains []Domain, functions []SqlFunction, options DumpOptions) ! {
+	mut names := domains.map(it.name.entity_name)
+	names << functions.map(it.name.entity_name)
+	mut texts := domains.map(it.bytes().bytestr())
+	texts << functions.map(it.body)
+	order := dump_order_by_names(names, texts)
+	for i, position in order {
+		if position < domains.len {
+			domain := domains[position]
 			write_line(mut w, '${Domain{
 				...domain
 				name: options.output_name(domain.name)
 			}}\n')!
+			continue
+		}
+		write_functions(mut w, storage, [functions[position - domains.len]], options)!
+		// An empty line is after the last function before a domain or a table.
+		if i + 1 == order.len || order[i + 1] < domains.len {
+			write_line(mut w, '')!
 		}
 	}
+}
+
+// selected_domains are the domains of the output. The output has no domains if
+// it has only the data.
+fn selected_domains(objects []DumpSchema, selection DumpFilter, data_only bool) []Domain {
+	if data_only {
+		return []
+	}
+	mut domains := []Domain{}
+	for object in objects {
+		domains << object.domains.filter(selection.selected(object.schema.name, it.name.entity_name))
+	}
+
+	return domains
 }
 
 // output_column is a column as the output has it. If the output does not have
@@ -626,6 +664,30 @@ fn (o DumpOptions) output_column(column Column, selection DumpFilter) Column {
 			Identifier{}
 		}
 	}
+}
+
+// own_check_constraints are the CHECK constraints of the table that the output
+// must have. If the output has the domain of a column, the table gets the
+// constraints of that domain again. Thus, they are not in the result.
+fn (t Table) own_check_constraints(domains map[string]Domain, selection DumpFilter) ![]CheckConstraintDefinition {
+	mut checks := t.check_constraints.clone()
+	for column in t.columns {
+		name := column.domain_name
+		if name.entity_name == '' || !selection.selected(name.schema_name, name.entity_name) {
+			continue
+		}
+		domain := domains[name.storage_id()] or { Domain{} }
+		for domain_check in domain.column_checks(column.name.sub_entity_name)! {
+			for i, check in checks {
+				if check.str() == domain_check.str() {
+					checks.delete(i)
+					break
+				}
+			}
+		}
+	}
+
+	return checks
 }
 
 fn write_functions(mut w io.Writer, storage &Storage, functions []SqlFunction, options DumpOptions) ! {

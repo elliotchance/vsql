@@ -190,6 +190,15 @@ typedef SQLINTEGER SQLHDESC;
 #define SQL_INVALID_HANDLE    (-2) /* not an allocated handle */
 
 /*
+ * VSQLReturnName returns the name of the constant for a return code, such as
+ * "SQL_NO_DATA" for 100. All other values are "(unknown)". The string is
+ * static, so do not free it. For example::
+ *
+ *   printf("%s", VSQLReturnName(SQLFetch(stmt)));
+ */
+const char *VSQLReturnName(SQLRETURN ReturnCode);
+
+/*
  * Handle types
  * ~~~~~~~~~~~~
  */
@@ -3694,5 +3703,438 @@ void **vsql_module_agent(void);
 #ifdef __cplusplus
 }
 #endif
+
+/*
+ * Testing
+ * -------
+ *
+ * These macros test a program (or an extension) that uses vsql::
+ *
+ *   VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt));
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "CREATE TABLE t (x INT, y VARCHAR(10))");
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t VALUES (?, ?)", "1", "a");
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t VALUES (?, ?)", "2", NULL);
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x, y FROM t ORDER BY x");
+ *   VSQL_ASSERT_ROWS(stmt, "X: 1 Y: a", "X: 2 Y: NULL");
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t WHERE x = 9");
+ *   VSQL_ASSERT_NO_ROWS(stmt);
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "42P01", "SELECT * FROM missing");
+ *
+ *   VSQL_ASSERT_ERROR(SQLFetch(stmt));
+ *   VSQL_ASSERT_STATE(stmt, "24000");
+ *
+ * There is a macro for each return code of a routine. After the routine,
+ * VSQL_ASSERT_STATE compares the SQLSTATE.
+ *
+ * One statement can execute all of the SQL. But a query keeps its cursor
+ * open until VSQL_ASSERT_ROWS, VSQL_ASSERT_NO_ROWS or SQLCloseCursor closes it.
+ * Until then, the statement cannot execute more SQL (24000).
+ *
+ * Testing example
+ * ~~~~~~~~~~~~~~~
+ *
+ * This is a full test of the extension in `Extension example`_. It does not
+ * need a test suite::
+ *
+ *   #include "libvsql.h"
+ *
+ *   int main(void) {
+ *     SQLHENV env;
+ *     SQLHDBC dbc;
+ *     SQLHSTMT stmt;
+ *
+ *     VSQL_ASSERT_SUCCESS(
+ *         SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env));
+ *     VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc));
+ *     VSQL_ASSERT_SUCCESS(SQLConnect(dbc, (SQLCHAR *)":memory:", SQL_NTS, NULL,
+ *                                    0, NULL, 0));
+ *     VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt));
+ *
+ *     VSQL_ASSERT_EXEC(stmt, "00000", "SET EXTENSIONS ENABLE 'greeting'");
+ *     VSQL_ASSERT_EXEC(stmt, "00000", "VALUES hello()");
+ *     VSQL_ASSERT_ROWS(stmt, "COL1: hello");
+ *     VSQL_ASSERT_EXEC(stmt, "00000", "SELECT price FROM produce");
+ *     VSQL_ASSERT_ROWS(stmt, "PRICE: 42");
+ *
+ *     return 0;
+ *   }
+ *
+ * Compile it with the extension, and link it with libvsql::
+ *
+ *   cc greeting_test.c greeting.c -Iinclude -Llib -lvsql -Wl,-rpath,"$PWD/lib"
+ *
+ * Use a different test suite
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * All of the assertions use VSQL_ASSERT_EQ to compare integers, or
+ * VSQL_ASSERT_STREQ to compare strings. By default, a difference is printed to
+ * stderr and then stops the program with abort(), also if you define NDEBUG.
+ *
+ * To use a test suite, define these two macros before you include this header.
+ * Use each argument only one time, because it can be a call. For example, for
+ * utest.h::
+ *
+ *   #define VSQL_ASSERT_EQ(Expected, Actual) ASSERT_EQ(Actual, Expected)
+ *   #define VSQL_ASSERT_STREQ(Expected, Actual) ASSERT_STREQ(Actual, Expected)
+ *   #include "utest.h"
+ *   #include "libvsql.h"
+ *
+ * Or for Unity::
+ *
+ *   #define VSQL_ASSERT_EQ(Expected, Actual) \
+ *     TEST_ASSERT_EQUAL(Expected, Actual)
+ *   #define VSQL_ASSERT_STREQ(Expected, Actual) \
+ *     TEST_ASSERT_EQUAL_STRING(Expected, Actual)
+ *   #include "unity.h"
+ *   #include "libvsql.h"
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/*
+ * Assertions
+ * ~~~~~~~~~~
+ */
+
+/*
+ * VSQL_ASSERT_EQ compares two integers, such as a value that you fetched. For
+ * example::
+ *
+ *   VSQL_ASSERT_EQ(42, price);
+ */
+#ifndef VSQL_ASSERT_EQ
+#define VSQL_ASSERT_EQ(Expected, Actual)                                       \
+  do {                                                                         \
+    const long Expected_ = (long)(Expected);                                   \
+    const long Actual_ = (long)(Actual);                                       \
+    if (Expected_ != Actual_) {                                                \
+      fprintf(stderr, "%s:%d: %s\n  Expected: %ld\n    Actual: %ld\n",         \
+              __FILE__, __LINE__, #Actual, Expected_, Actual_);                \
+      abort();                                                                 \
+    }                                                                          \
+  } while (0)
+#endif
+
+/*
+ * VSQL_ASSERT_STREQ compares two strings. For example::
+ *
+ *   VSQL_ASSERT_STREQ("apple", name);
+ */
+#ifndef VSQL_ASSERT_STREQ
+#define VSQL_ASSERT_STREQ(Expected, Actual)                                    \
+  do {                                                                         \
+    const char *const Expected_ = (Expected);                                  \
+    const char *const Actual_ = (Actual);                                      \
+    if (strcmp(Expected_, Actual_) != 0) {                                     \
+      fprintf(stderr, "%s:%d: %s\n  Expected: \"%s\"\n    Actual: \"%s\"\n",   \
+              __FILE__, __LINE__, #Actual, Expected_, Actual_);                \
+      abort();                                                                 \
+    }                                                                          \
+  } while (0)
+#endif
+
+/*
+ * VSQL_ASSERT_SUCCESS calls a routine, which must return SQL_SUCCESS. A failure
+ * shows the name of the return code (see VSQLReturnName). For example::
+ *
+ *   VSQL_ASSERT_SUCCESS(SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt));
+ */
+#define VSQL_ASSERT_SUCCESS(Call)                                              \
+  VSQL_ASSERT_STREQ("SQL_SUCCESS", VSQLReturnName(Call))
+
+/*
+ * VSQL_ASSERT_SUCCESS_WITH_INFO calls a routine, which must return
+ * SQL_SUCCESS_WITH_INFO. Use VSQL_ASSERT_STATE after it to compare the
+ * warnings. For example::
+ *
+ *   VSQL_ASSERT_SUCCESS_WITH_INFO(SQLGetData(stmt, 1, SQL_CHAR, buf, 2, NULL));
+ */
+#define VSQL_ASSERT_SUCCESS_WITH_INFO(Call)                                    \
+  VSQL_ASSERT_STREQ("SQL_SUCCESS_WITH_INFO", VSQLReturnName(Call))
+
+/*
+ * VSQL_ASSERT_NO_DATA calls a routine, which must return SQL_NO_DATA. For
+ * example, there are no more rows::
+ *
+ *   VSQL_ASSERT_NO_DATA(SQLFetch(stmt));
+ */
+#define VSQL_ASSERT_NO_DATA(Call)                                              \
+  VSQL_ASSERT_STREQ("SQL_NO_DATA", VSQLReturnName(Call))
+
+/*
+ * VSQL_ASSERT_NEED_DATA calls a routine, which must return SQL_NEED_DATA. For
+ * example, a parameter has the length SQL_DATA_AT_EXEC::
+ *
+ *   VSQL_ASSERT_NEED_DATA(SQLExecute(stmt));
+ */
+#define VSQL_ASSERT_NEED_DATA(Call)                                            \
+  VSQL_ASSERT_STREQ("SQL_NEED_DATA", VSQLReturnName(Call))
+
+/*
+ * VSQL_ASSERT_ERROR calls a routine, which must return SQL_ERROR. Use
+ * VSQL_ASSERT_STATE after it to compare the SQLSTATE. For example::
+ *
+ *   VSQL_ASSERT_ERROR(SQLFetch(stmt));
+ */
+#define VSQL_ASSERT_ERROR(Call)                                                \
+  VSQL_ASSERT_STREQ("SQL_ERROR", VSQLReturnName(Call))
+
+/*
+ * VSQL_ASSERT_INVALID_HANDLE calls a routine, which must return
+ * SQL_INVALID_HANDLE. There is no SQLSTATE. For example::
+ *
+ *   VSQL_ASSERT_INVALID_HANDLE(SQLFetch(SQL_NULL_HANDLE));
+ */
+#define VSQL_ASSERT_INVALID_HANDLE(Call)                                       \
+  VSQL_ASSERT_STREQ("SQL_INVALID_HANDLE", VSQLReturnName(Call))
+
+/*
+ * VSQL_ASSERT_STATE compares the SQLSTATEs of a handle of any type. Use it
+ * immediately after the routine, because the next routine removes them. States
+ * must include all of the diagnostic records, in order, with a space between
+ * them. It is "" if there are none. For example::
+ *
+ *   VSQL_ASSERT_ERROR(SQLSetCursorName(stmt, NULL, 0));
+ *   VSQL_ASSERT_STATE(stmt, "HY009");
+ *
+ * A failure also shows the message.
+ */
+#define VSQL_ASSERT_STATE(Handle, States)                                      \
+  do {                                                                         \
+    char Text_[VSQL_TEST_TEXT_];                                               \
+    VSQL_ASSERT_STREQ(States, VSQLHandleText_(Text_, Handle, States));         \
+  } while (0)
+
+/*
+ * VSQL_ASSERT_EXEC executes an SQL statement with SQLExecDirect. The arguments
+ * after States are the SQL, and then a value for each parameter ("?")::
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "INSERT INTO t (x) VALUES (1)");
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "DELETE FROM t WHERE x = ?", "1");
+ *
+ * Each value is a string (or NULL for a null value). vsql converts it to the
+ * type that the SQL needs. If there are no values, a statement with parameters
+ * uses those of SQLBindParameter. If there are values, they replace them, and
+ * the macro then removes the parameters and the diagnostic records.
+ *
+ * States is the SQLSTATE that the statement must have, which is also the return
+ * code:
+ *
+ * ================= ===================== ===================================
+ * States            Return code           Result
+ * ================= ===================== ===================================
+ * "00000"           SQL_SUCCESS           No warnings
+ * "01004"           SQL_SUCCESS_WITH_INFO One warning
+ * "01003 01004"     SQL_SUCCESS_WITH_INFO All of the warnings, in order
+ * "02000"           SQL_NO_DATA           Such as a DELETE that found no rows
+ * "42P01"           SQL_ERROR             All other SQLSTATEs are an error
+ * ================= ===================== ===================================
+ *
+ * A failure also shows the message and the SQL. A query that finds no rows is
+ * "00000".
+ *
+ * States can also be less specific. If it has two characters, only the class of
+ * the first SQLSTATE must be the same. If it is NULL, the statement can have
+ * any result, and the macro never fails. Thus, use NULL only when the result is
+ * not important, such as to remove a table that possibly does not exist::
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "01", "SELECT CAST('abc' AS CHAR(1)) FROM t");
+ *   VSQL_ASSERT_EXEC(stmt, NULL, "DROP TABLE t");
+ */
+#define VSQL_ASSERT_EXEC(StatementHandle, States, ...)                         \
+  do {                                                                         \
+    const char *const Args_[] = {__VA_ARGS__};                                 \
+    const int Count_ = (int)(sizeof(Args_) / sizeof(Args_[0]));                \
+    char Text_[VSQL_TEST_TEXT_];                                               \
+    VSQL_ASSERT_STREQ(                                                         \
+        VSQLExpected_(States),                                                 \
+        VSQLExecuteText_(Text_, StatementHandle, States, Args_, Count_));      \
+  } while (0)
+
+/*
+ * VSQL_ASSERT_ROWS compares the remaining rows of a query, and closes the
+ * cursor. There is one string for each row, which has the name and the value of
+ * each column. A NULL is "NULL". There must not be more rows. For example::
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x, y FROM t ORDER BY x");
+ *   VSQL_ASSERT_ROWS(stmt, "X: 1 Y: a", "X: 2 Y: NULL");
+ */
+#define VSQL_ASSERT_ROWS(StatementHandle, ...)                                 \
+  do {                                                                         \
+    const char *const Rows_[] = {__VA_ARGS__};                                 \
+    char Text_[VSQL_TEST_TEXT_];                                               \
+    unsigned Row_;                                                             \
+    for (Row_ = 0; Row_ < sizeof(Rows_) / sizeof(Rows_[0]); Row_++) {          \
+      VSQL_ASSERT_STREQ(Rows_[Row_], VSQLRowText_(Text_, StatementHandle));    \
+    }                                                                          \
+    VSQL_ASSERT_NO_ROWS(StatementHandle);                                      \
+  } while (0)
+
+/*
+ * VSQL_ASSERT_NO_ROWS checks that a query has no more rows, and closes the
+ * cursor. It fails for a statement that is not a query. For example::
+ *
+ *   VSQL_ASSERT_EXEC(stmt, "00000", "SELECT x FROM t WHERE x = 9");
+ *   VSQL_ASSERT_NO_ROWS(stmt);
+ */
+#define VSQL_ASSERT_NO_ROWS(StatementHandle)                                   \
+  do {                                                                         \
+    char End_[VSQL_TEST_TEXT_];                                                \
+    VSQL_ASSERT_STREQ("(no more rows)", VSQLRowText_(End_, StatementHandle));  \
+    SQLCloseCursor(StatementHandle);                                           \
+  } while (0)
+
+/* VSQL_TEST_TEXT_ is the size of the buffer for the text of an assertion.
+ * Longer text is truncated. */
+#define VSQL_TEST_TEXT_ 4096
+
+/* VSQLExecute_ executes Args[0]. The other Args are the parameters. */
+static inline SQLRETURN VSQLExecute_(SQLHSTMT Statement,
+                                     const char *const *Args, int Count) {
+  static SQLINTEGER Null = SQL_NULL_DATA, Length = SQL_NTS;
+  SQLRETURN rc;
+  int i;
+  if (Count > 1) {
+    SQLFreeStmt(Statement, SQL_RESET_PARAMS);
+  }
+  for (i = 1; i < Count; i++) {
+    const char *Value = Args[i] ? Args[i] : "";
+    rc = SQLBindParameter(Statement, (SQLSMALLINT)i, SQL_PARAM_MODE_IN,
+                          SQL_CHAR, SQL_VARCHAR, (SQLINTEGER)strlen(Value) + 1,
+                          0, (SQLPOINTER)Value, 0, Args[i] ? &Length : &Null);
+    if (rc != SQL_SUCCESS) {
+      return rc;
+    }
+  }
+  return SQLExecDirect(Statement, (SQLCHAR *)Args[0], SQL_NTS);
+}
+
+/* VSQLStatesText_ puts the SQLSTATEs of a handle in Text, with a space between
+ * them. If they are not States, Text also has the first message. */
+static inline const char *VSQLStatesText_(char *Text, SQLSMALLINT Type,
+                                          SQLINTEGER Handle,
+                                          const char *States) {
+  SQLCHAR State[6] = "", Message[1000] = "";
+  SQLSMALLINT i;
+  size_t Used = 0;
+  Text[0] = 0;
+  for (i = 1; Used + 10 < VSQL_TEST_TEXT_ &&
+              SQLGetDiagRec(Type, Handle, i, State, NULL, NULL, 0, NULL) ==
+                  SQL_SUCCESS;
+       i++) {
+    snprintf(Text + Used, VSQL_TEST_TEXT_ - Used, "%s%s", i > 1 ? " " : "",
+             (char *)State);
+    Used = strlen(Text);
+  }
+  if (Used > 0 && strcmp(States, Text) != 0) {
+    SQLGetDiagRec(Type, Handle, 1, NULL, NULL, Message, sizeof(Message), NULL);
+    snprintf(Text + Used, VSQL_TEST_TEXT_ - Used, " (%s)", (char *)Message);
+  }
+  return Text;
+}
+
+/* VSQLHandleText_ is VSQLStatesText_ for a handle of any type. It finds the
+ * type, because two handles cannot have the same number. */
+static inline const char *VSQLHandleText_(char *Text, SQLINTEGER Handle,
+                                          const char *States) {
+  static const SQLSMALLINT Types[] = {SQL_HANDLE_STMT, SQL_HANDLE_DBC,
+                                      SQL_HANDLE_ENV, SQL_HANDLE_DESC};
+  int i;
+  for (i = 0; i < 4; i++) {
+    if (SQLGetDiagRec(Types[i], Handle, 1, NULL, NULL, NULL, 0, NULL) !=
+        SQL_INVALID_HANDLE) {
+      return VSQLStatesText_(Text, Types[i], Handle, States);
+    }
+  }
+  return strcpy(Text, "(invalid handle)");
+}
+
+/* VSQLExpected_ is the text that VSQLExecuteText_ returns if States is correct,
+ * because NULL is not a string that VSQL_ASSERT_STREQ can compare. */
+static inline const char *VSQLExpected_(const char *States) {
+  return States ? States : "(any)";
+}
+
+/* VSQLExecuteText_ executes a statement and puts the SQLSTATEs in Text. The
+ * return codes without a diagnostic record have a SQLSTATE or a description
+ * here. If they are not correct, Text also has the message and the SQL. If only
+ * the class must be correct, or nothing, Text is VSQLExpected_. */
+static inline const char *VSQLExecuteText_(char *Text, SQLHSTMT Statement,
+                                           const char *States,
+                                           const char *const *Args, int Count) {
+  SQLRETURN rc = VSQLExecute_(Statement, Args, Count);
+  size_t Used;
+  if (rc == SQL_SUCCESS) {
+    strcpy(Text, "00000");
+  } else if (rc == SQL_NO_DATA) {
+    strcpy(Text, "02000");
+  } else if (rc == SQL_NEED_DATA) {
+    strcpy(Text, "(need data)");
+  } else if (rc == SQL_INVALID_HANDLE) {
+    strcpy(Text, "(invalid handle)");
+  } else {
+    VSQLStatesText_(Text, SQL_HANDLE_STMT, Statement, VSQLExpected_(States));
+  }
+  if (!States || (strlen(States) == 2 && strncmp(States, Text, 2) == 0)) {
+    strcpy(Text, VSQLExpected_(States));
+  } else if (strcmp(States, Text) != 0) {
+    Used = strlen(Text);
+    snprintf(Text + Used, VSQL_TEST_TEXT_ - Used, ": %s", Args[0]);
+  }
+  if (Count > 1) {
+    SQLFreeStmt(Statement, SQL_RESET_PARAMS);
+  }
+  return Text;
+}
+
+/* VSQLAddValue_ adds the value of a column of the current row to Text. */
+static inline void VSQLAddValue_(char *Text, SQLHSTMT Statement,
+                                 SQLSMALLINT Column) {
+  size_t Used = strlen(Text);
+  SQLINTEGER Length = 0;
+  SQLRETURN rc = SQLGetData(Statement, Column, SQL_CHAR, Text + Used,
+                            (SQLINTEGER)(VSQL_TEST_TEXT_ - Used), &Length);
+  if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+    snprintf(Text + Used, VSQL_TEST_TEXT_ - Used, "(error)");
+  } else if (Length == SQL_NULL_DATA) {
+    snprintf(Text + Used, VSQL_TEST_TEXT_ - Used, "NULL");
+  }
+}
+
+/* VSQLRowText_ fetches the next row and puts it in Text. If there is no row,
+ * Text is the reason. */
+static inline const char *VSQLRowText_(char *Text, SQLHSTMT Statement) {
+  SQLSMALLINT Columns = 0, i, NameLength, Type, Digits, Nullable;
+  SQLINTEGER Size;
+  SQLCHAR Name[256] = "";
+  size_t Used;
+  SQLRETURN rc = SQLFetch(Statement);
+  Text[0] = 0;
+  if (rc == SQL_NO_DATA) {
+    snprintf(Text, VSQL_TEST_TEXT_, "(no more rows)");
+    return Text;
+  }
+  if (rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO) {
+    SQLGetDiagRec(SQL_HANDLE_STMT, Statement, 1, Name, NULL, NULL, 0, NULL);
+    snprintf(Text, VSQL_TEST_TEXT_, "(error %s)", (char *)Name);
+    return Text;
+  }
+  SQLNumResultCols(Statement, &Columns);
+  for (i = 1; i <= Columns; i++) {
+    Name[0] = 0;
+    SQLDescribeCol(Statement, i, Name, sizeof(Name), &NameLength, &Type, &Size,
+                   &Digits, &Nullable);
+    Used = strlen(Text);
+    snprintf(Text + Used, VSQL_TEST_TEXT_ - Used, "%s%s: ", i > 1 ? " " : "",
+             (char *)Name);
+    VSQLAddValue_(Text, Statement, i);
+  }
+  return Text;
+}
 
 #endif

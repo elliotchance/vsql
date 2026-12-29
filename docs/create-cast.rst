@@ -16,8 +16,6 @@ Syntax
     WITH SPECIFIC FUNCTION <specific name>
     [ AS ASSIGNMENT | AS IMPLICIT ]
 
-  DROP CAST ( <source data type> AS <target data type> ) [ CASCADE | RESTRICT ]
-
 A user-defined cast is a function that converts a value of one data type to a
 different data type. An explicit ``CAST`` between the two types uses the function,
 not the built-in conversion. The cast can also be between two types that ``CAST``
@@ -102,30 +100,10 @@ a ``BIGINT`` column.
 ``AS IMPLICIT`` is an extension (``V121-02``), which is the same as ``AS
 ASSIGNMENT``.
 
-DROP CAST
----------
-
-``DROP CAST`` removes a cast. Without ``CASCADE`` or ``RESTRICT``, the behavior is
-``RESTRICT``. This is an extension (``V120-01``, see :doc:`sql-flagging`).
-
-.. code-block:: sql
-
-  DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT;
-  -- msg: DROP CAST 1
-
-  DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT;
-  -- error 42704: no such cast: CHARACTER VARYING AS INTEGER
-
-With ``RESTRICT``, a view, an SQL function or a table that uses the cast is an error
-(``2BP01``). ``CASCADE`` drops the views and SQL functions that use the cast.
-
-A table uses the cast if the cast is in a ``CHECK`` constraint or a generated
-column. This is also an error with ``CASCADE``. In the standard, ``CASCADE`` drops
-the table.
-
 See Also
 --------
 
+- :doc:`drop-cast`
 - :doc:`type-conversion`
 - :doc:`data-types`
 - :doc:`create-function`

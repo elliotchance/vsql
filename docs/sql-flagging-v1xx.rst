@@ -164,7 +164,7 @@ for how the language is flagged.
      - ``DROP VIEW`` without ``CASCADE`` or ``RESTRICT`` (it is ``RESTRICT``).
 
    * - ``V120``
-     - ``DROP CAST`` (see :doc:`create-cast`).
+     - ``DROP CAST`` (see :doc:`drop-cast`).
 
    * - ``V120-01``
      - ``DROP CAST`` without ``CASCADE`` or ``RESTRICT`` (it is ``RESTRICT``).

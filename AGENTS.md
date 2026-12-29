@@ -106,6 +106,8 @@ grep -rniE 'the_name|TXXX' docs vsql libvsql tests README.md
   usually changes one or more of them.
 - Pages that are generated are listed in `docs/contributing.rst`. Change their
   source, and run `make snippets`.
+- Each statement has its own page, which `docs/sql-reference.rst` lists. Do not put
+  `DROP X` or `ALTER X` on the page of `CREATE X`.
 - Docs say what vsql does now. Do not describe an earlier version of the change,
   or something in a different open pull request.
 

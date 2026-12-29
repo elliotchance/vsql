@@ -135,6 +135,31 @@ grep -rniE 'the_name|TXXX' docs vsql libvsql tests README.md
   because `make all-test` puts them in one program. This is also true for
   `examples/`.
 
+### Memory and owners
+
+vsql uses the garbage collector of V now. But the goal is to build it without
+one (#1925), and that is possible only when each value has one clear owner.
+These rules also make the code easier to read, so follow them in new code:
+
+- **One owner.** One struct or function owns each value. All other code borrows
+  it (a `&T`) and does not keep it for longer than the owner. Say in the comment
+  of a field who owns the value, if the field only borrows it.
+- **The statement owns what the planner makes.** Do not keep a plan in more than
+  one place. Make it with `conn.new_plan()`, and give its id to other functions
+  (see `PlanMemory`).
+- **Copy, and then change the copy in place.** Do not make a new struct from
+  parts of an old one (`T{...old, field: x}`) when the two live at the same time.
+  They share each list and map that you did not replace.
+- **Do not copy a list only to put it back later.** Use a flag or a number for
+  the state that changes. If you must save some fields, put them in one struct.
+  Give it a begin function and an end function, and call the end in a `defer`.
+- **Data, not closures.** If a wrapper only needs some values, put the values in
+  a struct and call one function with it.
+- **Short functions.** A value ends with the function that owns it. Thus, a long
+  function keeps all of its values until its end.
+- Do not free memory by hand. If V does not free a value that has one owner, that
+  is a bug of V, so report it there.
+
 ## Checklists
 
 Each checklist is in addition to the rules above. A good start is a merged pull

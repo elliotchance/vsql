@@ -88,13 +88,9 @@ extends:
 - ``V3XX``: An operator or predicate (see :doc:`sql-flagging-v3xx`).
 - ``V4XX``: A function, by its category in :doc:`functions` (see
   :doc:`sql-flagging-v4xx`).
-- ``V5XX``: PostgreSQL compatibility, which only the clients of the server have
-  (see :doc:`server`). It is grouped by the section of the PostgreSQL docs,
-  such as the system catalogs (see :doc:`sql-flagging-v5xx`).
 - ``V6XX``: An object in the database that is not in the standard, such as a
   view of the ``VSQL`` schema. Also, a change to an object of the standard (see
   :doc:`sql-flagging-v6xx`).
-- ``V7XX``: A data type (see :doc:`sql-flagging-v7xx`).
 
 Each page has a table of its Feature IDs, and then the Conformance Rules of
 each ``VXXX``, like the Conformance Rules of ISO/IEC 9075-2. A rule says what
@@ -109,6 +105,4 @@ flags that language with that Feature ID.
    sql-flagging-v2xx.rst
    sql-flagging-v3xx.rst
    sql-flagging-v4xx.rst
-   sql-flagging-v5xx.rst
    sql-flagging-v6xx.rst
-   sql-flagging-v7xx.rst

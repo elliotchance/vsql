@@ -834,21 +834,27 @@ fn start_sql_test_server() !&Server {
 	options := sql_test_options()
 	mut server := new_server(ServerOptions{
 		connect: fn [options] (database string) !&Connection {
-			// A test with a "page_size" or "fs" directive puts
+			// A test with a "page_size", "fs" or "postgresql" directive puts
 			// them after the name of the database (see new_sql_test_conn).
 			mut db_options := options
+			mut postgresql := false
 			path := database.all_before('?')
 			for param in database.all_after('?').split('&') {
 				value := param.all_after('=')
 				key := param.all_before('=')
 				if key == 'page_size' {
 					db_options.page_size = value.int()
+				} else if key == 'postgresql' {
+					postgresql = true
 				} else if access := sql_test_file_access[key] {
 					db_options.files << parse_file_alias(value, access)!
 				}
 			}
 			mut db := open_sql_test_database(path, db_options)!
 			db.now = sql_test_now
+			if postgresql {
+				add_pg_extension(mut db)!
+			}
 
 			return db
 		}
@@ -1396,6 +1402,9 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 		if options.page_size != sql_test_options().page_size {
 			params << 'page_size=${options.page_size}'
 		}
+		if postgresql {
+			params << 'postgresql=true'
+		}
 		for file in options.files {
 			params << '${file.access}=${file.path}:${file.name}'
 		}
@@ -1408,7 +1417,7 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 	mut db := open_sql_test_database(path, options)!
 	db.now = sql_test_now
 	if postgresql {
-		db.register_postgresql('') or {
+		register_sql_test_postgresql(mut db) or {
 			db.close()
 			return err
 		}
@@ -1417,6 +1426,11 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 	return &SQLTestConn{
 		db: db
 	}
+}
+
+fn register_sql_test_postgresql(mut db Connection) ! {
+	add_pg_extension(mut db)!
+	db.register_postgresql('')!
 }
 
 fn (mut c SQLTestConn) close() {

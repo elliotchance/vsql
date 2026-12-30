@@ -10,9 +10,6 @@ A ``BOOLEAN`` value is ``TRUE`` or ``FALSE``. If the value can be ``NULL``, it
 can also be ``NULL`` or ``UNKNOWN`` (these two names mean the same thing). See
 :ref:`null:Three-Valued Logic` for how ``UNKNOWN`` works in a condition.
 
-``BOOL`` is another name for ``BOOLEAN``, which is a vsql extension
-(``V701-01``, see :doc:`sql-flagging`).
-
 A ``BOOLEAN`` is stored as a single byte, even if it permits ``UNKNOWN``.
 
 Casting

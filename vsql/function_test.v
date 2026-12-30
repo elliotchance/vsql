@@ -175,30 +175,6 @@ fn create_function_error(mut db Connection, statement string) string {
 	return ''
 }
 
-// prototype_error is the error of the prototypes of the PostgreSQL functions
-// (see register_flagged_function), or an empty string.
-fn prototype_error(mut db Connection, prototype string) string {
-	db.register_flagged_function(prototype, fn (_ FunctionContext, a []Value) !Value {
-		return new_integer_value(0)
-	}, []) or { return '${sqlstate_from_int(err.code())} ${err.msg()}' }
-
-	return ''
-}
-
-// A prototype of a PostgreSQL function (see register_flagged_function) that
-// vsql cannot parse, or that has a type that does not exist, is an error.
-fn test_custom_function_bad_prototype() ! {
-	mut db := open(':memory:')!
-	assert prototype_error(mut db, 'foo(nosuchtype) integer') == '42601 syntax error: unknown type: NOSUCHTYPE'
-	assert prototype_error(mut db, 'foo(integer) nosuchtype') == '42601 syntax error: unknown type: NOSUCHTYPE'
-	assert prototype_error(mut db, 'foo') == '42601 syntax error: invalid function prototype: foo'
-	assert prototype_error(mut db, 'foo(integer)') == '42601 syntax error: invalid function prototype: foo(integer)'
-	assert prototype_error(mut db, 'foo integer) integer') == '42601 syntax error: invalid function prototype: foo integer) integer'
-	assert prototype_error(mut db, '(integer) integer') == '42601 syntax error: invalid function prototype: (integer) integer'
-	assert prototype_error(mut db, 'a.b.c.d(integer) integer') == '42602 invalid identifier: a.b.c.d'
-	assert prototype_error(mut db, '"foo(integer) integer') == '42602 invalid identifier chain: "foo'
-}
-
 // When vsql finds the function to call, a CHARACTER or BINARY parameter is
 // the same as a CHARACTER VARYING or BINARY VARYING parameter. Thus, vsql can
 // call a function with a CHARACTER or BINARY parameter. The function gets each

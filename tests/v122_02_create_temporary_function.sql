@@ -198,3 +198,22 @@ VALUES f(0);
 CREATE TEMPORARY FUNCTION g(a INTEGER) RETURNS INTEGER CONTAINS SQL RETURN a;
 -- #flags V122-02
 -- msg: CREATE FUNCTION 1
+
+-- # A dynamic parameter gets the type of the parameter of an SQL function.
+/* extensions V122-02 */
+/* types */
+/* params 5 */
+CREATE TEMPORARY FUNCTION f(a INTEGER) RETURNS INTEGER CONTAINS SQL RETURN a + 1;
+VALUES f(?);
+VALUES public.f(?);
+VALUES nosuchschema.f(?);
+VALUES f(?, 1);
+-- msg: CREATE FUNCTION 1
+-- #params VALUES f(5.0e0)
+-- COL1: 6 (INTEGER)
+-- #params VALUES public.f(5.0e0)
+-- COL1: 6 (INTEGER)
+-- #params VALUES nosuchschema.f(5.0e0)
+-- error 3F000: invalid schema name: NOSUCHSCHEMA
+-- #params VALUES f(5.0e0, 1)
+-- error 42601: syntax error: the data type of ?1 cannot be determined

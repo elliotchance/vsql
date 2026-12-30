@@ -36,23 +36,38 @@ VALUES CAST(12 AS d);
 -- error 42704: no such domain: ":memory:".PUBLIC.D
 -- error 42704: no such data type: D
 
--- # The definition of a permanent table, view or function does not find a temporary
--- # domain.
+-- # The definition of a permanent view or function, and an expression of a
+-- # permanent table, does not find a temporary domain.
 /* extensions V124-01 */
 CREATE TEMPORARY DOMAIN d AS NUMERIC(5, 2);
-CREATE TABLE t (x d);
 CREATE TABLE t (x INTEGER CHECK (CAST(x AS d) > 0));
 CREATE VIEW v (x) AS VALUES CAST(1 AS d);
 CREATE FUNCTION f(a INTEGER) RETURNS NUMERIC(5, 2) CONTAINS SQL RETURN CAST(a AS d);
-CREATE TABLE t (x INTEGER);
-ALTER TABLE t ADD COLUMN y d;
 -- msg: CREATE DOMAIN 1
 -- error 42704: no such data type: D
 -- error 42704: no such data type: D
 -- error 42704: no such data type: D
--- error 42704: no such data type: D
+
+-- # A column of a permanent table can use a temporary domain, but it only keeps the
+-- # data type. Thus, DROP DOMAIN does not find the table.
+/* extensions V013-01 V124-01 */
+CREATE TEMPORARY DOMAIN d AS NUMERIC(5, 2);
+CREATE TABLE t (x d);
+ALTER TABLE t ADD COLUMN y d;
+SHOW CREATE TABLE t;
+DROP DOMAIN d;
+INSERT INTO t VALUES (1, 2);
+SELECT * FROM t;
+-- msg: CREATE DOMAIN 1
 -- msg: CREATE TABLE 1
--- error 42704: no such data type: D
+-- msg: ALTER TABLE 1
+-- DEFINITION: CREATE TABLE "PUBLIC"."T" (
+--   "X" NUMERIC(5, 2),
+--   "Y" NUMERIC(5, 2)
+-- );
+-- msg: DROP DOMAIN 1
+-- msg: INSERT 1
+-- X: 1.00 Y: 2.00
 
 -- # A temporary table, view and function can use a temporary domain and a
 -- # permanent domain.
@@ -184,6 +199,31 @@ VALUES CAST(1 AS d);
 -- 2: msg: CREATE DOMAIN 1
 -- 2: COL1: 1.00
 -- 1: COL1: 1
+
+-- # A temporary domain does not wait for the transaction of a different connection,
+-- # because it does not change the file.
+/* extensions V124-01 */
+/* connection 1 */
+CREATE TABLE t (x INTEGER);
+START TRANSACTION;
+INSERT INTO t VALUES (1);
+/* connection 2 */
+START TRANSACTION ISOLATION LEVEL READ COMMITTED;
+CREATE TEMPORARY DOMAIN d AS INTEGER;
+COMMIT;
+VALUES CAST('1' AS d);
+/* connection 1 */
+COMMIT;
+CREATE DOMAIN d AS INTEGER;
+-- 1: msg: CREATE TABLE 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: INSERT 1
+-- 2: msg: START TRANSACTION
+-- 2: msg: CREATE DOMAIN 1
+-- 2: msg: COMMIT
+-- 2: COL1: 1
+-- 1: msg: COMMIT
+-- 1: error 42710: duplicate domain: "test".PUBLIC.D is a temporary object of another connection
 
 -- # The DOMAINS and COLUMNS views have the temporary domains of the connection.
 /* extensions V103-04 V124-01 */

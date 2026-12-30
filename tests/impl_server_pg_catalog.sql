@@ -87,44 +87,33 @@ SELECT * FROM pg_proc;
 /* postgresql */
 /* types */
 VALUES (pg_get_userbyid(10), pg_get_function_identity_arguments(0));
--- COL1: vsql (CHARACTER VARYING) COL2:  (CHARACTER VARYING)
+-- COL1: vsql (CHARACTER VARYING(10485760)) COL2:  (CHARACTER VARYING(10485760))
 
 -- # There are no comments, and the sizes aren't known.
 /* postgresql */
 /* types */
 VALUES (obj_description(1, 'pg_class'), pg_total_relation_size(1), pg_table_size(1), pg_indexes_size(1));
--- COL1: NULL (CHARACTER VARYING) COL2: NULL (BIGINT) COL3: NULL (BIGINT) COL4: NULL (BIGINT)
+-- COL1: NULL (CHARACTER VARYING(10485760)) COL2: NULL (BIGINT) COL3: NULL (BIGINT) COL4: NULL (BIGINT)
 
--- # The functions and tables of PostgreSQL clients are flagged as PostgreSQL
--- # compatibility.
+-- # A query can use all of the tables and functions.
 /* postgresql */
-/* flags */
 VALUES (pg_get_function_identity_arguments(0), version(), current_setting('server_version_num'), pg_get_userbyid(10), obj_description(1, 'pg_class'), pg_total_relation_size(1), pg_table_size(1), pg_indexes_size(1));
--- #flags F391, F641, F661, V501-02, V505-05, V505-08, V506-01, V507-01, V508-02, V508-04, V508-05
 -- COL1:  COL2: PostgreSQL 9.3.10 on x86_64-unknown-linux-gnu, compiled by gcc (Ubuntu 4.8.2-19ubuntu1) 4.8.2, 64-bit COL3: 90310 COL4: vsql COL5: NULL COL6: NULL COL7: NULL COL8: NULL
 
 /* postgresql */
-/* flags */
 SELECT COUNT(*) FROM pg_database, pg_namespace, pg_class, pg_statio_user_tables, pg_type, pg_enum, pg_proc;
--- #flags F391, V502-05, V502-09, V502-13, V502-21, V502-22, V502-27, V504-02
 -- COL1: 0
 
 /* postgresql */
-/* flags */
 SELECT COUNT(*) FROM pg_attribute, pg_attrdef, pg_roles, pg_tablespace, pg_settings, pg_description, pg_shdescription, pg_depend, pg_conversion, pg_collation, pg_am, pg_language;
--- #flags V502-02, V502-03, V502-04, V502-06, V502-08, V502-11, V502-12, V502-20, V502-24, V502-25, V503-02, V503-03
 -- COL1: 0
 
 /* postgresql */
-/* flags */
 SELECT COUNT(*) FROM pg_inherits, pg_constraint, pg_index, pg_trigger, pg_rewrite, pg_aggregate, pg_default_acl, pg_extension, pg_available_extensions, pg_event_trigger, pg_foreign_data_wrapper, pg_foreign_server;
--- #flags F391, V502-01, V502-07, V502-10, V502-14, V502-15, V502-16, V502-17, V502-18, V502-19, V502-23, V502-26, V503-01
 -- COL1: 0
 
 /* postgresql */
-/* flags */
 VALUES (current_database() IS NOT NULL, pg_database_size(1), format_type(23, -1), pg_get_expr('x', 1), pg_get_expr('x', 1, TRUE), pg_tablespace_location(1663), pg_encoding_to_char(6), pg_relation_size(1), pg_stat_get_numscans(1), pg_get_indexdef(1, 0, TRUE), pg_get_constraintdef(1), pg_get_constraintdef(1, TRUE), pg_get_ruledef(1), shobj_description(1, 'pg_database'));
--- #flags F391, F641, F661, T031, V501-01, V504-01, V505-01, V505-02, V505-03, V505-04, V505-06, V505-07, V505-09, V506-02, V508-01, V508-03
 -- COL1: TRUE COL2: NULL COL3: integer COL4: x COL5: x COL6:  COL7: UTF8 COL8: NULL COL9: NULL COL10:  COL11:  COL12:  COL13:  COL14: NULL
 
 -- # pg_class describes each table, and pg_attribute each of its columns (from
@@ -174,8 +163,8 @@ SELECT oid, lanname, lanpltrusted FROM pg_language;
 -- CONTOENCODING: 6 COL2: UTF8
 -- OID: 100 COLLNAME: default
 -- OID: 12100 COLLNAME: UCS_BASIC
--- OID: 12101 COLLNAME: UCS_BASIC_NO_PAD
--- OID: 12102 COLLNAME: UCS_BASIC_CI
+-- OID: 12101 COLLNAME: UCS_BASIC_CI
+-- OID: 12102 COLLNAME: UCS_BASIC_NO_PAD
 -- OID: 403 AMNAME: btree
 -- OID: 12 LANNAME: internal LANPLTRUSTED: FALSE
 -- OID: 13 LANNAME: c LANPLTRUSTED: FALSE
@@ -203,7 +192,8 @@ SELECT n.nspname, d.description FROM pg_namespace n LEFT JOIN pg_description d O
 -- NSPNAME: PUBLIC DESCRIPTION: NULL
 
 -- # pg_collation has the default collation, and each collation (by schema and
--- # name). A column of a character string has its collation.
+-- # name). A column of a character string has its collation. UCS_BASIC is the
+-- # default collation.
 /* postgresql */
 CREATE TABLE t (a VARCHAR(10), b VARCHAR(10) COLLATE ucs_basic_ci, c INT, d VARCHAR(10) COLLATE ucs_basic);
 SELECT oid, collname, collnamespace, collprovider, collencoding FROM pg_collation;
@@ -211,9 +201,61 @@ SELECT a.attname, a.attcollation FROM pg_attribute a JOIN pg_class c ON c.oid = 
 -- msg: CREATE TABLE 1
 -- OID: 100 COLLNAME: default COLLNAMESPACE: 11 COLLPROVIDER: d COLLENCODING: -1
 -- OID: 12100 COLLNAME: UCS_BASIC COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
--- OID: 12101 COLLNAME: UCS_BASIC_NO_PAD COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
--- OID: 12102 COLLNAME: UCS_BASIC_CI COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
+-- OID: 12101 COLLNAME: UCS_BASIC_CI COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
+-- OID: 12102 COLLNAME: UCS_BASIC_NO_PAD COLLNAMESPACE: 16384 COLLPROVIDER: c COLLENCODING: 6
 -- ATTNAME: A ATTCOLLATION: 100
--- ATTNAME: B ATTCOLLATION: 12102
+-- ATTNAME: B ATTCOLLATION: 12101
 -- ATTNAME: C ATTCOLLATION: 0
--- ATTNAME: D ATTCOLLATION: 12100
+-- ATTNAME: D ATTCOLLATION: 100
+
+-- # The views of the extension are in the INFORMATION_SCHEMA, but not in pg_class.
+/* postgresql */
+SELECT relname FROM pg_class WHERE relname LIKE 'PG%';
+SELECT table_name FROM INFORMATION_SCHEMA.TABLES WHERE table_schema = 'PUBLIC' ORDER BY table_name;
+-- TABLE_NAME: PG_ATTRDEF
+-- TABLE_NAME: PG_ATTRIBUTE
+-- TABLE_NAME: PG_CLASS
+-- TABLE_NAME: PG_COLLATION
+-- TABLE_NAME: PG_DATABASE
+-- TABLE_NAME: PG_NAMESPACE
+-- TABLE_NAME: PG_STATIO_USER_TABLES
+
+-- # relchecks does not count a NOT NULL.
+/* postgresql */
+CREATE TABLE t1 (a INT PRIMARY KEY, b INT NOT NULL, c INT CHECK (c > 1), CHECK (a < b));
+CREATE TABLE t2 (a INT);
+SELECT relname, relnatts, relchecks, relhaspkey FROM pg_class WHERE relkind = 'r';
+SELECT relname FROM pg_statio_user_tables;
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- RELNAME: T1 RELNATTS: 3 RELCHECKS: 2 RELHASPKEY: TRUE
+-- RELNAME: T2 RELNATTS: 1 RELCHECKS: 0 RELHASPKEY: FALSE
+-- RELNAME: T1
+-- RELNAME: T2
+
+-- # The tables are in the schema that was the current schema when the extension
+-- # was enabled.
+/* postgresql */
+CREATE SCHEMA s1;
+SET SCHEMA 's1';
+SELECT COUNT(*) FROM pg_type;
+SELECT COUNT(*) FROM public.pg_type;
+SELECT nspname FROM public.pg_namespace WHERE nspname = 'S1';
+-- msg: CREATE SCHEMA 1
+-- msg: SET SCHEMA 1
+-- error 42P01: no such table: ":memory:".S1.PG_TYPE
+-- COL1: 15
+-- NSPNAME: S1
+
+-- # A column of a distinct type has its source type.
+/* postgresql */
+CREATE TYPE money AS NUMERIC(10, 2);
+CREATE TYPE label AS VARCHAR(20);
+CREATE TABLE t1 (a money, b label, c INT);
+SELECT attname, atttypid, format_type(atttypid, atttypmod) AS f FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = 'T1';
+-- msg: CREATE TYPE 1
+-- msg: CREATE TYPE 1
+-- msg: CREATE TABLE 1
+-- ATTNAME: A ATTTYPID: 1700 F: numeric(10,2)
+-- ATTNAME: B ATTTYPID: 1043 F: character varying(20)
+-- ATTNAME: C ATTTYPID: 23 F: integer

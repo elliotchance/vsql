@@ -307,11 +307,43 @@ fn (mut conn Connection) check_name_of_other_connections(kinds []u8, name Identi
 	}
 }
 
+// open_temporary_write_connection is open_write_connection for a statement that
+// changes only temporary objects. It changes the catalogs in memory, and only
+// reads the files. Thus, the statement does not wait for the transaction of a
+// different connection to end.
+//
+// A connection that creates a permanent object has an exclusive lock on the file,
+// so it cannot do so at the same time. But a SERIALIZABLE transaction can keep
+// its changes in memory until it ends (see Storage.prepare_commit). The names of
+// the objects that it created are then not visible here.
+//
+// The caller must call publish_temporary_names before it calls
+// release_temporary_write_connection.
+fn (mut conn Connection) open_temporary_write_connection() ! {
+	conn.open_read_connection()!
+	for _, mut catalog in conn.catalogs {
+		if catalog.path == ':memory:' {
+			catalog.open_write_connection()!
+		}
+	}
+}
+
+fn (mut conn Connection) release_temporary_write_connection() {
+	for _, mut catalog in conn.catalogs {
+		if catalog.path == ':memory:' {
+			catalog.release_write_connection()
+		}
+	}
+	conn.release_read_connection()
+}
+
 // temporary_view is the view of the temporary objects that adds rows to a view of
 // the INFORMATION_SCHEMA, or to VSQL.OBJECT_PROPERTIES. Thus, these views have the
-// temporary objects of the connection.
+// temporary objects of the connection. SQL_IMPLEMENTATION_INFO does not need it,
+// because it is about the database of the user, not about the catalog of the
+// temporary objects.
 fn (conn &Connection) temporary_view(name Identifier) ?VirtualTable {
-	if name.schema_name != information_schema_name
+	if (name.schema_name != information_schema_name || name.entity_name == 'SQL_IMPLEMENTATION_INFO')
 		&& !(name.schema_name == vsql_schema_name && name.entity_name == 'OBJECT_PROPERTIES') {
 		return none
 	}

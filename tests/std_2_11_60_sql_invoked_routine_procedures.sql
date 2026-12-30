@@ -512,7 +512,7 @@ SELECT ROUTINE_NAME, SECURITY_TYPE, ROUTINE_DEFINITION, CREATED FROM INFORMATION
 -- msg: CREATE PROCEDURE 1
 -- #flags T321
 -- msg: CREATE PROCEDURE 1
--- error 42601: syntax error: unexpected MODIFIES at line 1, column 54 near "SQL SECURITY INVOKER MODIFIES SQL", expecting INSERT
+-- error 42601: syntax error: unexpected MODIFIES at line 1, column 54 near "SQL SECURITY INVOKER MODIFIES SQL"
 -- #flags T321
 -- msg: CALL
 -- #flags F391, T011

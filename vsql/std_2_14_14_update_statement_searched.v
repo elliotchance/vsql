@@ -32,9 +32,27 @@ struct UpdateStatementSearched {
 fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// The SET can change a column only one time.
+	stmt.check_set_columns()!
+
+	conn.open_write_connection()!
+	defer {
+		conn.release_write_connection()
+	}
+
+	count := stmt.update(mut conn, params)!
+
+	// The count is all of the rows that the UPDATE identified, also when their
+	// values did not change.
 	//
-	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 8
+	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.f.iii
+	return new_result_msg('UPDATE ${count}', elapsed_parse, t.elapsed())
+}
+
+// check_set_columns returns an error if the SET changes a column more than one
+// time.
+//
+// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 8
+fn (stmt UpdateStatementSearched) check_set_columns() ! {
 	mut set_columns := map[string]bool{}
 	for clause in stmt.set {
 		if clause.column_name in set_columns {
@@ -42,12 +60,11 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		}
 		set_columns[clause.column_name] = true
 	}
+}
 
-	conn.open_write_connection()!
-	defer {
-		conn.release_write_connection()
-	}
-
+// update updates the rows and returns the number of rows that it identified. The
+// caller must have the write connection open.
+fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]Value) !int {
 	outer_running := conn.kept_plan_scope()
 	defer {
 		conn.end_kept_plan_scope(outer_running)
@@ -70,59 +87,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 	mut catalog := conn.catalog_for(table_name)
 	table := catalog.storage.table(table_name.storage_id())
 	base_rows := if is_view { conn.base_rows(target, rows)! } else { rows }
-	mut column_names := []string{}
-	for clause in stmt.set {
-		column_names << if is_view {
-			target.base_column(clause.column_name)!
-		} else {
-			clause.column_name
-		}
-	}
-
-	// A correlation name is the only name of the table in the set clauses, as
-	// in the search condition. The columns of the rows that the plan read have
-	// that name (see create_update_plan).
-	//
-	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Syntax Rules, 9.a and 10
-	// ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 11.a
-	// The rows of a view have the names of the view (or its correlation name).
-	has_correlation := stmt.correlation_name.sub_entity_name != '' || is_view
-	range_name := if stmt.correlation_name.sub_entity_name != '' {
-		stmt.correlation_name
-	} else {
-		target.view.name
-	}
-	row_columns := if has_correlation { plan.columns() } else { table.columns }
-	row_table_id := if has_correlation { range_name.id() } else { table_name.id() }
-	mut tables := map[string]&Table{}
-	if has_correlation {
-		tables[row_table_id] = &Table{
-			name:    range_name
-			columns: row_columns
-		}
-	}
-	mut c := Compiler{
-		conn:   conn
-		params: params
-		tables: tables
-	}
-
-	// The only permitted value for a generated column, or a GENERATED ALWAYS
-	// identity column, is DEFAULT.
-	//
-	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 5
-	for i, clause in stmt.set {
-		if table.column(column_names[i])!.is_generated_always() {
-			is_default := if clause.source is ContextuallyTypedValueSpecification {
-				clause.source is DefaultSpecification
-			} else {
-				false
-			}
-			if !is_default {
-				return sqlstate_428c9(column_names[i])
-			}
-		}
-	}
+	mut set := stmt.new_update_set(mut conn, params, table, target, is_view, plan.columns())!
 
 	// vsql checks the PRIMARY KEY after all of the rows change, not after each
 	// row. If not, "SET id = id + 1" fails on the old key of the next row.
@@ -177,7 +142,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 		row2.tid = base.tid
 
 		for i, clause in stmt.set {
-			column_name := column_names[i]
+			column_name := set.column_names[i]
 			table_column := table.column(column_name)!
 
 			// vsql sets a generated column when it knows the other columns
@@ -186,22 +151,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 				continue
 			}
 
-			if !has_correlation {
-				c.context = Identifier{
-					catalog_name: table_column.name.catalog_name
-					schema_name:  table_column.name.schema_name
-					entity_name:  table.name.entity_name
-				}
-			}
-			// DEFAULT for an identity column is the next value of its sequence.
-			//
-			// ISO/IEC 9075-2:2023, 15.14, Effect of replacing rows in base tables, General Rules, 7.a
-			c.null_type = table_column.typ
-			c.default_value = table_column.default_value
-			c.identity = identity_of(table, table_column)
-
 			if i !in compiled_set {
-				compiled_set[i] = clause.source.compile(mut c)!
+				compiled_set[i] = set.compile(table_column, clause)!
 			}
 			set_value := compiled_set[i] or { return error('not compiled') }.eval(mut conn, row,
 				params)!
@@ -217,7 +168,7 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			column_id := if is_view {
 				table_column.name.id()
 			} else {
-				'${row_table_id}.${column_name}'
+				'${set.row_table_id}.${column_name}'
 			}
 			old_value := base.data.value(column_id)
 			if old_value.is_null && raw_value.is_null {
@@ -311,24 +262,14 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			conn.dry_run = false
 		}
 
-		empty_row := new_empty_row(row_columns, row_table_id)
+		empty_row := new_empty_row(set.row_columns, set.row_table_id)
 		for i, clause in stmt.set {
-			column_name := column_names[i]
+			column_name := set.column_names[i]
 			table_column := table.column(column_name)!
 			if table_column.generated != none {
 				continue
 			}
-			if !has_correlation {
-				c.context = Identifier{
-					catalog_name: table_column.name.catalog_name
-					schema_name:  table_column.name.schema_name
-					entity_name:  table.name.entity_name
-				}
-			}
-			c.null_type = table_column.typ
-			c.default_value = table_column.default_value
-			c.identity = identity_of(table, table_column)
-			set_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
+			set_value := set.compile(table_column, clause)!.eval(mut conn, empty_row, params)!
 			raw_value := assignable_value(mut conn, set_value, table_column.typ)!
 			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
 		}
@@ -336,11 +277,148 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 
 	conn.note_row_changes(table, base_rows, row_changes, stmt.current_of)!
 
-	// The count is all of the rows that the UPDATE identified, also when their
-	// values did not change.
+	return rows.len
+}
+
+// UpdateSet compiles the <set clause list> of an UPDATE.
+struct UpdateSet {
+	// table is the base table.
+	table Table
+	// column_names has the column of the base table for each <set clause>.
+	column_names []string
+	// has_correlation is true if the columns in the set clauses do not have the
+	// name of the base table (see new_update_set).
+	has_correlation bool
+	// row_columns are the columns of the rows that the plan read, which have the
+	// name row_table_id.
+	row_columns  []Column
+	row_table_id string
+mut:
+	c Compiler
+}
+
+// new_update_set checks the columns of the <set clause list>. An UPDATE of a view
+// changes the columns of its base table. read_columns are the columns of the
+// plan that reads the rows.
+fn (stmt UpdateStatementSearched) new_update_set(mut conn Connection, params map[string]Value, table Table, target UpdatableView, is_view bool, read_columns []Column) !UpdateSet {
+	mut column_names := []string{}
+	for clause in stmt.set {
+		column_names << if is_view {
+			target.base_column(clause.column_name)!
+		} else {
+			clause.column_name
+		}
+	}
+
+	// A correlation name is the only name of the table in the set clauses, as
+	// in the search condition. The columns of the rows that the plan read have
+	// that name (see create_update_plan).
 	//
-	// ISO/IEC 9075-2:2023, 23.1, <get diagnostics statement>, General Rules, 2.f.iii
-	return new_result_msg('UPDATE ${rows.len}', elapsed_parse, t.elapsed())
+	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, Syntax Rules, 9.a and 10
+	// ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 11.a
+	// The rows of a view have the names of the view (or its correlation name).
+	has_correlation := stmt.correlation_name.sub_entity_name != '' || is_view
+	range_name := if stmt.correlation_name.sub_entity_name != '' {
+		stmt.correlation_name
+	} else {
+		target.view.name
+	}
+	row_columns := if has_correlation { read_columns } else { table.columns }
+	row_table_id := if has_correlation { range_name.id() } else { table.name.id() }
+	mut tables := map[string]&Table{}
+	if has_correlation {
+		tables[row_table_id] = &Table{
+			name:    range_name
+			columns: row_columns
+		}
+	}
+
+	// The only permitted value for a generated column, or a GENERATED ALWAYS
+	// identity column, is DEFAULT.
+	//
+	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 5
+	for i, clause in stmt.set {
+		if table.column(column_names[i])!.is_generated_always() {
+			is_default := if clause.source is ContextuallyTypedValueSpecification {
+				clause.source is DefaultSpecification
+			} else {
+				false
+			}
+			if !is_default {
+				return sqlstate_428c9(column_names[i])
+			}
+		}
+	}
+
+	return UpdateSet{
+		table:           table
+		column_names:    column_names
+		has_correlation: has_correlation
+		row_columns:     row_columns
+		row_table_id:    row_table_id
+		c:               Compiler{
+			conn:   conn
+			params: params
+			tables: tables
+		}
+	}
+}
+
+// compile compiles the value of a <set clause> for the column. DEFAULT for an
+// identity column is the next value of its sequence.
+//
+// ISO/IEC 9075-2:2023, 15.14, Effect of replacing rows in base tables, General Rules, 7.a
+fn (mut s UpdateSet) compile(column Column, clause SetClause) !BoundExpr {
+	if !s.has_correlation {
+		s.c.context = Identifier{
+			catalog_name: column.name.catalog_name
+			schema_name:  column.name.schema_name
+			entity_name:  s.table.name.entity_name
+		}
+	}
+	s.c.null_type = column.typ
+	s.c.default_value = column.default_value
+	s.c.identity = identity_of(s.table, column)
+
+	return clause.source.compile(mut s.c)!
+}
+
+// check_update checks an UPDATE that is the body of a procedure, without running
+// it. It checks the target, the search condition, and the columns of the SET with
+// the types of their values. usage gets the objects that the UPDATE uses, unless it is nil
+// (see ViewUsage).
+fn (stmt UpdateStatementSearched) check_update(mut conn Connection, usage &ViewUsage) ! {
+	stmt.check_set_columns()!
+	params := map[string]Value{}
+	target, is_view := conn.view_target(stmt.table_name, params)!
+	conn.check_search_condition(stmt.table_name, stmt.correlation_name, stmt.where, usage)!
+
+	view_usage := conn.view_usage
+	defer {
+		conn.view_usage = view_usage
+	}
+
+	// This plan reads each column of the table, which is not a use of the
+	// column (see check_search_condition).
+	conn.view_usage = unsafe { nil }
+	plan := conn.plan(create_plan(stmt, params, mut conn)!)
+	conn.view_usage = usage
+
+	target_name := conn.resolve_target_identifier(stmt.table_name)!
+	table_name := if is_view { target.table } else { target_name }
+	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
+	mut set := stmt.new_update_set(mut conn, params, table, target, is_view, plan.columns())!
+	for i, clause in stmt.set {
+		if !isnil(usage) {
+			usage.add_column(target_name, clause.column_name)
+			usage.add_column(table_name, set.column_names[i])
+		}
+		column := table.column(set.column_names[i])!
+		if column.generated != none {
+			continue
+		}
+		conn.check_body_assignment(set.compile(column, clause)!.typ, column.typ)!
+	}
 }
 
 fn (stmt UpdateStatementSearched) explain(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {

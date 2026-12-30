@@ -38,6 +38,14 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 		conn.release_write_connection()
 	}
 
+	count := stmt.delete(mut conn, params)!
+
+	return new_result_msg('DELETE ${count}', elapsed_parse, t.elapsed())
+}
+
+// delete deletes the rows and returns the number of rows. The caller must have
+// the write connection open.
+fn (stmt DeleteStatementSearched) delete(mut conn Connection, params map[string]Value) !int {
 	// A DELETE from a view deletes the rows from its base table.
 	//
 	// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 8.b
@@ -90,7 +98,43 @@ fn (stmt DeleteStatementSearched) execute(mut conn Connection, params map[string
 		conn.add_warning(sqlstate_02000())
 	}
 
-	return new_result_msg('DELETE ${rows.len}', elapsed_parse, t.elapsed())
+	return rows.len
+}
+
+// check_delete checks the target and the search condition of a DELETE that is
+// the body of a procedure, without running it. usage gets the objects that the
+// DELETE uses, unless it is nil (see ViewUsage).
+fn (stmt DeleteStatementSearched) check_delete(mut conn Connection, usage &ViewUsage) ! {
+	conn.view_target(stmt.table_name, map[string]Value{})!
+	conn.check_search_condition(stmt.table_name, stmt.correlation_name, stmt.where, usage)!
+}
+
+// check_search_condition plans the read of the rows that an UPDATE or DELETE
+// changes. The plan reads no column, because only the columns of the search
+// condition are dependencies of the statement, not each column of the table.
+fn (mut conn Connection) check_search_condition(table_name Identifier, correlation_name Identifier, where ?BooleanValueExpression, usage &ViewUsage) ! {
+	view_usage := conn.view_usage
+	conn.view_usage = usage
+	defer {
+		conn.view_usage = view_usage
+	}
+
+	create_select_plan(QuerySpecification{
+		exprs:            SelectList([
+			SelectSublist(DerivedColumn{
+				expr: ValueExpression(CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_integer_value(1)))))))
+			}),
+		])
+		table_expression: &TableExpression{
+			from_clause:  TablePrimary{
+				body:        table_name
+				correlation: Correlation{
+					name: correlation_name
+				}
+			}
+			where_clause: where
+		}
+	}, map[string]Value{}, mut conn, false)!
 }
 
 // delete_statement_searched is a <delete statement: searched>, or a

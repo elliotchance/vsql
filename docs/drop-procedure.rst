@@ -11,14 +11,19 @@ Syntax
 .. code-block:: text
 
   DROP PROCEDURE <procedure_name> [ ( <type> , ... ) ] { CASCADE | RESTRICT }
+  DROP SPECIFIC PROCEDURE <specific_name> { CASCADE | RESTRICT }
+
+``DROP SPECIFIC PROCEDURE`` uses the specific name of the procedure (see
+:doc:`create-procedure`).
 
 If the statement has the types of the parameters, the procedure must have
 parameters of those types. vsql does not compare the lengths and precisions of
 the types.
 
-The statement must have ``CASCADE`` or ``RESTRICT``. No object can depend on a
-procedure, so the two do the same. The SQL flagger flags ``CASCADE`` with
-``F032`` (see :doc:`sql-flagging`).
+The statement must have ``CASCADE`` or ``RESTRICT``. If a different procedure calls
+the procedure, ``RESTRICT`` is an error, and ``CASCADE`` also drops the different
+procedure. The SQL flagger flags ``CASCADE`` with ``F032`` (see
+:doc:`sql-flagging`).
 
 ``DROP SCHEMA ... CASCADE`` (see :doc:`drop-schema`) also drops the procedures in
 the schema.
@@ -31,6 +36,9 @@ Errors
 
   * - SQLSTATE
     - Cause
+
+  * - ``2BP01``
+    - The statement has ``RESTRICT``, and a different procedure calls the procedure.
 
   * - ``42883``
     - The procedure does not exist, or it does not have parameters of the types.

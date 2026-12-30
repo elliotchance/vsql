@@ -101,7 +101,9 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 	}
 
 	used := views.map(it.name.storage_id())
-	dependents := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
+	mut used_routines := functions.map(it.routine_id())
+	used_routines << procedures.map(it.routine_id())
+	dependents := conn.dependents(catalog, used, [], used_routines, [])!
 	views << dependents.views
 	functions << dependents.functions
 	if functions.len > 0 {

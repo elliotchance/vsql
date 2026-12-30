@@ -2304,7 +2304,7 @@
 11.59/GR/9               implemented  vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_59_drop_data_type_statement.sql
 11.59/CR/1               implemented  vsql/std_2_11_59_drop_data_type_statement.v tests/std_2_11_59_drop_data_type_statement.sql
 # 11.60, <SQL-invoked routine>
-11.60                    partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql only functions and procedures with IN parameters, and an SQL routine body that is a RETURN or an INSERT
+11.60                    partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql,tests/std_2_11_60_sql_procedure_bodies.sql only functions and procedures with IN parameters, and an SQL routine body that is a RETURN, INSERT, UPDATE, DELETE or CALL
 11.60/SR/1               n/a          - - SQL-invoked routines (T321)
 11.60/SR/2               n/a          - - SQL-invoked routines (T321)
 11.60/SR/3               n/a          - - SQL-invoked routines (T321)
@@ -2356,7 +2356,7 @@
 11.60/SR/9.b             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.c             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.d             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.e             implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql
+11.60/SR/9.e             implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql,tests/std_2_11_60_sql_procedure_bodies.sql
 11.60/SR/9.f             container    - -
 11.60/SR/9.f.i           n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.f.i.1         implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
@@ -2370,8 +2370,8 @@
 11.60/SR/9.l             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.m             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.m.i           n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.m.ii          implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
-11.60/SR/9.m.iii         implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
+11.60/SR/9.m.ii          implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v,vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql,tests/std_2_11_60_sql_procedure_bodies.sql
+11.60/SR/9.m.iii         implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v,vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql,tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/9.n             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.n.i           n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.n.i.1         n/a          - - SQL-invoked routines (T321)
@@ -2395,9 +2395,9 @@
 11.60/SR/9.r.i.3         n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.r.i.4         n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.r.ii          n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.s             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.t             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.u             n/a          - - SQL-invoked routines (T321)
+11.60/SR/9.s             implemented  vsql/std_2_11_60_sql_procedures.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_procedure_bodies.sql
+11.60/SR/9.t             partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_procedure_bodies.sql only for a procedure, SPECIFIC is not supported for a function
+11.60/SR/9.u             implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_procedure_bodies.sql
 11.60/SR/9.v             implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 11.60/SR/9.v.i           implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
 11.60/SR/9.v.ii          implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_locators.sql
@@ -2497,7 +2497,7 @@
 11.60/SR/23.b            implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/23.c            implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/23.d            implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
-11.60/SR/23.e            impl-defined vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql the body of a DETERMINISTIC function cannot have a potential source of non-determinism (IA077)
+11.60/SR/23.e            impl-defined vsql/std_2_11_60_sql_functions.v,vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql,tests/std_2_11_60_sql_procedure_bodies.sql the body of a DETERMINISTIC function or procedure cannot have a potential source of non-determinism (IA077)
 11.60/SR/23.f            n/a          - - SQL-invoked routines (T321)
 11.60/SR/23.g            n/a          - - SQL-invoked routines (T321)
 11.60/SR/23.h            n/a          - - SQL-invoked routines (T321)
@@ -2810,15 +2810,15 @@
 11.61/GR/4               n/a          - - SQL-invoked routines (T321)
 11.61/CR/1               n/a          - - SQL-invoked routines (T321)
 # 11.62, <drop routine statement>
-11.62                    n/a          - - SQL-invoked routines (T321)
-11.62/SR/1               implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql
+11.62                    partial      vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_60_sql_procedure_bodies.sql only DROP FUNCTION and DROP PROCEDURE
+11.62/SR/1               implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql,tests/std_2_11_60_sql_procedure_bodies.sql
 11.62/SR/2               n/a          - - SQL-invoked routines (T321)
 11.62/SR/3               n/a          - - SQL-invoked routines (T321)
 11.62/SR/4               n/a          - - SQL-invoked routines (T321)
 11.62/SR/4.a             n/a          - - SQL-invoked routines (T321)
 11.62/SR/4.b             n/a          - - SQL-invoked routines (T321)
 11.62/SR/4.c             implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql
-11.62/SR/4.c.i           implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql
+11.62/SR/4.c.i           implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql,tests/std_2_11_60_sql_procedure_bodies.sql
 11.62/SR/4.c.ii          n/a          - - SQL-invoked routines (T321)
 11.62/SR/4.c.iii         implemented  vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_62_drop_routine_statement.sql
 11.62/SR/4.c.iv          partial      vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql CASCADE does not drop the constraint, it is the same error as RESTRICT

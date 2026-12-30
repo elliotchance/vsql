@@ -1547,8 +1547,8 @@ procedure, such as ``PUBLIC.ADD_ITEM``) contains an SQL procedure (see
   CREATE PROCEDURE "PUBLIC"."ADD_ITEM"("X" INTEGER) MODIFIES SQL DATA INSERT INTO items (x) VALUES (x)
 
 It always has the names and types of the parameters and ``MODIFIES SQL DATA``. It
-has ``SQL SECURITY`` only if the statement had it. The ``INSERT`` is the same as
-it was written, like the query of a `View Object`_. Thus, vsql finds its names in
+has ``SPECIFIC``, ``DETERMINISTIC`` and ``SQL SECURITY`` only if the statement had
+them. The body is the same as it was written, like the query of a `View Object`_. Thus, vsql finds its names in
 the schema of the procedure each time that it uses the procedure.
 
 Distinct Type Object

@@ -622,6 +622,14 @@ fn (mut p Parser) drop_statement() !Stmt {
 		token_procedure {
 			return p.drop_routine_statement(.procedure)!
 		}
+		token_specific {
+			if p.peek_at(2) == token_procedure {
+				return p.drop_routine_statement(.procedure)!
+			}
+			p.pos += 2
+			p.peek()
+			return unhandled()
+		}
 		else {
 			p.pos++
 			p.peek()

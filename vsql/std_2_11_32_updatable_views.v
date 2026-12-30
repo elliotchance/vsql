@@ -202,6 +202,14 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 fn (mut conn Connection) view_target(name Identifier, params map[string]Value) !(UpdatableView, bool) {
 	view, catalog_name := conn.find_view(name) or { return UpdatableView{}, false }
 
+	// The query of the view cannot see the parameters of a procedure that has
+	// the statement. Their scope would also look like a subquery of the view
+	// (see tables_of_subqueries).
+	scopes := conn.keep_scopes(0)
+	defer {
+		conn.subquery_scopes = scopes
+	}
+
 	return conn.updatable_view(view, catalog_name, params)!, true
 }
 

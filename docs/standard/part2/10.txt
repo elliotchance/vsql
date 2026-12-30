@@ -79,8 +79,8 @@
 10.5/GR/5                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
 10.5/CR/1                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_2_6_1_character_set.sql UTF8, SQL_CHARACTER, SQL_TEXT and SQL_IDENTIFIER
 # 10.6, <specific routine designator>
-10.6                     n/a          - - SQL-invoked routines (T321)
-10.6/SR/1                n/a          - - SQL-invoked routines (T321)
+10.6                     partial      vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_60_sql_procedure_bodies.sql a <specific name> is only for DROP PROCEDURE, and there is no ROUTINE or METHOD
+10.6/SR/1                partial      vsql/std_2_11_62_drop_routine_statement.v tests/std_2_11_60_sql_procedure_bodies.sql only for DROP PROCEDURE
 10.6/SR/2                n/a          - - SQL-invoked routines (T321)
 10.6/SR/3                n/a          - - SQL-invoked routines (T321)
 10.6/SR/3.a              n/a          - - SQL-invoked routines (T321)

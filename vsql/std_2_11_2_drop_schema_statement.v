@@ -214,14 +214,16 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 1.b, 12.b and 13
 	catalog.storage.drop_foreign_keys_referencing(table_names)!
 
-	// A view, function or procedure in another schema that uses a table, view or
-	// function of the schema is dropped too, like DROP VIEW CASCADE and DROP
-	// FUNCTION CASCADE. So is a user-defined cast that uses a function.
+	// A view, function or procedure in another schema that uses an object of the
+	// schema is dropped too, like DROP VIEW CASCADE and DROP FUNCTION CASCADE. So
+	// is a user-defined cast that uses a function.
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	dependents := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
+	mut used_routines := functions.map(it.routine_id())
+	used_routines << o.procedures.map(it.routine_id())
+	dependents := conn.dependents(catalog, used, [], used_routines, [])!
 	for dependent in dependents.views {
 		catalog.storage.delete_view(dependent)!
 	}

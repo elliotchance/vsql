@@ -13,22 +13,22 @@ Syntax
   CALL <procedure_name> ( [ <argument> , ... ] )
 
 vsql assigns each argument to the type of its parameter. This is the same as when
-you store the argument in a column of that type. Then vsql runs the ``INSERT`` of
-the procedure.
+you store the argument in a column of that type. Then vsql runs the body of the
+procedure.
 
 An argument can be an expression or a dynamic parameter (``?``). There must be an
 argument for each parameter.
 
-``CALL`` returns no rows. If the ``INSERT`` of the procedure adds no rows, there is
-a ``02000`` warning. If a ``CALL`` fails, it adds no rows.
+``CALL`` returns no rows. If the body of the procedure changes no rows, there is a
+``02000`` warning. If a ``CALL`` fails, it changes no rows.
 
 ``CALL`` changes data, so you cannot use it in a ``READ ONLY`` transaction.
 
 Errors
 ------
 
-``CALL`` can also return each error that the ``INSERT`` of the procedure can return
-(see :doc:`insert`).
+``CALL`` can also return each error that the body of the procedure can return (see
+:doc:`insert`, :doc:`update` and :doc:`delete`).
 
 .. list-table::
   :header-rows: 1

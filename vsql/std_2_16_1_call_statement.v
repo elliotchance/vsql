@@ -10,7 +10,7 @@ import time
 //
 // The arguments are assigned to the parameters of the procedure, and the body
 // of the procedure runs in the schema of the procedure. CALL returns no result
-// set. The body inserts rows into SQL-data.
+// set. A CALL can also be the body of a different procedure (see check_call).
 //
 // vsql does not support named arguments (T521), or OUT and INOUT parameters
 // (T321-02).
@@ -25,7 +25,7 @@ struct CallStatement {
 fn (stmt CallStatement) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// The body of a procedure is an INSERT, so CALL writes.
+	// The body of a procedure changes SQL-data, so CALL writes.
 	conn.open_write_connection()!
 	defer {
 		conn.release_write_connection()
@@ -36,10 +36,52 @@ fn (stmt CallStatement) execute(mut conn Connection, params map[string]Value, el
 		conn.end_kept_plan_scope(outer_running)
 	}
 
-	procedure, args := stmt.prepare(mut conn, params)!
-	procedure.insert_body(mut conn, args)!
+	stmt.call(mut conn, params)!
 
 	return new_result_msg('CALL', elapsed_parse, t.elapsed())
+}
+
+// call runs the procedure. The caller must have the write connection open.
+fn (stmt CallStatement) call(mut conn Connection, params map[string]Value) ! {
+	procedure, args := stmt.prepare(mut conn, params)!
+
+	// The body of the procedure cannot see the parameters of the procedure that
+	// has this CALL.
+	scopes := conn.keep_scopes(0)
+	defer {
+		conn.subquery_scopes = scopes
+	}
+	procedure.run_body(mut conn, args)!
+}
+
+// check_call checks a CALL that is the body of a procedure, without running it.
+// The called procedure must exist, and vsql must be able to assign the arguments
+// to its parameters. usage gets the objects that the CALL uses, unless it is nil
+// (see ViewUsage). A procedure cannot call itself, because the called procedure
+// must exist first.
+fn (stmt CallStatement) check_call(mut conn Connection, usage &ViewUsage) ! {
+	view_usage := conn.view_usage
+	conn.view_usage = usage
+	defer {
+		conn.view_usage = view_usage
+	}
+
+	procedure := stmt.procedure(mut conn)!
+	if !procedure.is_deterministic {
+		conn.check_deterministic('non-deterministic procedure ${stmt.name}')!
+	}
+	if !isnil(usage) {
+		usage.add_routine(procedure.name.schema_name, procedure.specific_name())
+	}
+	stmt.check_argument_count(procedure)!
+	for i, arg in stmt.args {
+		mut c := Compiler{
+			conn:   conn
+			params: map[string]Value{}
+		}
+		compiled := arg.compile(mut c)!
+		conn.check_body_assignment(compiled.typ, procedure.parameters[i].typ)!
+	}
 }
 
 fn (stmt CallStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
@@ -50,6 +92,13 @@ fn (stmt CallStatement) explain(mut _ Connection, _ map[string]Value, _ time.Dur
 //
 // ISO/IEC 9075-2:2023, 16.1, <call statement>, Syntax Rules, 2 and 3
 fn (stmt CallStatement) prepare(mut conn Connection, params map[string]Value) !(SqlProcedure, []Value) {
+	procedure := stmt.procedure(mut conn)!
+
+	return procedure, stmt.arguments(mut conn, procedure, params)!
+}
+
+// procedure finds the procedure of the call.
+fn (stmt CallStatement) procedure(mut conn Connection) !SqlProcedure {
 	name := conn.resolve_schema_identifier(stmt.name)!
 	catalog := conn.catalog_for(name)
 	procedure, found := catalog.storage.find_sql_procedure(name)!
@@ -57,16 +106,21 @@ fn (stmt CallStatement) prepare(mut conn Connection, params map[string]Value) !(
 		return sqlstate_42883('procedure does not exist: ${name}')
 	}
 
-	return procedure, stmt.arguments(mut conn, procedure, params)!
+	return procedure
+}
+
+fn (stmt CallStatement) check_argument_count(procedure SqlProcedure) ! {
+	needed := procedure.parameters.len
+	if stmt.args.len != needed {
+		return sqlstate_42883('${procedure.name} has ${stmt.args.len} ${pluralize(stmt.args.len, 'argument')} but needs ${needed} ${pluralize(needed, 'parameter')}')
+	}
 }
 
 // arguments compiles and evaluates the arguments of the call, and assigns each
 // of them to the type of its parameter.
 fn (stmt CallStatement) arguments(mut conn Connection, procedure SqlProcedure, params map[string]Value) ![]Value {
 	parameters := procedure.parameters
-	if stmt.args.len != parameters.len {
-		return sqlstate_42883('${procedure.name} has ${stmt.args.len} ${pluralize(stmt.args.len, 'argument')} but needs ${parameters.len} ${pluralize(parameters.len, 'parameter')}')
-	}
+	stmt.check_argument_count(procedure)!
 
 	mut args := []Value{}
 	for i, arg in stmt.args {

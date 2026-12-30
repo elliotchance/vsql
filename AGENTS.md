@@ -124,7 +124,8 @@ grep -rniE 'the_name|TXXX' docs vsql libvsql tests README.md
 
 ### V
 
-- vsql uses V master (`v up`), the same as CI.
+- vsql uses V master (`v up`), the same as CI. `bin/vsql` also needs the `cli`
+  module, which is not in V (`v install cli`).
 - `pub` items and all fields of a `pub struct` (also private fields) are in
   `docs/v-api.rst`. Run `make snippets` after you change one.
 - Do not put a large sum type such as a `Stmt` in a string (`'${stmt}'`). It adds

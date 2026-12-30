@@ -16,9 +16,15 @@
 # commit builds is the only way to tell.
 #
 # V is in ~/vlang (or $V_DIR).
+#
+# The cli module, which bin/vsql uses, is not in V since vlang/v#38924. It is
+# in vlang/cli, so this script puts it in ~/.vmodules (or $VMODULES), the same
+# as "v install cli". It is always the same commit, so that a change to the
+# module cannot break the build.
 
 dir="${V_DIR:-$HOME/vlang}"
 tries=10
+cli=7c73dd070bea56094d8f68f9a60d43647d7afcfc
 retry=.github/workflows/retry.sh
 
 # clone clones a repository of vlang into a directory. A clone that fails can
@@ -38,6 +44,14 @@ first=${1:-$(git -C "$dir/vc" rev-parse HEAD)}
 
 exe=
 [ "$RUNNER_OS" = Windows ] && exe=.exe
+
+# install_cli installs the cli module if V does not have it.
+install_cli() {
+  [ -d "$dir/vlib/cli" ] && return
+  modules="${VMODULES:-$HOME/.vmodules}"
+  mkdir -p "$modules" && clone cli "$modules/cli" \
+    && git -C "$modules/cli" checkout -q "$cli"
+}
 
 build() {
   if [ "$RUNNER_OS" = Windows ]; then
@@ -65,6 +79,7 @@ for vc in $(git -C "$dir/vc" rev-list --max-count=$tries "$first"); do
   # downloading TCC).
   if build || { [ "$vc" = "$first" ] && build; }; then
     if "$dir/v$exe" version; then
+      install_cli || exit 1
       if [ "$vc" != "$first" ]; then
         echo "::warning::V from vc $first doesn't build here, so this job uses V $v (vc $vc)."
       fi

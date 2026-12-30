@@ -63,7 +63,7 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 // of a column of a table does the same, because it revokes the privileges that
 // the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>).
 fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) ![]View {
-	views, _ := conn.dependents(catalog, tables, columns, [])!
+	views, _ := conn.dependents(catalog, tables, columns, [], [])!
 
 	return views
 }

@@ -664,37 +664,39 @@ fn prepare_error(mut db Connection, sql_stmt string) string {
 fn test_command_function() {
 	mut db := open(':memory:')!
 	for sql, want in {
-		'ALTER SEQUENCE s RESTART':              'ALTER SEQUENCE 134'
-		'ALTER TABLE t ADD COLUMN y INT':        'ALTER TABLE 4'
-		'COMMIT':                                'COMMIT WORK 11'
-		'DELETE FROM t':                         'DELETE WHERE 19'
-		'DROP SCHEMA s RESTRICT':                'DROP SCHEMA 31'
-		'DROP SEQUENCE s':                       'DROP SEQUENCE 135'
-		'DROP TABLE t':                          'DROP TABLE 32'
-		'INSERT INTO t (x) VALUES (1)':          'INSERT 50'
-		'VALUES 1':                              'SELECT CURSOR 85'
-		'ROLLBACK':                              'ROLLBACK WORK 62'
-		'CREATE SCHEMA s':                       'CREATE SCHEMA 64'
-		'CREATE SEQUENCE s':                     'CREATE SEQUENCE 133'
-		'CREATE INDEX i ON t (x)':               'CREATE INDEX -3'
-		'COMMENT ON TABLE t IS NULL':            'COMMENT -10'
-		'DROP INDEX i':                          'DROP INDEX -4'
-		"SET CATALOG 'c'":                       'SET CATALOG 66'
-		'SET CONSTRAINTS ALL DEFERRED':          'SET CONSTRAINT 68'
-		"SET SCHEMA 's'":                        'SET SCHEMA 74'
-		'SET TIME ZONE LOCAL':                   'SET TIME ZONE 71'
-		'START TRANSACTION':                     'START TRANSACTION 111'
-		'CREATE TABLE t (x INT)':                'CREATE TABLE 77'
-		'UPDATE t SET x = 1':                    'UPDATE WHERE 82'
-		'EXPLAIN VALUES 1':                      'EXPLAIN -1'
-		'CLOSE c':                               'CLOSE CURSOR 9'
-		'DECLARE c CURSOR FOR VALUES 1':         'DECLARE CURSOR -2'
-		'DELETE FROM t WHERE CURRENT OF c':      'DELETE CURSOR 18'
-		'FETCH c':                               'FETCH 45'
-		'OPEN c':                                'OPEN 53'
-		'UPDATE t SET x = 1 WHERE CURRENT OF c': 'UPDATE CURSOR 81'
-		'DELETE FROM t u WHERE CURRENT OF c':    'DELETE CURSOR 18'
-		'UPDATE t u SET x=1 WHERE CURRENT OF c': 'UPDATE CURSOR 81'
+		'ALTER SEQUENCE s RESTART':                  'ALTER SEQUENCE 134'
+		'ALTER TABLE t ADD COLUMN y INT':            'ALTER TABLE 4'
+		'COMMIT':                                    'COMMIT WORK 11'
+		'DELETE FROM t':                             'DELETE WHERE 19'
+		'DROP SCHEMA s RESTRICT':                    'DROP SCHEMA 31'
+		'DROP SEQUENCE s':                           'DROP SEQUENCE 135'
+		'DROP TABLE t':                              'DROP TABLE 32'
+		'INSERT INTO t (x) VALUES (1)':              'INSERT 50'
+		'VALUES 1':                                  'SELECT CURSOR 85'
+		'ROLLBACK':                                  'ROLLBACK WORK 62'
+		'CREATE SCHEMA s':                           'CREATE SCHEMA 64'
+		'CREATE SEQUENCE s':                         'CREATE SEQUENCE 133'
+		'CREATE INDEX i ON t (x)':                   'CREATE INDEX -3'
+		'COMMENT ON TABLE t IS NULL':                'COMMENT -10'
+		'DROP INDEX i':                              'DROP INDEX -4'
+		"SET CATALOG 'c'":                           'SET CATALOG 66'
+		'SET CONSTRAINTS ALL DEFERRED':              'SET CONSTRAINT 68'
+		"SET SCHEMA 's'":                            'SET SCHEMA 74'
+		'SET TIME ZONE LOCAL':                       'SET TIME ZONE 71'
+		'START TRANSACTION':                         'START TRANSACTION 111'
+		'CREATE TABLE t (x INT)':                    'CREATE TABLE 77'
+		'UPDATE t SET x = 1':                        'UPDATE WHERE 82'
+		'CREATE CAST (INT AS CLOB) WITH FUNCTION f': 'CREATE CAST 52'
+		'DROP CAST (INT AS CLOB)':                   'DROP CAST 78'
+		'EXPLAIN VALUES 1':                          'EXPLAIN -1'
+		'CLOSE c':                                   'CLOSE CURSOR 9'
+		'DECLARE c CURSOR FOR VALUES 1':             'DECLARE CURSOR -2'
+		'DELETE FROM t WHERE CURRENT OF c':          'DELETE CURSOR 18'
+		'FETCH c':                                   'FETCH 45'
+		'OPEN c':                                    'OPEN 53'
+		'UPDATE t SET x = 1 WHERE CURRENT OF c':     'UPDATE CURSOR 81'
+		'DELETE FROM t u WHERE CURRENT OF c':        'DELETE CURSOR 18'
+		'UPDATE t u SET x=1 WHERE CURRENT OF c':     'UPDATE CURSOR 81'
 	} {
 		stmt := db.parse(sql)!
 		name, code := stmt.command_function()
@@ -1408,6 +1410,41 @@ fn test_schema_character_set_raises_file_format_version() ! {
 		assert false
 	}
 	db.close()
+}
+
+// The first CREATE CAST raises only the Write Version, because an older vsql can
+// read the file without the cast. The cast is there when the file is opened
+// again.
+fn test_cast_raises_write_version() ! {
+	path := os.join_path(os.temp_dir(), 'vsql-sql-test-cast-${os.getpid()}.vsql')
+	defer {
+		os.rm(path) or {}
+		os.rm(session_path(path)) or {}
+		os.rm(path + '.wal') or {}
+	}
+
+	mut db := open(path)!
+	db.query('CREATE TABLE t (x INT)')!
+	db.close()
+	mut file := os.open(path)!
+	mut header := read_header(mut file)!
+	file.close()
+	assert header.read_version == 1 && header.write_version == 1
+
+	db = open(path)!
+	db.query('CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH"')!
+	db.close()
+	file = os.open(path)!
+	header = read_header(mut file)!
+	file.close()
+	assert header.read_version == 1 && header.write_version == casts_file_format_version
+
+	db = open(path)!
+	defer {
+		db.close()
+	}
+	result := db.query("VALUES CAST('abcd' AS INTEGER)")!
+	assert result.rows.map(it.get_string('COL1')!) == ['4']
 }
 
 // The first view raises the Write Version, because an older version ignores

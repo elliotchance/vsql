@@ -38,6 +38,7 @@ the page of a related statement:
    comment.rst
    commit.rst
    connect.rst
+   create-cast.rst
    create-character-set.rst
    create-collation.rst
    create-domain.rst
@@ -51,6 +52,7 @@ the page of a related statement:
    declare-cursor.rst
    delete.rst
    disconnect.rst
+   drop-cast.rst
    drop-character-set.rst
    drop-collation.rst
    drop-domain.rst

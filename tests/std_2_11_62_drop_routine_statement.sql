@@ -137,3 +137,18 @@ DROP FUNCTION f RESTRICT;
 -- 1: msg: CREATE FUNCTION 1
 -- 2: error 42883: function does not exist: COUNT_NULLS(INTEGER)
 -- 2: msg: DROP FUNCTION 1
+
+-- # A view that calls a routine that another connection does not have does not
+-- # use anything on that connection. Thus, the connection can drop the function
+-- # that it calls.
+/* connection 1 */
+/* external_function CREATE FUNCTION count_nulls(x INTEGER) RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL */
+CREATE FUNCTION f(x INTEGER) RETURNS INTEGER CONTAINS SQL RETURN x;
+CREATE VIEW v AS SELECT count_nulls(x) + f(x) AS y FROM (VALUES 1) AS t(x);
+/* connection 2 */
+SELECT y FROM v;
+DROP FUNCTION f RESTRICT;
+-- 1: msg: CREATE FUNCTION 1
+-- 1: msg: CREATE VIEW 1
+-- 2: error 42883: function does not exist: COUNT_NULLS(INTEGER)
+-- 2: msg: DROP FUNCTION 1

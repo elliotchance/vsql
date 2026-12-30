@@ -153,6 +153,21 @@ The details of each kind of cast are on the pages for the types:
 :ref:`numbers:Casting`, :ref:`text:Casting`, :doc:`binary`,
 :ref:`booleans:Casting` and :ref:`dates-times:Casting`.
 
+User-Defined Casts
+------------------
+
+:doc:`create-cast` adds a conversion to the database, with a function that does
+it. An explicit ``CAST`` between the two types then uses it, not the built-in
+conversion. The two types can also be types that the table above does not
+permit. With ``AS ASSIGNMENT``, an ``INSERT`` or ``UPDATE`` can use it too:
+
+.. code-block:: sql
+
+  CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
+  VALUES CAST('abcd' AS INTEGER);
+  -- msg: CREATE CAST 1
+  -- COL1: 4
+
 Store Assignment
 ----------------
 

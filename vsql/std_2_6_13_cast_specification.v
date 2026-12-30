@@ -106,6 +106,14 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xv
 	compiled_expr := c.with_type(e.expr.compile(mut c)!, e.target)
 
+	// A user-defined cast replaces the value (S211), so it can cast between
+	// types that CAST cannot. It is used before the check of the types.
+	if !compiled_expr.null_parameter {
+		if user_cast := c.conn.user_defined_cast(compiled_expr.typ, e.target) {
+			return user_cast.compile(mut c, compiled_expr, e.target)!
+		}
+	}
+
 	// A Syntax Rule tells if a CAST between the types is possible. Thus vsql
 	// checks it here, not when it casts a value, also if all of the values are
 	// the null value. A dynamic parameter that is the null value has no

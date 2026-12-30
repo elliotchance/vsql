@@ -193,7 +193,7 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	functions := o.functions
 	if functions.len > 0 {
 		mut routines := functions.map(it.routine_id())
-		_, callers := conn.dependents(catalog, [], [], routines)!
+		_, callers := conn.dependents(catalog, [], [], routines, [])!
 		routines << callers.map(it.routine_id())
 		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names, schema_name)!
 	}
@@ -212,7 +212,7 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
+	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
 	for dependent in dependent_views {
 		catalog.storage.delete_view(dependent)!
 	}

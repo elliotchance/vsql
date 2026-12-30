@@ -220,7 +220,10 @@ fn (stmt InsertStatement) query_rows(mut conn Connection, params map[string]Valu
 			}
 		}
 
-		check_assignable(query_columns[i].typ, table_column.typ)!
+		check_assignable(query_columns[i].typ, table_column.typ) or {
+			// insert_value uses the cast.
+			conn.assignment_cast(query_columns[i].typ, table_column.typ) or { return err }
+		}
 	}
 
 	mut rows := [][]ContextuallyTypedRowValueConstructorElement{}
@@ -368,9 +371,7 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 	compiled := element.compile(mut c)!
 	check_no_aggregate(compiled.contains_agg, 'VALUES')!
 
-	raw_value := compiled.eval(mut conn, Row{}, params)!
-
-	check_store_assignment(raw_value, column.typ)!
+	raw_value := assignable_value(mut conn, compiled.eval(mut conn, Row{}, params)!, column.typ)!
 	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
 
 	if value.is_null && column.not_null {

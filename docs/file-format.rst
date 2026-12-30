@@ -184,7 +184,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 13 of the file format. All versions of vsql can
+vsql reads and writes version 15 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -303,6 +303,13 @@ decreases the two versions, also if the file does not use the feature now.
     - Domains. The first ``CREATE DOMAIN`` raises the *Read Version* and the
       *Write Version* to 14. An older version cannot read a table that uses a
       domain as the type of a column.
+
+  * - 15
+    - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
+      raises the *Write Version* to 15. An older version ignores the cast.
+      Thus, it would use the built-in ``CAST`` in a ``CHECK`` that uses the
+      cast. The *Read Version* does not change, because older versions ignore
+      the new objects.
 
 A `Free Page`_ does not need a newer version:
 
@@ -646,6 +653,9 @@ objects (see `Compatibility`_):
 
   * - ``X``
     - `Index Entry Object`_
+
+  * - ``Y``
+    - `Cast Object`_
 
 All objects have this layout. All parts other than the *Key* and the *Value*
 are metadata, which is 23 bytes in total:
@@ -1122,7 +1132,7 @@ Schema Objects
 
 vsql keeps the definition of each schema object as the SQL statement that
 creates it, the same as SQLite. The schema objects are schemas, collations,
-character sets, translations, sequences, tables, views, functions and
+character sets, translations, sequences, tables, views, functions, casts and
 indexes. When vsql opens the file, it parses the
 statements to make the schema in memory again.
 
@@ -1490,6 +1500,23 @@ vsql also ignores a property with a *Type* that it does not know. An object from
 an older version has no properties. An older version also leaves the properties
 when it drops the object. The key has the TID of the object, so vsql never uses
 those properties for a new object with the same name.
+
+Cast Object
+-----------
+
+A Cast Object (with the prefix ``Y``, and then the source and target data types)
+contains a user-defined cast (see :doc:`create-cast`), as a ``CREATE
+CAST`` statement:
+
+.. code-block:: sql
+
+  CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH"
+
+The data types do not have a length or precision, because a cast is for all of the
+values of its type. For example, ``CHARACTER VARYING(10)`` is ``CHARACTER
+VARYING``. ``BINARY VARYING`` has the maximum length, because it needs one. An
+interval keeps its qualifier. A cast function that is a routine of the ``VSQL``
+schema has the name of the schema.
 
 Index Object
 ------------

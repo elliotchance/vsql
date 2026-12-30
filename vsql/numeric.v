@@ -14,6 +14,12 @@ import math.big
 const numeric_is_zero = u8(1 << 1)
 const numeric_is_negative = u8(1 << 2)
 
+// f64_integer_bits is the size of the integers that an f64 always has exactly.
+const f64_integer_bits = 53
+
+// low_31_bits is the mask for the part of an integer that always fits an int.
+const low_31_bits = big.integer_from_int(0x7fffffff)
+
 struct Numeric {
 	// typ has the precision and scale, which change the calculations.
 	typ Type
@@ -209,6 +215,13 @@ fn (n &Numeric) neg() Numeric {
 }
 
 fn (n Numeric) f64() f64 {
+	// Most numbers do not need the text of the integers, which is slow to make
+	// and to parse. An f64 has each integer of f64_integer_bits, so the result
+	// is the same.
+	if n.numerator.bit_len() <= f64_integer_bits && n.denominator.bit_len() <= f64_integer_bits {
+		return small_integer_f64(n.numerator) / small_integer_f64(n.denominator)
+	}
+
 	x := n.numerator.str().f64() / n.denominator.str().f64()
 
 	// For a large scale, the numerator and the denominator can both be
@@ -218,6 +231,23 @@ fn (n Numeric) f64() f64 {
 	}
 
 	return x
+}
+
+// small_integer_f64 is the f64 that is equal to x, which must not have more
+// than f64_integer_bits.
+fn small_integer_f64(x big.Integer) f64 {
+	if x.bit_len() <= 31 {
+		return f64(x.int())
+	}
+
+	// Each part has at most 31 bits. For a larger integer, the result of
+	// Integer.int depends on the version of V.
+	magnitude := x.abs()
+	high := f64(magnitude.right_shift(31).int())
+	low := f64(magnitude.bitwise_and(low_31_bits).int())
+	y := high * f64(u64(1) << 31) + low
+
+	return if x.signum < 0 { -y } else { y }
 }
 
 fn (n Numeric) add(n2 Numeric) Numeric {

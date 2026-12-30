@@ -643,6 +643,24 @@ fn start_extended_query_test() !(&Server, &PGTestClient) {
 	return server, client
 }
 
+// A CALL sends a row with the OUT and INOUT parameters, the same as in
+// PostgreSQL.
+fn test_server_call_output_parameters() ! {
+	mut server, mut client := start_extended_query_test()!
+	defer {
+		client.close()
+		server.stop() or {}
+	}
+
+	client.query('CREATE PROCEDURE p(INOUT a INT, OUT b VARCHAR(10)) READS SQL DATA SELECT x + a, y INTO a, b FROM t WHERE x = 1')!
+	client.parse('', 'CALL p($1, $2)', [])!
+	client.bind('', '', [], pg_test_text('5', 'NULL'), [])!
+	client.describe(`P`, '')!
+	client.execute('', 0)!
+	assert client.sync()! == ['ParseComplete', 'BindComplete', 'RowDescription A 23 0, B 1043 0',
+		'DataRow 6, a', 'CommandComplete CALL', 'ReadyForQuery']
+}
+
 // A query of the extended query protocol is a Parse, Bind, Describe (which is
 // optional) and Execute, then a Sync.
 fn test_server_extended_query() ! {

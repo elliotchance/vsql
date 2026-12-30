@@ -424,42 +424,51 @@ fn (mut p Parser) at_qualified_asterisk() bool {
 // not in the standard (V201-01), and cannot have an asterisk alone. An
 // asterisk alone with other items is also not in the standard (V204-01).
 fn (mut p Parser) query_specification() !QuerySpecification {
+	query, _ := p.query_specification_into(false)!
+
+	return query
+}
+
+// query_specification_into is query_specification. If has_into is true, there
+// must be an INTO after the select list, and it also returns the targets (see
+// select_statement_single_row).
+fn (mut p Parser) query_specification_into(has_into bool) !(QuerySpecification, []Identifier) {
 	p.expect(token_select)!
 	distinct := p.set_quantifier() or { false }
 
 	exprs := p.select_sublist_list()!
-	if exprs.len == 1 {
-		item := exprs[0]
-		if item is QualifiedAsteriskExpr && item.is_bare() {
-			return QuerySpecification{
-				exprs:            SelectList(AsteriskExpr(true))
-				table_expression: new_ref(p.table_expression()!)
-				distinct:         distinct
-			}
-		}
+	mut targets := []Identifier{}
+	if has_into {
+		p.expect(token_into)!
+		targets = p.select_target_list()!
 	}
 
+	mut select_list := SelectList(exprs)
 	for item in exprs {
 		if item is QualifiedAsteriskExpr && item.is_bare() {
-			p.flag(vsql_asterisk_with_other_items)
+			if exprs.len == 1 {
+				select_list = SelectList(AsteriskExpr(true))
+			} else {
+				p.flag(vsql_asterisk_with_other_items)
+			}
 			return QuerySpecification{
-				exprs:            SelectList(exprs)
+				exprs:            select_list
 				table_expression: new_ref(p.table_expression()!)
 				distinct:         distinct
-			}
+			}, targets
 		}
 	}
 
 	if p.peek() != token_from {
 		p.flag(vsql_select_without_from)
-		return new_query_specification_without_from(exprs, distinct)
+		return new_query_specification_without_from(exprs, distinct), targets
 	}
 
 	return QuerySpecification{
-		exprs:            SelectList(exprs)
+		exprs:            select_list
 		table_expression: new_ref(p.table_expression()!)
 		distinct:         distinct
-	}
+	}, targets
 }
 
 // select_sublist is a <select sublist>: a <derived column>, or a <qualified

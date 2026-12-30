@@ -250,10 +250,11 @@ fn (mut c PGTestClient) query(stmt string) !SQLTestOutput {
 			}
 			// CommandComplete: the tag of a statement that has no columns is
 			// its msg (see pg_test_tag). The client does not use the tag of a
-			// query (such as "SELECT 3"), because the rows show the result.
+			// query (such as "SELECT 3"), because the rows show the result. A
+			// CALL can have a tag and a row.
 			`C` {
 				tag := msg[..msg.len - 1].bytestr()
-				if columns.len == 0 {
+				if columns.len == 0 || tag == 'CALL' {
 					output.msg = pg_test_tag(tag)
 				}
 			}

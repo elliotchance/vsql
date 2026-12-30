@@ -1782,7 +1782,8 @@ PreparedStmt
    .. vfunc:: pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column
 
       columns returns the columns of the result of a query (it does not execute
-      it), or none for a statement that does not return rows. Like query, params
+      it), or none for a statement that does not return rows. For a CALL, they are
+      the OUT and INOUT parameters of the procedure. Like query, params
       must have a value for each parameter, which gives it a data type.
 
    .. vfunc:: pub fn (mut p PreparedStmt) resolve_names() !
@@ -1909,7 +1910,8 @@ Result
 
       msg is the status of a statement that does not return rows, such as
       "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
-      with a msg has no columns or rows.
+      with a msg has no columns or rows. The exception is a CALL of a procedure
+      with OUT or INOUT parameters. It has one row with their values.
 
    .. vfunc:: pub fn (mut r Result) next() ?Row
 

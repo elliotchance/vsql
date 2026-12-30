@@ -489,13 +489,13 @@ ISO/IEC 9075-2:2023.
    * - ✅ **S011**
      - **Distinct data types**
 
-   * - ❌ **T321**
+   * - ✅ **T321**
      - **Basic SQL-invoked routines**
 
    * - ✅ T321-01
      - User-defined functions with no overloading
 
-   * - ❌ T321-02
+   * - ✅ T321-02
      - User-defined stored procedures with no overloading
 
    * - ✅ T321-03

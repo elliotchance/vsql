@@ -208,14 +208,17 @@ fn run_direct(mut agent vsql.Agent, stmt string, autocommit bool, options Result
 		TimePart{'disk wait', result.elapsed_io.milliseconds()},
 		TimePart{'sleep', result.elapsed_sleep.milliseconds()},
 	])
+	// A CALL can have a msg and a row with its OUT and INOUT parameters.
+	mut total_rows := 0
+	if result.columns.len > 0 {
+		total_rows = print_result(result, options) or {
+			print_error('Error', err)
+			return false
+		}
+	}
 	if result.msg != '' {
 		println('${result.msg} (${time_text})\n')
 		return true
-	}
-
-	total_rows := print_result(result, options) or {
-		print_error('Error', err)
-		return false
 	}
 
 	println('${total_rows} ${vsql.pluralize(total_rows, 'row')} (${time_text})\n')

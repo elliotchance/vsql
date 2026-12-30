@@ -593,6 +593,13 @@ fn test_prepared_stmt_dynamic_parameters() {
 	mut explain := db.prepare('EXPLAIN VALUES 1')!
 	assert explain.columns({})!.map(it.name.sub_entity_name) == ['STEP', 'DESCRIPTION']
 
+	// The columns of a CALL are its OUT and INOUT parameters.
+	db.query('CREATE TABLE t (x INT)')!
+	db.query('CREATE PROCEDURE p(a INT, OUT b INT, INOUT c INT) READS SQL DATA SELECT x, x INTO b, c FROM t WHERE x = a')!
+	mut call := db.prepare('CALL p(1, ?, ?)')!
+	assert call.columns({})!.map(it.name.sub_entity_name) == ['B', 'C']
+	db.query('DROP TABLE t CASCADE')!
+
 	// SHOW CREATE returns one DEFINITION column.
 	mut show_create := db.prepare('SHOW CREATE TABLE t')!
 	assert show_create.columns({})!.map(it.name.sub_entity_name) == ['DEFINITION']

@@ -739,14 +739,14 @@
 9.18/SR/9.h.i.2.B        n/a          - - SQL-invoked routines (T321)
 9.18/SR/9.h.i.2.C        n/a          - - SQL-invoked routines (T321)
 9.18/SR/9.h.ii           n/a          - - SQL-invoked routines (T321)
-9.18/SR/9.h.iii          n/a          - - SQL-invoked routines (T321)
-9.18/SR/9.h.iii.1        n/a          - - SQL-invoked routines (T321)
-9.18/SR/9.h.iii.2        n/a          - - SQL-invoked routines (T321)
+9.18/SR/9.h.iii          implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
+9.18/SR/9.h.iii.1        implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
+9.18/SR/9.h.iii.2        implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql there is no parameter default (T523)
 9.18/SR/9.h.iii.3        n/a          - - SQL-invoked routines (T321)
 9.18/SR/9.h.iii.4        n/a          - - SQL-invoked routines (T321)
-9.18/SR/9.h.iii.5        n/a          - - SQL-invoked routines (T321)
-9.18/SR/9.h.iv           n/a          - - SQL-invoked routines (T321)
-9.18/SR/9.h.v            implemented  vsql/std_2_16_1_call_statement.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
+9.18/SR/9.h.iii.5        implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
+9.18/SR/9.h.iv           implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
+9.18/SR/9.h.v            implemented  vsql/std_2_16_1_call_statement.v tests/std_2_11_60_sql_invoked_routine_procedures.sql,tests/std_2_16_1_call_output_parameters.sql
 9.18/SR/10               n/a          - - SQL-invoked routines (T321)
 9.18/SR/10.a             n/a          - - SQL-invoked routines (T321)
 9.18/SR/10.a.i           n/a          - - SQL-invoked routines (T321)
@@ -890,7 +890,7 @@
 9.18/GR/3                container    - -
 9.18/GR/3.a              n/a          - - SQL-invoked routines (T321)
 9.18/GR/3.b              container    - -
-9.18/GR/3.b.i            n/a          - - SQL-invoked routines (T321)
+9.18/GR/3.b.i            implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
 9.18/GR/3.b.ii           n/a          - - SQL-invoked routines (T321)
 9.18/GR/3.b.ii.1         n/a          - - SQL-invoked routines (T321)
 9.18/GR/3.b.ii.2         n/a          - - SQL-invoked routines (T321)
@@ -916,9 +916,9 @@
 9.18/GR/4.a              n/a          - - SQL-invoked routines (T321)
 9.18/GR/4.b              implemented  vsql/std_2_10_4_routine_invocation.v vsql/function_test.v only for the built-in functions and register_function, there are no SQL-invoked routines (T321)
 9.18/GR/4.c              container    - -
-9.18/GR/4.c.i            implemented  vsql/std_2_10_4_routine_invocation.v,vsql/std_2_16_1_call_statement.v tests/std_2_10_4_routine_invocation.sql,tests/std_2_11_60_sql_invoked_routine_procedures.sql
+9.18/GR/4.c.i            implemented  vsql/std_2_10_4_routine_invocation.v,vsql/std_2_16_1_call_statement.v tests/std_2_10_4_routine_invocation.sql,tests/std_2_11_60_sql_invoked_routine_procedures.sql,tests/std_2_16_1_call_output_parameters.sql
 9.18/GR/4.c.ii           n/a          - - SQL-invoked routines (T321)
-9.18/GR/4.c.ii.1         n/a          - - SQL-invoked routines (T321)
+9.18/GR/4.c.ii.1         implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
 9.18/GR/4.c.ii.2         n/a          - - SQL-invoked routines (T321)
 9.18/GR/5                n/a          - - SQL-invoked routines (T321)
 9.18/GR/5.a              n/a          - - SQL-invoked routines (T321)
@@ -1010,7 +1010,7 @@
 9.18/GR/8.b.ix           n/a          - - SQL-invoked routines (T321)
 9.18/GR/8.b.ix.1         n/a          - - SQL-invoked routines (T321)
 9.18/GR/8.b.ix.2         n/a          - - SQL-invoked routines (T321)
-9.18/GR/8.b.x            n/a          - - SQL-invoked routines (T321)
+9.18/GR/8.b.x            implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_16_1_call_output_parameters.sql
 9.18/GR/9                n/a          - - SQL-invoked routines (T321)
 9.18/GR/9.a              n/a          - - SQL-invoked routines (T321)
 9.18/GR/9.b              n/a          - - SQL-invoked routines (T321)
@@ -1146,7 +1146,7 @@
 9.18/GR/10.a.i.2         n/a          - - SQL-invoked routines (T321)
 9.18/GR/10.a.ii          n/a          - - SQL-invoked routines (T321)
 9.18/GR/10.a.iii         n/a          - - SQL-invoked routines (T321)
-9.18/GR/10.b             n/a          - - SQL-invoked routines (T321)
+9.18/GR/10.b             implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
 9.18/GR/10.b.i           n/a          - - SQL-invoked routines (T321)
 9.18/GR/10.b.ii          n/a          - - SQL-invoked routines (T321)
 9.18/GR/10.b.ii.1        n/a          - - SQL-invoked routines (T321)
@@ -1167,7 +1167,7 @@
 9.18/GR/10.b.ii.1.B.V.3  n/a          - - SQL-invoked routines (T321)
 9.18/GR/10.b.ii.2        n/a          - - SQL-invoked routines (T321)
 9.18/GR/10.b.ii.2.A      n/a          - - SQL-invoked routines (T321)
-9.18/GR/10.b.ii.2.B      n/a          - - SQL-invoked routines (T321)
+9.18/GR/10.b.ii.2.B      implemented  vsql/std_2_16_1_call_statement.v tests/std_2_16_1_call_output_parameters.sql
 9.18/GR/11               n/a          - - SQL-invoked routines (T321)
 9.18/GR/11.a             n/a          - - SQL-invoked routines (T321)
 9.18/GR/11.b             n/a          - - SQL-invoked routines (T321)

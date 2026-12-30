@@ -220,7 +220,7 @@
 6.4/SR/12                n/a          - - transform functions (S241)
 6.4/GR/1                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_6_30_arithmetic.sql
 6.4/GR/2                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v libvsql/module/test.mod
-6.4/GR/3                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v libvsql/module/test.mod a host parameter or a host variable; output SQL parameters (T321), transition variables (T211) and arrays (S097) aren't supported
+6.4/GR/3                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v,vsql/std_2_11_60_sql_procedures.v libvsql/module/test.mod,tests/std_2_14_7_select_into.sql a host parameter, a host variable, or an output SQL parameter
 6.4/GR/4                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v libvsql/module/test.mod
 6.4/GR/5                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_2_6_30_arithmetic.sql
 6.4/GR/6                 missing      - - USER (#732)

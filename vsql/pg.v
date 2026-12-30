@@ -89,8 +89,9 @@ fn (mut c PGConn) write_backend_key_data() ! {
 
 fn (mut c PGConn) write_result(result Result) ! {
 	// A statement (such as CREATE TABLE) only sends its command tag. A query
-	// always describes its columns, even when there are no rows.
-	if result.msg == '' {
+	// always describes its columns, even when there are no rows. A CALL can have
+	// a row with its OUT and INOUT parameters, the same as in PostgreSQL.
+	if result.columns.len > 0 {
 		c.write_row_description(result.columns, [])!
 		// The loop is over the rows, not over the Result itself. A loop over an
 		// immutable Result makes invalid C with V master (vlang/v#33240).

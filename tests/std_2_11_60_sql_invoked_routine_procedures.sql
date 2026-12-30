@@ -160,13 +160,15 @@ CALL needs_two(?, ?);
 -- #params CALL needs_two(1.0e0, 2.0e0)
 -- msg: CALL
 
--- # Only IN parameters are supported.
+-- # The mode of a parameter is IN, OUT or INOUT. Without a mode, it is IN.
 CREATE TABLE dst (x INTEGER);
 CREATE PROCEDURE out_param(OUT x INTEGER) MODIFIES SQL DATA INSERT INTO dst (x) VALUES (x);
+CREATE PROCEDURE inout_param(INOUT x INTEGER) MODIFIES SQL DATA INSERT INTO dst (x) VALUES (x);
 CREATE PROCEDURE in_param(IN x INTEGER) MODIFIES SQL DATA INSERT INTO dst (x) VALUES (x);
 CREATE PROCEDURE unnamed(INTEGER) MODIFIES SQL DATA INSERT INTO dst (x) VALUES (1);
 -- msg: CREATE TABLE 1
--- error 0A000: OUT and INOUT parameters are not supported
+-- msg: CREATE PROCEDURE 1
+-- msg: CREATE PROCEDURE 1
 -- msg: CREATE PROCEDURE 1
 -- error 42601: syntax error: parameter 1 of a procedure needs a name
 
@@ -178,7 +180,7 @@ CREATE PROCEDURE body_param(x INTEGER) MODIFIES SQL DATA INSERT INTO dst (x) VAL
 -- error 42601: syntax error: a procedure can't contain a parameter
 
 -- # The body is an INSERT, which changes SQL-data, so the SQL-data access
--- # indication must be MODIFIES SQL DATA, and a query body is a syntax error.
+-- # indication must be MODIFIES SQL DATA. A query without INTO cannot be a body.
 CREATE TABLE dst (x INTEGER);
 CREATE PROCEDURE contains_sql(x INTEGER) CONTAINS SQL INSERT INTO dst (x) VALUES (x);
 CREATE PROCEDURE reads_sql(x INTEGER) READS SQL DATA INSERT INTO dst (x) VALUES (x);
@@ -190,7 +192,7 @@ CREATE PROCEDURE query_body(x INTEGER) MODIFIES SQL DATA SELECT x;
 -- error 42601: syntax error: a procedure with an INSERT must be MODIFIES SQL DATA, not READS SQL DATA
 -- error 42601: syntax error: a procedure with an INSERT must be MODIFIES SQL DATA, not NO SQL
 -- error 42601: syntax error: CREATE PROCEDURE must have an <SQL-data access indication>, such as MODIFIES SQL DATA
--- error 42601: syntax error: unexpected SELECT at line 1, column 58 near "MODIFIES SQL DATA SELECT x"
+-- error 42601: syntax error: unexpected end of statement at line 1, column 66 near "SQL DATA SELECT x"
 
 -- # CREATE PROCEDURE checks the target table, its columns and the types of the
 -- # values, without inserting anything.

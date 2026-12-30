@@ -452,7 +452,8 @@ pub fn (p PreparedStmt) rollback_savepoint() string {
 }
 
 // columns returns the columns of the result of a query (it does not execute
-// it), or none for a statement that does not return rows. Like query, params
+// it), or none for a statement that does not return rows. For a CALL, they are
+// the OUT and INOUT parameters of the procedure. Like query, params
 // must have a value for each parameter, which gives it a data type.
 pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	stmt := p.stmt
@@ -461,6 +462,14 @@ pub fn (mut p PreparedStmt) columns(params map[string]Value) ![]Column {
 	}
 	if stmt is ShowStorageStatement {
 		return show_storage_columns()
+	}
+	if stmt is CallStatement {
+		p.c.open_read_connection()!
+		defer {
+			p.c.release_read_connection()
+		}
+
+		return stmt.output_columns(mut p.c)!
 	}
 	if stmt !is QueryExpression {
 		return []Column{}

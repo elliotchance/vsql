@@ -22,7 +22,12 @@ fn (e CharacterValueExpression) pstr_unfolded(params map[string]Value) string {
 }
 
 fn (e CharacterValueExpression) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e CharacterValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {
@@ -48,7 +53,12 @@ fn (e CharacterPrimary) pstr_unfolded(params map[string]Value) string {
 }
 
 fn (e CharacterPrimary) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e CharacterPrimary) compile_unfolded(mut c Compiler) !BoundExpr {

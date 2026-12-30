@@ -37,7 +37,12 @@ fn (e CommonValueExpression) pstr_unfolded(params map[string]Value) string {
 }
 
 fn (e CommonValueExpression) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e CommonValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {

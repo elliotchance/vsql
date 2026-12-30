@@ -11,7 +11,7 @@ struct Compiler {
 mut:
 	// folds are the values of the constant expressions that it calculated
 	// (see fold), so that EXPLAIN can show a value instead of its expression
-	// (see keep_fold).
+	// (see keep_fold). When it is not empty, it also has the params.
 	folds map[string]Value
 	conn  &Connection @[required]
 	// clause is the part of the statement that it compiles now (see Clause).
@@ -909,35 +909,44 @@ fn (e BoundExpr) folded_value() ?Value {
 // (such as ":x" or "?1") is one token, so it never has a space.
 const fold_param = 'FOLD '
 
-// keep_fold adds the value of compiled to folds, when compiled is a constant
-// expression that vsql calculated (see fold). e is the syntax of the
-// expression. The key is the text of e, with the values of the constant
-// expressions in it. For example, "(1 + 2) * 10" adds "1 + 2" (3), then
-// "(3)" (3), then "3 * 10" (30). Thus, fold_text finds them in the same
-// order, from the inside out, and shows "30".
+// start_fold is the value of compiled, when it is a constant expression that
+// vsql calculated (see fold). Then it also makes sure that folds has the params,
+// for the text of the expression (see keep_fold).
+fn (mut c Compiler) start_fold(compiled &BoundExpr) ?Value {
+	value := compiled.folded_value()?
+	if c.folds.len == 0 {
+		c.folds = c.params.clone()
+	}
+	return value
+}
+
+// keep_fold adds the value of a constant expression that vsql calculated (see
+// fold) to folds. text is the text of the expression, with the values of the
+// constant expressions in it (its pstr with folds). For example, "(1 + 2) * 10"
+// adds "1 + 2" (3), then "(3)" (3), then "3 * 10" (30). Thus, fold_text finds
+// them in the same order, from the inside out, and shows "30".
 //
 // An expression that vsql calculates later (it reads a ParamBox), or that
 // fails, has no value yet, so EXPLAIN shows its expression.
-fn (mut c Compiler) keep_fold[T](e T, compiled BoundExpr) BoundExpr {
-	if value := compiled.folded_value() {
-		c.folds[fold_param + e.pstr(c.fold_params())] = value
-	}
-	return compiled
+fn (mut c Compiler) keep_fold(text string, value Value) {
+	c.folds[fold_param + text] = value
 }
 
-// fold_params are the params with the values of folds, for pstr (see
+// text_params are the params with the values of folds, for pstr (see
 // fold_text).
-fn (c &Compiler) fold_params() map[string]Value {
-	return with_folds(c.params, c.folds)
+fn (c &Compiler) text_params() map[string]Value {
+	return if c.folds.len == 0 { c.params } else { c.folds }
 }
 
-// with_folds is params with the values of folds (see keep_fold).
+// with_folds is params with the values of folds (see keep_fold). folds also
+// has the parameters of the run that compiled the plan. The current ones
+// replace them.
 fn with_folds(params map[string]Value, folds map[string]Value) map[string]Value {
 	if folds.len == 0 {
 		return params
 	}
-	mut all := params.clone()
-	for key, value in folds {
+	mut all := folds.clone()
+	for key, value in params {
 		all[key] = value
 	}
 	return all

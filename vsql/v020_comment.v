@@ -166,6 +166,9 @@ fn (stmt CommentStatement) execute(mut conn Connection, _ map[string]Value, elap
 		'SEQUENCE' {
 			conn.temporary_object(`Q`, stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
 		}
+		'TRANSLATION' {
+			conn.temporary_object(`U`, stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
+		}
 		'VIEW' {
 			conn.temporary_relation(stmt.name) or { conn.resolve_schema_identifier(stmt.name)! }
 		}

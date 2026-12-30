@@ -167,10 +167,8 @@ fn (p PreparedStmt) creates_saved_object() bool {
 		AlterTableStatement {
 			p.c.temporary_table(stmt.table_name) == none
 		}
-		TransliterationDefinition {
-			true
-		}
-		CharacterSetDefinition, DomainDefinition, SchemaFunction, TableDefinition, ViewDefinition {
+		CharacterSetDefinition, DomainDefinition, SchemaFunction, TableDefinition,
+		TransliterationDefinition, ViewDefinition {
 			p.new_temporary_object() == none
 		}
 		else {
@@ -190,6 +188,7 @@ fn (p PreparedStmt) new_temporary_object() ?Identifier {
 		DomainDefinition { stmt.is_temporary, stmt.name }
 		CollationDefinition { stmt.is_temporary, stmt.name }
 		CharacterSetDefinition { stmt.is_temporary, stmt.name }
+		TransliterationDefinition { stmt.is_temporary, stmt.name }
 		SchemaDefinition { stmt.is_temporary, stmt.schema_name }
 		else { false, Identifier{} }
 	}

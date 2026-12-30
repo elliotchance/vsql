@@ -19,7 +19,9 @@ fn (stmt DropTransliterationStatement) execute(mut conn Connection, _ map[string
 	}
 
 	// ISO/IEC 9075-2:2023, 11.46, <drop transliteration statement>, Syntax Rules, 1 and 3
-	name := conn.resolve_schema_identifier(stmt.name)!
+	name := conn.temporary_object(`U`, stmt.name) or {
+		conn.resolve_schema_identifier(stmt.name)!
+	}
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 	translation := catalog.storage.translation(name)!
@@ -29,8 +31,8 @@ fn (stmt DropTransliterationStatement) execute(mut conn Connection, _ map[string
 }
 
 // drop_translation drops a translation that nothing uses. A CHECK constraint
-// (or a DEFAULT) of a table, and the query of a view, have the name of the
-// translation in their SQL. Another translation has the routine of the
+// (or a DEFAULT) of a table or domain, and the query of a view, have the name of
+// the translation in their SQL. Another translation has the routine of the
 // translation, not its name. There are no triggers, collations or SQL routines
 // in the file. There are no privileges (#732), so there is no USAGE to revoke.
 //
@@ -38,13 +40,18 @@ fn (stmt DropTransliterationStatement) execute(mut conn Connection, _ map[string
 // ISO/IEC 9075-2:2023, 11.46, <drop transliteration statement>, General Rules, 1 and 2
 fn drop_translation(mut catalog CatalogConnection, translation Translation) ! {
 	name := Identifier{
-		catalog_name: catalog.catalog_name
+		catalog_name: permanent_catalog_name(catalog.catalog_name)
 		schema_name:  translation.name.schema_name
 		entity_name:  translation.name.entity_name
 	}
 	for _, table in catalog.storage.tables {
 		if references_translation(table.bytes().bytestr(), name) {
 			return sqlstate_2bp01('translation ${name}: table ${table.name}')
+		}
+	}
+	for _, domain in catalog.storage.domains {
+		if references_translation(domain.bytes().bytestr(), name) {
+			return sqlstate_2bp01('translation ${name}: domain ${domain.name}')
 		}
 	}
 	for _, view in catalog.storage.all_views()! {

@@ -207,6 +207,9 @@ struct TransliterationDefinition {
 	target   string
 	existing ?Identifier
 	routine  ?SpecificRoutineDesignator
+	// is_temporary is a CREATE TEMPORARY TRANSLATION (V128-01), see
+	// v103_temporary_objects.v.
+	is_temporary bool
 }
 
 fn (stmt TransliterationDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -225,13 +228,14 @@ fn (stmt TransliterationDefinition) execute(mut conn Connection, _ map[string]Va
 // create creates the translation. The caller must have the write connection
 // open.
 fn (stmt TransliterationDefinition) create(mut conn Connection) ! {
-	name := conn.new_object_name(stmt.name, false)!
+	name := conn.new_object_name(stmt.name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)
 
 	// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 2
-	if _ := catalog.storage.translation(name) {
-		return sqlstate_42710('translation', name.str())
+	if conn.has_object(`U`, name)! {
+		return duplicate_object(`U`, name.str())
 	}
+	conn.check_name_of_other_connections([`U`], name)!
 
 	// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 3 and 4
 	source := translation_character_set(stmt.source)
@@ -263,6 +267,9 @@ fn (stmt TransliterationDefinition) create(mut conn Connection) ! {
 		// the existing transliteration can have any character sets.
 		//
 		// ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Syntax Rules, 5.a, 5.b and 5.c
+		if !stmt.is_temporary && conn.temporary_object(`U`, existing_name) != none {
+			return sqlstate_42704('translation', existing_name.str())
+		}
 		existing := conn.translation(existing_name)!
 		translation = Translation{
 			...translation
@@ -298,7 +305,7 @@ fn is_transliteration_function(f Func, source string, target string) bool {
 
 // translation returns the transliteration that a name identifies, or an error
 // if there is none (42704). One in the INFORMATION_SCHEMA is a built-in
-// transliteration (see builtin_transliterations).
+// transliteration (see builtin_transliterations). The others can be temporary.
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, General Rules, 21
 fn (mut conn Connection) translation(identifier Identifier) !Translation {
@@ -317,8 +324,10 @@ fn (mut conn Connection) translation(identifier Identifier) !Translation {
 
 		return sqlstate_42704('translation', name.str())
 	}
-	resolved := conn.resolve_schema_identifier(name) or {
-		return sqlstate_42704('translation', name.str())
+	resolved := conn.temporary_object(`U`, name) or {
+		conn.resolve_schema_identifier(name) or {
+			return sqlstate_42704('translation', name.str())
+		}
 	}
 
 	return conn.catalog_for(resolved).storage.translation(resolved)!
@@ -374,6 +383,10 @@ fn (stmt TransliterationDefinition) explain(mut _ Connection, _ map[string]Value
 // ISO/IEC 9075-2:2023, 11.45, <transliteration definition>, Conformance Rules, 1
 fn (mut p Parser) transliteration_definition() !TransliterationDefinition {
 	p.expect(token_create)!
+	is_temporary := p.accept(token_temporary)
+	if is_temporary {
+		p.flag(vsql_create_temporary_translation)
+	}
 	p.expect(token_translation)!
 	name := p.transliteration_name(true)!
 	p.expect(token_for)!
@@ -384,18 +397,20 @@ fn (mut p Parser) transliteration_definition() !TransliterationDefinition {
 
 	if p.peek() in [token_specific, token_function, token_routine] {
 		return TransliterationDefinition{
-			name:    name
-			source:  source
-			target:  target
-			routine: p.specific_routine_designator()!
+			name:         name
+			source:       source
+			target:       target
+			routine:      p.specific_routine_designator()!
+			is_temporary: is_temporary
 		}
 	}
 
 	return TransliterationDefinition{
-		name:     name
-		source:   source
-		target:   target
-		existing: p.transliteration_name(false)!
+		name:         name
+		source:       source
+		target:       target
+		existing:     p.transliteration_name(false)!
+		is_temporary: is_temporary
 	}
 }
 

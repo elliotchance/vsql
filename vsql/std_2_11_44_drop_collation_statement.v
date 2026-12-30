@@ -34,18 +34,27 @@ fn (stmt DropCollationStatement) execute(mut conn Connection, _ map[string]Value
 	return new_result_msg('DROP COLLATION 1', elapsed_parse, t.elapsed())
 }
 
-// drop_collation drops a collation. A view or a CHECK constraint that uses it
-// is an error with RESTRICT. CASCADE drops them. Each column of the collation
-// gets the default collation, so vsql writes its rows and indexes again (see
-// replace_table_definition).
+// drop_collation drops a collation. A view, an SQL function or a CHECK
+// constraint that uses it is an error with RESTRICT. CASCADE drops them. Each
+// column of the collation gets the default collation, so vsql writes its rows
+// and indexes again (see replace_table_definition).
 //
-// ISO/IEC 9075-2:2023, 11.44, <drop collation statement>, Syntax Rules, 4.c and 4.d
+// A table or a domain that calls one of the functions is an error, also with
+// CASCADE (see check_no_table_calls).
+//
+// ISO/IEC 9075-2:2023, 11.44, <drop collation statement>, Syntax Rules, 4.c, 4.d and 4.e
 // ISO/IEC 9075-2:2023, 11.44, <drop collation statement>, General Rules, 2 to 4
 fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation CollationObject, behavior string) ! {
 	mut views := []View{}
 	for view in catalog.sorted_views()! {
 		if sql_uses_collation(view.query, collation.name)! {
 			views << view
+		}
+	}
+	mut functions := []SqlFunction{}
+	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
+		if sql_uses_collation(function.bytes().bytestr(), collation.name)! {
+			functions << function
 		}
 	}
 	mut tables := []Table{}
@@ -80,16 +89,23 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 		}
 	}
 
-	if behavior == 'RESTRICT' && (views.len > 0 || uses_check) {
+	if behavior == 'RESTRICT' && (views.len > 0 || functions.len > 0 || uses_check) {
 		return sqlstate_2bp01(collation.name.str())
 	}
 
 	used := views.map(it.name.storage_id())
-	for view in conn.dependent_views(catalog, used, [])! {
-		catalog.storage.delete_view(view)!
+	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()))!
+	views << dependent_views
+	functions << dependent_functions
+	if functions.len > 0 {
+		conn.check_no_table_calls(catalog, functions[0].name, functions.map(it.routine_id()), [],
+			'')!
 	}
 	for view in views {
 		catalog.storage.delete_view(view)!
+	}
+	for function in functions {
+		catalog.storage.delete_sql_function(function)!
 	}
 	for i, table in tables {
 		replace_table_definition(mut conn, mut catalog, old_tables[i], table)!

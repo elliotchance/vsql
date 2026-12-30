@@ -100,6 +100,8 @@ CREATE TEMPORARY TRANSLATION other FOR utf8 TO utf8 FROM uppercase;
 ROLLBACK;
 VALUES TRANSLATE('a' USING public.other);
 DROP TRANSLATION up;
+DROP FUNCTION f RESTRICT;
+DROP TRANSLATION up;
 -- msg: CREATE TRANSLATION 1
 -- msg: CREATE TRANSLATION 1
 -- msg: CREATE TABLE 1
@@ -124,6 +126,8 @@ DROP TRANSLATION up;
 -- msg: CREATE TRANSLATION 1
 -- msg: ROLLBACK
 -- error 42704: no such translation: ":memory:".PUBLIC.OTHER
+-- error 2BP01: dependent objects still exist on translation ":memory:".PUBLIC.UP: function ":memory:".PUBLIC.F
+-- msg: DROP FUNCTION 1
 -- msg: DROP TRANSLATION 1
 
 -- # A domain that uses a permanent translation also prevents DROP TRANSLATION.

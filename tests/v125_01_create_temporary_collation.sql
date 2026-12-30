@@ -137,7 +137,7 @@ VALUES f('a');
 -- error 2BP01: dependent objects still exist on PUBLIC.CI
 -- msg: DROP COLLATION 1
 -- error 42P01: no such table: ":memory:".PUBLIC.V
--- error 42704: no such collation: PUBLIC.CI
+-- error 42883: function does not exist: F(CHARACTER(1))
 
 -- # A new table can copy a column only when it can use the collation.
 /* extensions V013-01 V103-04 V125-01 */

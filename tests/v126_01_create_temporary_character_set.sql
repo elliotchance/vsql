@@ -121,6 +121,8 @@ DROP DOMAIN d;
 CREATE TEMPORARY FUNCTION f(a VARCHAR(5) CHARACTER SET public.latin) RETURNS VARCHAR(5) CONTAINS SQL RETURN a;
 VALUES f('a');
 DROP CHARACTER SET latin;
+DROP FUNCTION f RESTRICT;
+DROP CHARACTER SET latin;
 -- msg: CREATE CHARACTER SET 1
 -- msg: CREATE CHARACTER SET 1
 -- msg: CREATE TABLE 1
@@ -151,6 +153,8 @@ DROP CHARACTER SET latin;
 -- msg: DROP DOMAIN 1
 -- msg: CREATE FUNCTION 1
 -- COL1: a
+-- error 2BP01: dependent objects still exist on character set ":memory:".PUBLIC.LATIN: function ":memory:".PUBLIC.F
+-- msg: DROP FUNCTION 1
 -- msg: DROP CHARACTER SET 1
 
 -- # A different connection cannot create a permanent character set with the name.

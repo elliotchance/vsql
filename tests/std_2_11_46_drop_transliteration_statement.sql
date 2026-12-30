@@ -108,3 +108,17 @@ SELECT COUNT(*) FROM information_schema.translations WHERE translation_schema = 
 -- msg: DROP VIEW 1
 -- msg: DROP SCHEMA 1
 -- COL1: 0
+
+-- # A function that uses the translation prevents the DROP.
+CREATE TRANSLATION up FOR utf8 TO utf8 FROM uppercase;
+CREATE FUNCTION f(x VARCHAR(10)) RETURNS VARCHAR(10) CONTAINS SQL RETURN TRANSLATE(x USING public.up);
+DROP TRANSLATION up;
+VALUES f('a');
+DROP FUNCTION f RESTRICT;
+DROP TRANSLATION up;
+-- msg: CREATE TRANSLATION 1
+-- msg: CREATE FUNCTION 1
+-- error 2BP01: dependent objects still exist on translation ":memory:".PUBLIC.UP: function ":memory:".PUBLIC.F
+-- COL1: A
+-- msg: DROP FUNCTION 1
+-- msg: DROP TRANSLATION 1

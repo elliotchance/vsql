@@ -30,13 +30,13 @@ fn (stmt DropTransliterationStatement) execute(mut conn Connection, _ map[string
 	return new_result_msg('DROP TRANSLATION 1', elapsed_parse, t.elapsed())
 }
 
-// drop_translation drops a translation that nothing uses. A CHECK constraint
-// (or a DEFAULT) of a table or domain, and the query of a view, have the name of
-// the translation in their SQL. Another translation has the routine of the
-// translation, not its name. There are no triggers, collations or SQL routines
-// in the file. There are no privileges (#732), so there is no USAGE to revoke.
+// drop_translation drops a translation that nothing uses. The SQL of a table, a
+// domain, a view or an SQL function can have the name of the translation. Another
+// translation has the routine of the translation, not its name. There are no
+// triggers or collations in the file. There are no privileges (#732), so there
+// is no USAGE to revoke.
 //
-// ISO/IEC 9075-2:2023, 11.46, <drop transliteration statement>, Syntax Rules, 4, 4.b, 4.c and 4.e
+// ISO/IEC 9075-2:2023, 11.46, <drop transliteration statement>, Syntax Rules, 4, 4.b, 4.c, 4.e and 4.f
 // ISO/IEC 9075-2:2023, 11.46, <drop transliteration statement>, General Rules, 1 and 2
 fn drop_translation(mut catalog CatalogConnection, translation Translation) ! {
 	name := Identifier{
@@ -57,6 +57,11 @@ fn drop_translation(mut catalog CatalogConnection, translation Translation) ! {
 	for _, view in catalog.storage.all_views()! {
 		if references_translation(view.query, name) {
 			return sqlstate_2bp01('translation ${name}: view ${view.name}')
+		}
+	}
+	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
+		if references_translation(function.bytes().bytestr(), name) {
+			return sqlstate_2bp01('translation ${name}: function ${function.name}')
 		}
 	}
 

@@ -48,6 +48,12 @@ fn sql_free_handle(handle_type i16, handle SQLInteger) i16 {
 
 			// - 3.b.v. FreeHandle frees the SQL-connection.
 			cli_dbcs.delete(h)
+
+			// VSQLConnect allocates an SQL-environment for each
+			// SQL-connection, and the application does not have its handle.
+			if dbc.owns_env {
+				cli_envs.delete(dbc.env)
+			}
 		}
 		sql_handle_stmt {
 			// - 3.c.vii, 3.c.viii, 3.c.ix. FreeHandle closes an open cursor,

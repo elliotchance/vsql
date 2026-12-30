@@ -103,11 +103,11 @@
 # 4.8.2.3, Transliterations
 4.8.2.3                  implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_11_45_transliteration_definition.sql UPPERCASE, LOWERCASE and NFC are in the INFORMATION_SCHEMA
 # 4.8.3, Domains and their components
-4.8.3                    n/a          - - domains (F251)
+4.8.3                    implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql
 # 4.8.3.1, Domains
-4.8.3.1                  n/a          - - domains (F251)
+4.8.3.1                  implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql
 # 4.8.3.2, Domain constraints
-4.8.3.2                  n/a          - - domains (F251)
+4.8.3.2                  implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_constraints.sql
 # 4.8.4, User-defined types
 4.8.4                    n/a          - - user-defined types (S023)
 # 4.8.4.1, Introduction to user-defined types

@@ -92,7 +92,7 @@ here.
    * - ❌ **F231**
      - **Privilege tables**
 
-   * - ❌ **F251**
+   * - ✅ **F251**
      - **Domain support**
 
    * - ⭕ **F341**

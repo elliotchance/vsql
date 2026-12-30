@@ -11,7 +11,7 @@ module vsql
 // The view only has the domains that the current user has the USAGE privilege
 // on. There are no privileges (#732), so it has every domain.
 fn (mut catalog CatalogConnection) register_domains_view() ! {
-	mut c := &catalog
+	c := &catalog
 	id := information_schema_sql_identifier
 	cd := information_schema_character_data
 	cn := information_schema_cardinal_number
@@ -36,16 +36,8 @@ fn (mut catalog CatalogConnection) register_domains_view() ! {
 		COLLATION_NAME ${id},
 		DOMAIN_DEFAULT ${cd}
 	)',
-		fn [mut c] (mut t VirtualTable) ! {
-			mut domains := c.storage.domains.values()
-			domains.sort_with_compare(fn (a &Domain, b &Domain) int {
-				if a.name.schema_name != b.name.schema_name {
-					return if a.name.schema_name < b.name.schema_name { -1 } else { 1 }
-				}
-
-				return if a.name.entity_name < b.name.entity_name { -1 } else { 1 }
-			})
-			for domain in domains {
+		fn [c] (mut t VirtualTable) ! {
+			for domain in c.sorted_domains() {
 				mut row := [
 					new_varchar_value(c.catalog_name), // DOMAIN_CATALOG
 					new_varchar_value(domain.name.schema_name), // DOMAIN_SCHEMA
@@ -57,4 +49,18 @@ fn (mut catalog CatalogConnection) register_domains_view() ! {
 			}
 			t.done()
 		})!
+}
+
+// sorted_domains are the domains of the catalog, ordered by schema and name.
+fn (catalog &CatalogConnection) sorted_domains() []Domain {
+	mut domains := catalog.storage.domains.values()
+	domains.sort_with_compare(fn (a &Domain, b &Domain) int {
+		if a.name.schema_name != b.name.schema_name {
+			return if a.name.schema_name < b.name.schema_name { -1 } else { 1 }
+		}
+
+		return if a.name.entity_name < b.name.entity_name { -1 } else { 1 }
+	})
+
+	return domains
 }

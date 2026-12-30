@@ -115,7 +115,9 @@ fn (stmt DomainDefinition) explain(mut _ Connection, _ map[string]Value, _ time.
 }
 
 // domain_definition is a <domain definition>, which is flagged with F251. AS
-// is optional.
+// is optional. VALUE can only be in the CHECK of a domain, so it is also flagged.
+//
+// ISO/IEC 9075-2:2023, 6.4, <value specification> and <target specification>, Conformance Rules, 2
 fn (mut p Parser) domain_definition() !DomainDefinition {
 	p.expect(token_create)!
 	is_temporary := p.accept(token_temporary)

@@ -244,7 +244,7 @@
 6.4/GR/20                n/a          - - transform functions (S241)
 6.4/GR/21                n/a          - - transform functions (S241)
 6.4/CR/1                 n/a          - - SQL paths (S071)
-6.4/CR/2                 n/a          - - domains (F251)
+6.4/CR/2                 implemented  vsql/std_2_11_34_domain_definition.v tests/std_2_11_34_domain_definition.sql
 6.4/CR/3                 n/a          - - user authorization (F321)
 6.4/CR/4                 n/a          - - roles (T332)
 6.4/CR/5                 implemented  vsql/std_2_6_4_value_specification_and_target_specification.v tests/std_1_9_6_flagging.sql

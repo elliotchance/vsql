@@ -217,7 +217,7 @@
 5.4/GR/2                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_6_correlation_name.sql
 5.4/GR/3                 implemented  vsql/std_2_7_17_query_expression.v tests/std_2_7_17_with.sql
 5.4/GR/4                 implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_6_6_column_qualifier.sql
-5.4/GR/5                 n/a          - - domains (F251)
+5.4/GR/5                 implemented  vsql/std_2_4_14_domains.v tests/std_2_11_34_domain_definition.sql
 5.4/GR/6                 n/a          - - authorization identifiers (E081)
 5.4/GR/7                 implemented  vsql/std_2_5_4_names_and_identifiers.v libvsql/module/test.mod
 5.4/GR/8                 n/a          - - SQL-invoked routines (T321)
@@ -268,7 +268,7 @@
 5.4/CR/10                implemented  vsql/std_2_11_45_transliteration_definition.v tests/std_2_6_33_character_transliteration.sql
 5.4/CR/11                implemented  vsql/std_2_6_33_string_value_function.v tests/std_2_6_33_character_transliteration.sql
 5.4/CR/12                n/a          - - local table references (F821)
-5.4/CR/13                n/a          - - domains (F251)
+5.4/CR/13                implemented  vsql/std_2_6_1_data_type.v tests/std_2_11_34_domain_definition.sql
 5.4/CR/14                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_1_9_6_flagging.sql
 5.4/CR/15                implemented  vsql/std_2_10_5_character_set_specification.v tests/std_1_9_6_flagging.sql
 5.4/CR/16                n/a          - - local cursor references (T601)

@@ -167,6 +167,10 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 					t.next_values(row)
 				}
 			}
+			for constraint in c.domain_constraints() {
+				t.next_values(check_constraints_view_row(c.catalog_name, constraint.domain.schema_name,
+					constraint.name, constraint.check_clause))
+			}
 			t.done()
 		})!
 	catalog.register_sql_features_view()!
@@ -345,6 +349,8 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	catalog.register_sequences_view()!
 	catalog.register_translations_view()!
 	catalog.register_domains_view()!
+	catalog.register_domain_constraints_view()!
+	catalog.register_column_domain_usage_view()!
 	catalog.register_views_view()!
 	catalog.register_view_usage_views()!
 
@@ -364,6 +370,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	})!
 	catalog.add_short_name_view('COLLATIONS_S', 'COLLATIONS', map[string]string{})!
 	catalog.add_short_name_view('COL_COL_USAGE', 'COLUMN_COLUMN_USAGE', map[string]string{})!
+	catalog.add_short_name_view('COL_DOMAIN_USAGE', 'COLUMN_DOMAIN_USAGE', map[string]string{})!
 	catalog.add_short_name_view('CONSTR_COL_USAGE', 'CONSTRAINT_COLUMN_USAGE', map[string]string{})!
 	catalog.add_short_name_view('CONSTR_TABLE_USAGE', 'CONSTRAINT_TABLE_USAGE', map[string]string{})!
 	catalog.add_short_name_view('COLUMNS_S', 'COLUMNS', {
@@ -381,6 +388,13 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		'IDENTITY_MINIMUM':         'ID_MINIMUM'
 		'IDENTITY_CYCLE':           'ID_CYCLE'
 		'GENERATION_EXPRESSION':    'GENERATION_EXPR'
+	})!
+	catalog.add_short_name_view('DOMAINS_S', 'DOMAINS', {
+		'CHARACTER_MAXIMUM_LENGTH': 'CHAR_MAX_LENGTH'
+		'CHARACTER_OCTET_LENGTH':   'CHAR_OCTET_LENGTH'
+		'NUMERIC_PRECISION_RADIX':  'NUMERIC_PREC_RADIX'
+		'CHARACTER_SET_CATALOG':    'CHAR_SET_CATALOG'
+		'CHARACTER_SET_SCHEMA':     'CHAR_SET_SCHEMA'
 	})!
 	catalog.add_short_name_view('KEY_COLUMN_USAGE_S', 'KEY_COLUMN_USAGE', {
 		'POSITION_IN_UNIQUE_CONSTRAINT': 'POSITION_IN_UC'
@@ -719,8 +733,9 @@ fn identity_descriptor(column Column) []Value {
 // constraints. The CHECK_CLAUSE is the text of the <search condition>
 // (Description, 2.a).
 //
-// The view does not have the constraints of the domains (F251), but it has the
-// CHECK constraints that a table gets from them. There are no assertions (F521).
+// The view also has the CHECK constraints that a table gets from a domain, and
+// then the constraints of the domains themselves (see domain_constraints).
+// There are no assertions (F521).
 //
 // The view has only the constraints of the schemas that the current user
 // owns. There are no owners (#732), so it has the constraints of all of the
@@ -734,12 +749,12 @@ fn check_constraints_view_rows(catalog_name string, table Table) [][]Value {
 	mut rows := [][]Value{}
 	for column in table.columns {
 		if table.has_not_null(column) {
-			rows << check_constraints_view_row(catalog_name, table, table.not_null_names[column.name.sub_entity_name],
+			rows << check_constraints_view_row(catalog_name, table.name.schema_name, table.not_null_names[column.name.sub_entity_name],
 				'${requote_identifier(column.name.sub_entity_name)} IS NOT NULL')
 		}
 	}
 	for constraint in table.check_constraints {
-		rows << check_constraints_view_row(catalog_name, table, constraint.name.entity_name,
+		rows << check_constraints_view_row(catalog_name, table.name.schema_name, constraint.name.entity_name,
 			constraint.search_condition.pstr(map[string]Value{}))
 	}
 
@@ -902,10 +917,10 @@ fn table_constraints_view_row(catalog_name string, table Table, name string, con
 // check_constraints_view_row returns a row of the CHECK_CONSTRAINTS view. A
 // CHECK_CLAUSE that is longer than CHARACTER_DATA can hold is NULL (ISO/IEC
 // 9075-11:2006, 6.14, CHECK_CONSTRAINTS base table, Description, 2.b).
-fn check_constraints_view_row(catalog_name string, table Table, name string, check_clause string) []Value {
+fn check_constraints_view_row(catalog_name string, schema_name string, name string, check_clause string) []Value {
 	return [
 		new_varchar_value(catalog_name), // CONSTRAINT_CATALOG
-		new_varchar_value(table.name.schema_name), // CONSTRAINT_SCHEMA
+		new_varchar_value(schema_name), // CONSTRAINT_SCHEMA
 		new_varchar_value(name), // CONSTRAINT_NAME
 		if check_clause.runes().len > max_character_length {
 			new_null_value(.is_varchar)

@@ -1798,9 +1798,11 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 // ISO/IEC 9075-11:2006, 5.15, COLLATIONS view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.16, COLLATION_CHARACTER_SET_APPLICABILITY view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.17, COLUMN_COLUMN_USAGE view, Conformance Rules, 1, 2 and 3
+// ISO/IEC 9075-11:2006, 5.18, COLUMN_DOMAIN_USAGE view, Conformance Rules, 1, 2 and 3
 // ISO/IEC 9075-11:2006, 5.21, COLUMNS view, Conformance Rules, 1, 2, 3 and 4
 // ISO/IEC 9075-11:2006, 5.22, CONSTRAINT_COLUMN_USAGE view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.23, CONSTRAINT_TABLE_USAGE view, Conformance Rules, 1 and 2
+// ISO/IEC 9075-11:2006, 5.27, DOMAIN_CONSTRAINTS view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.28, DOMAINS view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.32, KEY_COLUMN_USAGE view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.35, PARAMETERS view, Conformance Rules, 1
@@ -1817,14 +1819,16 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 // ISO/IEC 9075-11:2006, 5.73, VIEW_COLUMN_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.74, VIEW_ROUTINE_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.75, VIEW_TABLE_USAGE view, Conformance Rules, 1
-// ISO/IEC 9075-11:2006, 5.77, Short name views, Conformance Rules, 7, 8, 9, 18, 19, 20, 21, 22, 23, 33, 34, 37, 38, 39, 40, 42 and 50
+// ISO/IEC 9075-11:2006, 5.77, Short name views, Conformance Rules, 2, 3, 6, 7, 8, 9, 18, 19, 20, 21, 22, 23, 33, 34, 37, 38, 39, 40, 42 and 50
 const information_schema_features = {
 	'CHARACTER_SETS':                          ['F391']
 	'COLLATION_CHARACTER_SET_APPLICABILITY':   ['F391', 'F690']
 	'COLLATIONS':                              ['F391', 'F690']
 	'COLLATIONS_S':                            ['F690']
 	'COL_COL_USAGE':                           ['F341', 'T175']
+	'COL_DOMAIN_USAGE':                        ['F251', 'F341']
 	'COLUMN_COLUMN_USAGE':                     ['F341', 'F391', 'T175']
+	'COLUMN_DOMAIN_USAGE':                     ['F251', 'F341', 'F391']
 	'COLUMNS':                                 ['F391']
 	'COLUMNS.IS_GENERATED':                    ['T175']
 	'COLUMNS.GENERATION_EXPRESSION':           ['T175']
@@ -1836,7 +1840,9 @@ const information_schema_features = {
 	'CONSTR_TABLE_USAGE':                      ['F341']
 	'CONSTRAINT_COLUMN_USAGE':                 ['F341', 'F391']
 	'CONSTRAINT_TABLE_USAGE':                  ['F341', 'F391']
+	'DOMAIN_CONSTRAINTS':                      ['F251']
 	'DOMAINS':                                 ['F251', 'F391']
+	'DOMAINS_S':                               ['F251']
 	'INFORMATION_SCHEMA_CATALOG_NAME':         ['F391', 'F651']
 	'KEY_COLUMN_USAGE':                        ['F341', 'F391']
 	'KEY_COLUMN_USAGE_S':                      ['F341']

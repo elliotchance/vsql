@@ -234,6 +234,7 @@ fn (mut p Parser) collated_data_type(user_collations bool) !Type {
 // <predefined type>). The domain does not have to exist (see
 // Connection.domain).
 //
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 13
 // ISO/IEC 9075-2:2023, 11.4, <column definition>
 fn (mut p Parser) domain_name_as_type() !Identifier {
 	token := p.peek()

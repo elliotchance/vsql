@@ -181,6 +181,7 @@ To change vsql or to contribute to the project (see :doc:`contributing`), use:
 
 .. code-block:: sh
 
+   v install cli
    git clone https://github.com/elliotchance/vsql.git
    cd vsql
    make bin/vsql

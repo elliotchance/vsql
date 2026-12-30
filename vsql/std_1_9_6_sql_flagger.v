@@ -1714,7 +1714,7 @@ fn unique_features(all []string, others ...string) []string {
 // does not execute the statement. A statement that vsql cannot plan (such as
 // for a table that does not exist, or a dynamic parameter without a value) has
 // only the features that vsql found before that point.
-fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) []string {
+fn (mut conn Connection) resolved_features(stmt Stmt, type_names []Identifier, params map[string]Value) []string {
 	if stmt is QueryExpression && stmt.show {
 		return []
 	}
@@ -1731,6 +1731,9 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 		conn.flagging = false
 	}
 
+	for name in type_names {
+		conn.flag_type_name(stmt, name)
+	}
 	match stmt {
 		AlterTableStatement {
 			conn.flag_alter_table(stmt)
@@ -1767,7 +1770,8 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 			if body := stmt.return_statement {
 				resolved := conn.resolve_identifier(stmt.name)
 				name := if stmt.is_temporary { resolved.as_temporary() } else { resolved }
-				f := stmt.sql_function(name, body)
+				typed := conn.with_routine_types(stmt) or { stmt }
+				f := typed.sql_function(name, body)
 				f.compile(mut conn, name.catalog_name, unsafe { nil }, true) or {}
 			}
 		}
@@ -1832,6 +1836,7 @@ fn (mut conn Connection) flag_subquery_table(table_name Identifier) {
 // ISO/IEC 9075-11:2006, 5.57, SQL_SIZING_PROFILES view, Conformance Rules, 1 and 2
 // ISO/IEC 9075-11:2006, 5.61, TABLES view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.63, TRANSLATIONS view, Conformance Rules, 1, 2 and 3
+// ISO/IEC 9075-11:2006, 5.72, USER_DEFINED_TYPES view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.73, VIEW_COLUMN_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.74, VIEW_ROUTINE_USAGE view, Conformance Rules, 1
 // ISO/IEC 9075-11:2006, 5.75, VIEW_TABLE_USAGE view, Conformance Rules, 1
@@ -1889,6 +1894,7 @@ const information_schema_features = {
 	'TRANSLATIONS_S.TRANS_SRC_CATALOG':        ['F696']
 	'TRANSLATIONS_S.TRANS_SRC_SCHEMA':         ['F696']
 	'TRANSLATIONS_S.TRANS_SRC_NAME':           ['F696']
+	'USER_DEFINED_TYPES':                      ['F391']
 	'VIEW_COLUMN_USAGE':                       ['F341']
 	'VIEW_ROUTINE_USAGE':                      ['F341']
 	'VIEW_TABLE_USAGE':                        ['F341']
@@ -2141,7 +2147,7 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 pub fn (p PreparedStmt) features() []string {
 	mut conn := unsafe { p.c }
 
-	return unique_features(p.features, ...conn.resolved_features(p.stmt, map[string]Value{}))
+	return unique_features(p.features, ...conn.resolved_features(p.stmt, p.type_names, map[string]Value{}))
 }
 
 // any_dynamic_parameter is true if any of values is a dynamic parameter.

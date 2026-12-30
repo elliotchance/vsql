@@ -16,9 +16,10 @@ import vsql
 //
 // vsql finds the data type of each dynamic parameter when it prepares the
 // statement. If it cannot find the data type, it is a syntax error (General
-// Rules 7.c and 8, see vsql.PreparedStmt.dynamic_parameter_type). There are no
-// user-defined types, so there is no transform group (General Rules 9). There
-// is no <call statement> (General Rules 12.b.iv), which is #733.
+// Rules 7.c and 8, see vsql.PreparedStmt.dynamic_parameter_type). A distinct
+// type has the type code of its source type, so there is no transform group
+// (General Rules 9). There is no <call statement> (General Rules 12.b.iv), which
+// is #733.
 
 @[export: 'SQLExecDirect']
 fn sql_exec_direct(statement_handle SQLInteger, statement_text &char, text_length SQLInteger) i16 {

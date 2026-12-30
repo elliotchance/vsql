@@ -72,10 +72,17 @@ fn (f SqlFunction) bytes() []u8 {
 
 // new_sql_function_from_bytes reads a Function Object, which is only ever a
 // CREATE FUNCTION with a RETURN.
-fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunction {
+fn (f &Storage) new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunction {
 	stmt := parse_definition(data)! as SchemaFunction
 	body := stmt.return_statement or {
 		return error('a Function Object must be a CREATE FUNCTION with a RETURN')
+	}
+	mut parameters := []SqlParameterDeclaration{cap: stmt.parameters.len}
+	for parameter in stmt.parameters {
+		parameters << SqlParameterDeclaration{
+			...parameter
+			typ: f.routine_type(parameter.typ, parameter.type_name, catalog_name)
+		}
 	}
 
 	return SqlFunction{
@@ -84,8 +91,8 @@ fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunc
 			schema_name:  stmt.name.schema_name
 			entity_name:  stmt.name.entity_name
 		}
-		parameters:           stmt.parameters
-		return_type:          stmt.return_type
+		parameters:           parameters
+		return_type:          f.routine_type(stmt.return_type, stmt.return_type_name, catalog_name)
 		called_on_null_input: stmt.called_on_null_input
 		is_deterministic:     stmt.is_deterministic
 		is_not_deterministic: stmt.is_not_deterministic
@@ -284,7 +291,7 @@ fn (f &Storage) find_sql_function(name Identifier) !(SqlFunction, bool) {
 	key := sql_function_object_key(name)
 	for object in f.read_visible_objects(key, key)! {
 		function := SqlFunction{
-			...new_sql_function_from_bytes(object.value, object.tid, name.catalog_name)!
+			...f.new_sql_function_from_bytes(object.value, object.tid, name.catalog_name)!
 			properties: f.object_properties(key, object.tid)!
 		}
 		return function, true
@@ -299,7 +306,7 @@ fn (f &Storage) all_sql_functions(catalog_name string) ![]SqlFunction {
 	mut functions := []SqlFunction{}
 	for object in f.read_visible_objects('K'.bytes(), 'L'.bytes())! {
 		functions << SqlFunction{
-			...new_sql_function_from_bytes(object.value, object.tid, catalog_name)!
+			...f.new_sql_function_from_bytes(object.value, object.tid, catalog_name)!
 			properties: f.object_properties(object.key, object.tid)!
 		}
 	}

@@ -44,10 +44,29 @@ pub fn (mut conn Connection) store_assignment(v Value, to Type) !Value {
 //
 // ISO/IEC 9075-2:2023, 9.2, Store assignment, General Rules, 1-3
 fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
+	if !v.typ.is_distinct() && !t.is_distinct() {
+		return cast_predefined(mut conn, msg, v, t)
+	}
+
+	// A distinct type stores its values the same as its source type.
+	result := cast_predefined(mut conn, msg, v.source_value(), t.source_type())!
+
+	return Value{
+		...result
+		typ: Type{
+			...result.typ
+			distinct: t.distinct
+		}
+	}
+}
+
+// cast_predefined is cast from and to a predefined type.
+fn cast_predefined(mut conn Connection, msg string, v Value, t Type) !Value {
 	// - GR 1. T is t and V is v.
 
 	// - GR 2. A user-defined cast function already replaced V (see
-	// assignable_value).
+	// assignable_value). The casts of a distinct type do not change the stored
+	// value.
 
 	// - GR 3.a. V is the null value.
 	if v.is_null {
@@ -175,7 +194,7 @@ fn cast(mut conn Connection, msg string, v Value, t Type) !Value {
 	}
 
 	// - GR 3.b.xx-3.b.xxiii. There are no row types (as a site), reference
-	// types (S041), arrays (S091), multisets (S271) or user-defined types
+	// types (S041), arrays (S091), multisets (S271) or structured types
 	// (S023).
 
 	return sqlstate_42846(v.typ, t)
@@ -472,6 +491,9 @@ fn check_store_assignment(v Value, t Type) ! {
 // check_assignable returns an error if vsql cannot assign a value of type from
 // to t, for all values.
 fn check_assignable(from Type, t Type) ! {
+	if from.distinct != t.distinct {
+		return check_distinct_cast(from, t)
+	}
 	if (from.typ.is_string() && t.typ.is_number()) || (from.typ.is_number() && t.typ.is_string()) {
 		return sqlstate_42846(from, t)
 	}

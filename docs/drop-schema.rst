@@ -42,6 +42,10 @@ the default collation.
 keeps the data type. If a ``CAST`` in a different schema uses the domain, the
 error is ``2BP01``.
 
+``CASCADE`` drops each distinct type of the schema like ``DROP TYPE`` with
+``CASCADE`` (see :doc:`drop-type`). Thus, it also drops each column in a different
+schema that has the type.
+
 ``CASCADE`` then drops each translation, and then each character set, of the
 schema like a ``DROP TRANSLATION`` and a ``DROP CHARACTER SET``. Thus, if an
 object in a different schema uses one of them, the error is ``2BP01`` (see

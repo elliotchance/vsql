@@ -83,7 +83,7 @@
 9.2                      implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_14_11_insert.sql,tests/std_2_6_1_character.sql,tests/std_2_9_2_datetime_store_assignment.sql
 9.2/SR/1                 definition   - -
 9.2/SR/2                 definition   - -
-9.2/SR/3                 implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_14_11_insert.sql,tests/std_2_9_2_datetime_store_assignment.sql
+9.2/SR/3                 implemented  vsql/std_2_9_2_store_assignment.v tests/std_2_14_11_insert.sql,tests/std_2_9_2_datetime_store_assignment.sql,tests/std_2_11_51_distinct_type.sql
 9.2/SR/4                 n/a          - - reference types (S041)
 9.2/SR/5                 n/a          - - there are no row type sites
 9.2/SR/5.a               n/a          - - there are no row type sites
@@ -334,12 +334,12 @@
 9.7/SR/1                 n/a          - - SQL-invoked routines (T321)
 9.7/SR/2                 n/a          - - SQL-invoked routines (T321)
 9.7/SR/3                 n/a          - - SQL-invoked routines (T321)
-9.7/SR/4                 n/a          - - SQL-invoked routines (T321)
-9.7/SR/4.a               n/a          - - SQL-invoked routines (T321)
-9.7/SR/4.b               n/a          - - SQL-invoked routines (T321)
-9.7/SR/4.c               n/a          - - SQL-invoked routines (T321)
-9.7/SR/4.d               n/a          - - SQL-invoked routines (T321)
-9.7/SR/4.e               n/a          - - SQL-invoked routines (T321)
+9.7/SR/4                 partial      vsql/connection.v tests/std_2_11_60_distinct_type_parameters.sql a distinct type is the only type in its list
+9.7/SR/4.a               n/a          - - structured types (S023)
+9.7/SR/4.b               n/a          - - structured types (S023)
+9.7/SR/4.c               n/a          - - structured types (S023)
+9.7/SR/4.d               implemented  vsql/connection.v tests/std_2_11_60_distinct_type_parameters.sql
+9.7/SR/4.e               implemented  vsql/connection.v tests/std_2_11_60_distinct_type_parameters.sql
 9.7/SR/5                 implemented  vsql/connection.v vsql/function_test.v,tests/std_2_11_60_sql_invoked_routine.sql only for the built-in functions and register_function, there are no SQL-invoked routines (T321)
 9.7/SR/6                 implemented  vsql/connection.v vsql/function_test.v,tests/std_2_11_60_sql_invoked_routine.sql only for the built-in functions and register_function, there are no SQL-invoked routines (T321)
 9.7/SR/7                 implemented  vsql/connection.v vsql/function_test.v,tests/std_2_11_60_sql_invoked_routine.sql only for the built-in functions and register_function, there are no SQL-invoked routines (T321)

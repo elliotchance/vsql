@@ -44,8 +44,9 @@ module vsql
 //
 // - AS_LOCATOR is YES for RETURNS ... AS LOCATOR (Description, 20).
 //
-// - There are no modules (Description, 3), user-defined types (Description, 4
-//   and 22), transforms (Description, 19) or result casts (Description, 23).
+// - TYPE_UDT_* are the distinct type of the result, if any (Description, 22).
+//
+// - There are no modules (Description, 3), methods (Description, 4), transforms (Description, 19) or result casts (Description, 23).
 //   None of the routines are user-defined casts (Description, 16 and 17).
 //   Thus, their columns are NULL or NO.
 //
@@ -309,10 +310,9 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // UDT_NAME
 	]
 	row << routine_data_type(catalog_name, f.return_type)
+	// TYPE_UDT_CATALOG, TYPE_UDT_SCHEMA and TYPE_UDT_NAME.
+	row << udt_name_values(catalog_name, f.return_type)
 	row << [
-		null_varchar, // TYPE_UDT_CATALOG
-		null_varchar, // TYPE_UDT_SCHEMA
-		null_varchar, // TYPE_UDT_NAME
 		null_varchar, // SCOPE_CATALOG
 		null_varchar, // SCOPE_SCHEMA
 		null_varchar, // SCOPE_NAME
@@ -540,10 +540,9 @@ fn parameters_view_rows(catalog_name string, specific_name string, f Func, locat
 		} else {
 			routine_data_type(catalog_name, f.arg_types[i])
 		}
+		// UDT_CATALOG, UDT_SCHEMA and UDT_NAME.
+		row << udt_name_values(catalog_name, if is_variadic { Type{} } else { f.arg_types[i] })
 		row << [
-			null_varchar, // UDT_CATALOG
-			null_varchar, // UDT_SCHEMA
-			null_varchar, // UDT_NAME
 			null_varchar, // SCOPE_CATALOG
 			null_varchar, // SCOPE_SCHEMA
 			null_varchar, // SCOPE_NAME

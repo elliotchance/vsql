@@ -780,8 +780,8 @@ fn register_pg_virtual_tables(mut db Connection, database string) ! {
 			}
 			t.done()
 		}
-		// The built-in types that columns can have (see pg_type_of). There are
-		// no user-defined types.
+		// The built-in types that columns can have (see pg_type_of). A column of a
+		// distinct type has its source type.
 		'CREATE VIRTUAL TABLE pg_type (oid INTEGER, typname VARCHAR(255), typnamespace INTEGER, typowner INTEGER, typlen INTEGER, typbyval BOOLEAN, typtype VARCHAR(1), typcategory VARCHAR(1), typispreferred BOOLEAN, typisdefined BOOLEAN, typdelim VARCHAR(1), typrelid INTEGER, typelem INTEGER, typarray INTEGER, typinput VARCHAR(255), typoutput VARCHAR(255), typreceive VARCHAR(255), typsend VARCHAR(255), typmodin VARCHAR(255), typmodout VARCHAR(255), typanalyze VARCHAR(255), typalign VARCHAR(1), typstorage VARCHAR(1), typnotnull BOOLEAN, typbasetype INTEGER, typtypmod INTEGER, typndims INTEGER, typcollation INTEGER, typdefaultbin VARCHAR(255), typdefault VARCHAR(255), typacl VARCHAR(255))':                                                                         fn (mut t VirtualTable) ! {
 			for typ in pg_types {
 				t.next_values([new_integer_value(typ.oid), new_varchar_value(typ.name),

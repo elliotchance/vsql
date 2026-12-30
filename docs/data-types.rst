@@ -20,7 +20,8 @@ a ``CAST``. Any column can be ``NULL`` unless it is declared ``NOT NULL``.
 
 ``CREATE DOMAIN`` gives a name to a data type, with an optional default and
 constraints. A column or a ``CAST`` can then use that name (see
-:doc:`domains`).
+:doc:`domains`). ``CREATE TYPE`` creates a new data type from a predefined type
+(see :doc:`distinct-types`).
 
 Predefined Types
 ----------------
@@ -173,7 +174,7 @@ character string type can also be in octets, such as ``VARCHAR(10 OCTETS)``
 clause, which can name ``UTF8``, ``SQL_CHARACTER``, ``SQL_TEXT`` or
 ``SQL_IDENTIFIER`` (see :doc:`text`).
 
-``ARRAY``, ``MULTISET``, ``ROW``, reference types and user-defined types are not
+``ARRAY``, ``MULTISET``, ``ROW``, reference types and structured types are not
 supported.
 
 Example

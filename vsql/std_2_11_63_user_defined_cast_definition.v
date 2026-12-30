@@ -318,8 +318,13 @@ fn cast_name(cast UserDefinedCast) string {
 
 // user_defined_cast returns the user-defined cast from source to target in the
 // current catalog, if there is one. It can be a temporary cast, except in the
-// definition of a permanent object.
+// definition of a permanent object. A distinct type has only the casts that CREATE
+// TYPE creates (see check_distinct_cast). It does not use the casts of its source
+// type.
 fn (conn &Connection) user_defined_cast(source Type, target Type) ?UserDefinedCast {
+	if source.is_distinct() || target.is_distinct() {
+		return none
+	}
 	if temporary := conn.temporary_catalog(Identifier{}) {
 		if cast := temporary.storage.user_defined_cast(source, target) {
 			return cast

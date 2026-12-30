@@ -326,6 +326,15 @@ fn (p Page) has_object_of(transaction_id u64) bool {
 	return false
 }
 
+// schema_object_kinds are the kinds of the objects that Storage has in memory.
+// After a rollback that removes or restores one, vsql must load the schema
+// again (see load_schema).
+//
+// - T is a table, S is a schema, N is an index and W is a view.
+// - A is a character set or a translation, and O is a collation.
+// - K is a function, D is a domain, M is a distinct type and Y is a cast.
+const schema_object_kinds = [u8(`T`), `S`, `N`, `W`, `A`, `O`, `K`, `D`, `M`, `Y`]
+
 // has_schema_object_of is true if the page has an object of the schema (a
 // table, view, index, name, collation, function, cast or the statistics of a table, see
 // Storage.load_schema) that was created or expired by the transaction.
@@ -334,8 +343,7 @@ fn (p Page) has_schema_object_of(transaction_id u64) bool {
 	mut offset := 0
 	for offset < end {
 		if (p.object_tid(offset) == transaction_id || p.object_xid(offset) == transaction_id)
-			&& p.data[offset + page_object_prefix_length - 1] in [`T`, `S`, `N`, `W`, `A`, `O`,
-				`K`, `D`, `Y`] {
+			&& p.data[offset + page_object_prefix_length - 1] in schema_object_kinds {
 			return true
 		}
 		offset += p.object_len(offset)

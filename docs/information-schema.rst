@@ -4,8 +4,8 @@ Information Schema
 .. contents::
 
 Every catalog has an ``INFORMATION_SCHEMA`` schema with tables that describe the
-schemas, tables, columns, constraints, sequences and routines in the catalog.
-You can query them like any other table:
+schemas, tables, columns, constraints, sequences, types and routines in the
+catalog. You can query them like any other table:
 
 .. code-block:: sql
 
@@ -211,6 +211,8 @@ One row for each column of each table in ``TABLES``.
     - The name of the data type, without its size, such as
       ``CHARACTER VARYING``, ``NUMERIC``, ``TIMESTAMP`` or
       ``TIME WITH TIME ZONE``. A ``FLOAT`` is a ``DOUBLE PRECISION``.
+      ``USER-DEFINED`` for a distinct type (see :doc:`distinct-types`), and then
+      the length and precision columns are ``NULL``.
 
   * - ``CHARACTER_MAXIMUM_LENGTH``, ``CHARACTER_OCTET_LENGTH``
     - For a character string type, the length in characters, and the most
@@ -280,10 +282,12 @@ One row for each column of each table in ``TABLES``.
     - The domain that the column is defined with (see :doc:`domains`),
       otherwise ``NULL``.
 
-  * - ``UDT_CATALOG``, ``UDT_SCHEMA``, ``UDT_NAME``, ``SCOPE_CATALOG``,
-      ``SCOPE_SCHEMA``, ``SCOPE_NAME``, ``MAXIMUM_CARDINALITY``
-    - Always ``NULL`` (user-defined types, reference types and arrays are not
-      supported).
+  * - ``UDT_CATALOG``, ``UDT_SCHEMA``, ``UDT_NAME``
+    - The distinct type of the column (see :doc:`distinct-types`), otherwise
+      ``NULL``.
+
+  * - ``SCOPE_CATALOG``, ``SCOPE_SCHEMA``, ``SCOPE_NAME``, ``MAXIMUM_CARDINALITY``
+    - Always ``NULL`` (reference types and arrays are not supported).
 
 ``CHECK_CONSTRAINTS``
 ---------------------
@@ -674,6 +678,53 @@ One row for each constraint of each domain (see :doc:`domains`), in the order of
   * - ``IS_DEFERRABLE``, ``INITIALLY_DEFERRED``
     - ``YES`` or ``NO``, the same as in ``TABLE_CONSTRAINTS``.
 
+``USER_DEFINED_TYPES``
+----------------------
+
+One row for each distinct type (see :doc:`distinct-types`), ordered by schema
+and name. ``USER_DEFINED_TYPE_CATEGORY`` is ``DISTINCT``, and ``IS_INSTANTIABLE``
+and ``IS_FINAL`` are ``YES``. The columns from ``DATA_TYPE`` describe the source
+type of the distinct type, like the type of a column.
+
+.. code-block:: sql
+
+  CREATE TYPE euros AS NUMERIC(10, 2);
+
+  SELECT user_defined_type_name, user_defined_type_category, data_type
+  FROM information_schema.user_defined_types;
+  -- USER_DEFINED_TYPE_NAME: EUROS USER_DEFINED_TYPE_CATEGORY: DISTINCT DATA_TYPE: NUMERIC
+
+.. list-table::
+  :header-rows: 1
+
+  * - Column
+    - Description
+
+  * - ``USER_DEFINED_TYPE_CATALOG``, ``USER_DEFINED_TYPE_SCHEMA``,
+      ``USER_DEFINED_TYPE_NAME``
+    - The fully qualified name of the type.
+
+  * - ``USER_DEFINED_TYPE_CATEGORY``
+    - ``DISTINCT``.
+
+  * - ``IS_INSTANTIABLE``, ``IS_FINAL``
+    - ``YES``.
+
+  * - ``ORDERING_FORM``
+    - ``FULL``, because two values have the order of the source type. It is
+      ``EQUALS`` for a ``CLOB`` or a ``BLOB``.
+
+  * - ``ORDERING_CATEGORY``
+    - ``MAP``, because vsql compares the values as values of the source type.
+
+  * - ``ORDERING_ROUTINE_CATALOG``, ``ORDERING_ROUTINE_SCHEMA``,
+      ``ORDERING_ROUTINE_NAME``, ``REFERENCE_TYPE``
+    - Always ``NULL``. The cast to the source type is not a routine, and there are
+      no reference types.
+
+  * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
+    - The source type, the same as in ``COLUMNS``.
+
 ``ROUTINES``
 ------------
 
@@ -709,6 +760,10 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
     - The data type of the result, the same as in ``COLUMNS``. A character
       string result can have any length, so its maximum length is the longest
       character string. They are ``NULL`` for a procedure, which has no result.
+
+  * - ``TYPE_UDT_CATALOG``, ``TYPE_UDT_SCHEMA``, ``TYPE_UDT_NAME``
+    - The distinct type of the result (see :doc:`distinct-types`), otherwise
+      ``NULL``.
 
   * - ``DTD_IDENTIFIER``
     - Always ``0``, which identifies the result (a parameter is identified by
@@ -754,8 +809,8 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
 
   * - The other columns
     - Always ``NULL``, except the ``SQL_PATH`` of an SQL function or procedure.
-      There are no modules, user-defined types, transforms, savepoint levels or
-      result casts.
+      There are no modules, methods, transforms, savepoint levels or result
+      casts.
 
 ``PARAMETERS``
 --------------
@@ -786,11 +841,15 @@ function that can be called, with the same columns (see :doc:`vsql-schema`).
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
     - The data type of the parameter, the same as in ``ROUTINES``.
 
+  * - ``UDT_CATALOG``, ``UDT_SCHEMA``, ``UDT_NAME``
+    - The distinct type of the parameter (see :doc:`distinct-types`), otherwise
+      ``NULL``.
+
   * - ``DTD_IDENTIFIER``
     - The position of the parameter, as text.
 
   * - The other columns
-    - Always ``NULL``. There are no transforms or user-defined types.
+    - Always ``NULL``. There are no transforms, reference types or arrays.
 
 ``CHARACTER_SETS``
 ------------------

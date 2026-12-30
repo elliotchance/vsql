@@ -337,6 +337,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		DropSequenceGeneratorStatement { 'DROP SEQUENCE' }
 		DropTableStatement { 'DROP TABLE' }
 		DropUserDefinedCastStatement { 'DROP CAST' }
+		DropUserDefinedTypeStatement { 'DROP TYPE' }
 		DropViewStatement { 'DROP VIEW' }
 		InsertStatement { 'INSERT' }
 		SchemaDefinition { 'CREATE SCHEMA' }
@@ -351,6 +352,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		TableDefinition { 'CREATE TABLE' }
 		UpdateStatementPositioned, UpdateStatementSearched { 'UPDATE' }
 		UserDefinedCastDefinition { 'CREATE CAST' }
+		UserDefinedTypeDefinition { 'CREATE TYPE' }
 		VacuumStatement { 'VACUUM' }
 		ViewDefinition { 'CREATE VIEW' }
 		else { '' }

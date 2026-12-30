@@ -37,6 +37,10 @@ pub mut:
 	// a character set that CREATE CHARACTER SET created. It is empty if the
 	// type has no CHARACTER SET, which is UTF8.
 	character_set string
+	// distinct is the number of the distinct type (S011), or 0 for a predefined
+	// type (see DistinctNames). For a distinct type, the other fields are its
+	// source type, which is how vsql stores the value.
+	distinct u32
 }
 
 // SQLType is the fundamental SQL type, without its size or precision.
@@ -442,6 +446,10 @@ fn (t Type) size_str() string {
 
 // str is the SQL representation, such as ``TIME(3) WITHOUT TIME ZONE``.
 pub fn (t Type) str() string {
+	if t.is_distinct() {
+		return t.distinct_name().storage_sql() + if t.not_null { ' NOT NULL' } else { '' }
+	}
+
 	mut s := match t.typ {
 		.is_bigint {
 			'BIGINT'

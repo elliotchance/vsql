@@ -184,7 +184,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 16 of the file format. All versions of vsql can
+vsql reads and writes version 17 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -316,6 +316,11 @@ decreases the two versions, also if the file does not use the feature now.
       increases the *Write Version* to 16. An older version ignores a procedure,
       so it could drop an object that the procedure uses. An older version can
       still read the file.
+
+  * - 17
+    - Distinct types. The first ``CREATE TYPE`` increases the *Read Version* and
+      the *Write Version* to 17. An older version finds a domain, not a distinct
+      type, for the type of a column. Thus, it would read the wrong values.
 
 A `Free Page`_ does not need a newer version:
 
@@ -629,6 +634,9 @@ objects (see `Compatibility`_):
 
   * - ``L``
     - `Large Value Object`_
+
+  * - ``M``
+    - `Distinct Type Object`_
 
   * - ``N``
     - `Index Object`_
@@ -1542,6 +1550,20 @@ It always has the names and types of the parameters and ``MODIFIES SQL DATA``. I
 has ``SQL SECURITY`` only if the statement had it. The ``INSERT`` is the same as
 it was written, like the query of a `View Object`_. Thus, vsql finds its names in
 the schema of the procedure each time that it uses the procedure.
+
+Distinct Type Object
+--------------------
+
+A Distinct Type Object contains a distinct type (see :doc:`distinct-types`), as a
+``CREATE TYPE`` statement. It has the ``M`` prefix, and then the name of the type:
+
+.. code-block:: sql
+
+  CREATE TYPE "PUBLIC"."EUROS" AS NUMERIC(10, 2)
+
+A column, a parameter or a result of the type has the name of the type, not its
+source type. The name is without a catalog, because the type is always in the same
+file.
 
 Index Object
 ------------

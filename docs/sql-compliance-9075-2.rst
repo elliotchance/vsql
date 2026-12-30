@@ -486,7 +486,7 @@ ISO/IEC 9075-2:2023.
    * - ✅ **F481**
      - **Expanded NULL predicate**
 
-   * - ❌ **S011**
+   * - ✅ **S011**
      - **Distinct data types**
 
    * - ❌ **T321**
@@ -939,10 +939,8 @@ Optional Features
      - **Enhanced collation support**
 
        A ``COLLATE`` after the constraints of a column (see
-       :ref:`text:Collations`). vsql does not have domains (F251) or
-       user-defined types, so they cannot have a ``COLLATE``. F692 includes
-       F690, and vsql supports only part of F690. Thus, vsql cannot claim F692
-       yet.
+       :ref:`text:Collations`). F692 includes F690, and vsql supports only part of
+       F690. Thus, vsql cannot claim F692 yet.
 
    * - ⭕ **F693**
      - **SQL-session and client module collations**

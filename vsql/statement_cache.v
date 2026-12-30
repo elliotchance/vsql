@@ -29,6 +29,7 @@ struct ParsedStmt {
 	dynamic_parameters int
 	features           []string
 	character_sets     []CharacterSetName
+	type_names         []Identifier
 }
 
 // A StatementSlot is one entry of a StatementCache. find sets used each time

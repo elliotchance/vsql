@@ -38,11 +38,7 @@ fn (stmt DomainDefinition) create(mut conn Connection) ! {
 	name := conn.new_object_name(stmt.name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)
 
-	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 3
-	if conn.has_object(`D`, name)! {
-		return duplicate_object(`D`, name.str())
-	}
-	conn.check_name_of_other_connections([`D`], name)!
+	conn.check_type_name(name)!
 	check_data_type(stmt.typ)!
 
 	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 4

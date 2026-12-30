@@ -102,6 +102,9 @@ mut:
 	domains map[string]Domain
 	// casts are the user-defined casts of the catalog, by cast_key.
 	casts map[string]UserDefinedCast
+	// distinct_types are the distinct types of the schemas, by their storage_id
+	// (see DistinctType).
+	distinct_types map[string]DistinctType
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -210,6 +213,7 @@ mut:
 	collations        map[string]CollationObject
 	domains           map[string]Domain
 	casts             map[string]UserDefinedCast
+	distinct_types    map[string]DistinctType
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -281,6 +285,7 @@ fn (mut f Storage) save_schema() {
 		f.snapshot.collations = f.collations.clone()
 		f.snapshot.domains = f.domains.clone()
 		f.snapshot.casts = f.casts.clone()
+		f.snapshot.distinct_types = f.distinct_types.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -553,6 +558,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.collations = f.snapshot.collations.clone()
 		f.domains = f.snapshot.domains.clone()
 		f.casts = f.snapshot.casts.clone()
+		f.distinct_types = f.snapshot.distinct_types.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -757,6 +763,20 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		if f.is_visible(object.tid, object.xid) {
 			cast := new_user_defined_cast_from_bytes(object.value, object.tid)!
 			f.casts[cast_key(cast.source, cast.target)] = cast
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
+	// A table definition can also use a distinct type.
+	f.distinct_types = map[string]DistinctType{}
+	iter = f.btree.new_range_iterator('M'.bytes(), 'N'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			typ := new_distinct_type_from_bytes(object.value, object.tid)!
+			f.distinct_types[typ.name.storage_id()] = typ
 		}
 	}
 	if err := iter.err {
@@ -1201,9 +1221,7 @@ fn (mut f Storage) create_domain(domain Domain) ! {
 	// A domain that a different active transaction created or dropped is not
 	// visible (see check_concurrent_name).
 	key := 'D${domain.name.storage_id()}'.bytes()
-	if f.has_concurrent_objects(key, key)! {
-		return sqlstate_40001('avoiding concurrent write on domain ${domain.name}')
-	}
+	f.check_concurrent_type_name(domain.name)!
 
 	// An older version of vsql cannot read a table that uses a domain.
 	if f.header.read_version < domains_file_format_version {
@@ -1257,6 +1275,52 @@ fn (mut f Storage) delete_domain(domain Domain) ! {
 	f.save_schema()
 	f.btree.expire('D${domain.name.storage_id()}'.bytes(), domain.tid, f.transaction_id)!
 	f.domains.delete(domain.name.storage_id())
+	f.schema_changed()!
+}
+
+// check_concurrent_type_name is check_concurrent_name for a domain or a distinct
+// type, which cannot have the same name (see check_type_name).
+fn (mut f Storage) check_concurrent_type_name(name Identifier) ! {
+	f.check_concurrent_name(`D`, name)!
+	f.check_concurrent_name(`M`, name)!
+}
+
+fn (mut f Storage) create_distinct_type(typ DistinctType) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	// A type that a different active transaction created or dropped is not
+	// visible (see check_concurrent_name).
+	f.check_concurrent_type_name(typ.name)!
+
+	if f.header.read_version < distinct_types_file_format_version {
+		f.header.read_version = distinct_types_file_format_version
+	}
+	if f.header.write_version < distinct_types_file_format_version {
+		f.header.write_version = distinct_types_file_format_version
+	}
+
+	f.save_schema()
+	f.btree.add(new_page_object(named_object_key(`M`, typ.name), f.transaction_id, 0,
+		typ.bytes()))!
+	f.distinct_types[typ.name.storage_id()] = DistinctType{
+		...typ
+		tid: f.transaction_id
+	}
+	f.schema_changed()!
+}
+
+fn (mut f Storage) delete_distinct_type(typ DistinctType) ! {
+	f.isolation_start()!
+	defer {
+		f.end_isolation()
+	}
+
+	f.save_schema()
+	f.btree.expire(named_object_key(`M`, typ.name), typ.tid, f.transaction_id)!
+	f.distinct_types.delete(typ.name.storage_id())
 	f.schema_changed()!
 }
 

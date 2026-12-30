@@ -9,7 +9,7 @@ SELECT part, name, is_supported, is_verified_by FROM information_schema.sql_part
 -- PART: 4 NAME: Persistent Stored Modules (SQL/PSM) IS_SUPPORTED: NO IS_VERIFIED_BY: NULL
 -- PART: 9 NAME: Management of External Data (SQL/MED) IS_SUPPORTED: NO IS_VERIFIED_BY: NULL
 -- PART: 10 NAME: Object Language Bindings (SQL/OLB) IS_SUPPORTED: NO IS_VERIFIED_BY: NULL
--- PART: 11 NAME: Information and Definition Schemas (SQL/Schemata) IS_SUPPORTED: NO IS_VERIFIED_BY: NULL
+-- PART: 11 NAME: Information and Definition Schemas (SQL/Schemata) IS_SUPPORTED: YES IS_VERIFIED_BY: NULL
 -- PART: 13 NAME: SQL Routines and Types Using the Java Programming Language (SQL/JRT) IS_SUPPORTED: NO IS_VERIFIED_BY: NULL
 -- PART: 14 NAME: XML-Related Specifications (SQL/XML) IS_SUPPORTED: NO IS_VERIFIED_BY: NULL
 -- PART: 15 NAME: Multidimensional Arrays (SQL/MDA) IS_SUPPORTED: NO IS_VERIFIED_BY: NULL

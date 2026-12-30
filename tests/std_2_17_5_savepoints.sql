@@ -772,3 +772,24 @@ COMMIT;
 -- msg: ROLLBACK
 -- X: 1
 -- msg: COMMIT
+
+-- # ROLLBACK TO SAVEPOINT removes the domains that the transaction created after
+-- # the savepoint, and restores the domains that it dropped.
+CREATE DOMAIN a AS INTEGER;
+START TRANSACTION;
+SAVEPOINT p;
+DROP DOMAIN a RESTRICT;
+CREATE DOMAIN b AS INTEGER;
+ROLLBACK TO SAVEPOINT p;
+VALUES CAST(1 AS a);
+VALUES CAST(1 AS b);
+COMMIT;
+-- msg: CREATE DOMAIN 1
+-- msg: START TRANSACTION
+-- msg: SAVEPOINT
+-- msg: DROP DOMAIN 1
+-- msg: CREATE DOMAIN 1
+-- msg: ROLLBACK
+-- COL1: 1
+-- error 42704: no such data type: B
+-- msg: COMMIT

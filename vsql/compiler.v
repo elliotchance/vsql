@@ -357,7 +357,8 @@ fn (conn &Connection) check_deterministic(what string) ! {
 // - A character string (such as 'a' and 'a ').
 // - A datetime with a time zone (the same time in two time zones).
 //
-// There are no user-defined types (S023).
+// A distinct type has the values of its source type. There are no structured
+// types (S023).
 fn is_nondeterministic_type(t Type) bool {
 	return t.typ.is_string() || t.has_time_zone()
 }
@@ -462,6 +463,10 @@ fn (mut c Compiler) check_comparison(left Type, right Type, null_parameter bool,
 // comparable is true when vsql can compare values of the declared types left
 // and right (see check_comparison).
 fn comparable(left Type, right Type) bool {
+	// A distinct type is comparable only with itself (S011).
+	if left.distinct != right.distinct {
+		return false
+	}
 	return comparable_types(left.typ, right.typ) && (!left.typ.is_datetime()
 		|| !right.typ.is_datetime() || datetime_fields(left.typ) == datetime_fields(right.typ))
 }

@@ -146,8 +146,8 @@ use ``SET NOT NULL`` or ``DROP NOT NULL`` on an identity column (``42601``).
 ``SET DATA TYPE`` changes the type of a column. vsql casts each value to the
 new type, thus vsql adds spaces to a ``CHARACTER`` value for its new length.
 The new type must be able to hold each value of the old type. Thus, it must be
-the same kind of type, and it cannot be smaller. If not, the error is
-``42601``:
+the same kind of type, and it cannot be smaller. It cannot be a distinct type (see
+:doc:`distinct-types`). If not, the error is ``42601``:
 
 .. list-table::
   :header-rows: 1

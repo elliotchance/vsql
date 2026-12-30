@@ -76,7 +76,9 @@ Dependencies
 
 A procedure depends on the tables, columns, views and functions that its body
 uses. ``DROP ... RESTRICT`` of one of them is an error (``2BP01``), and
-``DROP ... CASCADE`` also drops the procedure.
+``DROP ... CASCADE`` also drops the procedure. This also applies to the
+distinct types of its parameters and of a ``CAST`` in its body (see
+:doc:`distinct-types`).
 
 You cannot change the data type of a column that the body uses. You cannot
 drop a domain that a ``CAST`` in the body uses, also with ``CASCADE``. Drop the

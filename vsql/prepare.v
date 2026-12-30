@@ -33,6 +33,7 @@ type Stmt = AlterDomainStatement
 	| DropTableStatement
 	| DropTransliterationStatement
 	| DropUserDefinedCastStatement
+	| DropUserDefinedTypeStatement
 	| DropViewStatement
 	| FetchStatement
 	| InsertStatement
@@ -65,6 +66,7 @@ type Stmt = AlterDomainStatement
 	| UpdateStatementPositioned
 	| UpdateStatementSearched
 	| UserDefinedCastDefinition
+	| UserDefinedTypeDefinition
 	| VacuumStatement
 	| ViewDefinition
 
@@ -105,6 +107,9 @@ pub struct PreparedStmt {
 	// INFORMATION_SCHEMA in the statement (see
 	// Connection.check_character_sets).
 	character_sets []CharacterSetName
+	// type_names are the names of the domains and the distinct types that are a
+	// data type in the statement (see Connection.flag_type_name).
+	type_names []Identifier
 mut:
 	c             &Connection
 	elapsed_parse time.Duration
@@ -386,6 +391,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DropTableStatement { 'DROP TABLE', 32 }
 		DropTransliterationStatement { 'DROP TRANSLATION', 33 }
 		DropUserDefinedCastStatement { 'DROP CAST', 78 }
+		DropUserDefinedTypeStatement { 'DROP TYPE', 35 }
 		DropViewStatement { 'DROP VIEW', 36 }
 		FetchStatement { 'FETCH', 45 }
 		InsertStatement { 'INSERT', 50 }
@@ -418,6 +424,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		UpdateStatementPositioned { 'UPDATE CURSOR', 81 }
 		UpdateStatementSearched { 'UPDATE WHERE', 82 }
 		UserDefinedCastDefinition { 'CREATE CAST', 52 }
+		UserDefinedTypeDefinition { 'CREATE TYPE', 83 }
 		VacuumStatement { 'VACUUM', -5 }
 		ViewDefinition { 'CREATE VIEW', 84 }
 	}
@@ -521,7 +528,7 @@ pub fn (mut p PreparedStmt) resolve_names() ! {
 		// is in its size.
 		typ := p.dynamic_parameter_type(i) or { untyped_parameter_type }
 		params['?${i}'] = Value{
-			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale }
+			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale, distinct: typ.distinct }
 			is_null: true
 		}
 	}
@@ -761,6 +768,20 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		DropDomainStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		DropUserDefinedTypeStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		UserDefinedTypeDefinition {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

@@ -140,9 +140,12 @@ struct DumpSchema {
 	collations []CollationObject
 	// domains are by name. The output has the domains of all of the schemas
 	// before the tables, which can use them.
-	domains   []Domain
-	sequences []Sequence
-	tables    []Table
+	domains []Domain
+	// distinct_types are by name. They come before the domains, the functions
+	// and the tables, which can use them.
+	distinct_types []DistinctType
+	sequences      []Sequence
+	tables         []Table
 	// indexes are the indexes of the tables, by table name and then index name.
 	// They do not include the index of a UNIQUE constraint or of a DEFERRABLE
 	// PRIMARY KEY, because the CREATE TABLE makes it (see
@@ -225,6 +228,7 @@ fn (s DumpSchema) matches(pattern DumpPattern) bool {
 fn (s DumpSchema) names() []string {
 	mut names := s.collations.map(it.name.entity_name)
 	names << s.domains.map(it.name.entity_name)
+	names << s.distinct_types.map(it.name.entity_name)
 	names << s.sequences.map(it.name.entity_name)
 	for table in s.tables {
 		names << table.name.entity_name
@@ -286,6 +290,10 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		domains.sort_with_compare(fn (a &Domain, b &Domain) int {
 			return a.name.entity_name.compare(b.name.entity_name)
 		})
+		mut distinct_types := catalog.storage.distinct_types.values().filter(it.name.schema_name == schema.name)
+		distinct_types.sort_with_compare(fn (a &DistinctType, b &DistinctType) int {
+			return a.name.entity_name.compare(b.name.entity_name)
+		})
 		mut sequences := catalog.sequences(schema.name)!
 		sequences.sort_with_compare(fn (a &Sequence, b &Sequence) int {
 			return a.name.entity_name.compare(b.name.entity_name)
@@ -311,7 +319,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 		})
 		functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
 		procedures := catalog.storage.all_sql_procedures(catalog.catalog_name)!.filter(it.name.schema_name == schema.name)
-		objects << DumpSchema{schema, collations, domains, sequences, tables, indexes, views, functions, procedures}
+		objects << DumpSchema{schema, collations, domains, distinct_types, sequences, tables, indexes, views, functions, procedures}
 	}
 
 	for pattern in options.include {
@@ -395,13 +403,20 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			}
 		}
 	}
-	// A table can use a domain of a schema that comes after it, so if there are
-	// domains, all of the schemas also come first.
-	schemas_first := functions_first || domains.len > 0
+	// A table can use a domain or a distinct type of a schema that comes after
+	// it. Thus, if there are any, all of the schemas come first.
+	distinct_types := selected_distinct_types(objects, selection, options.data_only)
+	schemas_first := functions_first || domains.len > 0 || distinct_types.len > 0
 	if schemas_first {
 		for object in objects {
 			write_schema(mut w, catalog.storage, object, selection, options)!
 		}
+	}
+	for typ in distinct_types {
+		write_line(mut w, '${DistinctType{
+			...typ
+			name: options.output_name(typ.name)
+		}}\n')!
 	}
 	write_domains_and_functions(mut w, catalog.storage, domains, if functions_first {
 		functions
@@ -663,13 +678,38 @@ fn selected_domains(objects []DumpSchema, selection DumpFilter, data_only bool) 
 	return domains
 }
 
+// selected_distinct_types is selected_domains for the distinct types.
+fn selected_distinct_types(objects []DumpSchema, selection DumpFilter, data_only bool) []DistinctType {
+	if data_only {
+		return []
+	}
+	mut types := []DistinctType{}
+	for object in objects {
+		types << object.distinct_types.filter(selection.selected(object.schema.name, it.name.entity_name))
+	}
+
+	return types
+}
+
 // output_column is a column as the output has it. If the output does not have
-// the domain of the column, the column has the type of the domain.
+// the domain of the column, the column has the type of the domain. If it does
+// not have the distinct type of the column, the column has the source type.
 fn (o DumpOptions) output_column(column Column, selection DumpFilter) Column {
 	name := column.domain_name
+	distinct_name := column.typ.distinct_name()
 
 	return Column{
 		...column
+		typ:         if !column.typ.is_distinct() {
+			column.typ
+		} else if selection.selected(distinct_name.schema_name, distinct_name.entity_name) {
+			DistinctType{
+				name: o.output_name(distinct_name)
+				typ:  column.typ
+			}.data_type()
+		} else {
+			column.typ.source_type()
+		}
 		domain_name: if name.entity_name != ''
 			&& selection.selected(name.schema_name, name.entity_name) {
 			o.output_name(name)
@@ -922,6 +962,10 @@ fn write_line(mut w io.Writer, line string) ! {
 // instead, and REPLACE, which does not normalize its result (see
 // concatenate_strings).
 fn (v Value) dump_literal() string {
+	if v.typ.is_distinct() {
+		// The assignment to the column converts the value to the distinct type.
+		return v.source_expression(v.source_value().dump_literal())
+	}
 	if v.is_null || v.typ.typ !in [.is_varchar, .is_character, .is_clob] {
 		return v.literal()
 	}

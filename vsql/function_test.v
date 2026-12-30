@@ -124,7 +124,7 @@ fn test_custom_function_parameter_names() ! {
 	assert names == ['NAMED_1 AMOUNT DOUBLE PRECISION', 'NAMED_1 Places INTEGER',
 		'NAMED_1 NULL CHARACTER VARYING', 'UNNAMED_1 NULL INTEGER']
 
-	assert create_function_error(mut db, 'CREATE FUNCTION foo(n nosuchtype) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '42601 syntax error: unexpected identifier at line 1, column 23 near "foo(n nosuchtype)"'
+	assert create_function_error(mut db, 'CREATE FUNCTION foo(n nosuchtype) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '42704 no such data type: NOSUCHTYPE'
 }
 
 // The name and the argument types identify a function. Thus, you cannot
@@ -137,6 +137,11 @@ fn test_custom_function_already_exists() ! {
 	})!
 
 	assert create_function_error(mut db, 'CREATE FUNCTION foo(integer) RETURNS varchar LANGUAGE C NO SQL EXTERNAL') == '42723 duplicate function: FOO(INTEGER)'
+
+	// The function gets and returns values of predefined types.
+	db.query('CREATE TYPE d AS INTEGER')!
+	assert create_function_error(mut db, 'CREATE FUNCTION bar(d) RETURNS integer LANGUAGE C NO SQL EXTERNAL') == '0A000 a distinct type is only supported for a function with RETURN: D'
+	assert create_function_error(mut db, 'CREATE FUNCTION bar(integer) RETURNS d LANGUAGE C NO SQL EXTERNAL') == '0A000 a distinct type is only supported for a function with RETURN: D'
 
 	// The same for a builtin function, and for CHARACTER, which is the same as
 	// CHARACTER VARYING.

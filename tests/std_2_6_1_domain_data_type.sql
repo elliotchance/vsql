@@ -124,7 +124,7 @@ CREATE TABLE t (a INTEGER);
 ALTER TABLE t ALTER COLUMN a SET DATA TYPE d;
 -- msg: CREATE DOMAIN 1
 -- error 42601: syntax error: unexpected identifier at line 1, column 21 near "DOMAIN d2 AS d"
--- error 42601: syntax error: unexpected identifier at line 1, column 21 near "f(a d)"
+-- error 42601: syntax error: a parameter or result of a routine cannot be the domain ":memory:".PUBLIC.D
 -- msg: CREATE TABLE 1
 -- error 42601: syntax error: unexpected identifier at line 1, column 44 near "SET DATA TYPE d"
 
@@ -137,6 +137,6 @@ INSERT INTO t VALUES ('ABC');
 SELECT * FROM t WHERE a = 'abc';
 -- msg: CREATE DOMAIN 1
 -- msg: CREATE TABLE 1
--- error 42601: syntax error: COLLATE UCS_BASIC cannot be on a column that uses a domain: A
+-- error 42601: syntax error: COLLATE UCS_BASIC cannot be on a column that uses a domain or a distinct type: A
 -- msg: INSERT 1
 -- A: ABC

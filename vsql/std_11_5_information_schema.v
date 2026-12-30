@@ -351,6 +351,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 	catalog.register_domains_view()!
 	catalog.register_domain_constraints_view()!
 	catalog.register_column_domain_usage_view()!
+	catalog.register_user_defined_types_view()!
 	catalog.register_views_view()!
 	catalog.register_view_usage_views()!
 
@@ -640,6 +641,7 @@ fn is_known_not_nullable(table Table, column Column) bool {
 //   (Description, 1.b, see view_table). The views of the INFORMATION_SCHEMA
 //   describe themselves.
 // - The domain is the domain that the column was defined with, if any (F251).
+//   The UDT_* columns are the distinct type of the column, if any (S011).
 //   There are no typed tables (S081), so IS_SELF_REFERENCING is NO
 //   (Description, 5 and 9).
 // - A column is known not nullable if it is NOT NULL, a part of the PRIMARY
@@ -672,9 +674,9 @@ fn columns_view_row(catalog_name string, table Table, i int, column Column) []Va
 		optional_varchar_value(has_domain, catalog_name), // DOMAIN_CATALOG
 		optional_varchar_value(has_domain, domain.schema_name), // DOMAIN_SCHEMA
 		optional_varchar_value(has_domain, domain.entity_name), // DOMAIN_NAME
-		new_null_value(.is_varchar), // UDT_CATALOG
-		new_null_value(.is_varchar), // UDT_SCHEMA
-		new_null_value(.is_varchar), // UDT_NAME
+	]
+	row << udt_name_values(catalog_name, column.typ)
+	row << [
 		new_null_value(.is_varchar), // SCOPE_CATALOG
 		new_null_value(.is_varchar), // SCOPE_SCHEMA
 		new_null_value(.is_varchar), // SCOPE_NAME
@@ -945,6 +947,19 @@ fn column_default(column Column) Value {
 	return new_varchar_value(s)
 }
 
+// udt_name_values are the catalog, schema and name of a distinct type. They are
+// NULL for a predefined type (ISO/IEC 9075-11:2006, 6.21, DATA_TYPE_DESCRIPTOR
+// base table, Description, 7).
+fn udt_name_values(catalog_name string, t Type) []Value {
+	name := t.distinct_name()
+
+	return [
+		optional_varchar_value(t.is_distinct(), catalog_name),
+		optional_varchar_value(t.is_distinct(), name.schema_name),
+		optional_varchar_value(t.is_distinct(), name.entity_name),
+	]
+}
+
 // data_type_descriptor is the values of the COLUMNS view, from DATA_TYPE to
 // COLLATION_NAME, that describe a data type (ISO/IEC 9075-11:2006, 6.21,
 // DATA_TYPE_DESCRIPTOR base table). Character strings are UTF-8, which can use
@@ -952,10 +967,20 @@ fn column_default(column Column) Value {
 // has the default collation of its character set, UCS_BASIC (Description, 4.a
 // and 5).
 // Description, 6 describes the precision of a numeric type and the
-// fractional seconds precision of a datetime type. There are no arrays, row
-// types, reference types or user-defined types, so the other values are NULL
+// fractional seconds precision of a datetime type. A distinct type has only its
+// DATA_TYPE, because its name is in other columns (see udt_name_values). There
+// are no arrays, row types or reference types, so the other values are NULL
 // (Description, 4.d, 8, 9, 11 and 13).
 fn data_type_descriptor(catalog_name string, t Type) []Value {
+	if t.is_distinct() {
+		mut values := [new_varchar_value('USER-DEFINED')]
+		for v in data_type_descriptor(catalog_name, t.source_type())[1..] {
+			values << new_null_value(v.typ.typ)
+		}
+
+		return values
+	}
+
 	mut data_type := t.typ.str()
 	mut character_maximum_length := ?int(none)
 	mut character_octet_length := ?int(none)

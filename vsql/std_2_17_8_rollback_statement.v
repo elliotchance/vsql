@@ -88,8 +88,7 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 		mut page := catalog.storage.btree.pager.fetch_page(page_number)!
 		for obj in page.objects() {
 			if (obj.tid == catalog.storage.transaction_id
-				|| obj.xid == catalog.storage.transaction_id) && obj.key[0] in [`T`, `S`, `N`,
-				`W`, `A`, `O`, `K`, `D`, `Y`] {
+				|| obj.xid == catalog.storage.transaction_id) && obj.key[0] in schema_object_kinds {
 				schema_changed = true
 			}
 

@@ -442,7 +442,7 @@ fn set_function_type(name string, t Type) Type {
 	// ANY and SOME are a BOOLEAN, like their argument (SR 7.e). AVG of an
 	// approximate numeric also has the type of its argument, because it needs
 	// only at least the same precision (SR 7.g.iv).
-	return Type{ typ: t.typ, size: t.size, scale: t.scale, collation: t.collation }
+	return Type{ typ: t.typ, size: t.size, scale: t.scale, collation: t.collation, distinct: t.distinct }
 }
 
 // eval_set_function returns the result of the general set function (such as
@@ -1460,9 +1460,10 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 			if arg_types.len != 0 {
 				return not_found
 			}
-			typ = Type{ typ: key_types[0].typ, size: key_types[0].size, scale: key_types[0].scale, octets: key_types[0].octets }
+			typ = Type{ typ: key_types[0].typ, size: key_types[0].size, scale: key_types[0].scale, octets: key_types[0].octets, distinct: key_types[0].distinct }
 		} else if arg_types.len != 1 || !arg_types[0].typ.is_number()
-			|| !key_types[0].typ.is_number() {
+			|| !key_types[0].typ.is_number() || arg_types[0].is_distinct()
+			|| key_types[0].is_distinct() {
 			return not_found
 		}
 	} else {
@@ -1525,7 +1526,7 @@ fn mode_function(conn &Connection, all_values []Value, typ Type) !(Value, bool) 
 	null_eliminated := values.len < all_values.len
 	if values.len == 0 {
 		return Value{
-			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale, octets: typ.octets, collation: typ.collation }
+			typ:     Type{ typ: typ.typ, size: typ.size, scale: typ.scale, octets: typ.octets, collation: typ.collation, distinct: typ.distinct }
 			is_null: true
 		}, null_eliminated
 	}

@@ -116,12 +116,15 @@ fn heading(title string, underline u8) {
 }
 
 // read_blocks splits the header into blocks of a comment (without the comment
-// markers) and the code after it, leaving out the preprocessor conditionals.
+// markers) and the code after it, leaving out the preprocessor conditionals. A
+// blank line in braces (such as in a static inline function) does not end a
+// block.
 fn read_blocks(lines []string) []Block {
 	mut blocks := []Block{}
 	mut block := Block{}
 	mut in_comment := false
 	mut continued := false
+	mut depth := 0
 	for line in lines {
 		if in_comment {
 			if line.trim_space() == '*/' {
@@ -147,6 +150,11 @@ fn read_blocks(lines []string) []Block {
 			continue
 		}
 		trimmed := line.trim_space()
+		if depth > 0 {
+			block.code << line
+			depth += line.count('{') - line.count('}')
+			continue
+		}
 		if trimmed == '' {
 			if block.comment.len > 0 || block.code.len > 0 {
 				blocks << block
@@ -178,6 +186,9 @@ fn read_blocks(lines []string) []Block {
 		}
 		block.code << line
 		continued = line.ends_with('\\')
+		if !trimmed.starts_with('#define') {
+			depth += line.count('{') - line.count('}')
+		}
 	}
 	if block.comment.len > 0 || block.code.len > 0 {
 		blocks << block
@@ -195,8 +206,19 @@ fn parse_decls(code []string) []Decl {
 	for line in code {
 		// A struct is part of the API, with its members.
 		if body.len > 0 || (pending == '' && depth == 0 && line.starts_with('struct ')
-			&& line.ends_with('{')) {
+			&& line.ends_with('{')) || line == 'typedef struct {' {
 			body << line
+			if body[0] == 'typedef struct {' && line.starts_with('} ') {
+				name := line.all_after('} ').trim_right(';')
+				decls << Decl{
+					kind:      .type
+					name:      name
+					signature: name
+					source:    body.join('\n')
+				}
+				body = []string{}
+				continue
+			}
 			if line == '};' {
 				name := body[0].all_after('struct ').all_before(' ')
 				decls << Decl{

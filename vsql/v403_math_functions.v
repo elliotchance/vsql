@@ -165,7 +165,7 @@ fn min_scale(n Numeric) int {
 fn func_trim_scale(_ FunctionContext, args []Value) !Value {
 	d := cast_to_decfloat(args[0], Type{ typ: .is_decfloat, size: max_decfloat_precision })!
 
-	return new_decfloat_value(d.typ, trim_scale_decfloat(d.decfloat_value()))
+	return new_decfloat_value_from_decfloat(d.typ, trim_scale_decfloat(d.decfloat_value()))
 }
 
 // MIN_SCALE(NUMERIC) INTEGER

@@ -164,7 +164,7 @@ fn func_age(ctx FunctionContext, args []Value) !Value {
 	a, b := times[0], times[1]
 	months := if a.unix_nano() < b.unix_nano() { -age_months(b, a) } else { age_months(a, b) }
 
-	return new_interval_value(age_type, interval_from_big(big.integer_from_i64(months),
+	return new_interval_value_from_units(age_type, interval_from_big(big.integer_from_i64(months),
 		age_type.interval_qualifier())!)
 }
 

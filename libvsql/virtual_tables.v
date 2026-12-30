@@ -1,6 +1,5 @@
 module libvsql
 
-import encoding.utf8
 import vsql
 
 // Virtual tables are not part of the SQL/CLI, like custom functions (see
@@ -12,8 +11,7 @@ import vsql
 // Each call gets a handle (a VSQLHTABLE) for the read. The C function uses the
 // handle to:
 //
-// - Set the columns of a row (VSQLSetColumn).
-// - Add the row (VSQLAddRow).
+// - Add a row (VSQLAddRow).
 // - End the table (VSQLEndTable).
 // - Raise an exception condition (VSQLSetError).
 //
@@ -37,17 +35,13 @@ mut:
 	column_types []vsql.Type
 }
 
-// A TableRead is a call of a CVirtualTable, while the C function runs. row is
-// the row that the C function sets, and VSQLAddRow adds. A column that the C
-// function does not set is NULL.
+// A TableRead is a call of a CVirtualTable, while the C function runs.
 @[heap]
 struct TableRead {
 	column_types []vsql.Type
-	nts          bool
 mut:
 	conn  &vsql.Connection   = unsafe { nil }
 	table &vsql.VirtualTable = unsafe { nil }
-	row   []vsql.Value
 	done  bool
 	err   IError = none
 }
@@ -104,14 +98,12 @@ fn read_table(mut t CVirtualTable, mut vt vsql.VirtualTable) ! {
 		}
 	}
 
-	conn, nts := function_connection(t.dbc)!
+	conn := function_connection(t.dbc)!
 	mut read := &TableRead{
 		column_types: t.column_types
-		nts:          nts
 		conn:         conn
 		table:        unsafe { &vt }
 	}
-	read.clear_row()
 
 	cli_function_calls_mutex.lock()
 	key := voidptr(&vt)
@@ -137,11 +129,6 @@ fn read_table(mut t CVirtualTable, mut vt vsql.VirtualTable) ! {
 	}
 }
 
-// clear_row starts a new row, where every column is NULL.
-fn (mut read TableRead) clear_row() {
-	read.row = read.column_types.map(vsql.new_null_value(it.typ))
-}
-
 // find_table_read is the read that runs now with the handle, or none.
 fn find_table_read(h SQLInteger) ?&TableRead {
 	cli_function_calls_mutex.lock()
@@ -160,68 +147,31 @@ fn (mut read TableRead) fail(err IError) i16 {
 	return sql_error
 }
 
-@[export: 'VSQLSetColumn']
-fn vsql_set_column(table_handle SQLInteger, column_number i16, value_type i16, value voidptr, str_len_or_ind SQLInteger) i16 {
+@[export: 'VSQLAddRow']
+fn vsql_add_row(table_handle SQLInteger, row CRow) i16 {
 	registered := register_thread()
 	defer {
 		unregister_thread(registered)
 	}
 	mut read := find_table_read(table_handle) or { return sql_invalid_handle }
 
-	return set_column(mut read, column_number, value_type, value, i64(str_len_or_ind)) or {
-		read.fail(err)
-	}
+	return add_row(mut read, row) or { read.fail(err) }
 }
 
-// set_column sets a column of the row to the value of a host variable, which
-// is CAST to the type of the column, like VSQLSetResult.
-fn set_column(mut read TableRead, column_number i16, value_type i16, value voidptr, str_len_or_ind i64) !i16 {
-	if column_number < 1 || column_number > read.column_types.len {
-		return cli_error('07009', 'invalid descriptor index')
+// add_row adds a row to the table. It casts each value to the type of its column.
+fn add_row(mut read TableRead, row CRow) !i16 {
+	if row.value_count != read.column_types.len {
+		return cli_error('07008', 'invalid descriptor count')
 	}
-	typ := read.column_types[column_number - 1]
-	if str_len_or_ind == sql_null_data {
-		read.row[column_number - 1] = vsql.new_null_value(typ.typ)
-		return sql_success
-	}
-
-	read.row[column_number - 1] = host_value(mut read.conn, value_type, value, str_len_or_ind,
-		typ)!
-
-	return sql_success
-}
-
-// host_value is the value of a host variable (that is not NULL), CAST to typ in
-// the same way as a dynamic parameter (see BindParameter).
-fn host_value(mut conn vsql.Connection, value_type i16, value voidptr, str_len_or_ind i64, typ vsql.Type) !vsql.Value {
-	if value == unsafe { nil } {
+	if row.values == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
-	c := c_type(value_type) or {
-		return cli_error('HY003', 'invalid data type in application descriptor')
-	}
-	if c in [.is_varchar, .is_varbinary] && str_len_or_ind < 0 && str_len_or_ind != sql_nts {
-		return cli_error('HY090', 'invalid string length or buffer length')
-	}
 
-	sv := read_c_value(c, value, str_len_or_ind)!
-	if c == .is_varchar && !utf8.validate_str(sv.string_value()) {
-		return cli_error('22021', 'character not in repertoire')
+	mut values := []vsql.Value{cap: read.column_types.len}
+	for i, typ in read.column_types {
+		values << sql_value(mut read.conn, unsafe { row.values[i] }, typ)!
 	}
-
-	return cast_host_value(mut conn, sv, typ)!
-}
-
-@[export: 'VSQLAddRow']
-fn vsql_add_row(table_handle SQLInteger) i16 {
-	registered := register_thread()
-	defer {
-		unregister_thread(registered)
-	}
-	mut read := find_table_read(table_handle) or { return sql_invalid_handle }
-
-	read.table.next_values(read.row)
-	read.clear_row()
+	read.table.next_values(values)
 
 	return sql_success
 }

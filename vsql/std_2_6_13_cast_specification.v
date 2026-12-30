@@ -460,7 +460,7 @@ fn cast_character_to_decfloat(v Value, to Type) !Value {
 		return sqlstate_22018()
 	}
 
-	return new_decfloat_value(to, new_decfloat_from_string(s.trim_left('+'), to.size)!)
+	return new_decfloat_value_from_decfloat(to, new_decfloat_from_string(s.trim_left('+'), to.size)!)
 }
 
 // cast_character_to_boolean casts a character string to a BOOLEAN. It ignores

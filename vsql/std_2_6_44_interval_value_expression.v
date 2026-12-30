@@ -294,7 +294,7 @@ fn eval_datetime_arithmetic(a Value, op string, b Value, typ Type) !Value {
 	}
 	q.check_leading(x)!
 
-	return new_interval_value(typ, x)
+	return new_interval_value_from_units(typ, x)
 }
 
 // add_intervals returns x + y, the values of two intervals of the same class.

@@ -411,7 +411,7 @@ fn unary_negate_integer(_ &Connection, v Value) !Value {
 //
 // ISO/IEC 9075-2:2023, 6.44, <interval value expression>, General Rules, 4
 fn unary_negate_interval(_ &Connection, v Value) !Value {
-	return new_interval_value(v.typ, -v.int_value())
+	return new_interval_value_from_units(v.typ, -v.int_value())
 }
 
 fn unary_negate_double_precision(_ &Connection, v Value) !Value {
@@ -632,23 +632,23 @@ fn binary_decimal_divide_decimal(_ &Connection, a Value, b Value) !Value {
 // ISO/IEC 9075-2:2023, 6.30, <numeric value expression>, General Rules, 7
 
 fn unary_negate_decfloat(_ &Connection, v Value) !Value {
-	return new_decfloat_value(v.typ, v.decfloat_value().neg())
+	return new_decfloat_value_from_decfloat(v.typ, v.decfloat_value().neg())
 }
 
 fn binary_decfloat_plus_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().add(b.decfloat_value(), a.typ.size)!)
+	return new_decfloat_value_from_decfloat(a.typ, a.decfloat_value().add(b.decfloat_value(), a.typ.size)!)
 }
 
 fn binary_decfloat_minus_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().subtract(b.decfloat_value(),
+	return new_decfloat_value_from_decfloat(a.typ, a.decfloat_value().subtract(b.decfloat_value(),
 		a.typ.size)!)
 }
 
 fn binary_decfloat_multiply_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().multiply(b.decfloat_value(),
+	return new_decfloat_value_from_decfloat(a.typ, a.decfloat_value().multiply(b.decfloat_value(),
 		a.typ.size)!)
 }
 
 fn binary_decfloat_divide_decfloat(_ &Connection, a Value, b Value) !Value {
-	return new_decfloat_value(a.typ, a.decfloat_value().divide(b.decfloat_value(), a.typ.size)!)
+	return new_decfloat_value_from_decfloat(a.typ, a.decfloat_value().divide(b.decfloat_value(), a.typ.size)!)
 }

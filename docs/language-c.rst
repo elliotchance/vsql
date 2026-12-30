@@ -136,6 +136,10 @@ virtual table ``produce``:
 .. literalinclude:: ../libvsql/greeting.c
    :language: c
 
+``VSQLInteger(42)`` is an SQL value, and ``VSQL_ROW`` makes a row of SQL values.
+There is a function that makes a value for each SQL type (see
+:ref:`libvsql.h:SQL values`).
+
 ``VSQL_EXTENSION(greeting)`` sets the options of the extension with
 ``VSQL_EXTENSION_SET``. It runs one time, when the program loads the extension
 (see :ref:`libvsql.h:Extensions`). Each option has a default:

@@ -346,13 +346,13 @@ fn new_empty_value(typ Type) Value {
 			new_binary_string_value(typ.typ, '')
 		}
 		.is_json {
-			new_json_value(json_encoding([jsonb_null]))
+			new_json_value_from_encoding(json_encoding([jsonb_null]))
 		}
 		.is_decfloat {
-			new_decfloat_value(typ, DecFloat{})
+			new_decfloat_value_from_decfloat(typ, DecFloat{})
 		}
 		.is_interval_year_month, .is_interval_day_time {
-			new_interval_value(typ, 0)
+			new_interval_value_from_units(typ, 0)
 		}
 	}
 

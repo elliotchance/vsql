@@ -159,6 +159,11 @@ Functions
    :vfunc:`new_binary_value` creates a ``BINARY`` value of the octets of x. The size is
    the number of octets.
 
+.. vfunc:: pub fn new_blob_value(x []u8) Value
+
+   :vfunc:`new_blob_value` creates a ``BINARY LARGE OBJECT`` value of the octets of x. The
+   size is the number of octets.
+
 .. vfunc:: pub fn new_boolean_value(b bool) Value
 
    :vfunc:`new_boolean_value` creates a ``TRUE`` or ``FALSE`` value. For ``UNKNOWN`` (the
@@ -180,6 +185,12 @@ Functions
 
    :vfunc:`new_date_value` creates a ``DATE`` value.
 
+.. vfunc:: pub fn new_decfloat_value(x string) !Value
+
+   :vfunc:`new_decfloat_value` creates a ``DECFLOAT(34)`` value of a number, such as
+   "-1.50" or "1.5E+20". It rounds the number to 34 digits. The error is 22018 if x
+   is not a number.
+
 .. vfunc:: pub fn new_decimal_value(x string) Value
 
    :vfunc:`new_decimal_value` expects a valid value, and gets the size and scale from the
@@ -198,6 +209,17 @@ Functions
 .. vfunc:: pub fn new_integer_value(x int) Value
 
    :vfunc:`new_integer_value` creates an ``INTEGER`` value.
+
+.. vfunc:: pub fn new_interval_value(x string) !Value
+
+   :vfunc:`new_interval_value` creates an ``INTERVAL`` value of an interval literal, such as
+   "INTERVAL '1-2' YEAR TO MONTH". The error is 22006 if x is not an interval
+   literal.
+
+.. vfunc:: pub fn new_json_value(x string) !Value
+
+   :vfunc:`new_json_value` creates a ``JSON`` value of a JSON text, such as '{"a": 1}'. The
+   error is 22032 if x is not a JSON text.
 
 .. vfunc:: pub fn new_null_value(typ SQLType) Value
 
@@ -245,6 +267,11 @@ Functions
 
    :vfunc:`new_unknown_value` returns an ``UNKNOWN`` value. This is the ``NULL``
    representation of ``BOOLEAN``.
+
+.. vfunc:: pub fn new_varbinary_value(x []u8) Value
+
+   :vfunc:`new_varbinary_value` creates a ``BINARY VARYING`` value of the octets of x. The
+   size is the number of octets.
 
 .. vfunc:: pub fn new_varchar_value(x string) Value
 

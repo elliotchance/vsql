@@ -1868,3 +1868,36 @@ fn test_kept_plan_new_parameters() ! {
 		}
 	}
 }
+
+// The constructors of the values that have no SQL literal in a V program.
+fn test_new_values_of_text_and_octets() {
+	assert new_varbinary_value([u8(1), 0]).typ.str() == 'BINARY VARYING(2)'
+	assert new_varbinary_value([u8(1), 0]).string_value().bytes() == [u8(1), 0]
+	assert new_blob_value([u8(1), 0]).typ.str() == 'BINARY LARGE OBJECT(2)'
+	assert new_decfloat_value(' -1.50 ')!.str() == '-1.50'
+	assert new_decfloat_value('1')!.typ.str() == 'DECFLOAT(34)'
+	interval := new_interval_value(" interval -'1-2' year to month ")!
+	assert interval.str() == '-1-02'
+	assert interval.typ.str() == 'INTERVAL YEAR(2) TO MONTH'
+	assert new_json_value('{"a": [1, null]}')!.str() == '{"a":[1,null]}'
+
+	for x in ['', '1.2.3', 'nan'] {
+		new_decfloat_value(x) or {
+			assert err.code() == sqlstate_to_int('22018')
+			continue
+		}
+		assert false, x
+	}
+	for x in ['1-2', 'INTERVAL 1 DAY', "INTERVAL '1' FOO", "INTERVAL 'x' DAY"] {
+		new_interval_value(x) or {
+			assert err.code() == sqlstate_to_int('22006')
+			continue
+		}
+		assert false, x
+	}
+	new_json_value('{') or {
+		assert err.code() == sqlstate_to_int('22032')
+		return
+	}
+	assert false
+}

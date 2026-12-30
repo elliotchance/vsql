@@ -294,7 +294,7 @@ fn load_extension(connection_handle i64, mut conn vsql.Connection, path string) 
 // VSQLLoadExtension loads the extensions of a shared library on an
 // established connection (see libvsql.h).
 @[export: 'VSQLLoadExtension']
-fn vsql_load_extension(connection_handle SQLInteger, path &char, path_length i16) i16 {
+fn vsql_load_extension(connection_handle SQLInteger, path &char) i16 {
 	entry := enter(sql_handle_dbc, i64(connection_handle))
 	defer {
 		entry.leave()
@@ -302,15 +302,15 @@ fn vsql_load_extension(connection_handle SQLInteger, path &char, path_length i16
 	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
-	return load_extension_of_dbc(mut dbc, path, path_length) or { dbc.diag.error(err) }
+	return load_extension_of_dbc(mut dbc, path) or { dbc.diag.error(err) }
 }
 
-fn load_extension_of_dbc(mut dbc Dbc, path &char, path_length i16) !i16 {
+fn load_extension_of_dbc(mut dbc Dbc, path &char) !i16 {
 	mut conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
 	if path == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
-	load_extension(dbc.handle, mut conn, input_string(path, i64(path_length))!)!
+	load_extension(dbc.handle, mut conn, input_string(path, sql_nts)!)!
 
 	return sql_success
 }

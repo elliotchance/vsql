@@ -20,10 +20,10 @@ static VSQL_FUNCTION(add_one) {
 
 UTEST_F(db, custom_function) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION add_one(x INTEGER) RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION add_one(x INTEGER) RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         add_one, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES add_one(41)");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 42");
@@ -33,10 +33,10 @@ UTEST_F(db, custom_function) {
  * SQL_NULL_DATA). */
 UTEST_F(db, custom_function_rows) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION add_one(INTEGER) RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION add_one(INTEGER) RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         add_one, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INTEGER)");
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
@@ -66,10 +66,10 @@ static VSQL_FUNCTION(shout) {
 
 UTEST_F(db, custom_function_string) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION shout(s VARCHAR(50)) RETURNS "
-                           "VARCHAR(50) LANGUAGE C NO SQL EXTERNAL",
-                           shout));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION shout(s VARCHAR(50)) RETURNS "
+                         "VARCHAR(50) LANGUAGE C NO SQL EXTERNAL",
+                         shout, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES shout('hello')");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: HELLO");
@@ -90,10 +90,10 @@ static VSQL_FUNCTION(truncate_arg) {
 
 UTEST_F(db, custom_function_string_truncated) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION truncate_arg(VARCHAR(50)) "
-                           "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           truncate_arg));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION truncate_arg(VARCHAR(50)) "
+                         "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         truncate_arg, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES truncate_arg('hello')");
@@ -121,10 +121,10 @@ static VSQL_FUNCTION(to_numeric) {
 
 UTEST_F(db, custom_function_convert) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION to_numeric(BIGINT) RETURNS "
-                           "NUMERIC(5,1) LANGUAGE C NO SQL EXTERNAL",
-                           to_numeric));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION to_numeric(BIGINT) RETURNS "
+                         "NUMERIC(5,1) LANGUAGE C NO SQL EXTERNAL",
+                         to_numeric, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES to_numeric(123)");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 123.0");
@@ -144,9 +144,9 @@ UTEST_F(db, custom_function_user_data) {
 
   VSQL_ASSERT_SUCCESS(
       VSQLCreateFunction(utest_fixture->dbc,
-                         (SQLCHAR *)"CREATE FUNCTION count_calls() RETURNS "
-                                    "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                         SQL_NTS, count_calls, &count));
+                         "CREATE FUNCTION count_calls() RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         count_calls, &count));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "SELECT count_calls() FROM (VALUES 1, 2, 3) t (x)");
@@ -155,17 +155,17 @@ UTEST_F(db, custom_function_user_data) {
 }
 
 static VSQL_FUNCTION(set_error) {
-  VSQLSetError(Call, (SQLCHAR *)"22003", (SQLCHAR *)"too big", SQL_NTS);
+  VSQLSetError(Call, "22003", "too big");
 
   return SQL_ERROR;
 }
 
 UTEST_F(db, custom_function_set_error) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION set_error() RETURNS INTEGER "
-                           "LANGUAGE C NO SQL EXTERNAL",
-                           set_error));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION set_error() RETURNS INTEGER "
+                         "LANGUAGE C NO SQL EXTERNAL",
+                         set_error, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "22003", "VALUES set_error()");
   EXPECT_STREQ(
@@ -178,10 +178,10 @@ static VSQL_FUNCTION(just_fail) { return SQL_ERROR; }
 
 UTEST_F(db, custom_function_error) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION just_fail() RETURNS INTEGER "
-                           "LANGUAGE C NO SQL EXTERNAL",
-                           just_fail));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION just_fail() RETURNS INTEGER "
+                         "LANGUAGE C NO SQL EXTERNAL",
+                         just_fail, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "38000", "VALUES just_fail()");
 }
@@ -200,10 +200,10 @@ static VSQL_FUNCTION(bad_argument) {
 
 UTEST_F(db, custom_function_routine_error) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION bad_argument(INTEGER) "
-                           "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           bad_argument));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION bad_argument(INTEGER) "
+                         "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         bad_argument, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "07009", "VALUES bad_argument(1)");
   VSQL_ASSERT_ERROR(bad_argument_rc);
@@ -219,10 +219,10 @@ static VSQL_FUNCTION(no_indicator) {
 
 UTEST_F(db, custom_function_null_no_indicator) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION no_indicator(INTEGER) "
-                           "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           no_indicator));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION no_indicator(INTEGER) "
+                         "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         no_indicator, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "22002",
                    "VALUES no_indicator(CAST(NULL AS INTEGER))");
@@ -235,10 +235,10 @@ static VSQL_FUNCTION(not_a_number) {
 
 UTEST_F(db, custom_function_bad_result) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION not_a_number() RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           not_a_number));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION not_a_number() RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         not_a_number, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "22018", "VALUES not_a_number()");
 }
@@ -246,18 +246,17 @@ UTEST_F(db, custom_function_bad_result) {
 static SQLRETURN bad_sqlstate_rc;
 
 static VSQL_FUNCTION(bad_sqlstate) {
-  bad_sqlstate_rc =
-      VSQLSetError(Call, (SQLCHAR *)"01004", (SQLCHAR *)"warning", SQL_NTS);
+  bad_sqlstate_rc = VSQLSetError(Call, "01004", "warning");
 
   return SQL_ERROR;
 }
 
 UTEST_F(db, custom_function_bad_sqlstate) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION bad_sqlstate() RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           bad_sqlstate));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION bad_sqlstate() RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         bad_sqlstate, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "HY024", "VALUES bad_sqlstate()");
   VSQL_ASSERT_ERROR(bad_sqlstate_rc);
@@ -277,64 +276,65 @@ UTEST_F(db, custom_function_call_ended) {
   SQLINTEGER x = 1;
 
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION save_call() RETURNS INTEGER "
-                           "LANGUAGE C NO SQL EXTERNAL",
-                           save_call));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION save_call() RETURNS INTEGER "
+                         "LANGUAGE C NO SQL EXTERNAL",
+                         save_call, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES save_call()");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: NULL");
   VSQL_ASSERT_INVALID_HANDLE(VSQLSetResult(saved_call, SQL_INTEGER, &x, 0));
   VSQL_ASSERT_INVALID_HANDLE(
       VSQLGetArgument(saved_call, 1, SQL_INTEGER, &x, 0, NULL));
-  VSQL_ASSERT_INVALID_HANDLE(
-      VSQLSetError(saved_call, (SQLCHAR *)"22003", NULL, 0));
+  VSQL_ASSERT_INVALID_HANDLE(VSQLSetError(saved_call, "22003", NULL));
 }
 
 UTEST_F(db, custom_function_already_exists) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION add_one(INTEGER) RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION add_one(INTEGER) RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         add_one, NULL));
 
   VSQL_ASSERT_ERROR(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION add_one(INTEGER) RETURNS "
-                           "BIGINT LANGUAGE C NO SQL EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION add_one(INTEGER) RETURNS "
+                         "BIGINT LANGUAGE C NO SQL EXTERNAL",
+                         add_one, NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "42723");
 }
 
 UTEST_F(db, custom_function_bad_statement) {
-  VSQL_ASSERT_ERROR(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_ERROR(VSQLCreateFunction(
       utest_fixture->dbc,
-      "CREATE FUNCTION add_one(INTEGER) LANGUAGE C NO SQL EXTERNAL", add_one));
+      "CREATE FUNCTION add_one(INTEGER) LANGUAGE C NO SQL EXTERNAL", add_one,
+      NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "42601");
 }
 
 UTEST_F(db, custom_function_null_pointer) {
-  VSQL_ASSERT_ERROR(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_ERROR(VSQLCreateFunction(
       utest_fixture->dbc,
-      "CREATE FUNCTION f() RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL", NULL));
+      "CREATE FUNCTION f() RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL", NULL,
+      NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "HY009");
 }
 
 UTEST_F(env, custom_function_not_connected) {
   VSQL_ASSERT_ERROR(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION add_one(INTEGER) RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION add_one(INTEGER) RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         add_one, NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "08003");
 }
 
 UTEST_F(db, custom_function_invalid_handle) {
   VSQL_ASSERT_INVALID_HANDLE(
-      VSQL_CREATE_FUNCTION(utest_fixture->stmt,
-                           "CREATE FUNCTION add_one(INTEGER) RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->stmt,
+                         "CREATE FUNCTION add_one(INTEGER) RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         add_one, NULL));
 }
 
 /* The macros (VSQL_ARG_*, VSQL_RETURN_*). */
@@ -351,11 +351,11 @@ static VSQL_FUNCTION(macro_numbers) {
 
 UTEST_F(db, custom_function_macro_numbers) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION macro_numbers(SMALLINT, INTEGER, "
-                           "BIGINT, REAL, DOUBLE PRECISION) RETURNS DOUBLE "
-                           "PRECISION LANGUAGE C NO SQL EXTERNAL",
-                           macro_numbers));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION macro_numbers(SMALLINT, INTEGER, "
+                         "BIGINT, REAL, DOUBLE PRECISION) RETURNS DOUBLE "
+                         "PRECISION LANGUAGE C NO SQL EXTERNAL",
+                         macro_numbers, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES macro_numbers(CAST(1 AS SMALLINT), 20, 300, "
@@ -375,11 +375,11 @@ static VSQL_FUNCTION(macro_exact) {
 }
 
 UTEST_F(db, custom_function_macro_exact) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION macro_exact(DECIMAL(5,2), NUMERIC(5,0), "
       "DECFLOAT) RETURNS VARCHAR(100) LANGUAGE C NO SQL EXTERNAL",
-      macro_exact));
+      macro_exact, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES macro_exact(CAST(-123.45 AS DECIMAL(5,2)), "
@@ -396,10 +396,10 @@ static VSQL_FUNCTION(half) {
 
 UTEST_F(db, custom_function_macro_return_numeric) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION half(NUMERIC(10,2)) RETURNS "
-                           "NUMERIC(10,2) LANGUAGE C NO SQL EXTERNAL",
-                           half));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION half(NUMERIC(10,2)) RETURNS "
+                         "NUMERIC(10,2) LANGUAGE C NO SQL EXTERNAL",
+                         half, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES half(1)");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 0.50");
@@ -417,10 +417,10 @@ static VSQL_FUNCTION(macro_not) {
 
 UTEST_F(db, custom_function_macro_boolean) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION macro_not(BOOLEAN) RETURNS "
-                           "BOOLEAN LANGUAGE C NO SQL EXTERNAL",
-                           macro_not));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION macro_not(BOOLEAN) RETURNS "
+                         "BOOLEAN LANGUAGE C NO SQL EXTERNAL",
+                         macro_not, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES macro_not(TRUE), macro_not(FALSE), "
@@ -445,10 +445,10 @@ static VSQL_FUNCTION(macro_nulls) {
 
 UTEST_F(db, custom_function_macro_nulls) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION macro_nulls(INTEGER, VARCHAR(20)) "
-                           "RETURNS VARCHAR(20) LANGUAGE C NO SQL EXTERNAL",
-                           macro_nulls));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION macro_nulls(INTEGER, VARCHAR(20)) "
+                         "RETURNS VARCHAR(20) LANGUAGE C NO SQL EXTERNAL",
+                         macro_nulls, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES macro_nulls(CAST(NULL AS INTEGER), "
@@ -471,10 +471,10 @@ static VSQL_FUNCTION(macro_string) {
 
 UTEST_F(db, custom_function_macro_string) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION macro_string(VARCHAR(20)) RETURNS "
-                           "VARCHAR(20) LANGUAGE C NO SQL EXTERNAL",
-                           macro_string));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION macro_string(VARCHAR(20)) RETURNS "
+                         "VARCHAR(20) LANGUAGE C NO SQL EXTERNAL",
+                         macro_string, NULL));
 
   /* 2 characters of 4 octets each, and 11 octets do not fit in 12 with the
    * null terminator. */
@@ -499,11 +499,11 @@ static VSQL_FUNCTION(macro_char_clob) {
 }
 
 UTEST_F(db, custom_function_macro_character_clob) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION macro_char_clob(CHARACTER(5), CHARACTER LARGE "
       "OBJECT) RETURNS VARCHAR(100) LANGUAGE C NO SQL EXTERNAL",
-      macro_char_clob));
+      macro_char_clob, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES macro_char_clob(CAST('ab' AS CHARACTER(5)), "
@@ -527,12 +527,12 @@ static VSQL_FUNCTION(assigned_args) {
 }
 
 UTEST_F(db, custom_function_assigned_arguments) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION assigned_args(CHARACTER(3), VARCHAR(2), "
       "NUMERIC(5,2), DECFLOAT) RETURNS VARCHAR(100) LANGUAGE C NO "
       "SQL EXTERNAL",
-      assigned_args));
+      assigned_args, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES assigned_args('a', 'ab', 1.5, 1.5), "
@@ -561,10 +561,10 @@ static VSQL_FUNCTION(macro_reverse) {
 
 UTEST_F(db, custom_function_macro_binary) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION macro_reverse(VARBINARY(10)) "
-                           "RETURNS VARBINARY(10) LANGUAGE C NO SQL EXTERNAL",
-                           macro_reverse));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION macro_reverse(VARBINARY(10)) "
+                         "RETURNS VARBINARY(10) LANGUAGE C NO SQL EXTERNAL",
+                         macro_reverse, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES BINARY_TO_HEX(macro_reverse(X'010200'))");
@@ -590,11 +590,11 @@ static VSQL_FUNCTION(macro_binary_blob) {
 }
 
 UTEST_F(db, custom_function_macro_binary_blob) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION macro_binary_blob(BINARY(2), BINARY LARGE "
       "OBJECT) RETURNS BINARY(4) LANGUAGE C NO SQL EXTERNAL",
-      macro_binary_blob));
+      macro_binary_blob, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES BINARY_TO_HEX(macro_binary_blob(X'0102', "
@@ -617,12 +617,12 @@ static VSQL_FUNCTION(macro_datetimes) {
 }
 
 UTEST_F(db, custom_function_macro_datetimes) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION macro_datetimes(DATE, TIME(1), TIME(0) WITH "
       "TIME ZONE, TIMESTAMP(6), TIMESTAMP(0) WITH TIME ZONE) RETURNS "
       "VARCHAR(200) LANGUAGE C NO SQL EXTERNAL",
-      macro_datetimes));
+      macro_datetimes, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES macro_datetimes(DATE '2026-11-28', "
@@ -653,30 +653,30 @@ static VSQL_FUNCTION(macro_return_datetimes) {
 
 UTEST_F(db, custom_function_macro_return_datetimes) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION r_date(INTEGER) RETURNS DATE "
-                           "LANGUAGE C NO SQL EXTERNAL",
-                           macro_return_datetimes));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION r_date(INTEGER) RETURNS DATE "
+                         "LANGUAGE C NO SQL EXTERNAL",
+                         macro_return_datetimes, NULL));
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION r_time(INTEGER) RETURNS TIME "
-                           "LANGUAGE C NO SQL EXTERNAL",
-                           macro_return_datetimes));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION r_time(INTEGER) RETURNS TIME "
+                         "LANGUAGE C NO SQL EXTERNAL",
+                         macro_return_datetimes, NULL));
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION r_timetz(INTEGER) RETURNS TIME "
-                           "WITH TIME ZONE LANGUAGE C NO SQL EXTERNAL",
-                           macro_return_datetimes));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION r_timetz(INTEGER) RETURNS TIME "
+                         "WITH TIME ZONE LANGUAGE C NO SQL EXTERNAL",
+                         macro_return_datetimes, NULL));
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION r_ts(INTEGER) RETURNS "
-                           "TIMESTAMP(0) LANGUAGE C NO SQL EXTERNAL",
-                           macro_return_datetimes));
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION r_ts(INTEGER) RETURNS "
+                         "TIMESTAMP(0) LANGUAGE C NO SQL EXTERNAL",
+                         macro_return_datetimes, NULL));
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION r_tstz(INTEGER) RETURNS TIMESTAMP(0) WITH "
       "TIME ZONE LANGUAGE C NO SQL EXTERNAL",
-      macro_return_datetimes));
+      macro_return_datetimes, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES CAST(r_date(1) AS VARCHAR(50)) || ' ' || "
@@ -704,12 +704,12 @@ static VSQL_FUNCTION(macro_intervals) {
 }
 
 UTEST_F(db, custom_function_macro_intervals) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION macro_intervals(INTERVAL YEAR TO MONTH, "
       "INTERVAL DAY(2) TO SECOND(3), INTERVAL HOUR) RETURNS "
       "VARCHAR(200) LANGUAGE C NO SQL EXTERNAL",
-      macro_intervals));
+      macro_intervals, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES macro_intervals(INTERVAL '1-2' YEAR TO MONTH, "
@@ -729,17 +729,17 @@ static VSQL_FUNCTION(macro_return_intervals) {
 
 UTEST_F(db, custom_function_macro_return_intervals) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION r_ym(INTEGER) RETURNS "
-                           "INTERVAL YEAR TO MONTH LANGUAGE C NO SQL "
-                           "EXTERNAL",
-                           macro_return_intervals));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION r_ym(INTEGER) RETURNS "
+                         "INTERVAL YEAR TO MONTH LANGUAGE C NO SQL "
+                         "EXTERNAL",
+                         macro_return_intervals, NULL));
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION r_ds(INTEGER) RETURNS "
-                           "INTERVAL DAY TO SECOND(1) LANGUAGE C NO SQL "
-                           "EXTERNAL",
-                           macro_return_intervals));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION r_ds(INTEGER) RETURNS "
+                         "INTERVAL DAY TO SECOND(1) LANGUAGE C NO SQL "
+                         "EXTERNAL",
+                         macro_return_intervals, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES CAST(r_ym(1) AS VARCHAR(50)) || ' ' || "
@@ -774,10 +774,10 @@ static VSQL_FUNCTION(macro_results) {
 
 UTEST_F(db, custom_function_macro_results) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION macro_results(INTEGER) RETURNS "
-                           "DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
-                           macro_results));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION macro_results(INTEGER) RETURNS "
+                         "DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
+                         macro_results, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "SELECT macro_results(x) FROM (VALUES 1, 2, 3, 4, 5, 6, "
@@ -802,10 +802,10 @@ static VSQL_FUNCTION(macro_bad_argument) {
 
 UTEST_F(db, custom_function_macro_bad_argument) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION macro_bad_argument(INTEGER) "
-                           "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           macro_bad_argument));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION macro_bad_argument(INTEGER) "
+                         "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         macro_bad_argument, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "07009",
                    "VALUES macro_bad_argument(1)");
@@ -816,12 +816,12 @@ UTEST_F(db, custom_function_macro_bad_argument) {
 UTEST_F(db, custom_function_returns_null_on_null_input) {
   SQLINTEGER count = 0;
 
-  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
-      utest_fixture->dbc,
-      (SQLCHAR *)"CREATE FUNCTION count_calls(x INTEGER) RETURNS "
-                 "INTEGER LANGUAGE C NO SQL RETURNS NULL ON NULL "
-                 "INPUT EXTERNAL",
-      SQL_NTS, count_calls, &count));
+  VSQL_ASSERT_SUCCESS(
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION count_calls(x INTEGER) RETURNS "
+                         "INTEGER LANGUAGE C NO SQL RETURNS NULL ON NULL "
+                         "INPUT EXTERNAL",
+                         count_calls, &count));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INTEGER)");
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
@@ -853,12 +853,12 @@ static VSQL_FUNCTION(describe_args) {
 }
 
 UTEST_F(db, custom_function_describe_argument) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION describe_args(a INTEGER, b VARCHAR(10), "
       "c NUMERIC(5, 2), d TIMESTAMP(3)) RETURNS VARCHAR(200) "
       "LANGUAGE C NO SQL EXTERNAL",
-      describe_args));
+      describe_args, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES describe_args(1, 'x', 1.5, TIMESTAMP '2026-11-29 "
@@ -887,10 +887,10 @@ static VSQL_FUNCTION(describe_bad) {
 
 UTEST_F(db, custom_function_describe_argument_errors) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION describe_bad(INTEGER) "
-                           "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           describe_bad));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION describe_bad(INTEGER) "
+                         "RETURNS INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         describe_bad, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES describe_bad(1)");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 1");
@@ -899,12 +899,12 @@ UTEST_F(db, custom_function_describe_argument_errors) {
 /* A parameter that is AS LOCATOR is described as SQL_BLOB_LOCATOR or
  * SQL_CLOB_LOCATOR, and the C function gets it as an SQLINTEGER. */
 UTEST_F(db, custom_function_describe_locator) {
-  VSQL_ASSERT_SUCCESS(VSQL_CREATE_FUNCTION(
+  VSQL_ASSERT_SUCCESS(VSQLCreateFunction(
       utest_fixture->dbc,
       "CREATE FUNCTION describe_args(a CLOB AS LOCATOR, b BLOB AS "
       "LOCATOR, c CLOB) RETURNS VARCHAR(200) LANGUAGE C NO SQL "
       "EXTERNAL",
-      describe_args));
+      describe_args, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES describe_args('a', X'01', 'c')");
@@ -940,16 +940,16 @@ static VSQL_FUNCTION(bad_locator) {
 
 UTEST_F(db, custom_function_locator) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION same_clob(x CLOB AS LOCATOR) "
-                           "RETURNS CLOB AS LOCATOR LANGUAGE C NO SQL "
-                           "EXTERNAL",
-                           same_clob));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION same_clob(x CLOB AS LOCATOR) "
+                         "RETURNS CLOB AS LOCATOR LANGUAGE C NO SQL "
+                         "EXTERNAL",
+                         same_clob, NULL));
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION bad_locator() RETURNS BLOB "
-                           "AS LOCATOR LANGUAGE C NO SQL EXTERNAL",
-                           bad_locator));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION bad_locator() RETURNS BLOB "
+                         "AS LOCATOR LANGUAGE C NO SQL EXTERNAL",
+                         bad_locator, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
                    "VALUES same_clob('hello'), same_clob(CAST(NULL AS CLOB))");
@@ -961,20 +961,20 @@ UTEST_F(db, custom_function_locator) {
 /* The CREATE FUNCTION must be valid (42601), and supported (0A000). */
 UTEST_F(db, custom_function_statement_errors) {
   VSQL_ASSERT_ERROR(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION add_one(INTEGER) RETURNS "
-                           "INTEGER LANGUAGE C EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION add_one(INTEGER) RETURNS "
+                         "INTEGER LANGUAGE C EXTERNAL",
+                         add_one, NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "42601");
 
   VSQL_ASSERT_ERROR(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION add_one(INTEGER) RETURNS "
-                           "INTEGER LANGUAGE COBOL NO SQL EXTERNAL",
-                           add_one));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION add_one(INTEGER) RETURNS "
+                         "INTEGER LANGUAGE COBOL NO SQL EXTERNAL",
+                         add_one, NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "0A000");
 
   VSQL_ASSERT_ERROR(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc, "VALUES 1", add_one));
+      VSQLCreateFunction(utest_fixture->dbc, "VALUES 1", add_one, NULL));
   VSQL_ASSERT_STATE(utest_fixture->dbc, "42601");
 }

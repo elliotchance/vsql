@@ -2433,8 +2433,7 @@ SQLRETURN SQLTables(
  *       return SQL_SUCCESS; // the result is NULL
  *     }
  *     if (amount < 0) {
- *       VSQLSetError(Call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative",
- *                    SQL_NTS);
+ *       VSQLSetError(Call, "22003", "amount is negative");
  *       return SQL_ERROR;
  *     }
  *
@@ -2443,9 +2442,9 @@ SQLRETURN SQLTables(
  *   }
  *
  *   VSQLCreateFunction(dbc,
- *                      (SQLCHAR *)"CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
- *                                 "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
- *                      SQL_NTS, no_pennies, NULL);
+ *                      "CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
+ *                      "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
+ *                      no_pennies, NULL);
  *
  * A function with the same name and parameter types as a function that already
  * exists is an error 42723. A statement that is not valid SQL is an error
@@ -2468,8 +2467,8 @@ SQLRETURN SQLTables(
  * Each time a statement calls the SQL function, vsql calls the C function on
  * the same thread. It does not call it for RETURNS NULL ON NULL INPUT when an
  * argument is NULL. The C function gets a VSQLHFUNC for the call, the number of
- * arguments, and the UserData that you registered with it. The VSQLHFUNC is
- * valid only until the C function returns. The C function can:
+ * arguments, and the UserData that you registered with it (or NULL). The
+ * VSQLHFUNC is valid only until the C function returns. The C function can:
  *
  * - Describe the type of each parameter with VSQLDescribeArgument.
  * - Get the arguments with VSQLGetArgument.
@@ -2492,8 +2491,7 @@ typedef SQLRETURN (*VSQLFUNCTION)(
 
 SQLRETURN VSQLCreateFunction(
     SQLHDBC      ConnectionHandle,
-    SQLCHAR     *CreateFunction,
-    SQLSMALLINT  CreateFunctionLength,
+    const char  *CreateFunction,
     VSQLFUNCTION Function,
     SQLPOINTER   UserData
 );
@@ -2586,14 +2584,13 @@ SQLRETURN VSQLSetResult(
  *
  * For example::
  *
- *   VSQLSetError(call, (SQLCHAR *)"22003", (SQLCHAR *)"amount is negative", SQL_NTS);
+ *   VSQLSetError(call, "22003", "amount is negative");
  *   return SQL_ERROR;
  */
 SQLRETURN VSQLSetError(
-    VSQLHFUNC    Call,
-    SQLCHAR     *Sqlstate,
-    SQLCHAR     *MessageText,
-    SQLSMALLINT  TextLength
+    VSQLHFUNC   Call,
+    const char *Sqlstate,
+    const char *MessageText
 );
 
 /*
@@ -2606,10 +2603,6 @@ SQLRETURN VSQLSetError(
  * the parameters that a function does not use. Thus, the function does not need
  * ``(void)`` casts. It can be static, or not static if a different file
  * registers the function.
- *
- * VSQL_CREATE_FUNCTION(ConnectionHandle, CreateFunction, Function) is
- * VSQLCreateFunction with a CREATE FUNCTION as a null terminated string, and no
- * UserData.
  *
  * You can use the other macros only in a VSQL_FUNCTION, because they use its
  * Call. Their names come from the SQL types, and each one uses the simplest C
@@ -2758,10 +2751,10 @@ SQLRETURN VSQLSetError(
  *     VSQL_RETURN_DOUBLE_PRECISION(round(amount / 0.05) * 0.05);
  *   }
  *
- *   VSQL_CREATE_FUNCTION(dbc,
- *                        "CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
- *                        "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
- *                        no_pennies);
+ *   VSQLCreateFunction(dbc,
+ *                      "CREATE FUNCTION no_pennies(amount DOUBLE PRECISION) "
+ *                      "RETURNS DOUBLE PRECISION LANGUAGE C NO SQL EXTERNAL",
+ *                      no_pennies, NULL);
  */
 #if defined(__GNUC__) || defined(__clang__)
 #define VSQL_MAYBE_UNUSED __attribute__((unused))
@@ -2773,10 +2766,6 @@ SQLRETURN VSQLSetError(
   SQLRETURN Name(VSQL_MAYBE_UNUSED VSQLHFUNC Call,                             \
                  VSQL_MAYBE_UNUSED SQLSMALLINT ArgumentCount,                  \
                  VSQL_MAYBE_UNUSED SQLPOINTER UserData)
-
-#define VSQL_CREATE_FUNCTION(ConnectionHandle, CreateFunction, Function)        \
-  VSQLCreateFunction((ConnectionHandle), (SQLCHAR *)(CreateFunction), SQL_NTS, \
-                     (Function), (SQLPOINTER)0)
 
 /* vsql_literal_value_ removes the literal around a datetime or interval
  * string, such as "DATE '2026-11-28'". The value between the quotes stays. */
@@ -2825,8 +2814,7 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
     SQLRETURN vsql_rc_ = VSQLGetArgument(Call, (N), (SqlType), Var,            \
                                          (SQLINTEGER)(Size), &Var##_len);      \
     if (vsql_rc_ == SQL_SUCCESS_WITH_INFO) {                                   \
-      VSQLSetError(Call, (SQLCHAR *)"22001",                                   \
-                   (SQLCHAR *)"string data, right truncation", SQL_NTS);       \
+      VSQLSetError(Call, "22001", "string data, right truncation");            \
       return SQL_ERROR;                                                        \
     }                                                                          \
     if (vsql_rc_ != SQL_SUCCESS) {                                             \
@@ -2948,7 +2936,7 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
 
 #define VSQL_RETURN_ERROR(Sqlstate, Message)                                   \
   do {                                                                         \
-    VSQLSetError(Call, (SQLCHAR *)(Sqlstate), (SQLCHAR *)(Message), SQL_NTS);  \
+    VSQLSetError(Call, (Sqlstate), (Message));                                 \
     return SQL_ERROR;                                                          \
   } while (0)
 
@@ -2966,9 +2954,9 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
  *   SQLRETURN produce(VSQLHTABLE Table, SQLINTEGER Batch, SQLPOINTER UserData);
  *
  *   VSQLCreateVirtualTable(dbc,
- *                          (SQLCHAR *)"CREATE VIRTUAL TABLE produce (name VARCHAR(50), "
- *                                     "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
- *                          SQL_NTS, produce, NULL);
+ *                          "CREATE VIRTUAL TABLE produce (name VARCHAR(50), "
+ *                          "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
+ *                          produce, NULL);
  *
  * All other statements are an error 42601, also a CREATE TABLE, a constraint
  * (such as NOT NULL or PRIMARY KEY) and a DEFAULT. A table that already exists
@@ -2981,7 +2969,7 @@ static inline void vsql_literal_value_(char *Value, SQLINTEGER *Length) {
  * - The number of the call (Batch, from 0 for each read). Thus, the C function
  *   can give the rows in batches, and it does not have to keep a state between
  *   the calls.
- * - The UserData that you registered with it.
+ * - The UserData that you registered with it (or NULL).
  *
  * The C function sets the columns of a row with VSQLSetColumn, adds the row
  * with VSQLAddRow, and returns SQL_SUCCESS (also if it did not add rows). Or it
@@ -3002,8 +2990,7 @@ typedef SQLRETURN (*VSQLTABLEFUNCTION)(
 
 SQLRETURN VSQLCreateVirtualTable(
     SQLHDBC           ConnectionHandle,
-    SQLCHAR          *CreateTable,
-    SQLSMALLINT       CreateTableLength,
+    const char       *CreateTable,
     VSQLTABLEFUNCTION Function,
     SQLPOINTER        UserData
 );
@@ -3048,10 +3035,6 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * VSQL_TABLE(Name) declares a function with the name Name, and with the
  * parameters Table, Batch and UserData, which have the maybe unused attribute.
  * Thus, the function does not need ``(void)`` casts for them.
- *
- * VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle, CreateTable, Function) is
- * VSQLCreateVirtualTable with a CREATE VIRTUAL TABLE as a null terminated
- * string, and no UserData.
  *
  * You can use the other macros only in a VSQL_TABLE, because they use its
  * Table. If a routine fails, the C function returns SQL_ERROR, so the statement
@@ -3143,10 +3126,10 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *     VSQL_END_TABLE();
  *   }
  *
- *   VSQL_CREATE_VIRTUAL_TABLE(dbc,
- *                             "CREATE VIRTUAL TABLE produce (name VARCHAR(50), price NUMERIC(5, 2), "
- *                             "organic BOOLEAN, picked DATE)",
- *                             produce);
+ *   VSQLCreateVirtualTable(dbc,
+ *                          "CREATE VIRTUAL TABLE produce (name VARCHAR(50), "
+ *                          "price NUMERIC(5, 2), organic BOOLEAN, picked DATE)",
+ *                          produce, NULL);
  *
  * For a batch, the C function checks Batch::
  *
@@ -3170,10 +3153,6 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
   SQLRETURN Name(VSQL_MAYBE_UNUSED VSQLHTABLE Table,                           \
                  VSQL_MAYBE_UNUSED SQLINTEGER Batch,                           \
                  VSQL_MAYBE_UNUSED SQLPOINTER UserData)
-
-#define VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle, CreateTable, Function)   \
-  VSQLCreateVirtualTable((ConnectionHandle), (SQLCHAR *)(CreateTable),       \
-                         SQL_NTS, (Function), (SQLPOINTER)0)
 
 #define VSQL_COLUMN_NUMBER_(CType, SqlType, N, Value)                          \
   do {                                                                         \
@@ -3248,7 +3227,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
 
 #define VSQL_TABLE_ERROR(Sqlstate, Message)                                    \
   do {                                                                         \
-    VSQLSetError(Table, (SQLCHAR *)(Sqlstate), (SQLCHAR *)(Message), SQL_NTS); \
+    VSQLSetError(Table, (Sqlstate), (Message));                                \
     return SQL_ERROR;                                                          \
   } while (0)
 
@@ -3288,16 +3267,16 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *   }
  *
  *   VSQL_EXTENSION_ENABLE(greeting) {
- *     if (VSQL_CREATE_FUNCTION(
+ *     if (VSQLCreateFunction(
  *             ConnectionHandle,
  *             "CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL",
- *             hello) != SQL_SUCCESS) {
+ *             hello, NULL) != SQL_SUCCESS) {
  *       return 1;
  *     }
  *
- *     if (VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle,
- *                                   "CREATE VIRTUAL TABLE produce (price INTEGER)",
- *                                   produce) != SQL_SUCCESS) {
+ *     if (VSQLCreateVirtualTable(ConnectionHandle,
+ *                                "CREATE VIRTUAL TABLE produce (price INTEGER)",
+ *                                produce, NULL) != SQL_SUCCESS) {
  *       return 1;
  *     }
  *
@@ -3393,9 +3372,9 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  *
  *     return VSQLCreateFunction(
  *         ConnectionHandle,
- *         (SQLCHAR *)"CREATE FUNCTION next_number() RETURNS INTEGER "
- *                    "LANGUAGE C NO SQL EXTERNAL",
- *         SQL_NTS, next_number, c);
+ *         "CREATE FUNCTION next_number() RETURNS INTEGER "
+ *         "LANGUAGE C NO SQL EXTERNAL",
+ *         next_number, c);
  *   }
  *
  *   VSQL_EXTENSION_DISABLE(counter) {
@@ -3500,7 +3479,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * VSQL_EXTENSION_DISABLE     Declares the C function that frees the State of the
  *                            extension after the connection closes.
  * VSQL_FUNCTION              Declares the C function of an SQL function.
- * VSQL_CREATE_FUNCTION       Registers a VSQL_FUNCTION on the connection.
+ * VSQLCreateFunction         Registers a VSQL_FUNCTION on the connection.
  * ``VSQL_ARG_*``             Declares a variable with the value of an argument,
  *                            in a VSQL_FUNCTION. There is one for each SQL
  *                            type.
@@ -3510,7 +3489,7 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * VSQL_RETURN_ERROR          Returns an error from a VSQL_FUNCTION.
  * VSQL_TABLE                 Declares the C function that gives the rows of a
  *                            virtual table.
- * VSQL_CREATE_VIRTUAL_TABLE  Registers a VSQL_TABLE on the connection.
+ * VSQLCreateVirtualTable     Registers a VSQL_TABLE on the connection.
  * ``VSQL_COLUMN_*``          Sets a column of the row, in a VSQL_TABLE. There
  *                            is one for each SQL type.
  * VSQL_COLUMN_NULL           Sets a column of the row to NULL.
@@ -3563,9 +3542,8 @@ void VSQLRegisterExtension(struct VSQLExtension *Extension);
  * established is an error 08003. A Path that is NULL is an error HY009.
  */
 SQLRETURN VSQLLoadExtension(
-    SQLHDBC      ConnectionHandle,
-    SQLCHAR     *Path,
-    SQLSMALLINT  PathLength);
+    SQLHDBC     ConnectionHandle,
+    const char *Path);
 
 /* The options of VSQL_EXTENSION_SET. */
 #define VSQLExtensionVersion             1 /* a string, "0.0.0" */

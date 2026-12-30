@@ -82,10 +82,10 @@ VSQL_EXTENSION_ENABLE(defaults) {
   SQLHSTMT stmt;
 
   defaults_enabled++;
-  if (VSQL_CREATE_FUNCTION(ConnectionHandle,
-                           "CREATE FUNCTION defaults_function() RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           defaults_function) != SQL_SUCCESS) {
+  if (VSQLCreateFunction(ConnectionHandle,
+                         "CREATE FUNCTION defaults_function() RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         defaults_function, NULL) != SQL_SUCCESS) {
     return 1;
   }
   if (SQLAllocHandle(SQL_HANDLE_STMT, ConnectionHandle, &stmt) != SQL_SUCCESS ||
@@ -271,13 +271,13 @@ VSQL_EXTENSION_ENABLE(counter) {
   counter_live++;
   *State = c;
   if (VSQLCreateFunction(ConnectionHandle,
-                         (SQLCHAR *)"CREATE FUNCTION next_number() RETURNS "
-                                    "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                         SQL_NTS, next_number, c) != SQL_SUCCESS ||
+                         "CREATE FUNCTION next_number() RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         next_number, c) != SQL_SUCCESS ||
       VSQLCreateFunction(ConnectionHandle,
-                         (SQLCHAR *)"CREATE FUNCTION next_number2() RETURNS "
-                                    "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                         SQL_NTS, next_number, c) != SQL_SUCCESS) {
+                         "CREATE FUNCTION next_number2() RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         next_number, c) != SQL_SUCCESS) {
     return 3;
   }
 

@@ -34,16 +34,16 @@ VSQL_EXTENSION(greeting) {
 /* This registers the objects of the extension on each connection that enables
  * it. */
 VSQL_EXTENSION_ENABLE(greeting) {
-  if (VSQL_CREATE_FUNCTION(
+  if (VSQLCreateFunction(
           ConnectionHandle,
           "CREATE FUNCTION hello() RETURNS varchar LANGUAGE C NO SQL EXTERNAL",
-          hello) != SQL_SUCCESS) {
+          hello, NULL) != SQL_SUCCESS) {
     return 1;
   }
 
-  if (VSQL_CREATE_VIRTUAL_TABLE(ConnectionHandle,
-                                "CREATE VIRTUAL TABLE produce (price INTEGER)",
-                                produce) != SQL_SUCCESS) {
+  if (VSQLCreateVirtualTable(ConnectionHandle,
+                             "CREATE VIRTUAL TABLE produce (price INTEGER)",
+                             produce, NULL) != SQL_SUCCESS) {
     return 1;
   }
 

@@ -64,7 +64,7 @@ __global cli_table_reads = map[i64]&TableRead{}
 __global cli_table_batches = map[voidptr]int{}
 
 @[export: 'VSQLCreateVirtualTable']
-fn vsql_create_virtual_table(connection_handle SQLInteger, create_table &char, create_table_length i16, func CTableFunctionPtr, user_data voidptr) i16 {
+fn vsql_create_virtual_table(connection_handle SQLInteger, create_table &char, func CTableFunctionPtr, user_data voidptr) i16 {
 	entry := enter(sql_handle_dbc, i64(connection_handle))
 	defer {
 		entry.leave()
@@ -72,17 +72,17 @@ fn vsql_create_virtual_table(connection_handle SQLInteger, create_table &char, c
 	mut dbc := cli_dbcs[i64(connection_handle)] or { return sql_invalid_handle }
 	dbc.diag.clear()
 
-	return create_virtual_table(mut dbc, create_table, create_table_length, func, user_data) or {
+	return create_virtual_table(mut dbc, create_table, func, user_data) or {
 		dbc.diag.error(err)
 	}
 }
 
-fn create_virtual_table(mut dbc Dbc, create_table &char, create_table_length i16, func CTableFunctionPtr, user_data voidptr) !i16 {
+fn create_virtual_table(mut dbc Dbc, create_table &char, func CTableFunctionPtr, user_data voidptr) !i16 {
 	mut conn := dbc.conn or { return cli_error('08003', 'connection does not exist') }
 	if create_table == unsafe { nil } || func == unsafe { nil } {
 		return cli_error('HY009', 'invalid use of null pointer')
 	}
-	text := input_string(create_table, i64(create_table_length))!
+	text := input_string(create_table, sql_nts)!
 
 	mut t := &CVirtualTable{
 		dbc:       dbc.handle

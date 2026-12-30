@@ -93,10 +93,10 @@ static VSQL_FUNCTION(fork_status) {
  * registered. */
 UTEST_F(db, fork_in_custom_function) {
   VSQL_ASSERT_SUCCESS(
-      VSQL_CREATE_FUNCTION(utest_fixture->dbc,
-                           "CREATE FUNCTION fork_status() RETURNS "
-                           "INTEGER LANGUAGE C NO SQL EXTERNAL",
-                           fork_status));
+      VSQLCreateFunction(utest_fixture->dbc,
+                         "CREATE FUNCTION fork_status() RETURNS "
+                         "INTEGER LANGUAGE C NO SQL EXTERNAL",
+                         fork_status, NULL));
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES fork_status()");
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 0");

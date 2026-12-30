@@ -519,7 +519,7 @@ fn (mut c Compiler) with_similar_substring_types(value BoundExpr, pattern BoundE
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.iii, 5.a.iv and 5.a.v
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxx.1 and 5.a.xxx
-fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Type {
+fn (mut c Compiler) argument_types(schema_name string, function_name string, args []BoundExpr) ![]Type {
 	mut types := args.map(it.typ)
 	match function_name {
 		// UPPER and LOWER also have a CHARACTER LARGE OBJECT form, but a dynamic
@@ -564,8 +564,11 @@ fn (mut c Compiler) argument_types(function_name string, args []BoundExpr) []Typ
 			if !args.any(c.is_untyped(&it)) {
 				return types
 			}
-			candidates := c.conn.funcs.filter(it.name == function_name
+			mut candidates := c.conn.funcs.filter(it.name == function_name
 				&& it.arg_types.len == args.len && !it.is_agg)
+			if candidates.len == 0 {
+				candidates = c.conn.sql_function_candidates(schema_name, function_name, args.len)!
+			}
 			if candidates.len == 1 {
 				for i, typ in candidates[0].arg_types {
 					types[i] = c.parameter_type(&args[i], character_type(typ))

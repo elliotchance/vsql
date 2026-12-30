@@ -243,7 +243,8 @@ assemble() {
 
   for file in "$merge/vsql.c" "$merge/libvsql.c" "$merge/vsql.mk" "$merge/LICENSE-V" \
     amalgamation/Makefile amalgamation/libvsql.exports amalgamation/libvsql.map \
-    libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c libvsql/greeting.c LICENSE; do
+    libvsql/libvsql.h libvsql/libvsql.def libvsql/example.c libvsql/greeting.c \
+    libvsql/pg.c LICENSE; do
     if ! cmp -s "$file" "$folder/$(basename "$file")"; then
       cp "$file" "$folder/"
     fi
@@ -253,7 +254,7 @@ assemble() {
 
 # amalgamation_files are the files of the amalgamation that assemble puts in
 # FOLDER, which are what the release has.
-amalgamation_files="vsql.c libvsql.c vsql.mk LICENSE-V Makefile libvsql.exports libvsql.map libvsql.h libvsql.def example.c greeting.c LICENSE"
+amalgamation_files="vsql.c libvsql.c vsql.mk LICENSE-V Makefile libvsql.exports libvsql.map libvsql.h libvsql.def example.c greeting.c pg.c LICENSE"
 
 package() {
   name="vsql-$1-amalgamation"

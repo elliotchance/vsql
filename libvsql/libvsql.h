@@ -3365,6 +3365,10 @@ SQLRETURN VSQLEndTable(VSQLHTABLE Table);
  * VSQLLoadExtension also enables the extension that it loads. For that routine,
  * it is an error HY000 and the connection stays established.
  *
+ * The extension can run statements when no transaction is active. vsql then ends
+ * their transaction. It commits for 0, and rolls back for any other result. If a
+ * transaction is active, the statements are a part of it.
+ *
  * Keep state for a connection
  * ~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *

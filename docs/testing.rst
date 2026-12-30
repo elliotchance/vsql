@@ -1476,7 +1476,7 @@ Each value is one of these:
 Directive: postgresql
 ^^^^^^^^^^^^^^^^^^^^^
 
-The server registers functions and virtual tables for PostgreSQL clients (such
+The server registers functions and tables for PostgreSQL clients (such
 as ``version()`` and ``pg_class``). A test gets them only with the
 ``postgresql`` directive. Thus, the test has them when it runs through the
 server, and when it does not:
@@ -1626,7 +1626,7 @@ tests share, see `Coverage`_):
 
 .. code-block:: sh
 
-   v -d vsqltest test vsql/row_test.v
+   v -enable-globals -d vsqltest test vsql/row_test.v
 
 Like ``make sql-test``, it shows how many lines of ``vsql/`` the unit tests
 cover. The SQL tests or the unit tests must cover all lines (see `Coverage`_).

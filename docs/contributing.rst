@@ -120,7 +120,7 @@ slower. Thus, it is only quicker for a short run, such as a test of
 .. code-block:: sh
 
   make bin/vsql CFLAGS=-O0
-  v -d vsqltest -cc cc -cflags -O0 test vsql/row_test.v
+  v -enable-globals -d vsqltest -cc cc -cflags -O0 test vsql/row_test.v
 
 For the SQL tests, ``-O2`` is quicker, also for a small number of tests. On an
 Apple Silicon Mac, ``TEST=std_11_5_ make sql-test COVERAGE=0`` (1,040

@@ -13,7 +13,7 @@ pub struct VirtualTable {
 	create_table_stmt TableDefinition
 	data              VirtualTableProviderFn @[required]
 	// features are the features that the SQL Flagger flags when a statement
-	// reads the table (see create_flagged_virtual_table).
+	// reads the table (see vsql_schema.v).
 	features []string
 mut:
 	// conn is the connection that reads the table. vsql sets it before it

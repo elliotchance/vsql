@@ -107,6 +107,10 @@ VSQL_CFLAGS = -std=gnu11 -fwrapv -w
 # needs "make clean" first.
 EXTENSIONS ?=
 
+# pg.c is the extension with the functions of PostgreSQL clients. Only vsql has
+# it, for "vsql server".
+VSQL_EXTENSIONS = pg.c $(EXTENSIONS)
+
 .PHONY: all vsql libvsql example extension clean
 
 all: vsql libvsql
@@ -115,9 +119,9 @@ vsql: $(VSQL)
 
 libvsql: $(LIBVSQL)
 
-$(VSQL): vsql.c $(EXTENSIONS)
+$(VSQL): vsql.c $(VSQL_EXTENSIONS)
 	mkdir -p bin
-	$(CC) $(VSQL_CFLAGS) $(CFLAGS) -I. vsql.c $(EXTENSIONS) -o $@ $(LDFLAGS) $(VSQL_FLAGS) $(VSQL_EXPORT)
+	$(CC) $(VSQL_CFLAGS) $(CFLAGS) -I. vsql.c $(VSQL_EXTENSIONS) -o $@ $(LDFLAGS) $(VSQL_FLAGS) $(VSQL_EXPORT)
 
 $(LIBVSQL): libvsql.c $(EXTENSIONS)
 	mkdir -p bin

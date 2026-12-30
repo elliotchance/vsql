@@ -280,15 +280,13 @@ fn is_pg_set(query string) bool {
 
 // rewrite_pg_syntax changes the PostgreSQL syntax of a query into SQL:
 //
-// - The PostgreSQL type of a cast ("x::int8") becomes an SQL type
-//   ("x::BIGINT", see pg_type_name). The "::" itself is a cast in vsql
-//   (V303-01).
 // - It removes "pg_catalog." before a name, because the system catalog is in
 //   the default schema.
 // - The function current_schema() becomes the value CURRENT_SCHEMA.
 // - A NULL column without a type gets a type (see pg_is_untyped_null).
 //
-// It does not change text in quotes or comments.
+// It does not change text in quotes or comments. The names of the PostgreSQL types
+// (such as int8) are domains of the extension pg (see libvsql/pg.c).
 fn rewrite_pg_syntax(query string) string {
 	mut out := []u8{}
 	mut i := 0
@@ -343,20 +341,6 @@ fn rewrite_pg_syntax(query string) string {
 			continue
 		}
 
-		if query[i..].starts_with('::') {
-			mut type_start := i + 2
-			for type_start < query.len && query[type_start] == ` ` {
-				type_start++
-			}
-			mut type_end := type_start
-			for type_end < query.len && is_pg_name_byte(query[type_end]) {
-				type_end++
-			}
-			out << '::${pg_type_name(query[type_start..type_end])}'.bytes()
-			i = type_end
-			continue
-		}
-
 		out << ch
 		i++
 	}
@@ -386,23 +370,6 @@ fn pg_is_untyped_null(query string, i int, out []u8) bool {
 
 fn is_pg_name_byte(ch u8) bool {
 	return ch.is_letter() || ch.is_digit() || ch == `_` || ch == `.`
-}
-
-// pg_type_name is the SQL type for a PostgreSQL type of a cast. A text type,
-// and a type that names an object (such as regtype), is a VARCHAR(255). The
-// SQL type of any other name is the name in upper case.
-fn pg_type_name(name string) string {
-	lower := name.to_lower().trim_string_left(pg_catalog_prefix)
-	return match lower {
-		'int2' { 'SMALLINT' }
-		'int', 'int4', 'oid' { 'INTEGER' }
-		'int8' { 'BIGINT' }
-		'float4' { 'REAL' }
-		'float8' { 'DOUBLE PRECISION' }
-		'bool' { 'BOOLEAN' }
-		'text', 'name', 'regtype', 'regclass', 'regproc', 'regnamespace' { 'VARCHAR(255)' }
-		else { lower.to_upper() }
-	}
 }
 
 // PGQueryKind is what the server does with a query from a client, see
@@ -729,7 +696,7 @@ fn pg_prepare(mut db Connection, query string, oids []int) !PreparedStmt {
 
 // pg_cast_parameters puts each parameter (such as "$1") that has a type in oids
 // into a CAST to that type. A text type becomes CHARACTER VARYING, and a type
-// that pg_format_type does not know stays without a CAST.
+// that pg_oid_type_name does not know stays without a CAST.
 fn pg_cast_parameters(query string, oids []int) !string {
 	mut out := ''
 	mut at := 0
@@ -738,7 +705,7 @@ fn pg_cast_parameters(query string, oids []int) !string {
 			continue
 		}
 		oid := oids[token.str[1..].int() - 1] or { 0 }
-		name := if oid in [25, 1042] { 'character varying' } else { pg_format_type(oid, -1) }
+		name := if oid in [25, 1042] { 'character varying' } else { pg_oid_type_name(oid) }
 		if name == '???' {
 			continue
 		}

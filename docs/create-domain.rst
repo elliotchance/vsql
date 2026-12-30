@@ -93,10 +93,11 @@ file.
   one while the temporary domain exists (see
   :ref:`catalogs-and-schemas:Temporary Objects`).
 - A query and the definition of a temporary table, view or function can use the
-  domain. The definition of a permanent table, view or function does not find it.
-- A column of a temporary table can also use a permanent domain. The column then
-  has the data type, the default and the constraints, and does not keep the name
-  of the domain.
+  domain. The definition of a permanent view or function, and a ``CHECK`` or a
+  generated column of a permanent table, does not find it.
+- A column of a permanent table can use a temporary domain, and a column of a
+  temporary table can use a permanent domain. The column then has the data type, the
+  default and the constraints, and does not keep the name of the domain.
 
 ``CREATE TEMPORARY DOMAIN`` is a vsql extension, not standard SQL. The SQL
 flagger flags it with ``V124-01`` (see :doc:`sql-flagging`).

@@ -54,17 +54,30 @@ struct View {
 fn (stmt ViewDefinition) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	conn.open_write_connection()!
-	defer {
-		conn.release_write_connection()
-	}
+	if stmt.is_temporary {
+		conn.open_temporary_write_connection()!
+		defer {
+			conn.release_temporary_write_connection()
+		}
 
-	stmt.create(mut conn)!
+		stmt.create(mut conn)!
+		// The other connections must know the name before this connection
+		// unlocks the file.
+		conn.publish_temporary_names()!
+	} else {
+		conn.open_write_connection()!
+		defer {
+			conn.release_write_connection()
+		}
+
+		stmt.create(mut conn)!
+	}
 
 	return new_result_msg('CREATE VIEW 1', elapsed_parse, t.elapsed())
 }
 
-// create creates the view. The caller must have the write connection open.
+// create creates the view. The caller must have the write connection open. For a
+// temporary view, it can be open_temporary_write_connection.
 fn (stmt ViewDefinition) create(mut conn Connection) ! {
 	name := conn.new_object_name(stmt.table_name, stmt.is_temporary)!
 	mut catalog := conn.catalog_for(name)

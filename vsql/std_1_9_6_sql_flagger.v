@@ -26,8 +26,6 @@ import arrays
 // - 2 for a query.
 // - 3 for an operator or predicate.
 // - 4 for a function, by its category in the Functions docs.
-// - 5 for PostgreSQL compatibility, which vsql registers only for the clients
-//   of the server (see pg.v), by its section of the PostgreSQL docs.
 // - 6 for an object in the database that is not in the standard (such as a
 //   view of the VSQL schema), or a change to an object of the standard.
 
@@ -440,73 +438,6 @@ import arrays
 // V418: Unit functions.
 // - V418-01: CONVERT_UNIT.
 //
-// V501: PostgreSQL session information functions.
-// - V501-01: current_database().
-// - V501-02: version().
-//
-// V502: PostgreSQL system catalogs.
-// - V502-01: pg_aggregate.
-// - V502-02: pg_am.
-// - V502-03: pg_attrdef.
-// - V502-04: pg_attribute.
-// - V502-05: pg_class.
-// - V502-06: pg_collation.
-// - V502-07: pg_constraint.
-// - V502-08: pg_conversion.
-// - V502-09: pg_database.
-// - V502-10: pg_default_acl.
-// - V502-11: pg_depend.
-// - V502-12: pg_description.
-// - V502-13: pg_enum.
-// - V502-14: pg_event_trigger.
-// - V502-15: pg_extension.
-// - V502-16: pg_foreign_data_wrapper.
-// - V502-17: pg_foreign_server.
-// - V502-18: pg_index.
-// - V502-19: pg_inherits.
-// - V502-20: pg_language.
-// - V502-21: pg_namespace.
-// - V502-22: pg_proc.
-// - V502-23: pg_rewrite.
-// - V502-24: pg_shdescription.
-// - V502-25: pg_tablespace.
-// - V502-26: pg_trigger.
-// - V502-27: pg_type.
-//
-// V503: PostgreSQL system views.
-// - V503-01: pg_available_extensions.
-// - V503-02: pg_roles.
-// - V503-03: pg_settings.
-//
-// V504: PostgreSQL statistics.
-// - V504-01: pg_stat_get_numscans().
-// - V504-02: pg_statio_user_tables.
-//
-// V505: PostgreSQL system catalog information functions.
-// - V505-01: format_type().
-// - V505-02: pg_encoding_to_char().
-// - V505-03: pg_get_constraintdef().
-// - V505-04: pg_get_expr().
-// - V505-05: pg_get_function_identity_arguments().
-// - V505-06: pg_get_indexdef().
-// - V505-07: pg_get_ruledef().
-// - V505-08: pg_get_userbyid().
-// - V505-09: pg_tablespace_location().
-//
-// V506: PostgreSQL comment information functions.
-// - V506-01: obj_description().
-// - V506-02: shobj_description().
-//
-// V507: PostgreSQL configuration settings functions.
-// - V507-01: current_setting().
-//
-// V508: PostgreSQL database object size functions.
-// - V508-01: pg_database_size().
-// - V508-02: pg_indexes_size().
-// - V508-03: pg_relation_size().
-// - V508-04: pg_table_size().
-// - V508-05: pg_total_relation_size().
-//
 // V601: The views of the functions in the VSQL schema.
 // - V601-01: VSQL.FUNCTIONS.
 // - V601-02: VSQL.FUNCTION_PARAMETERS.
@@ -529,9 +460,6 @@ import arrays
 // V606: The views of the properties of the objects in the VSQL schema.
 // - V606-01: VSQL.OBJECT_PROPERTIES.
 // - V606-02: VSQL.OBJECT_PROPERTY_TYPES.
-//
-// V701: BOOLEAN.
-// - V701-01: BOOL as an alias for BOOLEAN.
 const vsql_explain_query = 'V001-01'
 const vsql_explain_delete = 'V001-02'
 const vsql_explain_update = 'V001-03'
@@ -560,7 +488,6 @@ const vsql_last_calibration = 'V604-02'
 const vsql_extensions_view = 'V605-01'
 const vsql_object_properties = 'V606-01'
 const vsql_object_property_types = 'V606-02'
-const vsql_bool_type = 'V701-01'
 const vsql_show_functions = 'V007-01'
 const vsql_show_functions_like = 'V007-02'
 const vsql_show_schemas = 'V008-01'
@@ -799,57 +726,6 @@ const vsql_diagnostics_items = ['COMMAND_FUNCTION', 'COMMAND_FUNCTION_CODE', 'DY
 	'PARAMETER_NAME', 'PARAMETER_ORDINAL_POSITION', 'RETURNED_SQLSTATE', 'ROUTINE_CATALOG',
 	'ROUTINE_NAME', 'ROUTINE_SCHEMA', 'SCHEMA_NAME', 'SERVER_NAME', 'SPECIFIC_NAME', 'SUBCLASS_ORIGIN',
 	'TABLE_NAME', 'TRIGGER_CATALOG', 'TRIGGER_NAME', 'TRIGGER_SCHEMA']
-const vsql_pg_current_database = 'V501-01'
-const vsql_pg_version = 'V501-02'
-const vsql_pg_aggregate = 'V502-01'
-const vsql_pg_am = 'V502-02'
-const vsql_pg_attrdef = 'V502-03'
-const vsql_pg_attribute = 'V502-04'
-const vsql_pg_class = 'V502-05'
-const vsql_pg_collation = 'V502-06'
-const vsql_pg_constraint = 'V502-07'
-const vsql_pg_conversion = 'V502-08'
-const vsql_pg_database = 'V502-09'
-const vsql_pg_default_acl = 'V502-10'
-const vsql_pg_depend = 'V502-11'
-const vsql_pg_description = 'V502-12'
-const vsql_pg_enum = 'V502-13'
-const vsql_pg_event_trigger = 'V502-14'
-const vsql_pg_extension = 'V502-15'
-const vsql_pg_foreign_data_wrapper = 'V502-16'
-const vsql_pg_foreign_server = 'V502-17'
-const vsql_pg_index = 'V502-18'
-const vsql_pg_inherits = 'V502-19'
-const vsql_pg_language = 'V502-20'
-const vsql_pg_namespace = 'V502-21'
-const vsql_pg_proc = 'V502-22'
-const vsql_pg_rewrite = 'V502-23'
-const vsql_pg_shdescription = 'V502-24'
-const vsql_pg_tablespace = 'V502-25'
-const vsql_pg_trigger = 'V502-26'
-const vsql_pg_type = 'V502-27'
-const vsql_pg_available_extensions = 'V503-01'
-const vsql_pg_roles = 'V503-02'
-const vsql_pg_settings = 'V503-03'
-const vsql_pg_stat_get_numscans = 'V504-01'
-const vsql_pg_statio_user_tables = 'V504-02'
-const vsql_pg_format_type = 'V505-01'
-const vsql_pg_encoding_to_char = 'V505-02'
-const vsql_pg_get_constraintdef = 'V505-03'
-const vsql_pg_get_expr = 'V505-04'
-const vsql_pg_get_function_identity_arguments = 'V505-05'
-const vsql_pg_get_indexdef = 'V505-06'
-const vsql_pg_get_ruledef = 'V505-07'
-const vsql_pg_get_userbyid = 'V505-08'
-const vsql_pg_tablespace_location = 'V505-09'
-const vsql_pg_obj_description = 'V506-01'
-const vsql_shobj_description = 'V506-02'
-const vsql_pg_current_setting = 'V507-01'
-const vsql_pg_database_size = 'V508-01'
-const vsql_pg_indexes_size = 'V508-02'
-const vsql_pg_relation_size = 'V508-03'
-const vsql_pg_table_size = 'V508-04'
-const vsql_pg_total_relation_size = 'V508-05'
 
 // flag_if records a feature if cond is true.
 fn (mut p Parser) flag_if(cond bool, feature string) {

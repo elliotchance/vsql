@@ -7,9 +7,13 @@ module vsql
 // of the module in other builds, and the coverage does not include it.
 
 import encoding.binary
+import libvsql
 import net
 import os
 import time
+
+#flag @VMODROOT/vsql/testing_pg_extension.c
+#include "@VMODROOT/vsql/testing_pg_extension.h"
 
 $if windows {
 	#include "@VMODROOT/vsql/testing_crash_windows.h"
@@ -17,6 +21,16 @@ $if windows {
 
 fn C.vsql_test_install_crash_report()
 fn C.vsql_test_set_location(&char)
+fn C.vsql_test_register_pg_extension()
+
+// add_pg_extension adds the extension pg (libvsql/pg.c) to a connection, as
+// the vsql command does for all of its connections. The tests do not add it to
+// the other connections, because SHOW EXTENSIONS would show it.
+fn add_pg_extension(mut conn Connection) ! {
+	C.vsql_test_register_pg_extension()
+	set_connection_hooks(fn (mut _ Connection) ! {}, libvsql.detach_connection)
+	libvsql.attach_connection(mut conn)!
+}
 
 // install_sql_test_crash_report makes a crash on Windows (such as an access
 // violation) print more than V prints:

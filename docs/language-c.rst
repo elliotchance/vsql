@@ -169,7 +169,9 @@ extension, with the connection handle. It registers the objects with
 
 The connection handle is an SQL-connection. Thus, ``VSQL_EXTENSION_ENABLE`` can
 also use the other routines of the SQL/CLI on it, such as ``SQLExecDirect`` to
-run a statement.
+run a statement. If a transaction is not active, vsql ends the transaction of
+these statements when ``VSQL_EXTENSION_ENABLE`` returns. It commits for 0, and
+rolls back for a different value.
 
 If the extension needs memory for each connection, ``VSQL_EXTENSION_ENABLE``
 allocates it and puts the pointer into ``*State``. Then the extension also has a

@@ -209,6 +209,32 @@ SELECT * FROM v;
 -- 2: msg: CREATE TABLE 1
 -- 1: A: 1
 
+-- # A temporary view does not wait for the transaction of a different connection,
+-- # because it does not change the file.
+/* extensions V123-01 */
+/* connection 1 */
+CREATE TABLE t (x INTEGER);
+START TRANSACTION;
+INSERT INTO t VALUES (1);
+/* connection 2 */
+START TRANSACTION ISOLATION LEVEL READ COMMITTED;
+CREATE TEMPORARY VIEW v AS SELECT x FROM t;
+COMMIT;
+/* connection 1 */
+COMMIT;
+CREATE VIEW v (a) AS VALUES 2;
+/* connection 2 */
+SELECT * FROM v;
+-- 1: msg: CREATE TABLE 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: INSERT 1
+-- 2: msg: START TRANSACTION
+-- 2: msg: CREATE VIEW 1
+-- 2: msg: COMMIT
+-- 1: msg: COMMIT
+-- 1: error 42P07: duplicate table: "test".PUBLIC.V is a temporary object of another connection
+-- 2: X: 1
+
 -- # The flagger.
 /* extensions V123-01 */
 /* flags */

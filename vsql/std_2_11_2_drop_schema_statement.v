@@ -122,13 +122,15 @@ struct SchemaObjects {
 	character_sets []CharacterSet
 	translations   []Translation
 	functions      []SqlFunction
+	procedures     []SqlProcedure
 mut:
 	catalog &CatalogConnection
 }
 
 fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_name string) !SchemaObjects {
 	// Find all dependencies. A schema can only contain tables, views,
-	// sequences, domains, collations, character sets, translations and functions.
+	// sequences, domains, collations, character sets, translations,
+	// functions and procedures.
 	mut table_names := []string{}
 	for table_name, table in catalog.storage.tables {
 		if table.name.schema_name == schema_name {
@@ -164,6 +166,8 @@ fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_na
 
 	functions := catalog.storage.all_sql_functions(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
 
+	procedures := catalog.storage.all_sql_procedures(catalog.catalog_name)!.filter(it.name.schema_name == schema_name)
+
 	return SchemaObjects{
 		schema_name:    schema_name
 		table_names:    table_names
@@ -174,6 +178,7 @@ fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_na
 		character_sets: character_sets
 		translations:   translations
 		functions:      functions
+		procedures:     procedures
 		catalog:        catalog
 	}
 }
@@ -181,7 +186,7 @@ fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_na
 fn (o SchemaObjects) is_empty() bool {
 	return o.table_names.len == 0 && o.sequences.len == 0 && o.domains.len == 0
 		&& o.views.len == 0 && o.collations.len == 0 && o.character_sets.len == 0 && o.translations.len == 0
-		&& o.functions.len == 0
+		&& o.functions.len == 0 && o.procedures.len == 0
 }
 
 // drop drops the objects, and then the schema.
@@ -193,7 +198,7 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	functions := o.functions
 	if functions.len > 0 {
 		mut routines := functions.map(it.routine_id())
-		_, callers := conn.dependents(catalog, [], [], routines, [])!
+		_, callers, _ := conn.dependents(catalog, [], [], routines, [])!
 		routines << callers.map(it.routine_id())
 		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names, schema_name)!
 	}
@@ -205,20 +210,25 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 1.b, 12.b and 13
 	catalog.storage.drop_foreign_keys_referencing(table_names)!
 
-	// A view or function in another schema that uses a table, view or function
-	// of the schema is dropped too, like DROP VIEW CASCADE and DROP FUNCTION
-	// CASCADE.
+	// A view, function or procedure in another schema that uses a table, view or
+	// function of the schema is dropped too, like DROP VIEW CASCADE and DROP
+	// FUNCTION CASCADE.
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
+	dependent_views, dependent_functions, dependent_procedures := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
 	for dependent in dependent_views {
 		catalog.storage.delete_view(dependent)!
 	}
 	for dependent in dependent_functions {
 		if dependent.name.schema_name != schema_name {
 			catalog.storage.delete_sql_function(dependent)!
+		}
+	}
+	for dependent in dependent_procedures {
+		if dependent.name.schema_name != schema_name {
+			catalog.storage.delete_sql_procedure(dependent)!
 		}
 	}
 
@@ -236,6 +246,10 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 
 	for function in functions {
 		catalog.storage.delete_sql_function(function)!
+	}
+
+	for procedure in o.procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
 	}
 
 	// A domain is dropped like a DROP DOMAIN CASCADE, which fails if a CAST in

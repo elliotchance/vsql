@@ -12,20 +12,22 @@ Syntax
 
   DROP VIEW <view_name> [ CASCADE | RESTRICT ]
 
-Only views can depend on a view: the views that read it (see
-``VIEW_TABLE_USAGE`` in :doc:`information-schema`).
+The views that read a view depend on it (see ``VIEW_TABLE_USAGE`` in
+:doc:`information-schema`). The procedures that use it also depend on it (see
+:doc:`create-procedure`).
 
 .. list-table::
   :header-rows: 1
 
   * - Option
-    - When other views depend on the view
+    - When a view or procedure depends on the view
 
   * - ``RESTRICT`` (the default)
     - The error is ``2BP01``, and nothing changes.
 
   * - ``CASCADE``
-    - vsql also drops those views, and the views that read them.
+    - vsql also drops those views and procedures, and the views and procedures
+      that use those views.
 
 The SQL standard must have ``CASCADE`` or ``RESTRICT``. vsql also accepts a
 statement without them, which is the same as ``RESTRICT``. The SQL flagger
@@ -44,7 +46,7 @@ Errors
     - Cause
 
   * - ``2BP01``
-    - A different view depends on the view, and the statement does not have
+    - A different view or a procedure depends on the view, and the statement does not have
       ``CASCADE``.
 
   * - ``42P01``

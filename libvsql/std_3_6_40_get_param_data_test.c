@@ -2,8 +2,8 @@
 
 /* 6.40 GetParamData */
 
-/* There is no CALL statement. Thus, GetParamData always returns a function
- * sequence error, before and after a statement executes. */
+/* GetParamData needs a CALL. Without one it returns a function sequence error,
+ * before and after a statement executes. */
 UTEST_F(db, 6_40_get_param_data) {
   SQLINTEGER value, indicator;
 
@@ -16,6 +16,21 @@ UTEST_F(db, 6_40_get_param_data) {
   VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
   VSQL_ASSERT_INVALID_HANDLE(
       SQLGetParamData(-1, 1, SQL_INTEGER, &value, 0, &indicator));
+}
+
+/* A parameter of a CALL is always an IN parameter, which GetParamData cannot
+ * read. */
+UTEST_F(db, 6_40_get_param_data_call) {
+  SQLINTEGER value, indicator;
+
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CREATE TABLE t (x INTEGER)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "CREATE PROCEDURE p(x INTEGER) MODIFIES SQL DATA "
+                   "INSERT INTO t (x) VALUES (x)");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "CALL p(1)");
+  VSQL_ASSERT_ERROR(SQLGetParamData(utest_fixture->stmt, 1, SQL_INTEGER, &value,
+                                    0, &indicator));
+  VSQL_ASSERT_STATE(utest_fixture->stmt, "07009");
 }
 
 UTEST_F(db, 6_40_get_param_data_implicit_set_connection) {

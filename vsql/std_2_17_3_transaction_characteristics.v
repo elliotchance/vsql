@@ -319,6 +319,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		AlterDomainStatement { 'ALTER DOMAIN' }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE' }
 		AlterTableStatement { 'ALTER TABLE' }
+		CallStatement { 'CALL' }
 		CharacterSetDefinition { 'CREATE CHARACTER SET' }
 		CollationDefinition { 'CREATE COLLATION' }
 		CommentStatement { 'COMMENT' }
@@ -344,6 +345,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		SchemaFunction {
 			if p.stmt.return_statement != none { 'CREATE FUNCTION' } else { '' }
 		}
+		SchemaProcedure { 'CREATE PROCEDURE' }
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE' }
 		SetCostsStatement { 'SET COSTS' }
 		TableDefinition { 'CREATE TABLE' }

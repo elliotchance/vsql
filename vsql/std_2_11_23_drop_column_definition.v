@@ -61,15 +61,24 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 		entity_name:     table.name.entity_name
 		sub_entity_name: name
 	}.storage_id()
-	dependents := conn.dependent_views(catalog, [], [column_id])!
-	if dependents.len > 0 && d.behavior == 'RESTRICT' {
-		return sqlstate_2bp01('view ${Identifier{
-			...dependents[0].name
+	dependents, procedures := conn.dependent_views(catalog, [], [column_id])!
+	if (dependents.len > 0 || procedures.len > 0) && d.behavior == 'RESTRICT' {
+		if dependents.len > 0 {
+			return sqlstate_2bp01('view ${Identifier{
+				...dependents[0].name
+				catalog_name: catalog.catalog_name
+			}}')
+		}
+		return sqlstate_2bp01('procedure ${Identifier{
+			...procedures[0].name
 			catalog_name: catalog.catalog_name
 		}}')
 	}
 	for dependent in dependents {
 		catalog.storage.delete_view(dependent)!
+	}
+	for procedure in procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
 	}
 	for generated_column in generated_columns {
 		DropColumnDefinition{generated_column.name, 'CASCADE'}.execute(mut conn, mut catalog,

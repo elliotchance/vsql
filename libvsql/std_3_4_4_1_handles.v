@@ -99,6 +99,8 @@ mut:
 	// executed is true after a statement executed, also if it did not return
 	// a cursor.
 	executed bool
+	// is_call is true if the executed statement is a CALL (see GetParamData).
+	is_call bool
 	// row_count is the number of rows that the executed statement changed (see
 	// RowCount).
 	row_count int

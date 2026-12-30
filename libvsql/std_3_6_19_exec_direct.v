@@ -281,6 +281,8 @@ fn run_statement(mut stmt Stmt, mut prepared &vsql.PreparedStmt, params map[stri
 	}
 	stmt.diag.statement_warnings(conn, false)
 	stmt.executed = true
+	command, _ := prepared.command_function()
+	stmt.is_call = command == 'CALL'
 
 	// - 13, 14. S keeps the ROW_COUNT of the statement, for RowCount.
 	stmt.row_count = row_count_of(result)

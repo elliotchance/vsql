@@ -17,6 +17,7 @@ Some objects can depend on a table:
 - The ``FOREIGN KEY`` constraints of other tables that reference it (see
   :doc:`create-table`).
 - The views that read it (see :doc:`create-view`).
+- The procedures that use it (see :doc:`create-procedure`).
 
 .. list-table::
   :header-rows: 1
@@ -29,7 +30,8 @@ Some objects can depend on a table:
 
   * - ``CASCADE``
     - vsql also drops the ``FOREIGN KEY`` constraints (but not the other
-      tables or their rows), the views, and the views that read those views.
+      tables or their rows), the views and the procedures. It also drops the
+      views and procedures that use those views.
 
 The SQL standard must have ``CASCADE`` or ``RESTRICT``. vsql also accepts a
 statement without them, which is the same as ``RESTRICT``. The SQL flagger

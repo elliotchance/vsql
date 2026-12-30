@@ -501,7 +501,7 @@ ISO/IEC 9075-2:2023.
    * - ✅ T321-03
      - Function invocation
 
-   * - ❌ T321-04
+   * - ✅ T321-04
      - ``CALL`` statement
 
    * - ✅ T321-05

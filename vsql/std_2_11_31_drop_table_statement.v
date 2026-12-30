@@ -44,14 +44,18 @@ fn (stmt DropTableStatement) execute(mut conn Connection, _ map[string]Value, el
 	}
 	mut catalog := conn.catalog_for(table_name)
 	table := catalog.storage.table(table_name.storage_id())
-	dependents := conn.dependent_views(catalog, [table_name.storage_id()], [])!
+	dependents, procedures := conn.dependent_views(catalog, [table_name.storage_id()], [])!
 	if stmt.behavior == 'RESTRICT'
-		&& (catalog.storage.referencing_tables(table).len > 0 || dependents.len > 0) {
+		&& (catalog.storage.referencing_tables(table).len > 0 || dependents.len > 0
+			|| procedures.len > 0) {
 		return sqlstate_2bp01(table_name.str())
 	}
 	catalog.storage.drop_foreign_keys_referencing([table_name.storage_id()])!
 	for dependent in dependents {
 		catalog.storage.delete_view(dependent)!
+	}
+	for procedure in procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
 	}
 
 	// ISO/IEC 9075-2:2023, 11.31, <drop table statement>, General Rules, 6

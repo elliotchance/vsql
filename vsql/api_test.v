@@ -690,6 +690,7 @@ fn test_command_function() {
 		'CREATE CAST (INT AS CLOB) WITH FUNCTION f': 'CREATE CAST 52'
 		'DROP CAST (INT AS CLOB)':                   'DROP CAST 78'
 		'EXPLAIN VALUES 1':                          'EXPLAIN -1'
+		'CALL p(1)':                                 'CALL 7'
 		'CLOSE c':                                   'CLOSE CURSOR 9'
 		'DECLARE c CURSOR FOR VALUES 1':             'DECLARE CURSOR -2'
 		'DELETE FROM t WHERE CURRENT OF c':          'DELETE CURSOR 18'

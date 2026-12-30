@@ -1528,8 +1528,9 @@ SQLRETURN SQLPutData(
 
 /*
  * SQLGetParamData would read the value of a dynamic output parameter of a
- * CALL statement. vsql does not have procedures (or SQL_PARAM_MODE_OUT), so it
- * always returns SQL_ERROR with SQLSTATE HY010 (function sequence error).
+ * CALL statement. vsql does not have output parameters (or SQL_PARAM_MODE_OUT),
+ * so it always returns SQL_ERROR. The SQLSTATE is 07009 (invalid descriptor
+ * index) after a CALL, and HY010 (function sequence error) if not.
  */
 SQLRETURN SQLGetParamData(
     SQLHSTMT     StatementHandle,

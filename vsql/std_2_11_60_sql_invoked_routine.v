@@ -214,19 +214,30 @@ fn new_schema_function(spec SchemaFunction, body ExternalBodyReference) !SchemaF
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.a and 15
 fn (spec SchemaFunction) routine_characteristics() !map[RoutineCharacteristicKind]string {
+	return check_routine_characteristics('CREATE FUNCTION', spec.characteristics,
+		spec.parameters)
+}
+
+// check_routine_characteristics are the characteristics of a CREATE FUNCTION or
+// CREATE PROCEDURE, by their kind. It checks that it has each kind only one
+// time, and that the names of the parameters are different. kind is the name of
+// the statement in an error.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.a and 15
+fn check_routine_characteristics(kind string, list []RoutineCharacteristic, parameters []SqlParameterDeclaration) !map[RoutineCharacteristicKind]string {
 	mut characteristics := map[RoutineCharacteristicKind]string{}
-	for c in spec.characteristics {
+	for c in list {
 		if c.kind in characteristics {
-			return sqlstate_42601('CREATE FUNCTION can only have one ${c.kind}')
+			return sqlstate_42601('${kind} can only have one ${c.kind}')
 		}
 		characteristics[c.kind] = c.value
 	}
 
 	mut names := map[string]bool{}
-	for param in spec.parameters {
+	for param in parameters {
 		if param.name != '' {
 			if param.name in names {
-				return sqlstate_42601('CREATE FUNCTION has more than one parameter named ${param.name}')
+				return sqlstate_42601('${kind} has more than one parameter named ${param.name}')
 			}
 			names[param.name] = true
 		}
@@ -361,7 +372,10 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 		if conn.has_object(`K`, name)! {
 			return duplicate_object(`K`, name.str())
 		}
-		conn.check_name_of_other_connections([`K`], name)!
+		conn.check_name_of_other_connections([`K`, `J`], name)!
+	}
+	if conn.has_object(`J`, name)! {
+		return sqlstate_42723_routine(name.str())
 	}
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 19
@@ -402,10 +416,11 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 //   only call a function that already exists, so a CREATE FUNCTION cannot do
 //   this.
 fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnection, old SqlFunction, new SqlFunction, usage &ViewUsage) ! {
-	views, functions := conn.dependents(catalog, [], [], [old.routine_id()], [])!
+	views, functions, procedures := conn.dependents(catalog, [], [], [old.routine_id()], [])!
 
 	mut calls := [old.routine_id()]
 	calls << functions.map(it.routine_id())
+	calls << procedures.map(it.routine_id())
 	for routine in usage.routines {
 		if routine.storage_id() in calls {
 			return sqlstate_0a000('function ${new.name} cannot call itself')
@@ -414,7 +429,7 @@ fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnect
 
 	conn.check_no_table_calls(catalog, old.name, calls, [], '')!
 
-	if (views.len > 0 || functions.len > 0)
+	if (views.len > 0 || functions.len > 0 || procedures.len > 0)
 		&& ((old.is_deterministic && !new.is_deterministic)
 			|| !same_function_arg_types(old.parameters.map(it.typ), new.parameters.map(it.typ))
 			|| old.return_type.str() != new.return_type.str()) {

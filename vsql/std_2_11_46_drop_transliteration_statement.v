@@ -31,8 +31,9 @@ fn (stmt DropTransliterationStatement) execute(mut conn Connection, _ map[string
 }
 
 // drop_translation drops a translation that nothing uses. The SQL of a table, a
-// domain, a view or an SQL function can have the name of the translation. Another
-// translation has the routine of the translation, not its name. There are no
+// domain, a view, an SQL function or a procedure can have the name of the
+// translation. Another translation has the routine of the translation, not its
+// name. There are no
 // triggers or collations in the file. There are no privileges (#732), so there
 // is no USAGE to revoke.
 //
@@ -62,6 +63,11 @@ fn drop_translation(mut catalog CatalogConnection, translation Translation) ! {
 	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
 		if references_translation(function.bytes().bytestr(), name) {
 			return sqlstate_2bp01('translation ${name}: function ${function.name}')
+		}
+	}
+	for procedure in catalog.storage.all_sql_procedures(catalog.catalog_name)! {
+		if references_translation(procedure.body, name) {
+			return sqlstate_2bp01('translation ${name}: procedure ${procedure.name}')
 		}
 	}
 

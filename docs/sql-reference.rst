@@ -35,6 +35,7 @@ the page of a related statement:
    alter-domain.rst
    alter-sequence.rst
    alter-table.rst
+   call.rst
    close.rst
    comment.rst
    commit.rst
@@ -45,6 +46,7 @@ the page of a related statement:
    create-domain.rst
    create-function.rst
    create-index.rst
+   create-procedure.rst
    create-schema.rst
    create-sequence.rst
    create-table.rst
@@ -59,6 +61,7 @@ the page of a related statement:
    drop-domain.rst
    drop-function.rst
    drop-index.rst
+   drop-procedure.rst
    drop-schema.rst
    drop-sequence.rst
    drop-table.rst

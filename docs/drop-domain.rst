@@ -25,9 +25,9 @@ Syntax
     - The column keeps the data type, the default and the constraints that it got
       from the domain.
 
-You cannot drop a domain that a ``CAST`` in a table, a view, a function or a
-different domain uses, also with ``CASCADE``. Drop that table, view, function or
-domain first.
+You cannot drop a domain that a ``CAST`` in a table, a view, a function, a
+procedure or a different domain uses, also with ``CASCADE``. Drop that object
+first.
 
 ``DROP SCHEMA ... CASCADE`` drops the domains of the schema in the same way (see
 :doc:`drop-schema`).
@@ -43,7 +43,8 @@ Errors
 
   * - ``2BP01``
     - A column uses the domain, and the statement does not have ``CASCADE``. Or, a
-      ``CAST`` in a table, a view, a function or a different domain uses the domain.
+      ``CAST`` in a table, a view, a function, a procedure or a different domain
+      uses the domain.
 
   * - ``42704``
     - The domain does not exist.

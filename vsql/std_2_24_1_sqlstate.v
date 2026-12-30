@@ -1409,6 +1409,15 @@ fn sqlstate_42723(msg string) IError {
 	}
 }
 
+// sqlstate_42723_routine is sqlstate_42723 for a name that a procedure, or a
+// procedure and a function, have more than one time.
+fn sqlstate_42723_routine(msg string) IError {
+	return SQLState42723{
+		code: sqlstate_to_int('42723')
+		msg:  'duplicate routine: ${msg}'
+	}
+}
+
 // SQLState42883 is SQLSTATE 42883, no such function or operator (since
 // operators are functions).
 pub struct SQLState42883 {

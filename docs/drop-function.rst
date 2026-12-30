@@ -22,14 +22,14 @@ The statement must have ``CASCADE`` or ``RESTRICT``:
   :header-rows: 1
 
   * - Option
-    - When a view or a different function calls the function
+    - When a view, a procedure or a different function calls the function
 
   * - ``RESTRICT``
     - The error is ``2BP01``, and nothing changes.
 
   * - ``CASCADE``
-    - vsql also drops those views and functions, and the views and functions
-      that use them. The SQL flagger flags ``CASCADE`` with ``F032`` (see
+    - vsql also drops those views, procedures and functions, and the views,
+      procedures and functions that use them. The SQL flagger flags ``CASCADE`` with ``F032`` (see
       :doc:`sql-flagging`).
 
 You cannot drop a function that a ``CHECK`` constraint or a generated column of
@@ -48,8 +48,8 @@ Errors
     - Cause
 
   * - ``2BP01``
-    - A view or a different function calls the function, and the statement has
-      ``RESTRICT``. Or, a table calls the function.
+    - A view, a procedure or a different function calls the function, and the
+      statement has ``RESTRICT``. Or, a table calls the function.
 
   * - ``42501``
     - The function is in the ``VSQL`` schema.

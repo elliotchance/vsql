@@ -16,8 +16,9 @@ Syntax
 If the name has no schema, the translation is in the current schema. You
 cannot drop the translations in the ``INFORMATION_SCHEMA``.
 
-You cannot drop the translation while a ``CHECK`` constraint, a domain, a view or
-an SQL function uses it (``2BP01``). A copy of the translation does not use it.
+You cannot drop the translation while a ``CHECK`` constraint, a domain, a view, an
+SQL function or a procedure uses it (``2BP01``). A copy of the translation does
+not use it.
 
 ``DROP SCHEMA ... CASCADE`` drops the translations of the schema in the same
 way (see :doc:`drop-schema`).
@@ -32,8 +33,8 @@ Errors
     - Cause
 
   * - ``2BP01``
-    - A ``CHECK`` constraint, a domain, a view or an SQL function uses the
-      translation.
+    - A ``CHECK`` constraint, a domain, a view, an SQL function or a procedure uses
+      the translation.
 
   * - ``42501``
     - The translation is in the ``INFORMATION_SCHEMA``.

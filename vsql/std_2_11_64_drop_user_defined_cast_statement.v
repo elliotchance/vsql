@@ -49,8 +49,9 @@ fn (stmt DropUserDefinedCastStatement) execute(mut conn Connection, _ map[string
 	}
 	mut views := [][]View{}
 	mut functions := [][]SqlFunction{}
+	mut procedures := [][]SqlProcedure{}
 	for used_by in catalogs {
-		dependent_views, dependent_functions := conn.dependents(used_by, [], [], [], [
+		dependent_views, dependent_functions, dependent_procedures := conn.dependents(used_by, [], [], [], [
 			cast_name(cast),
 		])!
 
@@ -66,10 +67,14 @@ fn (stmt DropUserDefinedCastStatement) execute(mut conn Connection, _ map[string
 			for function in dependent_functions {
 				return cast.dependent_error('function ${function.name}')
 			}
+			for procedure in dependent_procedures {
+				return cast.dependent_error('procedure ${procedure.name}')
+			}
 		}
 		conn.check_no_table_casts(used_by, cast, dependent_functions)!
 		views << dependent_views
 		functions << dependent_functions
+		procedures << dependent_procedures
 	}
 
 	// ISO/IEC 9075-2:2023, 11.64, <drop user-defined cast statement>, General Rules, 1, 1.a, 1.b, 2, 2.a and 2.b
@@ -79,6 +84,9 @@ fn (stmt DropUserDefinedCastStatement) execute(mut conn Connection, _ map[string
 		}
 		for function in functions[i] {
 			used_by.storage.delete_sql_function(function)!
+		}
+		for procedure in procedures[i] {
+			used_by.storage.delete_sql_procedure(procedure)!
 		}
 	}
 

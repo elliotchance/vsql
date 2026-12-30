@@ -5,7 +5,7 @@ module libvsql
 // This file contains GetParamData, which gets the value of a dynamic output
 // parameter.
 //
-// vsql has no SQL-invoked procedures, so there are no dynamic output
+// vsql has only procedures with IN parameters, so there are no dynamic output
 // parameters. BindParameter accepts SQL_PARAM_MODE_OUT, but a statement with an
 // output parameter does not execute (see parameter_values). Thus, the rules
 // after General Rule 3 never apply. GetFunctions reports that vsql does not
@@ -24,7 +24,13 @@ fn sql_get_param_data(statement_handle SQLInteger, parameter_number i16, target_
 	// - 2. S must have an executed statement (HY010, CLI-specific condition —
 	// function sequence error).
 	//
-	// - 3. The executed statement must be a <call statement> (HY010). vsql has
-	// no CALL, so this is always an error.
+	// - 3. The executed statement must be a <call statement> (HY010).
+	if stmt.executed && stmt.is_call {
+		// - 7, 12. The parameter must exist, and it cannot be an IN parameter
+		// (07009, dynamic SQL error — invalid descriptor index). vsql has only
+		// IN parameters, so this is always an error.
+		return stmt.diag.error(cli_error('07009', 'invalid descriptor index'))
+	}
+
 	return stmt.diag.error(cli_error('HY010', 'function sequence error'))
 }

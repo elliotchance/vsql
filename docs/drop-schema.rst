@@ -30,8 +30,8 @@ The statement must have ``CASCADE`` or ``RESTRICT``:
 :doc:`drop-view` and :doc:`drop-function`):
 
 - A ``FOREIGN KEY`` that references one of the tables of the schema.
-- A view or function that reads one of the tables or views of the schema, or
-  that calls one of the functions of the schema.
+- A view, function or procedure that uses one of the tables, views or functions
+  of the schema.
 
 ``CASCADE`` drops each collation of the schema like :doc:`drop-collation` with
 ``CASCADE``. Thus, a column in a different schema that uses the collation gets

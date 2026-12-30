@@ -22,14 +22,14 @@ of an interval.
   :header-rows: 1
 
   * - Option
-    - When a view or an SQL function uses the cast
+    - When a view, an SQL function or a procedure uses the cast
 
   * - ``RESTRICT`` (the default)
     - The error is ``2BP01``, and nothing changes.
 
   * - ``CASCADE``
-    - vsql also drops those views and functions, and the views and functions that
-      use them.
+    - vsql also drops those views, functions and procedures, and the ones that use
+      them.
 
 You cannot drop a cast that a ``CHECK`` constraint of a table or domain uses, or a
 generated column, also with ``CASCADE``. Drop the constraint or the column first. In
@@ -49,8 +49,8 @@ Errors
     - Cause
 
   * - ``2BP01``
-    - A view or an SQL function uses the cast, and the statement does not have
-      ``CASCADE``. Or, a table or domain uses the cast.
+    - A view, an SQL function or a procedure uses the cast, and the statement
+      does not have ``CASCADE``. Or, a table or domain uses the cast.
 
   * - ``42704``
     - There is no user-defined cast between the two types.

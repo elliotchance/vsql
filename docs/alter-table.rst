@@ -221,8 +221,9 @@ are:
 
 The same is true for an index (see :doc:`create-index`) that has the column.
 ``CASCADE`` drops the index. It is also true for a view (see
-:doc:`create-view`) that uses the column, also with ``*``. ``CASCADE`` drops the
-view and the views that use it.
+:doc:`create-view`) that uses the column, also with ``*``, and for a procedure
+(see :doc:`create-procedure`). ``CASCADE`` drops the view or procedure, and the
+views and procedures that use the view.
 
 vsql writes all of the rows of the table again, because it keeps the values of
 a row in the order of its columns. vsql also moves the rows when you drop the

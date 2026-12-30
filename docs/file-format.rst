@@ -184,7 +184,7 @@ all of this space. The remaining space is reserved (see `Compatibility`_).
 Compatibility
 -------------
 
-vsql reads and writes version 15 of the file format. All versions of vsql can
+vsql reads and writes version 16 of the file format. All versions of vsql can
 open a file that an older version created. Most features do not change the
 file format. The *Read Version* and *Write Version* in the `Header`_ work the
 same as the read and write versions of SQLite:
@@ -310,6 +310,12 @@ decreases the two versions, also if the file does not use the feature now.
       Thus, it would use the built-in ``CAST`` in a ``CHECK`` that uses the
       cast. The *Read Version* does not change, because older versions ignore
       the new objects.
+
+  * - 16
+    - SQL procedures (see `Procedure Object`_). The first ``CREATE PROCEDURE``
+      increases the *Write Version* to 16. An older version ignores a procedure,
+      so it could drop an object that the procedure uses. An older version can
+      still read the file.
 
 A `Free Page`_ does not need a newer version:
 
@@ -614,6 +620,9 @@ objects (see `Compatibility`_):
 
   * - ``I``
     - `Identity Value Object`_
+
+  * - ``J``
+    - `Procedure Object`_
 
   * - ``K``
     - `Function Object`_
@@ -1517,6 +1526,22 @@ values of its type. For example, ``CHARACTER VARYING(10)`` is ``CHARACTER
 VARYING``. ``BINARY VARYING`` has the maximum length, because it needs one. An
 interval keeps its qualifier. A cast function that is a routine of the ``VSQL``
 schema has the name of the schema.
+
+Procedure Object
+----------------
+
+A Procedure Object (with the prefix ``J``, followed by the name of the
+procedure, such as ``PUBLIC.ADD_ITEM``) contains an SQL procedure (see
+:doc:`create-procedure`), as a ``CREATE PROCEDURE`` statement:
+
+.. code-block:: sql
+
+  CREATE PROCEDURE "PUBLIC"."ADD_ITEM"("X" INTEGER) MODIFIES SQL DATA INSERT INTO items (x) VALUES (x)
+
+It always has the names and types of the parameters and ``MODIFIES SQL DATA``. It
+has ``SQL SECURITY`` only if the statement had it. The ``INSERT`` is the same as
+it was written, like the query of a `View Object`_. Thus, vsql finds its names in
+the schema of the procedure each time that it uses the procedure.
 
 Index Object
 ------------

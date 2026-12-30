@@ -10,6 +10,7 @@ import time
 type Stmt = AlterDomainStatement
 	| AlterSequenceGeneratorStatement
 	| AlterTableStatement
+	| CallStatement
 	| CharacterSetDefinition
 	| CloseStatement
 	| CollationDefinition
@@ -40,6 +41,7 @@ type Stmt = AlterDomainStatement
 	| RollbackStatement
 	| SchemaDefinition
 	| SchemaFunction
+	| SchemaProcedure
 	| SequenceGeneratorDefinition
 	| SetCatalogStatement
 	| SetConnectionStatement
@@ -361,6 +363,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		AlterDomainStatement { 'ALTER DOMAIN', 3 }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE', 134 }
 		AlterTableStatement { 'ALTER TABLE', 4 }
+		CallStatement { 'CALL', 7 }
 		CharacterSetDefinition { 'CREATE CHARACTER SET', 8 }
 		CloseStatement { 'CLOSE CURSOR', 9 }
 		CollationDefinition { 'CREATE COLLATION', 10 }
@@ -391,6 +394,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		RollbackStatement { 'ROLLBACK WORK', 62 }
 		SchemaDefinition { 'CREATE SCHEMA', 64 }
 		SchemaFunction { 'CREATE ROUTINE', 14 }
+		SchemaProcedure { 'CREATE ROUTINE', 14 }
 		SequenceGeneratorDefinition { 'CREATE SEQUENCE', 133 }
 		SetCatalogStatement { 'SET CATALOG', 66 }
 		SetConnectionStatement { 'SET CONNECTION', 67 }
@@ -847,6 +851,13 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
+		SchemaProcedure {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
 		SequenceGeneratorDefinition {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
@@ -1030,6 +1041,13 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		SetSchemaStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		CallStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

@@ -43,8 +43,8 @@ fn (stmt DropDomainStatement) execute(mut conn Connection, _ map[string]Value, e
 // with RESTRICT. With CASCADE, the column keeps the type of the domain, and the
 // default and the constraints that it got from the domain.
 //
-// A CAST in the definition of a table, view or function that uses it is always
-// an error. The standard drops those objects with CASCADE.
+// A CAST in the definition of a table, view, function or procedure that uses it
+// is always an error. The standard drops those objects with CASCADE.
 //
 // ISO/IEC 9075-2:2023, 11.40, <drop domain statement>, Syntax Rules, 2
 // ISO/IEC 9075-2:2023, 11.40, <drop domain statement>, General Rules, 1.b
@@ -70,6 +70,11 @@ fn drop_domain(mut catalog CatalogConnection, domain Domain, behavior string) ! 
 	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
 		if cast_uses_domain(function.bytes(), function.name.schema_name, domain.name)! {
 			return sqlstate_2bp01('domain ${domain.name}: function ${function.name}')
+		}
+	}
+	for procedure in catalog.storage.all_sql_procedures(catalog.catalog_name)! {
+		if cast_uses_domain(procedure.bytes(), procedure.name.schema_name, domain.name)! {
+			return sqlstate_2bp01('domain ${domain.name}: procedure ${procedure.name}')
 		}
 	}
 

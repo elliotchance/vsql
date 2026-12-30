@@ -587,7 +587,8 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 	// SQL might not mean the same thing (or anything) in the other database.
 	functions := selected_functions(objects, selection, options.data_only)
 	views := if options.data_only { []View{} } else { selected_views(objects, selection) }
-	if (functions.len > 0 || views.len > 0) && foreign_keys.len > 0 {
+	procedures := selected_procedures(objects, selection, options.data_only)
+	if (functions.len > 0 || views.len > 0 || procedures.len > 0) && foreign_keys.len > 0 {
 		write_line(mut w, '')!
 	}
 	for function in functions {
@@ -596,9 +597,12 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 	for view in views {
 		write_line(mut w, compat_comment('The view ${c.table_sql(options.output_name(view.name))} is left out: ${view.bytes().bytestr()}'))!
 	}
+	for procedure in procedures {
+		write_line(mut w, compat_comment('The procedure ${c.table_sql(options.output_name(procedure.name))} is left out: ${procedure.bytes().bytestr()}'))!
+	}
 
 	if options.transaction {
-		if foreign_keys.len > 0 || functions.len > 0 || views.len > 0 {
+		if foreign_keys.len > 0 || functions.len > 0 || views.len > 0 || procedures.len > 0 {
 			write_line(mut w, '')!
 		}
 		write_line(mut w, 'COMMIT;')!

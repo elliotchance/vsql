@@ -34,10 +34,10 @@ fn (stmt DropCollationStatement) execute(mut conn Connection, _ map[string]Value
 	return new_result_msg('DROP COLLATION 1', elapsed_parse, t.elapsed())
 }
 
-// drop_collation drops a collation. A view, an SQL function or a CHECK
-// constraint that uses it is an error with RESTRICT. CASCADE drops them. Each
-// column of the collation gets the default collation, so vsql writes its rows
-// and indexes again (see replace_table_definition).
+// drop_collation drops a collation. A view, an SQL function, a procedure or a
+// CHECK constraint that uses it is an error with RESTRICT. CASCADE drops them.
+// Each column of the collation gets the default collation, so vsql writes its
+// rows and indexes again (see replace_table_definition).
 //
 // A table or a domain that calls one of the functions is an error, also with
 // CASCADE (see check_no_table_calls).
@@ -55,6 +55,12 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
 		if sql_uses_collation(function.bytes().bytestr(), collation.name)! {
 			functions << function
+		}
+	}
+	mut procedures := []SqlProcedure{}
+	for procedure in catalog.storage.all_sql_procedures(catalog.catalog_name)! {
+		if sql_uses_collation(procedure.bytes().bytestr(), collation.name)! {
+			procedures << procedure
 		}
 	}
 	mut tables := []Table{}
@@ -89,17 +95,22 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 		}
 	}
 
-	if behavior == 'RESTRICT' && (views.len > 0 || functions.len > 0 || uses_check) {
+	if behavior == 'RESTRICT'
+		&& (views.len > 0 || functions.len > 0 || procedures.len > 0 || uses_check) {
 		return sqlstate_2bp01(collation.name.str())
 	}
 
 	used := views.map(it.name.storage_id())
-	dependent_views, dependent_functions := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
+	dependent_views, dependent_functions, dependent_procedures := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
 	views << dependent_views
 	functions << dependent_functions
 	if functions.len > 0 {
 		conn.check_no_table_calls(catalog, functions[0].name, functions.map(it.routine_id()), [],
 			'')!
+	}
+	procedures << dependent_procedures.filter(it.name !in procedures.map(it.name))
+	for procedure in procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
 	}
 	for view in views {
 		catalog.storage.delete_view(view)!

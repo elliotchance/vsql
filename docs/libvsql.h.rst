@@ -3125,8 +3125,9 @@ Give the values of parameters later
 .. c:function:: SQLRETURN SQLGetParamData(SQLHSTMT StatementHandle, SQLSMALLINT ParameterNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
 
    :c:func:`SQLGetParamData` would read the value of a dynamic output parameter of a
-   CALL statement. vsql does not have procedures (or :c:macro:`SQL_PARAM_MODE_OUT`), so it
-   always returns :c:macro:`SQL_ERROR` with SQLSTATE HY010 (function sequence error).
+   CALL statement. vsql does not have output parameters (or :c:macro:`SQL_PARAM_MODE_OUT`),
+   so it always returns :c:macro:`SQL_ERROR`. The SQLSTATE is 07009 (invalid descriptor
+   index) after a CALL, and HY010 (function sequence error) if not.
 
 Control a statement
 ^^^^^^^^^^^^^^^^^^^

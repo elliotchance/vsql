@@ -677,8 +677,10 @@ One row for each constraint of each domain (see :doc:`domains`), in the order of
 ``ROUTINES``
 ------------
 
-One row for each routine, ordered by name. The routines are the functions that
-are registered with ``create_function`` (see :ref:`language-v:Custom
+One row for each routine. First are the SQL functions (see
+:doc:`create-function`), and then the SQL procedures (see
+:doc:`create-procedure`), each ordered by schema and name. Then there are the
+functions that are registered with ``create_function`` (see :ref:`language-v:Custom
 Functions`), which are external functions of the ``VSQL`` schema, each
 described by its ``CREATE FUNCTION``. A function that is built into vsql (such
 as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
@@ -697,15 +699,16 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
       overload, such as ``TWICE_2``.
 
   * - ``ROUTINE_CATALOG``, ``ROUTINE_SCHEMA``, ``ROUTINE_NAME``
-    - The name of the function, in the ``VSQL`` schema.
+    - The name of the routine. A function that is registered with
+      ``create_function`` is in the ``VSQL`` schema.
 
   * - ``ROUTINE_TYPE``
-    - Always ``FUNCTION``.
+    - ``FUNCTION`` or ``PROCEDURE``.
 
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
     - The data type of the result, the same as in ``COLUMNS``. A character
       string result can have any length, so its maximum length is the longest
-      character string.
+      character string. They are ``NULL`` for a procedure, which has no result.
 
   * - ``DTD_IDENTIFIER``
     - Always ``0``, which identifies the result (a parameter is identified by
@@ -714,26 +717,30 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
   * - ``ROUTINE_BODY``, ``EXTERNAL_NAME``, ``EXTERNAL_LANGUAGE``,
       ``PARAMETER_STYLE``
     - ``EXTERNAL``, the ``EXTERNAL NAME`` of its ``CREATE FUNCTION`` (or its
-      name), ``C`` and ``SQL``.
+      name), ``C`` and ``SQL``. For an SQL function or procedure,
+      ``ROUTINE_BODY`` is ``SQL``, and the other columns are ``NULL``.
+
+  * - ``ROUTINE_DEFINITION``
+    - The ``RETURN`` of an SQL function, or the ``INSERT`` of a procedure.
 
   * - ``IS_DETERMINISTIC``
     - ``YES`` for a ``DETERMINISTIC`` function, or ``NO``.
 
   * - ``SQL_DATA_ACCESS``
-    - Always ``NO SQL``, since that is the only data access that a function can
-      have.
+    - ``CONTAINS SQL`` for an SQL function, ``MODIFIES SQL DATA`` for a procedure,
+      and ``NO SQL`` for a function that is registered with ``create_function``.
 
   * - ``IS_NULL_CALL``
     - ``YES`` for ``RETURNS NULL ON NULL INPUT``, and ``NO`` for ``CALLED ON
-      NULL INPUT`` (the default).
+      NULL INPUT`` (the default). It is ``NULL`` for a procedure.
 
   * - ``SCHEMA_LEVEL_ROUTINE``, ``MAX_DYNAMIC_RESULT_SETS``,
       ``IS_USER_DEFINED_CAST``, ``AS_LOCATOR``, ``IS_UDT_DEPENDENT``
     - ``YES``, ``0``, ``NO``, ``NO`` and ``NO``.
 
   * - ``SECURITY_TYPE``
-    - ``INVOKER`` or ``DEFINER`` for an SQL function (``DEFINER`` is implicit
-      without a rights clause), and ``IMPLEMENTATION DEFINED`` for a function
+    - ``INVOKER`` or ``DEFINER`` for an SQL function or procedure (``DEFINER`` is
+      implicit without a rights clause), and ``IMPLEMENTATION DEFINED`` for a function
       that is registered from V. vsql does not have users yet, so a routine
       runs the same way for everyone.
 
@@ -742,11 +749,13 @@ as ``ABS`` or ``NOW``) is not a routine, so it is not in ``ROUTINES``.
       function, and of the ``CREATE OR REPLACE FUNCTION`` that last changed
       it. They are the same until a ``CREATE OR REPLACE FUNCTION`` changes the
       function. They are ``NULL`` for a function that ``create_function``
-      registers, and for a function that an older version of vsql created.
+      registers, for a function that an older version of vsql created, and for a
+      procedure.
 
   * - The other columns
-    - Always ``NULL``. There are no modules, user-defined types, routine
-      definitions, SQL paths, transforms, savepoint levels or result casts.
+    - Always ``NULL``, except the ``SQL_PATH`` of an SQL function or procedure.
+      There are no modules, user-defined types, transforms, savepoint levels or
+      result casts.
 
 ``PARAMETERS``
 --------------
@@ -771,8 +780,8 @@ function that can be called, with the same columns (see :doc:`vsql-schema`).
     - Always ``IN``, ``NO`` and ``NO``.
 
   * - ``PARAMETER_NAME``
-    - The name of the parameter in the ``CREATE FUNCTION``, or ``NULL`` if it
-      does not have one.
+    - The name of the parameter in the ``CREATE FUNCTION`` or
+      ``CREATE PROCEDURE``, or ``NULL`` if it does not have one.
 
   * - ``DATA_TYPE`` to ``INTERVAL_PRECISION``
     - The data type of the parameter, the same as in ``ROUTINES``.

@@ -5,8 +5,7 @@ module libvsql
 // This file contains MoreResults, which moves a statement to its next result
 // set, if there is one.
 //
-// A statement has only one result set, because there is no CALL that can
-// return more. Thus, after MoreResults closes the cursor, there are no more
+// A statement has only one result set, because a CALL returns no result sets. Thus, after MoreResults closes the cursor, there are no more
 // result sets.
 
 @[export: 'SQLMoreResults']

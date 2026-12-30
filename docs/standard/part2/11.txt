@@ -2304,7 +2304,7 @@
 11.59/GR/9               n/a          - - user-defined types (S023)
 11.59/CR/1               n/a          - - user-defined types (S023)
 # 11.60, <SQL-invoked routine>
-11.60                    n/a          - - SQL-invoked routines (T321)
+11.60                    partial      vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql only functions and procedures with IN parameters, and an SQL routine body that is a RETURN or an INSERT
 11.60/SR/1               n/a          - - SQL-invoked routines (T321)
 11.60/SR/2               n/a          - - SQL-invoked routines (T321)
 11.60/SR/3               n/a          - - SQL-invoked routines (T321)
@@ -2359,12 +2359,12 @@
 11.60/SR/9.e             implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql
 11.60/SR/9.f             container    - -
 11.60/SR/9.f.i           n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.f.i.1         n/a          - - SQL-invoked routines (T321)
+11.60/SR/9.f.i.1         implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/9.f.i.2         n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.f.ii          n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.g             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.h             n/a          - - SQL-invoked routines (T321)
-11.60/SR/9.i             n/a          - - SQL-invoked routines (T321)
+11.60/SR/9.g             implemented  vsql/std_2_11_60_sql_procedures.v,vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
+11.60/SR/9.h             implemented  vsql/std_2_11_60_sql_procedures.v,vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
+11.60/SR/9.i             implemented  vsql/std_2_11_60_sql_procedures.v,vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/9.j             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.k             n/a          - - SQL-invoked routines (T321)
 11.60/SR/9.l             n/a          - - SQL-invoked routines (T321)
@@ -2464,9 +2464,9 @@
 11.60/SR/16.c.ii         n/a          - - SQL-invoked routines (T321)
 11.60/SR/16.c.iii        n/a          - - SQL-invoked routines (T321)
 11.60/SR/16.c.iv         n/a          - - SQL-invoked routines (T321)
-11.60/SR/16.d            n/a          - - SQL-invoked routines (T321)
+11.60/SR/16.d            implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/16.e            n/a          - - SQL-invoked routines (T321)
-11.60/SR/16.e.i          n/a          - - SQL-invoked routines (T321)
+11.60/SR/16.e.i          implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/16.e.ii         n/a          - - SQL-invoked routines (T321)
 11.60/SR/16.e.iii        n/a          - - SQL-invoked routines (T321)
 11.60/SR/17              implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
@@ -2495,7 +2495,7 @@
 11.60/SR/23              n/a          - - SQL-invoked routines (T321)
 11.60/SR/23.a            implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/23.b            implemented  vsql/std_2_11_60_sql_invoked_routine.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
-11.60/SR/23.c            n/a          - - SQL-invoked routines (T321)
+11.60/SR/23.c            implemented  vsql/std_2_11_60_sql_procedures.v tests/std_2_11_60_sql_invoked_routine_procedures.sql
 11.60/SR/23.d            implemented  vsql/std_2_11_60_sql_invoked_routine.v,vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_sql_functions.sql
 11.60/SR/23.e            impl-defined vsql/std_2_11_60_sql_functions.v tests/std_2_11_60_sql_invoked_routine_deterministic.sql the body of a DETERMINISTIC function cannot have a potential source of non-determinism (IA077)
 11.60/SR/23.f            n/a          - - SQL-invoked routines (T321)

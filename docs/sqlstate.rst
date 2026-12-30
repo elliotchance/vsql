@@ -186,7 +186,7 @@ needs a newer version of vsql, or that an old version of vsql created. See
 
 It also occurs for an option that vsql does not support, such as:
 
-- Some options of :doc:`create-function`, such as ``DETERMINISTIC`` or
+- Some options of :doc:`create-function` and :doc:`create-procedure`, such as
   ``SPECIFIC``.
 - A ``FOREIGN KEY`` that references a table in a different catalog.
 - A collation that is not supported in that location.
@@ -1469,7 +1469,9 @@ A column name without a table is in more than one table of the ``FROM`` clause.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A function with the same name and argument types has already been registered,
-see :ref:`language-v:Custom Functions`.
+see :ref:`language-v:Custom Functions`. It also occurs if a schema already has a
+function or a procedure with the name (see :doc:`create-function` and
+:doc:`create-procedure`).
 
 ``42803`` grouping error
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1531,6 +1533,7 @@ different.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 There is no function or operator with that name for the types of its arguments.
+It also occurs for a procedure that does not exist (see :doc:`call`).
 
 **Examples**
 

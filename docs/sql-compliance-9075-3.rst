@@ -64,7 +64,8 @@ Each routine raises the error that its own rules give without that feature:
 
   * - ``SQLGetParamData``
     - Output parameters of a ``CALL`` statement
-    - Always a function sequence error (SQLSTATE ``HY010``).
+    - vsql has only ``IN`` parameters. Thus, it is always an error: SQLSTATE
+      ``07009`` after a ``CALL``, and ``HY010`` after a different statement.
 
   * - ``SQLColumnPrivileges`` and ``SQLTablePrivileges``
     - Privileges

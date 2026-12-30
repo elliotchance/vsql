@@ -13,8 +13,9 @@ UTEST_F(db, lob_describe_col) {
   SQLINTEGER n = 0;
 
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
-                   "CREATE TABLE t (a CLOB(10), b BLOB(20), c CLOB)");
-  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT a, b, c FROM t");
+                   "CREATE TABLE t (a CLOB(10), b BLOB(20), c CLOB, "
+                   "d BLOB(1T))");
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "SELECT a, b, c, d FROM t");
   VSQL_ASSERT_SUCCESS(describe(utest_fixture->stmt, 1, &col));
   EXPECT_EQ(col.type, SQL_CLOB);
   EXPECT_EQ(col.size, 40);
@@ -35,9 +36,13 @@ UTEST_F(db, lob_describe_col) {
   EXPECT_EQ(desc_int(ird, 2, SQL_DESC_LENGTH), 20);
   EXPECT_EQ(desc_int(ird, 2, SQL_DESC_OCTET_LENGTH), 20);
 
-  /* Without a length, it is the maximum length. */
+  /* Without a length, it is 2147483647. */
   EXPECT_EQ(desc_int(ird, 3, SQL_DESC_LENGTH), 2147483647);
   EXPECT_EQ(desc_int(ird, 3, SQL_DESC_OCTET_LENGTH), 2147483647);
+
+  /* A length that is longer than an SQLINTEGER is the maximum SQLINTEGER. */
+  EXPECT_EQ(desc_int(ird, 4, SQL_DESC_LENGTH), 2147483647);
+  EXPECT_EQ(desc_int(ird, 4, SQL_DESC_OCTET_LENGTH), 2147483647);
 }
 
 /* A CLOB is retrieved as a character string, and a BLOB as a binary string. */

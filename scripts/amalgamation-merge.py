@@ -60,10 +60,8 @@ HEADER = '''\
 // architecture, merged into one file by scripts/amalgamation-merge.py. It
 // needs no other C files, see Makefile for how to build it.
 //
-// V can generate one C file for every OS and architecture (-os cross), but
-// that C has no garbage collector (https://github.com/vlang/v/issues/31421), so
-// the C is generated on each OS and architecture instead, and the parts that
-// are different are inside "#if defined(VSQL_LINUX)" and so on.
+// V generates the C for each OS and architecture, and the parts that are
+// different are inside "#if defined(VSQL_LINUX)" and so on.
 //
 // It has the Boehm garbage collector (gc.c, see its license below) and helpers
 // from V (see LICENSE-V).

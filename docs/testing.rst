@@ -97,7 +97,7 @@ runs:
     - It builds and runs ``example.c``.
 
 CI runs it one time, at the end (see `Continuous Integration`_). It runs after
-CI merges the amalgamation of each OS and architecture into ``amalgamation/``.
+CI merges the C for each OS and architecture into ``amalgamation/``.
 When it passes, CI puts ``amalgamation/`` into the zip of the release.
 
 app-test
@@ -1715,12 +1715,11 @@ on your computer and on CI (``make amalgamation``, see the Makefile and
 are built the same way as the released binaries. V still builds the V tests
 (such as ``make sql-test`` and ``make unit-test``).
 
-When all jobs pass, the release job merges the C of each job
-(``amalgamation/generated/``) into ``vsql.c`` and ``libvsql.c`` (see
-``scripts/amalgamation-merge.py``). Then it runs `amalgamation-test`_ on it,
-on Linux x86-64, and puts it in a zip.
+The Linux x86-64 job also generates the C for every OS and architecture (``make
+amalgamation-all``). When all jobs pass, the release job merges it into
+``vsql.c`` and ``libvsql.c`` (see ``scripts/amalgamation-merge.py``). Then it
+runs `amalgamation-test`_ on it, on Linux x86-64, and puts it in a zip.
 
-Sometimes GitHub has no runner for a macOS job. Then the release job uses the C
-that the other macOS job generated for that architecture. CI does not test this C
-on that architecture. If a job starts and then fails, the release has no
+Sometimes GitHub has no runner for a macOS job. The release then has the
+amalgamation, but CI did not test it on that architecture. If a job starts and then fails, the release has no
 amalgamation (see ``.github/workflows/amalgamation-ready.sh``).

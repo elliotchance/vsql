@@ -94,7 +94,7 @@ struct SqlParameterDeclaration {
 // ParameterMode is the <parameter mode> of an SQL parameter: IN, OUT or INOUT.
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 16.e
-enum ParameterMode {
+pub enum ParameterMode {
 	input
 	output
 	inout

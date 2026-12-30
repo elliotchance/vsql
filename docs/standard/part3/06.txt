@@ -689,7 +689,7 @@
 6.19/GR/12.b.iii.2.B     implemented  libvsql/std_3_6_19_exec_direct.v libvsql/std_3_6_55_set_cursor_name_test.c
 6.19/GR/12.b.iii.2.C     impl-defined libvsql/std_3_6_19_exec_direct.v - the fetched row is a copy, so it isn't changed
 6.19/GR/12.b.iii.3       implemented  libvsql/std_3_6_19_exec_direct.v libvsql/std_3_6_19_exec_direct_test.c
-6.19/GR/12.b.iv          missing      libvsql/std_3_6_19_exec_direct.v - there's no <call statement> (#733)
+6.19/GR/12.b.iv          implemented  libvsql/std_3_6_19_exec_direct.v libvsql/std_3_5_7_implicit_call_using_clause_test.c
 6.19/GR/13               implemented  libvsql/std_3_6_19_exec_direct.v libvsql/std_3_6_53_row_count_test.c
 6.19/GR/14               implemented  libvsql/std_3_6_19_exec_direct.v libvsql/std_3_6_53_row_count_test.c
 6.19/GR/15               implemented  libvsql/std_3_6_19_exec_direct.v libvsql/std_3_6_19_exec_direct_test.c
@@ -713,7 +713,7 @@
 6.20/GR/5.b.ii.2.B       implemented  libvsql/std_3_6_20_execute.v libvsql/std_3_6_55_set_cursor_name_test.c tested with ExecDirect, which executes it the same way
 6.20/GR/5.b.ii.2.C       impl-defined libvsql/std_3_6_20_execute.v - the fetched row of the cursor's statement isn't changed
 6.20/GR/5.b.ii.3         implemented  libvsql/std_3_6_20_execute.v libvsql/std_3_6_20_execute_test.c
-6.20/GR/5.b.iii          n/a          - - there are no output parameters (T321-02)
+6.20/GR/5.b.iii          implemented  libvsql/std_3_6_20_execute.v libvsql/std_3_5_7_implicit_call_using_clause_test.c
 6.20/GR/6                implemented  libvsql/std_3_6_20_execute.v libvsql/std_3_6_53_row_count_test.c
 6.20/GR/7                implemented  libvsql/std_3_6_20_execute.v libvsql/std_3_6_53_row_count_test.c
 6.20/GR/8                implemented  libvsql/std_3_6_20_execute.v libvsql/std_3_6_20_execute_test.c
@@ -1588,91 +1588,91 @@
 6.39/GR/9.b.ii           n/a          - - large object locators (T041) aren't supported, so a locator is never valid (GR 5)
 6.39/GR/9.b.iii          n/a          - - large object locators (T041) aren't supported, so a locator is never valid (GR 5)
 # 6.40, GetParamData
-6.40                     partial      libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c there are no output parameters (T321-02), so it is always an error
+6.40                     implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
 6.40/GR/1                definition   - -
 6.40/GR/2                implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
 6.40/GR/3                implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
-6.40/GR/4                n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/5                n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/6                n/a          - - there are no output parameters (T321-02), so GR 12 always fails
+6.40/GR/4                definition   - -
+6.40/GR/5                n/a          - - SetDescField does not accept a negative COUNT
+6.40/GR/6                definition   - -
 6.40/GR/7                implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
-6.40/GR/8                n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/9                n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/10               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/11               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
+6.40/GR/8                definition   - -
+6.40/GR/9                n/a          - - there are no ROW, ARRAY or MULTISET types
+6.40/GR/10               definition   - -
+6.40/GR/11               definition   - -
 6.40/GR/12               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
-6.40/GR/13               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/13.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/13.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/14               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/15               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/15.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/15.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/15.b.i           n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/15.b.ii          n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/15.b.ii.1        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/15.b.ii.2        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/16               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/17               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/18               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/18.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/18.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/19               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/20               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/21               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/21.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/21.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/22               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/23               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/24               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/24.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/24.a.i           n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/24.a.ii          n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/24.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.a.i           n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.a.ii          n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.i           n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.ii          n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iii         n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv          n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.1        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.1.A      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.1.B      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.2        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.2.A      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.2.B      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.2.B.I    n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.2.B.II   n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.2.B.III  n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3.A      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3.B      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3.C      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3.C.I    n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3.C.I.1  n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3.C.I.2  n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/25.b.iv.3.C.II   n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/26               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/27               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/27.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/27.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/28               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/29               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30               n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.a             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b             n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.i           n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii          n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii.1        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii.1.A      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii.1.B      n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii.2        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii.3        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii.4        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
-6.40/GR/30.b.ii.5        n/a          - - there are no output parameters (T321-02), so GR 12 always fails
+6.40/GR/13               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/13.a             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/13.b             impl-defined libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c no exception condition
+6.40/GR/14               definition   - -
+6.40/GR/15               container    - -
+6.40/GR/15.a             impl-defined libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c no exception condition
+6.40/GR/15.b             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/15.b.i           definition   - -
+6.40/GR/15.b.ii          container    - -
+6.40/GR/15.b.ii.1        impl-defined libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c no exception condition
+6.40/GR/15.b.ii.2        implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/16               definition   - -
+6.40/GR/17               definition   - -
+6.40/GR/18               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/18.a             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/18.b             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/19               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/20               definition   - -
+6.40/GR/21               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/21.a             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/21.b             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/22               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/23               definition   - -
+6.40/GR/24               container    - -
+6.40/GR/24.a             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/24.a.i           definition   - -
+6.40/GR/24.a.ii          impl-defined libvsql/std_3_6_40_get_param_data.v - there's no maximum length
+6.40/GR/24.b             definition   - -
+6.40/GR/25               container    - -
+6.40/GR/25.a             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.a.i           implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.a.ii          implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.b             container    - -
+6.40/GR/25.b.i           definition   - -
+6.40/GR/25.b.ii          definition   - -
+6.40/GR/25.b.iii         definition   - -
+6.40/GR/25.b.iv          container    - -
+6.40/GR/25.b.iv.1        n/a          - - there are no locators
+6.40/GR/25.b.iv.1.A      n/a          - - there are no locators
+6.40/GR/25.b.iv.1.B      n/a          - - there are no locators
+6.40/GR/25.b.iv.2        implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.b.iv.2.A      implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.b.iv.2.B      container    - -
+6.40/GR/25.b.iv.2.B.I    implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.b.iv.2.B.II   implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.b.iv.2.B.III  implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/25.b.iv.3        n/a          - - there are no user-defined types
+6.40/GR/25.b.iv.3.A      n/a          - - there are no user-defined types
+6.40/GR/25.b.iv.3.B      n/a          - - there are no user-defined types
+6.40/GR/25.b.iv.3.C      n/a          - - there are no user-defined types
+6.40/GR/25.b.iv.3.C.I    n/a          - - there are no user-defined types
+6.40/GR/25.b.iv.3.C.I.1  n/a          - - there are no user-defined types
+6.40/GR/25.b.iv.3.C.I.2  n/a          - - there are no user-defined types
+6.40/GR/25.b.iv.3.C.II   n/a          - - there are no user-defined types
+6.40/GR/26               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/27               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/27.a             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/27.b             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/28               definition   - -
+6.40/GR/29               definition   - -
+6.40/GR/30               implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/30.a             implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/30.b             container    - -
+6.40/GR/30.b.i           implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/30.b.ii          container    - -
+6.40/GR/30.b.ii.1        implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/30.b.ii.1.A      impl-defined libvsql/std_3_6_40_get_param_data.v - no exception condition
+6.40/GR/30.b.ii.1.B      implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/30.b.ii.2        implemented  libvsql/std_3_6_40_get_param_data.v libvsql/binary_test.c,libvsql/large_object_test.c
+6.40/GR/30.b.ii.3        implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/30.b.ii.4        implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
+6.40/GR/30.b.ii.5        implemented  libvsql/std_3_6_40_get_param_data.v libvsql/std_3_6_40_get_param_data_test.c
 # 6.41, GetPosition
 6.41                     n/a          - - large object locators (T041) aren't supported, so a locator is never valid (GR 5)
 6.41/GR/1                definition   - -

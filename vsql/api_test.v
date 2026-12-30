@@ -1949,3 +1949,29 @@ fn test_new_values_of_text_and_octets() {
 	}
 	assert false
 }
+
+// call_parameters has the SQL parameter for each "?" of a CALL.
+fn test_prepared_call_parameters() ! {
+	mut db := open(':memory:')!
+	db.query('CREATE TABLE t (x INTEGER)')!
+	db.query('CREATE PROCEDURE p(IN a INTEGER, OUT b SMALLINT, INOUT c INTEGER) SPECIFIC p_modes READS SQL DATA SELECT x, x INTO b, c FROM t WHERE x = a')!
+
+	mut call := db.prepare('CALL p(CAST(? AS INTEGER) + ?, ?, ?)')!
+	parameters := call.call_parameters()!
+	assert parameters.map(it.mode) == [ParameterMode.input, .input, .output, .inout]
+	assert parameters.map(it.position) == [1, 1, 2, 3]
+	assert parameters[2].typ.str() == 'SMALLINT'
+	assert parameters[2].specific_schema == 'PUBLIC'
+	assert parameters[2].specific_name == 'P_MODES'
+
+	mut without := db.prepare('CALL p(1, 2, 3)')!
+	assert without.call_parameters()!.len == 0
+	mut query := db.prepare('VALUES 1 + ?')!
+	assert query.call_parameters()!.len == 0
+	mut missing := db.parse('CALL missing(?)')!
+	if _ := missing.call_parameters() {
+		assert false
+	} else {
+		assert err.msg().contains('procedure does not exist')
+	}
+}

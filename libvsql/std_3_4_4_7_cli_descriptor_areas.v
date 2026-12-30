@@ -473,11 +473,11 @@ fn describe(stmt &Stmt, mut conn vsql.Connection, columns []vsql.Column) {
 // describe_parameters sets the IPD of a statement after Prepare to an item
 // descriptor area for each dynamic parameter, because POPULATE IPD is True
 // (ISO/IEC 9075-3:2003, 5.5, Implicit DESCRIBE USING clause, General Rules,
-// 7 and 8). Each dynamic parameter is an input parameter, at LEVEL 0 (zero).
-// For some dynamic parameters, vsql knows the type only when the parameter has
+// 7 and 8). Each dynamic parameter is at LEVEL 0 (zero). parameters are the SQL
+// parameters of a CALL (see vsql.PreparedStmt.call_parameters). For some dynamic parameters, vsql knows the type only when the parameter has
 // a value (see vsql.PreparedStmt.dynamic_parameter_type). Such a parameter
 // keeps the item descriptor area that the application set, if any.
-fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
+fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, parameters []vsql.CallParameter, catalog string) {
 	mut ipd := cli_descs[stmt.ipd] or { return }
 
 	// - 8.a, 8.b. COUNT and TOP_LEVEL_COUNT are the number of dynamic
@@ -488,7 +488,12 @@ fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
 	// parameter. Like a column, the fields that are not applicable to its
 	// type are 0 (zero) or a zero-length string.
 	for i in 1 .. prepared.dynamic_parameter_count() + 1 {
-		typ := prepared.dynamic_parameter_type(i) or { continue }
+		typ := prepared.dynamic_parameter_type(i) or {
+			if i > parameters.len {
+				continue
+			}
+			parameters[i - 1].typ
+		}
 
 		// - 8.d.iii, 8.d.v. It is nullable, and it is unnamed.
 		mut record := describe_type(typ, catalog)
@@ -496,15 +501,20 @@ fn describe_parameters(stmt &Stmt, prepared vsql.PreparedStmt, catalog string) {
 		record[sql_desc_name] = ''
 		record[sql_desc_unnamed] = i64(sql_unnamed)
 
-		// - 7.b.ii. Every dynamic parameter is an input parameter. Its ordinal
-		// position and the specific name are only for a <call statement>, so
-		// they are 0 (zero) and zero-length strings (5.13, Syntax Rules,
-		// 5.c.x).
-		record[sql_desc_parameter_mode] = i64(sql_param_mode_in)
-		record[sql_desc_parameter_ordinal_position] = i64(0)
-		record[sql_desc_parameter_specific_catalog] = ''
-		record[sql_desc_parameter_specific_schema] = ''
-		record[sql_desc_parameter_specific_name] = ''
+		// The mode, the ordinal position and the specific name are only for a
+		// <call statement>. If not, the dynamic parameter is an input
+		// parameter, and the others are 0 (zero) and zero-length strings (5.13,
+		// Syntax Rules, 5.c.x).
+		parameter := if i <= parameters.len {
+			parameters[i - 1]
+		} else {
+			vsql.CallParameter{}
+		}
+		record[sql_desc_parameter_mode] = i64(parameter_mode_code(parameter.mode))
+		record[sql_desc_parameter_ordinal_position] = i64(parameter.position)
+		record[sql_desc_parameter_specific_catalog] = parameter.specific_catalog
+		record[sql_desc_parameter_specific_schema] = parameter.specific_schema
+		record[sql_desc_parameter_specific_name] = parameter.specific_name
 		ipd.records[i - 1] = record
 	}
 }

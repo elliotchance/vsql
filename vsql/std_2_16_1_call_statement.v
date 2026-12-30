@@ -25,6 +25,54 @@ import time
 struct CallStatement {
 	name Identifier
 	args []ValueExpression
+	// dynamic_parameters has the index of the argument that contains each
+	// dynamic parameter.
+	dynamic_parameters []int
+}
+
+// A CallParameter is the SQL parameter for a dynamic parameter ("?") of a CALL
+// (see PreparedStmt.call_parameters).
+//
+// ISO/IEC 9075-2:2023, 20.10, <describe statement>, General Rules, 7.e
+pub struct CallParameter {
+pub:
+	mode ParameterMode
+	typ  Type
+	// position is the ordinal position of the SQL parameter. The first is 1.
+	position int
+	// The specific name of the procedure.
+	specific_catalog string
+	specific_schema  string
+	specific_name    string
+}
+
+// call_parameters returns the SQL parameter for each dynamic parameter of a
+// CALL, in order. For all other statements, it is empty.
+//
+// If the mode of a CallParameter is not input, the Result of the CALL has a
+// column with its value. The columns are in the same order.
+pub fn (p PreparedStmt) call_parameters() ![]CallParameter {
+	if p.dynamic_parameters == 0 || p.stmt !is CallStatement {
+		return []CallParameter{}
+	}
+
+	stmt := p.stmt as CallStatement
+	mut conn := unsafe { p.c }
+	conn.open_read_connection()!
+	defer {
+		conn.release_read_connection()
+	}
+	procedure := stmt.procedure(mut conn)!
+	stmt.check_argument_count(procedure)!
+
+	return stmt.dynamic_parameters.map(CallParameter{
+		mode:             procedure.parameters[it].mode
+		typ:              procedure.parameters[it].typ
+		position:         it + 1
+		specific_catalog: procedure.name.catalog_name
+		specific_schema:  procedure.name.schema_name
+		specific_name:    procedure.specific_name()
+	})
 }
 
 // ISO/IEC 9075-2:2023, 16.1, <call statement>, Syntax Rules, 1
@@ -318,13 +366,31 @@ fn (mut p Parser) call_statement() !Stmt {
 	p.expect(token_call)!
 	p.flag('T321')
 	name := new_function_identifier(p.routine_name()!)!
-	args := p.sql_argument_list()!
+	p.expect(token_operator_left_paren)!
+	mut args := []ValueExpression{}
+	mut dynamic_parameters := []int{}
+	if !p.accept(token_operator_right_paren) {
+		for {
+			first := p.pos
+			args << p.value_expression()!
+			for i in first .. p.pos {
+				if p.tokens[i].token == token_operator_question_mark {
+					dynamic_parameters << args.len - 1
+				}
+			}
+			if !p.accept(token_operator_comma) {
+				break
+			}
+		}
+		p.expect(token_operator_right_paren)!
+	}
 	if any_dynamic_parameter(args) {
 		p.flag('B033')
 	}
 
 	return Stmt(CallStatement{
-		name: name
-		args: args
+		name:               name
+		args:               args
+		dynamic_parameters: dynamic_parameters
 	})
 }

@@ -61,7 +61,8 @@ fn prepare(mut stmt Stmt, statement_text &char, text_length SQLInteger) !i16 {
 	// describe_parameters). For such a parameter, use the type of the IPD, if
 	// the IPD has a type for it.
 	mut conn := stmt_connection(stmt)!
-	describe_parameters(stmt, prepared, conn.current_catalog_name())
+	parameters := prepared.call_parameters() or { []vsql.CallParameter{} }
+	describe_parameters(stmt, prepared, parameters, conn.current_catalog_name())
 	ipd := cli_descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 	mut params := map[string]vsql.Value{}
 	for i in 1 .. prepared.dynamic_parameter_count() + 1 {
@@ -74,7 +75,13 @@ fn prepare(mut stmt Stmt, statement_text &char, text_length SQLInteger) !i16 {
 		}
 		params['?${i}'] = vsql.new_null_value(typ.typ)
 	}
-	columns := prepared.columns(params) or { []vsql.Column{} }
+	// The columns of a CALL are its output parameters, which are not result
+	// columns.
+	columns := if stmt.diag.dynamic_function == 'CALL' {
+		[]vsql.Column{}
+	} else {
+		prepared.columns(params) or { []vsql.Column{} }
+	}
 	describe(stmt, mut conn, columns)
 
 	return sql_success

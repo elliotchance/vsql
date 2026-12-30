@@ -504,6 +504,44 @@ Boolean
 
       str returns ``TRUE``, ``FALSE`` or ``UNKNOWN``.
 
+CallParameter
+~~~~~~~~~~~~~
+
+.. vtype:: pub struct CallParameter
+
+   .. code-block:: v
+
+      pub struct CallParameter {
+      pub:
+      	mode ParameterMode
+      	typ  Type
+      	position int
+      	specific_catalog string
+      	specific_schema  string
+      	specific_name    string
+      }
+
+   A :vtype:`CallParameter` is the SQL parameter for a dynamic parameter ("?") of a CALL
+   (see :vfunc:`PreparedStmt.call_parameters`).
+
+   ISO/IEC 9075-2:2023, 20.10, <describe statement>, General Rules, 7.e
+
+   .. vfield:: CallParameter.mode ParameterMode
+
+   .. vfield:: CallParameter.typ Type
+
+   .. vfield:: CallParameter.position int
+
+      position is the ordinal position of the SQL parameter. The first is 1.
+
+   .. vfield:: CallParameter.specific_catalog string
+
+      The specific name of the procedure.
+
+   .. vfield:: CallParameter.specific_schema string
+
+   .. vfield:: CallParameter.specific_name string
+
 CatalogConnection
 ~~~~~~~~~~~~~~~~~
 
@@ -1686,6 +1724,23 @@ Lob
       many it read. That is less than buf.len at the end of the value. It loads
       only the part of the value that it reads.
 
+ParameterMode
+~~~~~~~~~~~~~
+
+.. vtype:: pub enum ParameterMode
+
+   .. code-block:: v
+
+      pub enum ParameterMode {
+      	input
+      	output
+      	inout
+      }
+
+   :vtype:`ParameterMode` is the <parameter mode> of an SQL parameter: IN, OUT or INOUT.
+
+   ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 16.e
+
 PrecompiledProgram
 ~~~~~~~~~~~~~~~~~~
 
@@ -1836,6 +1891,14 @@ PreparedStmt
       and has no ORDER BY.
 
       ISO/IEC 9075-2:2023, 14.3, <cursor specification>, Syntax Rules, 4 and 6
+
+   .. vfunc:: pub fn (p PreparedStmt) call_parameters() ![]CallParameter
+
+      :vfunc:`call_parameters <PreparedStmt.call_parameters>` returns the SQL parameter for each dynamic parameter of a
+      CALL, in order. For all other statements, it is empty.
+
+      If the mode of a :vtype:`CallParameter` is not input, the :vtype:`Result` of the CALL has a
+      column with its value. The columns are in the same order.
 
    .. vfunc:: pub fn (p PreparedStmt) is_transaction_initiating() bool
 

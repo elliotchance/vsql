@@ -318,6 +318,7 @@ const char *VSQLReturnName(SQLRETURN ReturnCode);
  * Special TargetType values for SQLGetData.
  */
 #define SQL_ARD_TYPE (-99) /* the type in the ARD */
+#define SQL_APD_TYPE (-99) /* the type in the APD, for SQLGetParamData */
 #define SQL_DEFAULT  99    /* the type of the column */
 
 /*
@@ -714,8 +715,8 @@ const char *VSQLReturnName(SQLRETURN ReturnCode);
  * The InputOutputMode of SQLBindParameter.
  */
 #define SQL_PARAM_MODE_IN    1 /* an input parameter */
-#define SQL_PARAM_MODE_INOUT 2 /* the same as an input parameter */
-#define SQL_PARAM_MODE_OUT   4 /* not supported */
+#define SQL_PARAM_MODE_INOUT 2 /* an input and output parameter of a CALL */
+#define SQL_PARAM_MODE_OUT   4 /* an output parameter of a CALL */
 
 /*
  * Fetch orientations
@@ -1412,8 +1413,14 @@ SQLRETURN SQLPrepare(
  *
  * StrLen_or_Ind can also be SQL_NULL_DATA for a NULL, or SQL_DATA_AT_EXEC to
  * give the value with SQLParamData and SQLPutData. BufferLength is the size of
- * ParameterValue. InputOutputMode must be SQL_PARAM_MODE_IN (or
- * SQL_PARAM_MODE_INOUT, which is the same).
+ * ParameterValue.
+ *
+ * InputOutputMode is SQL_PARAM_MODE_IN, or the mode of the SQL parameter for an
+ * argument of a CALL. For SQL_PARAM_MODE_OUT and SQL_PARAM_MODE_INOUT, the CALL
+ * puts the value of the parameter into ParameterValue and StrLen_or_Ind, as
+ * SQLBindCol does for a column. SQL_PARAM_MODE_OUT is the error 07001 for a "?"
+ * that is not an OUT parameter. To get the value with SQLGetParamData instead,
+ * use a null pointer for ParameterValue.
  *
  * For example::
  *
@@ -1527,10 +1534,26 @@ SQLRETURN SQLPutData(
 );
 
 /*
- * SQLGetParamData would read the value of a dynamic output parameter of a
- * CALL statement. vsql does not have output parameters (or SQL_PARAM_MODE_OUT),
- * so it always returns SQL_ERROR. The SQLSTATE is 07009 (invalid descriptor
- * index) after a CALL, and HY010 (function sequence error) if not.
+ * SQLGetParamData gets the value of an output parameter of the CALL that
+ * StatementHandle executed. ParameterNumber is the number of its "?". The first
+ * is 1.
+ *
+ * SQLBindParameter must give the parameter the mode SQL_PARAM_MODE_OUT or
+ * SQL_PARAM_MODE_INOUT. After SQLPrepare, it already has its mode. The parameter
+ * must not have a ParameterValue. If one of these is not true, the SQLSTATE is
+ * 07009 (invalid descriptor index). If the statement is not a CALL, it is HY010
+ * (function sequence error).
+ *
+ * TargetType, TargetValue, BufferLength and StrLen_or_Ind are the same as for
+ * SQLGetData, and you can also get a long string in pieces. TargetType can also
+ * be SQL_APD_TYPE. For example::
+ *
+ *   SQLINTEGER total, ind;
+ *
+ *   SQLBindParameter(stmt, 1, SQL_PARAM_MODE_OUT, SQL_INTEGER, SQL_INTEGER, 0,
+ *                    0, NULL, sizeof(total), NULL);
+ *   SQLExecDirect(stmt, (SQLCHAR *)"CALL region_total('EU', ?)", SQL_NTS);
+ *   SQLGetParamData(stmt, 1, SQL_INTEGER, &total, 0, &ind);
  */
 SQLRETURN SQLGetParamData(
     SQLHSTMT     StatementHandle,

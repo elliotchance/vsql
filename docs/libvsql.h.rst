@@ -698,6 +698,11 @@ Special TargetType values for :c:func:`SQLGetData`.
    ``(-99)``: the type in the ARD
 
 
+.. c:macro:: SQL_APD_TYPE
+
+   ``(-99)``: the type in the APD, for :c:func:`SQLGetParamData`
+
+
 .. c:macro:: SQL_DEFAULT
 
    ``99``: the type of the column
@@ -2088,12 +2093,12 @@ The InputOutputMode of :c:func:`SQLBindParameter`.
 
 .. c:macro:: SQL_PARAM_MODE_INOUT
 
-   ``2``: the same as an input parameter
+   ``2``: an input and output parameter of a CALL
 
 
 .. c:macro:: SQL_PARAM_MODE_OUT
 
-   ``4``: not supported
+   ``4``: an output parameter of a CALL
 
 
 Fetch orientations
@@ -3042,8 +3047,14 @@ Execute a statement with parameters
 
    StrLen_or_Ind can also be :c:macro:`SQL_NULL_DATA` for a NULL, or :c:macro:`SQL_DATA_AT_EXEC` to
    give the value with :c:func:`SQLParamData` and :c:func:`SQLPutData`. BufferLength is the size of
-   ParameterValue. InputOutputMode must be :c:macro:`SQL_PARAM_MODE_IN` (or
-   :c:macro:`SQL_PARAM_MODE_INOUT`, which is the same).
+   ParameterValue.
+
+   InputOutputMode is :c:macro:`SQL_PARAM_MODE_IN`, or the mode of the SQL parameter for an
+   argument of a CALL. For :c:macro:`SQL_PARAM_MODE_OUT` and :c:macro:`SQL_PARAM_MODE_INOUT`, the CALL
+   puts the value of the parameter into ParameterValue and StrLen_or_Ind, as
+   :c:func:`SQLBindCol` does for a column. :c:macro:`SQL_PARAM_MODE_OUT` is the error 07001 for a "?"
+   that is not an OUT parameter. To get the value with :c:func:`SQLGetParamData` instead,
+   use a null pointer for ParameterValue.
 
    For example::
 
@@ -3124,10 +3135,26 @@ Give the values of parameters later
 
 .. c:function:: SQLRETURN SQLGetParamData(SQLHSTMT StatementHandle, SQLSMALLINT ParameterNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
 
-   :c:func:`SQLGetParamData` would read the value of a dynamic output parameter of a
-   CALL statement. vsql does not have output parameters (or :c:macro:`SQL_PARAM_MODE_OUT`),
-   so it always returns :c:macro:`SQL_ERROR`. The SQLSTATE is 07009 (invalid descriptor
-   index) after a CALL, and HY010 (function sequence error) if not.
+   :c:func:`SQLGetParamData` gets the value of an output parameter of the CALL that
+   StatementHandle executed. ParameterNumber is the number of its "?". The first
+   is 1.
+
+   :c:func:`SQLBindParameter` must give the parameter the mode :c:macro:`SQL_PARAM_MODE_OUT` or
+   :c:macro:`SQL_PARAM_MODE_INOUT`. After :c:func:`SQLPrepare`, it already has its mode. The parameter
+   must not have a ParameterValue. If one of these is not true, the SQLSTATE is
+   07009 (invalid descriptor index). If the statement is not a CALL, it is HY010
+   (function sequence error).
+
+   TargetType, TargetValue, BufferLength and StrLen_or_Ind are the same as for
+   :c:func:`SQLGetData`, and you can also get a long string in pieces. TargetType can also
+   be :c:macro:`SQL_APD_TYPE`. For example::
+
+     SQLINTEGER total, ind;
+
+     SQLBindParameter(stmt, 1, SQL_PARAM_MODE_OUT, SQL_INTEGER, SQL_INTEGER, 0,
+                      0, NULL, sizeof(total), NULL);
+     SQLExecDirect(stmt, (SQLCHAR *)"CALL region_total('EU', ?)", SQL_NTS);
+     SQLGetParamData(stmt, 1, SQL_INTEGER, &total, 0, &ind);
 
 Control a statement
 ^^^^^^^^^^^^^^^^^^^

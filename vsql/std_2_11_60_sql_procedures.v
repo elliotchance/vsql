@@ -57,8 +57,15 @@ fn (f SqlProcedure) bytes() []u8 {
 
 // new_sql_procedure_from_bytes reads a Procedure Object, which is only ever a
 // CREATE PROCEDURE.
-fn new_sql_procedure_from_bytes(data []u8, tid u64, catalog_name string) !SqlProcedure {
+fn (f &Storage) new_sql_procedure_from_bytes(data []u8, tid u64, catalog_name string) !SqlProcedure {
 	stmt := parse_definition(data)! as SchemaProcedure
+	mut parameters := []SqlParameterDeclaration{cap: stmt.parameters.len}
+	for parameter in stmt.parameters {
+		parameters << SqlParameterDeclaration{
+			...parameter
+			typ: f.routine_type(parameter.typ, parameter.type_name, catalog_name)
+		}
+	}
 
 	return SqlProcedure{
 		name:       Identifier{
@@ -66,7 +73,7 @@ fn new_sql_procedure_from_bytes(data []u8, tid u64, catalog_name string) !SqlPro
 			schema_name:  stmt.name.schema_name
 			entity_name:  stmt.name.entity_name
 		}
-		parameters: stmt.parameters
+		parameters: parameters
 		body:       stmt.text
 		rights:     stmt.rights
 		tid:        tid
@@ -283,7 +290,7 @@ fn (stmt SchemaProcedure) create(mut conn Connection) ! {
 
 	procedure := SqlProcedure{
 		name:       name
-		parameters: stmt.parameters
+		parameters: conn.with_parameter_types('procedure', stmt.name, stmt.parameters)!
 		body:       stmt.text
 		rights:     stmt.rights
 	}
@@ -309,7 +316,7 @@ fn sql_procedure_object_key(name Identifier) []u8 {
 fn (f &Storage) find_sql_procedure(name Identifier) !(SqlProcedure, bool) {
 	key := sql_procedure_object_key(name)
 	for object in f.read_visible_objects(key, key)! {
-		procedure := new_sql_procedure_from_bytes(object.value, object.tid, name.catalog_name)!
+		procedure := f.new_sql_procedure_from_bytes(object.value, object.tid, name.catalog_name)!
 		return procedure, true
 	}
 
@@ -321,7 +328,7 @@ fn (f &Storage) find_sql_procedure(name Identifier) !(SqlProcedure, bool) {
 fn (f &Storage) all_sql_procedures(catalog_name string) ![]SqlProcedure {
 	mut procedures := []SqlProcedure{}
 	for object in f.read_visible_objects('J'.bytes(), 'K'.bytes())! {
-		procedures << new_sql_procedure_from_bytes(object.value, object.tid, catalog_name)!
+		procedures << f.new_sql_procedure_from_bytes(object.value, object.tid, catalog_name)!
 	}
 	procedures.sort_with_compare(fn (a &SqlProcedure, b &SqlProcedure) int {
 		if a.name.schema_name != b.name.schema_name {

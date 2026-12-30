@@ -558,6 +558,11 @@ fn (v Value) pstr(_ map[string]Value) string {
 // literal returns the value as an SQL literal that gives the same value in a
 // statement, such as ``'it''s'`` or ``DATE '2022-06-30'``.
 pub fn (v Value) literal() string {
+	if v.typ.is_distinct() {
+		literal := v.source_expression(v.source_value().literal())
+
+		return 'CAST(${literal} AS ${v.typ.distinct_name().storage_sql()})'
+	}
 	if v.is_null {
 		return 'NULL'
 	}
@@ -603,6 +608,32 @@ pub fn (v Value) literal() string {
 			"JSON('${v.str().replace("'", "''")}')"
 		}
 	}
+}
+
+// source_value is the value of a distinct type as a value of its source type.
+fn (v Value) source_value() Value {
+	return Value{
+		...v
+		typ: v.typ.source_type()
+	}
+}
+
+// source_expression is an expression for source_value that vsql can cast to the
+// distinct type. The expression is a literal or the result of
+// exact_string_expression. Its type is not always in a type precedence list that
+// permits the cast (see check_distinct_cast). For example, 1 is not a SMALLINT.
+// Then source_expression also casts it to the source type.
+fn (v Value) source_expression(expression string) string {
+	is_castable := v.is_null || match v.typ.typ {
+		.is_smallint, .is_real { false }
+		// The digits of the minimum value are too large for the type.
+		.is_integer { v.int_value() != min_i32 }
+		.is_bigint { v.int_value() != min_i64 }
+		.is_character { !expression.starts_with('REPLACE(') }
+		else { true }
+	}
+
+	return if is_castable { expression } else { 'CAST(${expression} AS ${v.typ.source_type()})' }
 }
 
 // definition_literal is the same as literal, but a string with a control

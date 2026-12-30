@@ -3,12 +3,12 @@ module vsql
 // ISO/IEC 9075-2:2023, 4.14, Domains
 //
 // A domain is a name for a predefined type. A column definition and a CAST can
-// use the name instead of the type (see Parser.domain_name_as_type). The
+// use the name instead of the type (see Parser.user_defined_type_name). The
 // value has the type of the domain, so a domain does not change how a value is
 // stored or compared.
 //
 // A domain can also have a default and constraints. The table gets its own copy
-// of them for each column that uses the domain (see with_domain_types). A CAST
+// of them for each column that uses the domain (see with_named_types). A CAST
 // checks the constraints itself (see Domain.compile_constraints).
 //
 // vsql finds a domain by its name when it runs a statement, not when it parses
@@ -147,8 +147,9 @@ fn new_domain_from_bytes(data []u8, tid u64) !Domain {
 }
 
 // domain returns the domain with the name, which can be without a schema. All
-// of the domain names of a statement use it. A name that is not a domain is
-// also not a data type, because the parser finds the predefined types first.
+// of the domain names of a statement use it, after they look for a distinct type
+// (see distinct_type). A name that is not a domain is not a data type, because
+// the parser finds the predefined types first.
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, General Rules, 5
 fn (mut conn Connection) domain(name Identifier) !Domain {
@@ -167,8 +168,9 @@ fn (mut conn Connection) domain(name Identifier) !Domain {
 	}
 }
 
-// with_domain_types returns the elements with the type, the default and the
-// constraints of the domain for each column that uses a domain. The DEFAULT of
+// with_named_types returns the elements with the type of each column that uses a
+// distinct type. For each column that uses a domain, they have the type, the
+// default and the constraints of the domain. The DEFAULT of
 // the column replaces the default of the domain. The column keeps the name of
 // the domain (see Column.domain_name). The domain must be in the same catalog
 // as the table, because the file has the name of the domain without its
@@ -180,7 +182,7 @@ fn (mut conn Connection) domain(name Identifier) !Domain {
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 8, 13.b and 18
 // ISO/IEC 9075-2:2023, 6.7, <column reference>, Syntax Rules, 5.b
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.c
-fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name string) ![]TableElement {
+fn (mut conn Connection) with_named_types(elements []TableElement, catalog_name string) ![]TableElement {
 	in_saved_definition := conn.in_saved_definition
 	conn.in_saved_definition = !is_temporary_catalog(catalog_name)
 	defer {
@@ -190,6 +192,14 @@ fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name
 	mut new_elements := []TableElement{cap: elements.len}
 	for element in elements {
 		if element is Column && element.domain_name.entity_name != '' {
+			if typ := conn.distinct_type(element.domain_name) {
+				new_elements << TableElement(Column{
+					...element
+					typ:         typ.data_type()
+					domain_name: Identifier{}
+				})
+				continue
+			}
 			mut domain := conn.domain(element.domain_name)!
 			if is_temporary_catalog(catalog_name) && !domain.name.is_temporary() {
 				domain = Domain{
@@ -313,10 +323,10 @@ fn eval_domain_constraints(mut conn Connection, e &BoundExpr, data Row, params m
 	return value
 }
 
-// cast_uses_domain is true if a CAST in the definition of a schema object uses
-// the domain. A domain without a schema is in schema, which is the schema of
-// the object.
-fn cast_uses_domain(definition []u8, schema string, name Identifier) !bool {
+// cast_uses_type is true if a CAST in the definition of a schema object uses the
+// domain or the distinct type with the name. A name without a schema is in
+// schema, which is the schema of the object.
+fn cast_uses_type(definition []u8, schema string, name Identifier) !bool {
 	text := definition.bytestr()
 	mut p := Parser{
 		tokens: tokenize(text)!
@@ -324,7 +334,7 @@ fn cast_uses_domain(definition []u8, schema string, name Identifier) !bool {
 	}
 	p.start()!
 
-	return p.cast_domains.any(it.entity_name == name.entity_name
+	return p.cast_type_names.any(it.entity_name == name.entity_name
 		&& (it.schema_name == name.schema_name
 			|| (it.schema_name == '' && schema == name.schema_name)))
 }

@@ -20,6 +20,7 @@ Syntax
     | <create_view>
     | <create_sequence>
     | <create_domain>
+    | <create_type>
     | <create_character_set>
     | <create_collation>
     | <create_translation>

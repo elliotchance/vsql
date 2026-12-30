@@ -23,13 +23,17 @@ struct AlterColumnDataTypeClause {
 //
 // A FOREIGN KEY, a PRIMARY KEY, a UNIQUE and an index can use it.
 //
-// All types are predefined types. A character string keeps its character set
+// The type of the column and the new type must be predefined types, not distinct
+// types. A character string keeps its character set
 // if the new type does not have one, and its collation.
 //
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, Syntax Rules, 6, 9, 10, 12.a, 13 and 14
 // ISO/IEC 9075-2:2023, 11.19, <alter column data type clause>, General Rules, 1
 fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, column Column) !Column {
 	name := column.name.sub_entity_name
+	if column.typ.is_distinct() {
+		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)}, it is the distinct type ${column.typ}')
+	}
 	for constraint in table.check_constraints {
 		columns := constraint.columns(mut conn, table)!
 		if name in columns && columns.len > 1 {

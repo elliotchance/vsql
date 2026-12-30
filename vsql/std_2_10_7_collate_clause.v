@@ -161,11 +161,30 @@ fn eval_collate(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 	}
 }
 
-// resolve_column_types is the table with the domains and the collations of its
-// columns found in the catalog (see resolve_collation).
+// resolve_column_types is the table with the domains, the distinct types and the
+// collations of its columns found in the catalog (see resolve_collation). The
+// distinct type of a column must be in the same catalog as the table. The file
+// has the name of the type without its catalog.
 fn (f &Storage) resolve_column_types(table Table) !Table {
 	mut columns := []Column{cap: table.columns.len}
 	for column in table.columns {
+		if distinct := f.distinct_types[column.domain_name.storage_id()] {
+			columns << Column{
+				...column
+				domain_name: Identifier{}
+				typ:         distinct.data_type_in(table.name.catalog_name)
+			}
+			continue
+		}
+		if column.typ.is_distinct()
+			&& column.typ.distinct_name().catalog_name != table.name.catalog_name {
+			reason := if table.name.is_temporary() {
+				'a temporary table cannot use a distinct type'
+			} else {
+				'the type is in a different catalog'
+			}
+			return sqlstate_42601('column ${column.name.sub_entity_name} cannot be ${column.typ}: ${reason}')
+		}
 		typ := if column.domain_name.entity_name == '' {
 			column.typ
 		} else {

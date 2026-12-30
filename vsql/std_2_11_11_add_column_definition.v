@@ -40,7 +40,7 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 	typed := TableDefinition{
 		table_elements: d.column_definition
 	}.with_schema_character_set(conn.schema_character_set(table.name))
-	elements << conn.with_domain_types(typed.table_elements, table.name.catalog_name)!
+	elements << conn.with_named_types(typed.table_elements, table.name.catalog_name)!
 
 	definition := TableDefinition{
 		table_name:     table.name
@@ -82,8 +82,7 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 		for row in catalog.storage.read_rows(table.name)! {
 			if sequence := identity_sequence {
 				next_sequence := sequence.next()!
-				value = cast(mut conn, 'for column ${column.name.sub_entity_name}', new_bigint_value(next_sequence.current_value),
-					column.typ)!
+				value = sequence_value(mut conn, next_sequence.current_value, column.typ)!
 				identity_sequence = next_sequence
 			}
 			mut before := row.for_storage()

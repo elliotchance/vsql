@@ -1026,6 +1026,40 @@ DirectOptions
       like query. The standard does not have autocommit, which is the same as
       false.
 
+DistinctType
+~~~~~~~~~~~~
+
+.. vtype:: pub struct DistinctType
+
+   .. code-block:: v
+
+      pub struct DistinctType {
+      pub:
+      	name Identifier
+      	typ Type
+      	// ... private fields
+      }
+
+   A :vtype:`DistinctType` is a distinct type, which is a user-defined type that is always
+   instantiable and final.
+
+   ISO/IEC 9075-2:2023, 11.51, <user-defined type definition>, General Rules, 1.a to 1.e
+
+   .. vfield:: DistinctType.name Identifier
+
+      name is the name of the type, with the schema.
+
+   .. vfield:: DistinctType.typ Type
+
+      typ is the source type, which is a predefined type.
+
+   .. vfunc:: pub fn (t DistinctType) str() string
+
+      str returns the CREATE TYPE definition (with the semicolon at the end)
+      like::
+
+        CREATE TYPE "PUBLIC"."EUROS" AS NUMERIC(10, 2);
+
 Domain
 ~~~~~~
 
@@ -2381,6 +2415,7 @@ Type
       	octets bool
       	collation Collation
       	character_set string
+      	distinct u32
       }
 
    :vtype:`Type` is a fully-qualified SQL type, such as the type of a column or a value.
@@ -2420,6 +2455,12 @@ Type
       INFORMATION_SCHEMA (see character_set_names), or the name and schema of
       a character set that CREATE CHARACTER SET created. It is empty if the
       type has no CHARACTER SET, which is UTF8.
+
+   .. vfield:: Type.distinct u32
+
+      distinct is the number of the distinct type (S011), or 0 for a predefined
+      type (see DistinctNames). For a distinct type, the other fields are its
+      source type, which is how vsql stores the value.
 
    .. vfunc:: pub fn (t Type) str() string
 

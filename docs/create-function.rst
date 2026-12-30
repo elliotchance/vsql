@@ -39,7 +39,8 @@ A call to the function (such as ``add_tax(10)`` or ``public.add_tax(10)``)
 assigns each argument to the type of its parameter. This is the same as when
 you store the argument in a column of that type. Then vsql assigns the value of
 the expression to the type of the result. An argument must have the type of its
-parameter, or a type that vsql can cast to it implicitly.
+parameter, or a type that vsql can cast to it implicitly. A type can also be a
+distinct type (see :doc:`distinct-types`).
 
 The expression can use a parameter with its name, or with the name of the
 function before it (such as ``add_tax.amount``). It can call other functions.

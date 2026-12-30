@@ -56,12 +56,13 @@ struct DefaultSpecification {}
 fn (e DefaultSpecification) compile(mut c Compiler) !BoundExpr {
 	if table := c.identity {
 		mut catalog := c.conn.catalog_for(table.name)
-		start_value := ((table.identity_column() or { Column{} }).identity or { &IdentityColumn{} }).sequence.start_value
+		column := table.identity_column() or { Column{} }
+		start_value := (column.identity or { &IdentityColumn{} }).sequence.start_value
 
 		return BoundExpr{
 			eval_fn:      eval_default_identity
-			data:         DefaultIdentity{&Table{ ...table }, start_value, catalog}
-			typ:          new_type('BIGINT', 0, 0)
+			data:         DefaultIdentity{&Table{ ...table }, start_value, column.typ, catalog}
+			typ:          column.typ
 			contains_agg: false
 		}
 	}
@@ -77,6 +78,8 @@ fn (e DefaultSpecification) compile(mut c Compiler) !BoundExpr {
 struct DefaultIdentity {
 	table       &Table
 	start_value i64
+	// typ is the type of the column.
+	typ Type
 mut:
 	catalog &CatalogConnection
 }
@@ -87,13 +90,13 @@ fn eval_default_identity(mut conn Connection, e &BoundExpr, data Row, params map
 	// Like NEXT VALUE FOR, a check of the expression does not use a
 	// value of the sequence.
 	if conn.dry_run {
-		return new_bigint_value(d.start_value)
+		return sequence_value(mut conn, d.start_value, d.typ)
 	}
 
 	next := d.catalog.storage.identity_next_value(d.table)!
 	conn.lastval = next
 
-	return new_bigint_value(next)
+	return sequence_value(mut conn, next, d.typ)
 }
 
 // identity_of returns the table when the column is its identity column, for

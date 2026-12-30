@@ -155,7 +155,7 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	typed := stmt.with_schema_character_set(conn.schema_character_set(table_name))
 	definition := TableDefinition{
 		...typed
-		table_elements: conn.with_domain_types(typed.table_elements, table_name.catalog_name)!
+		table_elements: conn.with_named_types(typed.table_elements, table_name.catalog_name)!
 	}.as_table_elements(mut conn)!.with_like_columns(mut conn,
 		table_name)!
 	definition.check_limits(table_name)!

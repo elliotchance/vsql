@@ -355,6 +355,8 @@ fn test_flagging_direct() ! {
 	assert direct_features('SELECT * FROM does_not_exist;')! == ['B021']
 	assert direct_features('SELECT CURRENT_SCHEMA FROM t;')! == ['B021', 'F763']
 	assert 'B021' in direct_features('CONNECT TO DEFAULT;')!
+	// There is no catalog, so the name is flagged as a domain.
+	assert direct_features('CREATE TABLE t (x d);')! == ['B021', 'F251']
 
 	// The same errors as Connection.direct.
 	for stmt in ['VALUES 1', 'VALUES 1; VALUES 2;', 'VALUES ?;', 'VALUES :x;'] {

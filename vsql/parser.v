@@ -38,9 +38,11 @@ mut:
 	// INFORMATION_SCHEMA in the statement (see
 	// Connection.check_character_sets).
 	character_sets []CharacterSetName
-	// cast_domains are the names of the domains that are the type of a CAST in
-	// the statement (see cast_uses_domain).
-	cast_domains []Identifier
+	// type_names are the names of the domains and the distinct types that are a
+	// type in the statement. cast_type_names are the names that are the type of
+	// a CAST (see cast_uses_type).
+	type_names      []Identifier
+	cast_type_names []Identifier
 	// is_domain_check is true in the CHECK of a domain, where VALUE is the value
 	// of the domain. The parser reads it as the name of a column.
 	//
@@ -404,6 +406,8 @@ struct ParserMark {
 	pos             int
 	features        int
 	character_sets  int
+	type_names      int
+	cast_type_names int
 	sort_key_parts  int
 	sort_key_starts int
 	with_scopes     int
@@ -413,7 +417,7 @@ struct ParserMark {
 
 // mark is where the parser is (see reset).
 fn (mut p Parser) mark() ParserMark {
-	return ParserMark{p.pos, p.features.len, p.character_sets.len, p.sort_key_parts.len, p.sort_key_starts.len, p.with_scopes.len, p.parsing_recursive_query}
+	return ParserMark{p.pos, p.features.len, p.character_sets.len, p.type_names.len, p.cast_type_names.len, p.sort_key_parts.len, p.sort_key_starts.len, p.with_scopes.len, p.parsing_recursive_query}
 }
 
 // reset goes back to where the parser was at the mark. The parser forgets what
@@ -422,6 +426,8 @@ fn (mut p Parser) reset(mark ParserMark) {
 	p.pos = mark.pos
 	p.features.trim(mark.features)
 	p.character_sets.trim(mark.character_sets)
+	p.type_names.trim(mark.type_names)
+	p.cast_type_names.trim(mark.cast_type_names)
 	p.sort_key_parts.trim(mark.sort_key_parts)
 	p.sort_key_starts.trim(mark.sort_key_starts)
 	p.with_scopes.trim(mark.with_scopes)
@@ -532,6 +538,9 @@ fn (mut p Parser) create_statement() !Stmt {
 		token_domain {
 			return Stmt(p.domain_definition()!)
 		}
+		token_type {
+			return Stmt(p.user_defined_type_definition()!)
+		}
 		token_collation {
 			return Stmt(p.collation_definition()!)
 		}
@@ -591,6 +600,9 @@ fn (mut p Parser) drop_statement() !Stmt {
 		}
 		token_domain {
 			return p.drop_domain_statement()!
+		}
+		token_type {
+			return p.drop_user_defined_type_statement()!
 		}
 		token_collation {
 			return p.drop_collation_statement()!

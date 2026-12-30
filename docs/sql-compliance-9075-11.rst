@@ -61,10 +61,10 @@ ISO/IEC 9075-11:2006.
    * - ✅ F501-02
      - ``SQL_SIZING`` view
 
-   * - ❌ **S011**
+   * - ✅ **S011**
      - **Distinct data types**
 
-   * - ❌ S011-01
+   * - ✅ S011-01
      - ``USER_DEFINED_TYPES`` view
 
    * - ✅ **T321**

@@ -229,21 +229,38 @@ fn (mut p Parser) collated_data_type(user_collations bool) !Type {
 	return typ
 }
 
-// domain_name_as_type is the <domain name> of a <data type or domain name>, or
-// an empty name if the next token is not a name (it is the start of a
-// <predefined type>). The domain does not have to exist (see
-// Connection.domain).
+// user_defined_type_name is the name of a domain or a distinct type that is a
+// data type. It is an empty name if the next token is not a name (it is the
+// start of a <predefined type>). The type does not have to exist (see
+// Connection.distinct_type and Connection.domain). Thus the parser does not flag
+// the name (see Connection.flag_type_name).
 //
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Conformance Rules, 13
+// ISO/IEC 9075-2:2023, 6.1, <data type>
 // ISO/IEC 9075-2:2023, 11.4, <column definition>
-fn (mut p Parser) domain_name_as_type() !Identifier {
+fn (mut p Parser) user_defined_type_name() !Identifier {
 	token := p.peek()
 	if token == token_bool || (token != token_literal_identifier && !is_non_reserved_word(token)) {
 		return Identifier{}
 	}
-	p.flag('F251')
+	name := p.domain_name()!
+	p.type_names << name
 
-	return p.domain_name()!
+	return name
+}
+
+// routine_data_type is the <data type> of a parameter or the result of a
+// function. It is a type, or the name of a distinct type (the other one is
+// empty).
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
+fn (mut p Parser) routine_data_type() !(Type, Identifier) {
+	name := p.user_defined_type_name()!
+	if name.entity_name != '' {
+		return Type{}, name
+	}
+
+	return p.data_type()!, name
 }
 
 // predefined_type_and_character_set is a <predefined type>, with its

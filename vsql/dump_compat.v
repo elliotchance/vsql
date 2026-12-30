@@ -64,6 +64,7 @@ fn (c DumpCompat) type_sql(typ Type) string {
 		...typ
 		octets:    false
 		collation: 0
+		distinct:  0
 	}
 	return match c {
 		.sqlite3 {
@@ -128,7 +129,7 @@ fn (c DumpCompat) string_sql(literal string) string {
 // TIMESTAMP '...' literal, so the literal of a type WITH TIME ZONE says so.
 // For MySQL and SQLite, a datetime is only the string.
 fn (c DumpCompat) literal_sql(v Value) string {
-	literal := v.literal()
+	literal := v.source_value().literal()
 	if v.is_null || !v.typ.typ.is_datetime() {
 		return c.string_sql(literal)
 	}

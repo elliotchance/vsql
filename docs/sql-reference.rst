@@ -51,6 +51,7 @@ the page of a related statement:
    create-sequence.rst
    create-table.rst
    create-translation.rst
+   create-type.rst
    create-view.rst
    declare-cursor.rst
    delete.rst
@@ -66,6 +67,7 @@ the page of a related statement:
    drop-sequence.rst
    drop-table.rst
    drop-translation.rst
+   drop-type.rst
    drop-view.rst
    explain.rst
    fetch.rst

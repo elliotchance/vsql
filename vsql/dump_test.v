@@ -67,6 +67,16 @@ fn test_dump_compat() {
 	db.dump(mut schema, compat: .postgresql, include: ['nothing.*'])!
 	assert schema.str() == 'CREATE SCHEMA "nothing";\n\n'
 
+	// Other databases do not have distinct types, so a column has the source type.
+	db.query('CREATE SCHEMA d CREATE TYPE cents AS SMALLINT CREATE TABLE t (x cents)')!
+	db.query('INSERT INTO d.t VALUES (CAST(5 AS SMALLINT))')!
+	mut distinct := strings.new_builder(1024)
+	db.dump(mut distinct, compat: .postgresql, include: ['d.*'])!
+	distinct_sql := distinct.str()
+	assert distinct_sql.contains('CREATE TABLE "d"."t" (\n  "x" SMALLINT\n);'), distinct_sql
+	assert distinct_sql.contains('INSERT INTO "d"."t" ("x") VALUES (5);'), distinct_sql
+	db.query('DROP SCHEMA d CASCADE')!
+
 	// The output leaves out each expression that is possibly not the same.
 	columns := ['X', 'y z']
 	assert DumpCompat.postgresql.expression_sql('X > 1.5e-3 AND "y z" = \'a\\b\'', columns)? == '"x" > 1.5e-3 AND "y z" = \'a\\b\''
@@ -313,6 +323,33 @@ fn test_dump_domains() {
   CHECK (X > 0),
   CHECK (X < 9)
 );'
+}
+
+fn test_dump_distinct_types() {
+	mut db := open(':memory:')!
+	db.query('CREATE SCHEMA a CREATE TYPE euros AS INTEGER CREATE TABLE t (x euros)')!
+	db.query('INSERT INTO a.t VALUES (1)')!
+
+	// A pattern selects a type by its name. If the output does not have the type,
+	// the column has the source type.
+	assert dump_with(mut db, include: ['a.euros'])! == ['CREATE SCHEMA "A"',
+		'CREATE TYPE "A"."EUROS" AS INTEGER']
+	mut out := strings.new_builder(1024)
+	db.dump(mut out, include: ['a.t'])!
+	assert out.str().trim_space().split('\n\n')[1..] == [
+		'CREATE TABLE "A"."T" (\n  "X" INTEGER\n);',
+		'INSERT INTO "A"."T" ("X") VALUES (1);',
+	]
+
+	// The output with no_schema has no schema for the type, also in the column.
+	mut no_schema := strings.new_builder(1024)
+	db.dump(mut no_schema, no_schema: true, schema_only: true, include: ['a.*'])!
+	assert no_schema.str().trim_space() == 'CREATE TYPE "EUROS" AS INTEGER;\n\nCREATE TABLE "T" (\n  "X" "EUROS"\n);'
+
+	// The rows do not need the type.
+	mut data_only := strings.new_builder(1024)
+	db.dump(mut data_only, data_only: true)!
+	assert data_only.str().trim_space() == 'INSERT INTO "A"."T" ("X") VALUES (1);'
 }
 
 fn test_dump_views() {

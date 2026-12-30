@@ -33,8 +33,9 @@ fn (e CastOperand) compile(mut c Compiler) !BoundExpr {
 struct CastSpecification {
 	expr   &CastOperand
 	target Type
-	// domain is the name of the domain to cast to, or empty. target is not used
-	// if there is a domain, because compile finds its type.
+	// domain is the name of the domain or the distinct type to cast to, or
+	// empty. target is not used if there is a name, because compile finds the
+	// type.
 	domain Identifier
 	// template is the <cast template> (FORMAT) of a cast between a datetime and
 	// a character string (T839).
@@ -68,6 +69,13 @@ fn (e CastSpecification) pstr(params map[string]Value) string {
 fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	check_data_type(e.target)!
 	if e.domain.entity_name != '' {
+		if typ := c.cast_distinct_type(e.domain) {
+			return CastSpecification{
+				...e
+				target: typ.data_type()
+				domain: Identifier{}
+			}.compile(mut c)
+		}
 		domain := c.cast_domain(e.domain)!
 		cast := CastSpecification{
 			...e
@@ -328,6 +336,9 @@ fn cast_kind(t SQLType) CastKind {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 7
 fn check_cast(from Type, to Type) ! {
+	if from.distinct != to.distinct {
+		return check_distinct_cast(from, to)
+	}
 	from_kind := cast_kind(from.typ)
 	to_kind := cast_kind(to.typ)
 
@@ -573,14 +584,14 @@ fn unquote_datetime_literal(s string, keyword string) string {
 	return quoted[1..quoted.len - 1]
 }
 
-// cast_target is a <cast target>, which is a type or the name of a domain (the
-// other one is empty). The type can have a <collate clause> if collate is true.
+// cast_target is a <cast target>, which is a type, or the name of a domain or a
+// distinct type (the other one is empty). The type can have a <collate clause> if collate is true.
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 1.a
 fn (mut p Parser) cast_target(collate bool) !(Type, Identifier) {
-	domain := p.domain_name_as_type()!
+	domain := p.user_defined_type_name()!
 	if domain.entity_name != '' {
-		p.cast_domains << domain
+		p.cast_type_names << domain
 		return Type{}, domain
 	}
 	if collate {

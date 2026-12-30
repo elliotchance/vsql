@@ -52,7 +52,7 @@ fn drop_domain(mut catalog CatalogConnection, domain Domain, behavior string) ! 
 	id := domain.name.storage_id()
 	mut tables := []Table{}
 	for _, table in catalog.storage.tables {
-		if cast_uses_domain(table.bytes(), table.name.schema_name, domain.name)! {
+		if cast_uses_type(table.bytes(), table.name.schema_name, domain.name)! {
 			return sqlstate_2bp01('domain ${domain.name}: table ${table.name}')
 		}
 		if table.columns.any(it.uses_domain(id)) {
@@ -63,17 +63,17 @@ fn drop_domain(mut catalog CatalogConnection, domain Domain, behavior string) ! 
 		}
 	}
 	for _, view in catalog.storage.all_views()! {
-		if cast_uses_domain(view.bytes(), view.name.schema_name, domain.name)! {
+		if cast_uses_type(view.bytes(), view.name.schema_name, domain.name)! {
 			return sqlstate_2bp01('domain ${domain.name}: view ${view.name}')
 		}
 	}
 	for function in catalog.storage.all_sql_functions(catalog.catalog_name)! {
-		if cast_uses_domain(function.bytes(), function.name.schema_name, domain.name)! {
+		if cast_uses_type(function.bytes(), function.name.schema_name, domain.name)! {
 			return sqlstate_2bp01('domain ${domain.name}: function ${function.name}')
 		}
 	}
 	for procedure in catalog.storage.all_sql_procedures(catalog.catalog_name)! {
-		if cast_uses_domain(procedure.bytes(), procedure.name.schema_name, domain.name)! {
+		if cast_uses_type(procedure.bytes(), procedure.name.schema_name, domain.name)! {
 			return sqlstate_2bp01('domain ${domain.name}: procedure ${procedure.name}')
 		}
 	}
@@ -99,7 +99,7 @@ fn check_no_domain_uses(catalog &CatalogConnection, dropped []Domain) ! {
 			continue
 		}
 		for domain in dropped {
-			if cast_uses_domain(other.bytes(), other.name.schema_name, domain.name)! {
+			if cast_uses_type(other.bytes(), other.name.schema_name, domain.name)! {
 				return sqlstate_2bp01('domain ${domain.name}: domain ${other.name}')
 			}
 		}

@@ -35,6 +35,9 @@ struct SchemaFunction {
 	name        Identifier
 	parameters  []SqlParameterDeclaration
 	return_type Type
+	// return_type_name is the name of a distinct type, or empty. return_type is
+	// not used if there is a name (see Connection.with_routine_types).
+	return_type_name Identifier
 	// returns_locator is true for RETURNS <data type> AS LOCATOR.
 	returns_locator bool
 	characteristics []RoutineCharacteristic
@@ -79,9 +82,12 @@ struct ReturnStatement {
 // empty when the parameter does not have one. locator is true for a
 // <locator indication> (AS LOCATOR).
 struct SqlParameterDeclaration {
-	name    string
-	typ     Type
-	locator bool
+	name string
+	typ  Type
+	// type_name is the name of a distinct type, or empty, like
+	// SchemaFunction.return_type_name.
+	type_name Identifier
+	locator   bool
 }
 
 enum RoutineCharacteristicKind {
@@ -357,6 +363,51 @@ fn (stmt SchemaFunction) sql_function(name Identifier, body ReturnStatement) Sql
 	}
 }
 
+// with_routine_types is the statement with the distinct types of its parameters
+// and its result. A temporary function cannot use a distinct type. A type is
+// always permanent, so it is in a different catalog.
+fn (mut conn Connection) with_routine_types(stmt SchemaFunction) !SchemaFunction {
+	mut types := stmt.parameters.clone()
+	types << SqlParameterDeclaration{
+		typ:       stmt.return_type
+		type_name: stmt.return_type_name
+	}
+	if stmt.is_temporary {
+		for t in types {
+			typ := conn.routine_type(t.typ, t.type_name)!
+			if typ.is_distinct() {
+				return sqlstate_42601('a temporary function cannot use a distinct type: ${typ}')
+			}
+		}
+	}
+	types = conn.with_parameter_types('function', stmt.name, types)!
+
+	return SchemaFunction{
+		...stmt
+		parameters:  types[..types.len - 1]
+		return_type: types.last().typ
+	}
+}
+
+// with_parameter_types is the parameters with their distinct types. A type must
+// be in the same catalog as the routine. kind is "function" or "procedure".
+fn (mut conn Connection) with_parameter_types(kind string, name Identifier, parameters []SqlParameterDeclaration) ![]SqlParameterDeclaration {
+	catalog_name := conn.resolve_identifier(name).catalog_name
+	mut typed := []SqlParameterDeclaration{cap: parameters.len}
+	for parameter in parameters {
+		typ := conn.routine_type(parameter.typ, parameter.type_name)!
+		if typ.is_distinct() && typ.distinct_name().catalog_name != catalog_name {
+			return sqlstate_42601('${kind} ${name} cannot use a type of a different catalog: ${typ.distinct_name()}')
+		}
+		typed << SqlParameterDeclaration{
+			...parameter
+			typ: typ
+		}
+	}
+
+	return typed
+}
+
 // create creates an SQL function. The caller must have the write connection
 // open.
 fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
@@ -385,8 +436,9 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 		}
 	}
 
+	typed := conn.with_routine_types(stmt)!
 	f := SqlFunction{
-		...stmt.sql_function(name, body)
+		...typed.sql_function(name, body)
 		properties: conn.created_properties(old.properties)
 	}
 	mut usage := &ViewUsage{}
@@ -512,6 +564,14 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 	}
 	if f.or_replace {
 		return sqlstate_0a000('CREATE OR REPLACE FUNCTION is only supported for a function with RETURN')
+	}
+
+	mut type_names := f.parameters.map(it.type_name)
+	type_names << f.return_type_name
+	for name in type_names {
+		if conn.routine_type(Type{}, name)!.is_distinct() {
+			return sqlstate_0a000('a distinct type is only supported for a function with RETURN: ${name}')
+		}
 	}
 
 	external := ExternalFunction{
@@ -661,7 +721,7 @@ fn (mut p Parser) schema_function() !Stmt {
 		p.expect(token_operator_right_paren)!
 	}
 	p.expect(token_returns)!
-	return_type := p.data_type()!
+	return_type, return_type_name := p.routine_data_type()!
 	returns_locator := p.locator_indication(return_type)!
 	mut characteristics := []RoutineCharacteristic{}
 	for p.peek() !in [token_external, token_return, token_sql] {
@@ -669,14 +729,15 @@ fn (mut p Parser) schema_function() !Stmt {
 	}
 	rights := if p.peek() == token_sql { p.rights_clause()! } else { '' }
 	function := SchemaFunction{
-		name:            name
-		parameters:      parameters
-		return_type:     return_type
-		returns_locator: returns_locator
-		characteristics: characteristics
-		or_replace:      or_replace
-		is_temporary:    is_temporary
-		rights:          rights
+		name:             name
+		parameters:       parameters
+		return_type:      return_type
+		return_type_name: return_type_name
+		returns_locator:  returns_locator
+		characteristics:  characteristics
+		or_replace:       or_replace
+		is_temporary:     is_temporary
+		rights:           rights
 	}
 
 	if rights != '' && p.peek() == token_external {
@@ -714,26 +775,28 @@ fn (mut p Parser) return_statement() !ReturnStatement {
 
 // sql_parameter_declaration is an <SQL parameter declaration>, with or without
 // a name. An identifier is a name if a token other than "," or ")" comes after
-// it. The type comes after the name, and it cannot be an identifier.
+// it, or a "." for the schema of a distinct type. The type comes after the name.
 fn (mut p Parser) sql_parameter_declaration() !SqlParameterDeclaration {
 	mut name := ''
-	if p.at_identifier() && p.peek_at(1) !in [token_operator_comma, token_operator_right_paren] {
+	if p.at_identifier() && p.peek_at(1) !in [token_operator_comma, token_operator_right_paren,
+		token_operator_period] {
 		name = new_function_identifier(p.identifier()!.identifier)!.entity_name
 	}
-	typ := p.data_type()!
+	typ, type_name := p.routine_data_type()!
 
 	return SqlParameterDeclaration{
-		name:    name
-		typ:     typ
-		locator: p.locator_indication(typ)!
+		name:      name
+		typ:       typ
+		type_name: type_name
+		locator:   p.locator_indication(typ)!
 	}
 }
 
 // locator_indication is true for a <locator indication> (AS LOCATOR) after
 // the type of a parameter or of the result. Only a large object can have a
-// locator, because vsql has no arrays, multisets or user-defined types. A
-// BINARY LARGE OBJECT locator is Feature T049, and a CHARACTER LARGE OBJECT
-// locator is Feature T039.
+// locator, because vsql has no arrays or multisets. Only an SQL routine can use a
+// distinct type, and it cannot have a locator. A BINARY LARGE OBJECT
+// locator is Feature T049, and a CHARACTER LARGE OBJECT locator is Feature T039.
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.v.ii and 16.b.ii
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Conformance Rules, 19-22

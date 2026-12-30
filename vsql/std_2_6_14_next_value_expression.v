@@ -97,14 +97,21 @@ fn eval_next_value(mut conn Connection, e &BoundExpr, data Row, params map[strin
 	return sequence_value(mut conn, next, d.typ)
 }
 
-// sequence_value is a value of a sequence with the data type typ, which is
-// always within the range of the type (see Sequence.min and Sequence.max).
+// sequence_value is a value of a sequence with the data type typ. For an identity
+// column, typ is the type of the column. The value is always within the
+// range of the type (see Sequence.min and Sequence.max).
 fn sequence_value(mut conn Connection, value i64, typ Type) !Value {
-	if typ.typ == .is_bigint {
+	if typ.typ == .is_bigint && !typ.is_distinct() {
 		return new_bigint_value(value)
 	}
 
-	return cast(mut conn, 'for NEXT VALUE FOR', new_bigint_value(value), typ)
+	// The column can have a distinct type that a BIGINT is not assignable to.
+	result := cast(mut conn, 'for NEXT VALUE FOR', new_bigint_value(value), typ.source_type())!
+
+	return Value{
+		...result
+		typ: typ
+	}
 }
 
 // sequence_value_key is where SequenceValuesOperation keeps the value of a

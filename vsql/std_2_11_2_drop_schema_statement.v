@@ -117,6 +117,7 @@ struct SchemaObjects {
 	table_names    []string
 	sequences      []Sequence
 	domains        []Domain
+	distinct_types []DistinctType
 	views          []View
 	collations     []CollationObject
 	character_sets []CharacterSet
@@ -129,8 +130,8 @@ mut:
 
 fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_name string) !SchemaObjects {
 	// Find all dependencies. A schema can only contain tables, views,
-	// sequences, domains, collations, character sets, translations,
-	// functions and procedures.
+	// sequences, domains, distinct types, collations, character sets,
+	// translations, functions and procedures.
 	mut table_names := []string{}
 	for table_name, table in catalog.storage.tables {
 		if table.name.schema_name == schema_name {
@@ -146,6 +147,7 @@ fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_na
 	}
 
 	domains := catalog.storage.domains.values().filter(it.name.schema_name == schema_name)
+	distinct_types := catalog.storage.distinct_types.values().filter(it.name.schema_name == schema_name)
 
 	mut views := []View{}
 	for _, view in catalog.storage.all_views()! {
@@ -173,6 +175,7 @@ fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_na
 		table_names:    table_names
 		sequences:      sequences
 		domains:        domains
+		distinct_types: distinct_types
 		views:          views
 		collations:     collations
 		character_sets: character_sets
@@ -186,7 +189,7 @@ fn (mut conn Connection) schema_objects(mut catalog CatalogConnection, schema_na
 fn (o SchemaObjects) is_empty() bool {
 	return o.table_names.len == 0 && o.sequences.len == 0 && o.domains.len == 0
 		&& o.views.len == 0 && o.collations.len == 0 && o.character_sets.len == 0 && o.translations.len == 0
-		&& o.functions.len == 0 && o.procedures.len == 0
+		&& o.functions.len == 0 && o.procedures.len == 0 && o.distinct_types.len == 0
 }
 
 // drop drops the objects, and then the schema.
@@ -259,6 +262,14 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	check_no_domain_uses(catalog, o.domains)!
 	for domain in o.domains {
 		drop_domain(mut catalog, domain, 'CASCADE')!
+	}
+
+	// A distinct type is dropped like a DROP TYPE CASCADE, which drops the
+	// objects in other schemas that use it.
+	//
+	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 8
+	for typ in o.distinct_types {
+		conn.drop_distinct_type(mut catalog, typ, 'CASCADE')!
 	}
 
 	// A collation is dropped like a DROP COLLATION CASCADE. Thus, the columns

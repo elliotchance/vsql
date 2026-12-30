@@ -347,7 +347,7 @@ fn (mut c Compiler) set_type(mut r BoundExpr, typ Type) {
 // set_parameter_type gives the dynamic parameter (named name) the type typ,
 // without NOT NULL, and returns that type.
 fn (mut c Compiler) set_parameter_type(name string, typ Type) Type {
-	t := Type{ typ: typ.typ, size: typ.size, scale: typ.scale }
+	t := Type{ typ: typ.typ, size: typ.size, scale: typ.scale, distinct: typ.distinct }
 	c.conn.parameter_types[name] = t
 	return t
 }

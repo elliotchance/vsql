@@ -12,11 +12,11 @@ module libvsql
 // implementation-defined).
 //
 // COUNT cannot be negative (General Rules, 8). There are no ROW, ARRAY or
-// MULTISET types, locators or user-defined types (General Rules 12, 25.b.iii,
-// 25.b.v, 25.b.vi.1 and 25.b.vi.3). There is no
-// maximum length for CHARACTER VARYING (General Rules, 24.a.ii). A character
-// string with a length of zero is not an exception condition (General Rules,
-// 30.b.ii.1.A).
+// MULTISET types or locators (General Rules 12, 25.b.iii, 25.b.v and
+// 25.b.vi.1). A distinct type has the type code of its source type, so there is
+// no transform group (General Rules 25.b.vi.3). There is no maximum length for
+// CHARACTER VARYING (General Rules, 24.a.ii). A character string with a length
+// of zero is not an exception condition (General Rules, 30.b.ii.1.A).
 
 @[export: 'SQLGetData']
 fn sql_get_data(statement_handle SQLInteger, column_number i16, target_type i16, target_value voidptr, buffer_length SQLInteger, str_len_or_ind &SQLInteger) i16 {

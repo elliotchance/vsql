@@ -1303,6 +1303,7 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 		parameter_types:    parameter_types
 		features:           parsed.features.clone()
 		character_sets:     parsed.character_sets
+		type_names:         parsed.type_names
 		c:                  &conn
 		elapsed_parse:      elapsed_parse
 	}
@@ -1322,7 +1323,7 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		return parsed
 	}
 
-	stmt, explain, tokens, features, character_sets := parse_sql_all(sql_stmt,
+	stmt, explain, tokens, features, names := parse_sql_all(sql_stmt,
 		conn.literal_character_set)!
 	if sql_stmt.len <= statement_cache_max_length {
 		conn.plan_cache.next_id++
@@ -1338,7 +1339,8 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		writes:             has_next_value(tokens)
 		dynamic_parameters: count_dynamic_parameters(tokens)
 		features:           features
-		character_sets:     character_sets
+		character_sets:     names.character_sets
+		type_names:         names.types
 	}
 	conn.statement_cache.add(sql_stmt, parsed)
 
@@ -1346,19 +1348,33 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 }
 
 // parse_sql parses a statement. It returns the statement, if it has EXPLAIN,
-// its tokens (without the EXPLAIN) and the features that it uses.
+// its tokens (without the EXPLAIN) and the features that it uses. There is no
+// catalog, so vsql cannot know if the name of a data type is a domain or a
+// distinct type. It is flagged as a domain (F251).
 fn parse_sql(sql_stmt string) !(Stmt, bool, []Token, []string) {
-	stmt, explain, tokens, features, _ := parse_sql_all(sql_stmt, '')!
+	stmt, explain, tokens, mut features, names := parse_sql_all(sql_stmt, '')!
+	if names.types.len > 0 {
+		features << 'F251'
+	}
 
 	return stmt, explain, tokens, features
 }
 
-// parse_sql_all is parse_sql, and also returns the names of the character sets
-// that are not in the INFORMATION_SCHEMA (see
-// Connection.check_character_sets). literal_character_set is the character
+// StatementNames are the names in a statement that depend on the catalog.
+struct StatementNames {
+	// character_sets are the names of the character sets that are not in the
+	// INFORMATION_SCHEMA (see Connection.check_character_sets).
+	character_sets []CharacterSetName
+	// types are the names of the domains and the distinct types that are a data
+	// type (see Connection.flag_type_name).
+	types []Identifier
+}
+
+// parse_sql_all is parse_sql, but it returns the names that depend on the
+// catalog, and it does not flag them. literal_character_set is the character
 // set of a <character string literal> without an introducer (see
 // tokenize_all).
-fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []Token, []string, []CharacterSetName) {
+fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []Token, []string, StatementNames) {
 	mut tokens, lexical_features, mut character_sets := tokenize_all(sql_stmt,
 		literal_character_set)!
 
@@ -1371,10 +1387,9 @@ fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []
 		tokens = tokens[1..].clone()
 	}
 
-	stmt, mut features, parsed_character_sets := parse_statement_all(tokens, sql_stmt,
-		sql_stmt)!
+	stmt, mut features, names := parse_statement_all(tokens, sql_stmt, sql_stmt)!
 	features << lexical_features
-	character_sets << parsed_character_sets
+	character_sets << names.character_sets
 	// EXPLAIN is possible only for a query, searched DELETE or searched
 	// UPDATE. EXPLAIN of all other statements is an error when it executes, so
 	// vsql does not flag it.
@@ -1387,7 +1402,7 @@ fn parse_sql_all(sql_stmt string, literal_character_set string) !(Stmt, bool, []
 		}
 	}
 
-	return stmt, explain, tokens, features, character_sets
+	return stmt, explain, tokens, features, StatementNames{character_sets, names.types}
 }
 
 // parse_tokens parses the tokens of text. A syntax error does not say where
@@ -1408,10 +1423,9 @@ fn parse_statement(tokens []Token, text string, source string) !(Stmt, []string)
 	return stmt, features
 }
 
-// parse_statement_all is parse_statement, and also returns the names of the
-// character sets that are not in the INFORMATION_SCHEMA (see
-// Connection.check_character_sets).
-fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []string, []CharacterSetName) {
+// parse_statement_all is parse_statement, and also returns the names that depend
+// on the catalog.
+fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []string, StatementNames) {
 	mut p := Parser{
 		tokens: tokens
 		text:   text
@@ -1425,7 +1439,7 @@ fn parse_statement_all(tokens []Token, text string, source string) !(Stmt, []str
 	mut features := p.features.clone()
 	features << token_features(tokens)
 
-	return stmt, features, p.character_sets
+	return stmt, features, StatementNames{p.character_sets, p.type_names}
 }
 
 // query executes a statement, and returns its result set if it has one.
@@ -1530,7 +1544,7 @@ fn same_function_arg_types(a []Type, b []Type) bool {
 		return false
 	}
 	for i in 0 .. a.len {
-		if function_arg_type(a[i]) != function_arg_type(b[i]) {
+		if function_arg_type(a[i]) != function_arg_type(b[i]) || a[i].distinct != b[i].distinct {
 			return false
 		}
 	}
@@ -1649,6 +1663,16 @@ fn function_cost(f Func, arg_types []Type) ?int {
 
 	mut cost := 0
 	for i, t in arg_types {
+		// The type precedence list of a distinct type has only that type, and
+		// no other type has it in its list. The general set functions have no
+		// version for a distinct type, but some of them are for all types.
+		//
+		// ISO/IEC 9075-2:2023, 9.7, Type precedence list determination, Syntax Rules, 4
+		if t.distinct != f.arg_types[i].distinct
+			&& !(f.is_agg && f.name in distinct_type_functions) {
+			return none
+		}
+
 		// All CHARACTER types are CHARACTER VARYING, and BINARY types are
 		// BINARY VARYING, for the argument and the parameter (so that a call
 		// can use a function with a CHARACTER parameter). vsql compares only

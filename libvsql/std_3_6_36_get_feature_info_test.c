@@ -11,7 +11,7 @@ UTEST_F(db, 6_36_get_feature_info) {
   EXPECT_EQ(supported, 1);
   VSQL_ASSERT_SUCCESS(
       SQLGetFeatureInfo(utest_fixture->dbc, (SQLCHAR *)"FEATURE", SQL_NTS,
-                        (SQLCHAR *)"S011", SQL_NTS, NULL, 0, &supported));
+                        (SQLCHAR *)"S023", SQL_NTS, NULL, 0, &supported));
   EXPECT_EQ(supported, 0);
 
   /* The arguments are trimmed, and you can give the lengths. */

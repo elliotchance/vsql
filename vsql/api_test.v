@@ -686,6 +686,8 @@ fn test_command_function() {
 		'SET TIME ZONE LOCAL':                       'SET TIME ZONE 71'
 		'START TRANSACTION':                         'START TRANSACTION 111'
 		'CREATE TABLE t (x INT)':                    'CREATE TABLE 77'
+		'CREATE TYPE t AS INT':                      'CREATE TYPE 83'
+		'DROP TYPE t':                               'DROP TYPE 35'
 		'UPDATE t SET x = 1':                        'UPDATE WHERE 82'
 		'CREATE CAST (INT AS CLOB) WITH FUNCTION f': 'CREATE CAST 52'
 		'DROP CAST (INT AS CLOB)':                   'DROP CAST 78'

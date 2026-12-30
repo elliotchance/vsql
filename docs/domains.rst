@@ -21,7 +21,8 @@ default and the constraints of the domain.
   -- ID: 1 ADDRESS: bob@example.com
 
 A domain is not a different type. Thus, you can compare or assign the value of a
-column that uses a domain to any value of the same data type.
+column that uses a domain to any value of the same data type. A distinct type is a
+different type (see :doc:`distinct-types`).
 
 Use :doc:`create-domain` to create a domain, :doc:`alter-domain` to change it, and
 :doc:`drop-domain` to delete it.
@@ -65,5 +66,6 @@ See Also
 - :doc:`alter-domain`
 - :doc:`drop-domain`
 - :doc:`data-types`
+- :doc:`distinct-types`
 - :doc:`create-table`
 - :doc:`information-schema`

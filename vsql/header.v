@@ -36,7 +36,8 @@ const header_magic = 'vsql\r\n\x1a\n'.bytes()
 // - Version 14 added domains (see domains_file_format_version).
 // - Version 15 added user-defined casts (see casts_file_format_version).
 // - Version 16 added SQL procedures (see sql_procedure_file_format_version).
-const file_format_version = u16(16)
+// - Version 17 added distinct types (see distinct_types_file_format_version).
+const file_format_version = u16(17)
 
 // oldest_file_format_version is the oldest version of the file format that
 // vsql can open. A new file starts with this version (see new_header).

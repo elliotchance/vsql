@@ -135,7 +135,7 @@
 6.21/DE/8                implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql always NULL, there are no interval types
 6.21/DE/9                implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql always NULL, there are no interval types
 6.21/DE/10               container    - -
-6.21/DE/10.a             n/a          - - user-defined types (S023)
+6.21/DE/10.a             implemented  vsql/std_11_5_information_schema.v tests/std_11_5_72_user_defined_types.sql
 6.21/DE/10.b             n/a          - - reference types (S041)
 6.21/DE/10.c             implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql
 6.21/DE/11               implemented  vsql/std_11_5_information_schema.v tests/std_11_5_21_columns.sql always NULL, there are no reference types (S041)
@@ -487,15 +487,15 @@
 6.60/DE/3                n/a          - - user-defined types (S023)
 6.60/DE/4                n/a          - - user-defined types (S023)
 # 6.61, USER_DEFINED_TYPES base table
-6.61                     n/a          - - user-defined types (S023)
-6.61/DE/1                n/a          - - user-defined types (S023)
-6.61/DE/2                n/a          - - user-defined types (S023)
-6.61/DE/3                n/a          - - user-defined types (S023)
-6.61/DE/4                n/a          - - user-defined types (S023)
-6.61/DE/5                n/a          - - user-defined types (S023)
-6.61/DE/6                n/a          - - user-defined types (S023)
-6.61/DE/7                n/a          - - user-defined types (S023)
-6.61/DE/8                n/a          - - user-defined types (S023)
+6.61                     partial      vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql only distinct types (S011), not structured types (S023)
+6.61/DE/1                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql
+6.61/DE/2                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql always DISTINCT, there are no structured types (S023)
+6.61/DE/3                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql always DISTINCT, there are no structured types (S023)
+6.61/DE/4                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql
+6.61/DE/5                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql
+6.61/DE/6                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql
+6.61/DE/7                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql always MAP
+6.61/DE/8                implemented  vsql/std_11_5_72_user_defined_types.v tests/std_11_5_72_user_defined_types.sql always NULL, the cast to the source type is not a routine
 6.61/DE/9                n/a          - - user-defined types (S023)
 6.61/DE/10               n/a          - - user-defined types (S023)
 # 6.62, VIEW_COLUMN_USAGE base table

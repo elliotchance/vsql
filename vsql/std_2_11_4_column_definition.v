@@ -372,7 +372,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 			})
 		})
 	} else {
-		domain_name := p.domain_name_as_type()!
+		domain_name := p.user_defined_type_name()!
 		typ := if domain_name.entity_name == '' {
 			p.collated_data_type(true)!
 		} else {
@@ -457,7 +457,7 @@ fn with_column_collation(elements []TableElement, collation Collation, text stri
 		}
 	}
 	if column.domain_name.entity_name != '' {
-		return sqlstate_42601('${text} cannot be on a column that uses a domain: ${column.name.sub_entity_name}')
+		return sqlstate_42601('${text} cannot be on a column that uses a domain or a distinct type: ${column.name.sub_entity_name}')
 	}
 	if !column.typ.typ.is_string() {
 		return sqlstate_42804('COLLATE needs a character string', 'CHARACTER VARYING',

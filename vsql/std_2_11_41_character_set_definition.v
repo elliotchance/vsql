@@ -23,7 +23,7 @@ const character_set_file_format_version = u16(10)
 fn character_sets_in(text string) ![]CharacterSetName {
 	tokens, _, mut names := tokenize_all(text, '')!
 	_, _, parsed := parse_statement_all(tokens, text, '')!
-	names << parsed
+	names << parsed.character_sets
 
 	return names
 }

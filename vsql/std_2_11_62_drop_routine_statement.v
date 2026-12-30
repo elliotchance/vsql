@@ -23,10 +23,10 @@ import time
 // ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Syntax Rules, 4.c, 4.c.i, 4.c.iii and 4.c.iv
 struct DropRoutineStatement {
 	name Identifier
-	// parameter_types are the types in the <data type list>, which is none
-	// without one.
-	parameter_types ?[]Type
-	behavior        string // CASCADE or RESTRICT
+	// parameters have the types in the <data type list>, which is none without
+	// one. They have no names.
+	parameters ?[]SqlParameterDeclaration
+	behavior   string // CASCADE or RESTRICT
 	// kind is FUNCTION or PROCEDURE, which decides the object that it drops.
 	kind DropRoutineKind
 }
@@ -59,11 +59,7 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 		if !found {
 			return sqlstate_42883('procedure does not exist: ${name}')
 		}
-		if types := stmt.parameter_types {
-			if !same_function_arg_types(types, procedure.parameters.map(it.typ)) {
-				return sqlstate_42883('procedure does not exist: ${name}(${types.map(it.str()).join(', ')})')
-			}
-		}
+		stmt.check_parameters(mut conn, 'procedure', name, procedure.parameters)!
 
 		// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, General Rules, 6
 		catalog.storage.delete_sql_procedure(procedure)!
@@ -76,11 +72,7 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	if !found {
 		return sqlstate_42883('function does not exist: ${name}')
 	}
-	if types := stmt.parameter_types {
-		if !same_function_arg_types(types, function.parameters.map(it.typ)) {
-			return sqlstate_42883('function does not exist: ${name}(${types.map(it.str()).join(', ')})')
-		}
-	}
+	stmt.check_parameters(mut conn, 'function', name, function.parameters)!
 
 	views, functions, procedures := conn.dependents(catalog, [], [], [function.routine_id()], [])!
 	if (views.len > 0 || functions.len > 0 || procedures.len > 0)
@@ -104,6 +96,20 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	catalog.storage.delete_sql_function(function)!
 
 	return new_result_msg('DROP FUNCTION 1', elapsed_parse, t.elapsed())
+}
+
+// check_parameters returns an error if the statement has a <data type list> that
+// does not have the types of the parameters of the routine. kind is "function" or
+// "procedure".
+fn (stmt DropRoutineStatement) check_parameters(mut conn Connection, kind string, name Identifier, parameters []SqlParameterDeclaration) ! {
+	list := stmt.parameters or { return }
+	mut types := []Type{cap: list.len}
+	for parameter in list {
+		types << conn.routine_type(parameter.typ, parameter.type_name)!
+	}
+	if !same_function_arg_types(types, parameters.map(it.typ)) {
+		return sqlstate_42883('${kind} does not exist: ${name}(${types.map(it.str()).join(', ')})')
+	}
 }
 
 fn (stmt DropRoutineStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {
@@ -298,17 +304,17 @@ fn (mut p Parser) drop_routine_statement(kind DropRoutineKind) !Stmt {
 	// FUNCTION or PROCEDURE decided the kind.
 	p.pos++
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
-	mut parameter_types := ?[]Type(none)
+	mut parameters := ?[]SqlParameterDeclaration(none)
 	if p.accept(token_operator_left_paren) {
-		mut types := []Type{}
+		mut types := []SqlParameterDeclaration{}
 		if !p.accept(token_operator_right_paren) {
-			types << p.data_type()!
+			types << p.sql_parameter_type()!
 			for p.accept(token_operator_comma) {
-				types << p.data_type()!
+				types << p.sql_parameter_type()!
 			}
 			p.expect(token_operator_right_paren)!
 		}
-		parameter_types = types
+		parameters = types
 	}
 	behavior := p.drop_behavior()!
 	if behavior == 'CASCADE' {
@@ -316,9 +322,19 @@ fn (mut p Parser) drop_routine_statement(kind DropRoutineKind) !Stmt {
 	}
 
 	return Stmt(DropRoutineStatement{
-		name:            name
-		parameter_types: parameter_types
-		behavior:        behavior
-		kind:            kind
+		name:       name
+		parameters: parameters
+		behavior:   behavior
+		kind:       kind
 	})
+}
+
+// sql_parameter_type is a <data type> in a <data type list>.
+fn (mut p Parser) sql_parameter_type() !SqlParameterDeclaration {
+	typ, type_name := p.routine_data_type()!
+
+	return SqlParameterDeclaration{
+		typ:       typ
+		type_name: type_name
+	}
 }

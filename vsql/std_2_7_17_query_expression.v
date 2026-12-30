@@ -732,14 +732,14 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 		compiled << spec.expr.compile(mut c)!
 	}
 
-	mut keys := [][]Value{cap: rows.len}
+	// keys has the sort keys of the first row, then of the second row, and so
+	// on. One array is faster than an array for each row.
+	mut keys := []Value{cap: rows.len * compiled.len}
 	o.conn.add_evaluations(rows.len * compiled.len)
-	for row in rows {
-		mut key := []Value{cap: compiled.len}
+	for i in 0 .. rows.len {
 		for e in compiled {
-			key << e.eval(mut o.conn, row, o.params)!
+			keys << e.eval(mut o.conn, rows[i], o.params)!
 		}
-		keys << key
 	}
 
 	// A LIMIT after the sort needs only the first rows. vsql keeps them in a
@@ -750,29 +750,26 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 	// and keeping the first ones (see Plan.execute_rows).
 	if o.row_limit > 0 && o.row_limit < rows.len {
 		mut positions := []int{}
-		mut kept := [][]Value{}
-		for i, key in keys {
+		for i in 0 .. rows.len {
 			if positions.len == o.row_limit
-				&& sort_keys_cmp(o.conn, key, kept[kept.len - 1], o.order)! >= 0 {
+				&& sort_rows_cmp(o.conn, keys, i, positions.last(), o.order)! >= 0 {
 				continue
 			}
 			// Find the first kept row that is after this one. Then the rows that
 			// are equal to it stay before it (the sort is stable).
 			mut lo := 0
-			mut hi := kept.len
+			mut hi := positions.len
 			for lo < hi {
 				mid := (lo + hi) / 2
-				if sort_keys_cmp(o.conn, kept[mid], key, o.order)! <= 0 {
+				if sort_rows_cmp(o.conn, keys, positions[mid], i, o.order)! <= 0 {
 					lo = mid + 1
 				} else {
 					hi = mid
 				}
 			}
 			positions.insert(lo, i)
-			kept.insert(lo, key)
 			if positions.len > o.row_limit {
 				positions.pop()
-				kept.pop()
 			}
 		}
 
@@ -796,7 +793,7 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 			for i < mid && j < hi {
 				// The sort takes a row from the right half only if it is
 				// strictly less.
-				if sort_keys_cmp(o.conn, keys[positions[j]], keys[positions[i]], o.order)! < 0 {
+				if sort_rows_cmp(o.conn, keys, positions[j], positions[i], o.order)! < 0 {
 					buffer[k] = positions[j]
 					j++
 				} else {
@@ -827,6 +824,32 @@ fn (mut o OrderOperation) execute(rows []Row) ![]Row {
 
 // sort_keys_cmp compares the values of the sort keys of two rows.
 fn sort_keys_cmp(conn &Connection, left []Value, right []Value, specs []SortSpecification) !int {
+	for i in 0 .. specs.len {
+		cmp := specs[i].compare(conn, &left[i], &right[i])!
+		if cmp != 0 {
+			return cmp
+		}
+	}
+
+	return 0
+}
+
+// sort_rows_cmp is sort_keys_cmp for the rows left and right of keys. keys has
+// the sort keys of each row after those of the row before it.
+fn sort_rows_cmp(conn &Connection, keys []Value, left int, right int, specs []SortSpecification) !int {
+	for i in 0 .. specs.len {
+		cmp := specs[i].compare(conn, &keys[left * specs.len + i], &keys[right * specs.len + i])!
+		if cmp != 0 {
+			return cmp
+		}
+	}
+
+	return 0
+}
+
+// compare compares the values x and y of the sort key. The parameters are
+// references, because the structs are large to copy.
+fn (spec &SortSpecification) compare(conn &Connection, x &Value, y &Value) !int {
 	// vsql compares the sort keys one after the other. The first sort key that
 	// is not equal sets the order of the two rows. vsql compares the values
 	// like a <comparison predicate> with < (or > for DESC):
@@ -842,32 +865,25 @@ fn sort_keys_cmp(conn &Connection, left []Value, right []Value, specs []SortSpec
 	//
 	// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, Syntax Rules, 2 and 3
 	// ISO/IEC 9075-2:2023, 10.10, <sort specification list>, General Rules, 1
-	for i, spec in specs {
-		if left[i].is_null && right[i].is_null {
-			continue
-		}
-
-		if left[i].is_null && !right[i].is_null {
-			return if spec.nulls_first { -1 } else { 1 }
-		}
-
-		if !left[i].is_null && right[i].is_null {
-			return if spec.nulls_first { 1 } else { -1 }
-		}
-
-		cmp := compare(conn, left[i], right[i])!
-		if cmp == .is_equal {
-			continue
-		}
-
-		if cmp == .is_less {
-			return if spec.is_asc { -1 } else { 1 }
-		}
-
-		return if spec.is_asc { 1 } else { -1 }
+	if x.is_null && y.is_null {
+		return 0
+	}
+	if x.is_null {
+		return if spec.nulls_first { -1 } else { 1 }
+	}
+	if y.is_null {
+		return if spec.nulls_first { 1 } else { -1 }
 	}
 
-	return 0
+	return match compare(conn, x, y)! {
+		.is_less {
+			if spec.is_asc { -1 } else { 1 }
+		}
+		.is_greater {
+			if spec.is_asc { 1 } else { -1 }
+		}
+		else { 0 }
+	}
 }
 
 // A LimitOperation applies the OFFSET, and the FETCH FIRST (or LIMIT), to the

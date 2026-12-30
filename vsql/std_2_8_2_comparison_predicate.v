@@ -325,7 +325,10 @@ enum CompareResult as i8 {
 // operations also use compare, and they decide what a NULL means for them.
 //
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 1-9
-fn compare(conn &Connection, xv Value, yv Value) !CompareResult {
+//
+// xv and yv are references, because a sort makes many comparisons and a Value
+// is large to copy.
+fn compare(conn &Connection, xv &Value, yv &Value) !CompareResult {
 	// ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 1.a:
 	// If either value is NULL the comparison is Unknown.
 	if xv.is_null || yv.is_null {
@@ -413,7 +416,7 @@ fn datetime_fields(t SQLType) string {
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 6: the
 // comparison of two datetimes uses the sign of their difference, in units of
 // their least significant field (also fractional seconds).
-fn compare_datetimes(conn &Connection, xv Value, yv Value) CompareResult {
+fn compare_datetimes(conn &Connection, xv &Value, yv &Value) CompareResult {
 	// compare_strings is only invoked when both sides are known to use
 	// time_value.
 	mut x := xv.time_value().i64()
@@ -454,7 +457,7 @@ fn compare_datetimes(conn &Connection, xv Value, yv Value) CompareResult {
 
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 2: vsql
 // compares numbers by their algebraic value.
-fn compare_numbers(xv Value, yv Value) !CompareResult {
+fn compare_numbers(xv &Value, yv &Value) !CompareResult {
 	// A DECFLOAT is compared exactly, with any other number.
 	if xv.typ.typ == .is_decfloat && yv.typ.typ == .is_decfloat {
 		return compare_decfloat(xv.decfloat_value(), yv.decfloat_value())
@@ -513,7 +516,7 @@ fn compare_numbers(xv Value, yv Value) !CompareResult {
 // ISO/IEC 9075-2:2023, 9.11, Equality operations, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 9.12, Grouping operations, Syntax Rules, 4
 // ISO/IEC 9075-2:2023, 9.14, Ordering operations, Syntax Rules, 4
-fn compare_strings(xv Value, yv Value, session Collation) CompareResult {
+fn compare_strings(xv &Value, yv &Value, session Collation) CompareResult {
 	return compare_collated(xv.string_value(), yv.string_value(), session_compare_collation(runtime_collation(xv.typ.collation,
 		yv.typ.collation), session))
 }
@@ -554,7 +557,7 @@ fn compare_json(x []u8, y []u8) CompareResult {
 
 // ISO/IEC 9075-2:2023, 8.2, <comparison predicate>, General Rules, 8: True
 // is greater than False.
-fn compare_booleans(xv Value, yv Value) CompareResult {
+fn compare_booleans(xv &Value, yv &Value) CompareResult {
 	// compare_booleans is only invoked when both sides are known to use
 	// bool_value.
 	x := xv.bool_value()

@@ -41,7 +41,7 @@ File
 
   * - The maximum size of the values of the columns of an index (see
       :doc:`create-index`), for each row
-    - Approximately half a page (2000 bytes for the default page size), the
+    - Approximately half a page (8000 bytes for the default page size), the
       same as a ``PRIMARY KEY`` (otherwise a ``54000`` error)
 
 Database

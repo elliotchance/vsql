@@ -11,8 +11,8 @@ import vsql
 // big_min_bytes and big_max_bytes are the smallest and largest size of a value
 // of the big suite, in bytes of UTF-8 (1 to 10 MiB). vsql splits a value that
 // is larger than half a page into blob and fragment objects (see "Blob Object"
-// in docs/file-format.rst). With the default page size (4,096 bytes), each
-// value becomes approximately 512 to 5,120 of these objects.
+// in docs/file-format.rst). With the default page size (16,384 bytes),
+// each value becomes approximately 130 to 1,300 of these objects.
 const big_min_bytes = 1024 * 1024
 
 const big_max_bytes = 10 * 1024 * 1024

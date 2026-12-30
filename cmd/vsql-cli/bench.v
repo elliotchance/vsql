@@ -1,6 +1,7 @@
 module main
 
 import cli
+import os
 import time
 import vsql
 
@@ -35,6 +36,11 @@ fn register_bench_command(mut cmd cli.Command) {
 			'tpc-b-check: check the rows of a -file from tpc-b-setup\n' +
 			'tpc-b-oltp: run transactions on a -file from tpc-b-setup\n' +
 			'tpc-b-setup: create the tables and insert the rows'
+	})
+	bench_cmd.add_flag(cli.Flag{
+		flag:        .int
+		name:        'page-size'
+		description: 'The size of each page in bytes (default 16384), see ConnectionOptions.page_size. A -file that exists keeps its own page size'
 	})
 	bench_cmd.add_flag(cli.Flag{
 		flag:        .int
@@ -89,12 +95,21 @@ fn bench_command(cmd cli.Command) ! {
 
 	mut options := vsql.default_connection_options()
 	options.full_fsync = cmd.flags.get_bool('full-fsync') or { false }
+	page_size := cmd.flags.get_int('page-size') or { 0 }
+	if page_size != 0 {
+		// vsql ignores page_size for a file that exists, so the results would be
+		// for a different page size.
+		if file != ':memory:' && os.exists(file) {
+			return error('-page-size can not be used with a -file that exists, because the file keeps its own page size')
+		}
+		options.page_size = page_size
+	}
 
 	if suite == 'speedtest1' {
 		if (cmd.flags.get_int('duration') or { 0 }) != 0 {
 			return error('-duration can not be used with -suite speedtest1, which runs each test once')
 		}
-		return speedtest1(file, options, if size > 0 { size } else { 10 }, isolation)
+		return speedtest1(file, options, if size > 0 { size } else { 10 }, page_size, isolation)
 	}
 
 	// tpc-b-oltp and tpc-b-check need the rows that tpc-b-setup inserted. A new
@@ -138,6 +153,9 @@ fn bench_command(cmd cli.Command) ! {
 	print_value('file', file)
 	big_mib := if size > 0 { size } else { big_default_mib }
 	print_value('size', if big { big_mib.str() } else { benchmark.branch_rows.str() })
+	if page_size != 0 {
+		print_value('page_size', page_size.str())
+	}
 	if oltp {
 		print_value('duration_seconds', int(benchmark.run_for.seconds()).str())
 		print_value('isolation', if isolation == '' { 'serializable' } else { isolation })
@@ -160,7 +178,8 @@ fn bench_command(cmd cli.Command) ! {
 
 // speedtest1 runs -suite speedtest1, with the same "name=value" heading as the
 // other suites. Its results are one line for each test, like SQLite's.
-fn speedtest1(file string, options vsql.ConnectionOptions, size int, isolation string) ! {
+// page_size is 0 without -page-size.
+fn speedtest1(file string, options vsql.ConnectionOptions, size int, page_size int, isolation string) ! {
 	mut conn := vsql.open_database(file, options)!
 
 	println('# vsql bench')
@@ -173,6 +192,9 @@ fn speedtest1(file string, options vsql.ConnectionOptions, size int, isolation s
 	print_value('suite', 'speedtest1')
 	print_value('file', file)
 	print_value('size', size.str())
+	if page_size != 0 {
+		print_value('page_size', page_size.str())
+	}
 	print_value('isolation', if isolation == '' { 'serializable' } else { isolation })
 
 	println('# speedtest1')

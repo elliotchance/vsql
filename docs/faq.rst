@@ -247,7 +247,7 @@ has it open. If there is a ``.wal`` file next to it, also copy that file. See
 How big can a database be?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Up to 8 TB with the default page size (128 TB with the largest), with up to 1600
+Up to 32 TB with the default page size (128 TB with the largest), with up to 1600
 columns in a table. See :doc:`limitations`.
 
 How fast is it?

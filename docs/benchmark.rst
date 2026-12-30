@@ -60,6 +60,13 @@ The options are:
       the file. For ``big``, it is the total size of the values in MiB (at
       least 10, the default is 100). For ``speedtest1``, see `speedtest1`_.
 
+  * - ``-page-size``
+    - The size of each page in bytes (see
+      :vfield:`page_size <ConnectionOptions.page_size>`). The default is 16384.
+      To compare vsql with a different database, use the same page size for the
+      two. (The default of SQLite is 4096.) You cannot use it with a ``-file``
+      that exists, because the file keeps the page size that it has.
+
   * - ``-duration``
     - The number of seconds of transactions (default 60).
 

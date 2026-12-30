@@ -22,14 +22,18 @@ SELECT specific_name, data_type, character_maximum_length, is_null_call FROM inf
 -- SPECIFIC_NAME: PICK_2 DATA_TYPE: CHARACTER VARYING CHARACTER_MAXIMUM_LENGTH: 20 IS_NULL_CALL: NO
 
 -- # A function that's built into vsql isn't a routine, even if it can be
--- # called as VSQL.GCD (see VSQL.FUNCTIONS). Neither are the PostgreSQL
--- # functions that a PostgreSQL client gets.
+-- # called as VSQL.GCD (see VSQL.FUNCTIONS).
 SELECT COUNT(*) FROM information_schema.routines;
 -- COL1: 0
 
+-- # The functions of a PostgreSQL client are external functions, so they are
+-- # routines.
 /* postgresql */
-SELECT COUNT(*) FROM information_schema.routines;
--- COL1: 0
+SELECT specific_schema, specific_name, routine_body, is_deterministic FROM information_schema.routines WHERE routine_name IN ('VERSION', 'CURRENT_DATABASE', 'PG_GET_EXPR') ORDER BY specific_name;
+-- SPECIFIC_SCHEMA: VSQL SPECIFIC_NAME: CURRENT_DATABASE_1 ROUTINE_BODY: EXTERNAL IS_DETERMINISTIC: YES
+-- SPECIFIC_SCHEMA: VSQL SPECIFIC_NAME: PG_GET_EXPR_1 ROUTINE_BODY: EXTERNAL IS_DETERMINISTIC: YES
+-- SPECIFIC_SCHEMA: VSQL SPECIFIC_NAME: PG_GET_EXPR_2 ROUTINE_BODY: EXTERNAL IS_DETERMINISTIC: YES
+-- SPECIFIC_SCHEMA: VSQL SPECIFIC_NAME: VERSION_1 ROUTINE_BODY: EXTERNAL IS_DETERMINISTIC: YES
 
 -- # The short name view ROUTINES_S has the same rows (5.77).
 /* external_function CREATE FUNCTION twice(x VARCHAR(10)) RETURNS VARCHAR(20) LANGUAGE C NO SQL EXTERNAL */

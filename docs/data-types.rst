@@ -23,6 +23,10 @@ constraints. A column or a ``CAST`` can then use that name (see
 :doc:`domains`). ``CREATE TYPE`` creates a new data type from a predefined type
 (see :doc:`distinct-types`).
 
+All of the types are in standard SQL. The names of PostgreSQL, such as ``int4``
+or ``text``, are domains of the extension ``pg`` (see
+:ref:`server:PostgreSQL Types`).
+
 Predefined Types
 ----------------
 
@@ -119,7 +123,7 @@ in the ``INFORMATION_SCHEMA``):
     - Up to *n* octets
 
   * - ``BOOLEAN``
-    - ``BOOL``
+    -
     -
     - ``TRUE``, ``FALSE`` or ``UNKNOWN`` (``NULL``)
 

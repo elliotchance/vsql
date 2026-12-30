@@ -23,13 +23,15 @@ sleep 2
 
 # Statements only send their command tag (not a result set), an INSERT tag has
 # an OID, a query with no rows still has columns and errors have their real
-# SQLSTATE. Names are lower case, like PostgreSQL.
+# SQLSTATE. Names are lower case, like PostgreSQL. The client has the functions
+# of the extension pg (libvsql/pg.c), which psql calls to list the tables.
 cat <<SQL | psql -h 127.0.0.1 -p $PORT -X -e > $TXT_FILE 2>&1
 \set VERBOSITY verbose
 CREATE TABLE t (x INT);
 INSERT INTO t (x) VALUES (1), (2);
 SELECT * FROM t WHERE x > 5;
 UPDATE t SET x = 3 WHERE x = 2;
+SELECT pg_catalog.pg_get_userbyid(10) AS owner, pg_catalog.format_type(1043, 24) AS type;
 SELECT * FROM nope;
 SQL
 
@@ -49,6 +51,12 @@ SELECT * FROM t WHERE x > 5;
 
 UPDATE t SET x = 3 WHERE x = 2;
 UPDATE 1
+SELECT pg_catalog.pg_get_userbyid(10) AS owner, pg_catalog.format_type(1043, 24) AS type;
+ owner |         type          
+-------+-----------------------
+ vsql  | character varying(20)
+(1 row)
+
 SELECT * FROM nope;
 ERROR:  42P01: no such table: CATALOG.PUBLIC.NOPE
 OUT

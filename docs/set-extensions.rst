@@ -28,13 +28,20 @@ connection without it.
 An extension can also be enabled on each connection when the connection starts.
 The code of the extension sets this (see :ref:`language-c:Extensions`).
 
+An extension can also run statements, such as ``CREATE TEMPORARY FUNCTION``. If
+a transaction is not active, the extension has its own transaction. vsql commits
+it when the extension is enabled, or rolls it back if the extension fails. If a
+transaction is active, the statements are a part of it.
+
 ``SET EXTENSIONS`` does not start a transaction, and you can use it in a
-transaction. ``ROLLBACK`` does not disable the extension.
+transaction. ``ROLLBACK`` does not disable the extension, but it removes what
+the statements of the extension created. Thus, enable an extension before the
+transaction starts.
 
 If the extension fails, it is not enabled. The connection stays open, but it
 does not have the functions and virtual tables that the extension registered.
-vsql does not remove other changes, such as a table that the extension made with
-``CREATE TABLE``.
+In a transaction that was already active, vsql does not remove other changes,
+such as a table that the extension made with ``CREATE TABLE``.
 
 The errors are:
 

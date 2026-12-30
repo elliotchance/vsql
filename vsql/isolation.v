@@ -189,7 +189,9 @@ fn (mut conn Connection) lock_transaction(read_only bool) ! {
 	mut catalogs := conn.catalogs.values()
 	catalogs.sort(a.path < b.path)
 	for mut catalog in catalogs {
-		catalog.lock_transaction(read_only)!
+		if conn.new_catalog in ['', catalog.catalog_name] {
+			catalog.lock_transaction(read_only)!
+		}
 	}
 }
 

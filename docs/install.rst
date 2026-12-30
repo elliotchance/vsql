@@ -102,6 +102,10 @@ has these files:
   * - ``example.c``
     - A program that uses the library
 
+  * - ``pg.c``
+    - The extension with the functions of PostgreSQL clients, which is a part of
+      the ``vsql`` command
+
   * - ``VSQL_VERSION``
     - The release version only, such as ``v1.8.43``, without a newline
 

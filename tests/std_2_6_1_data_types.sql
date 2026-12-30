@@ -76,23 +76,8 @@ SELECT bool FROM t;
 -- msg: INSERT 1
 -- BOOL: 1
 
--- # BOOL is a vsql extension (V701-01), the same as BOOLEAN.
-/* extensions V701-01 */
-/* flags */
+-- # BOOL is a name of PostgreSQL, not a data type of standard SQL.
 CREATE TABLE t (a BOOL);
--- #flags T031, V701-01
--- msg: CREATE TABLE 1
-
-/* extensions V701-01 */
-CREATE TABLE t (bool BOOL);
-INSERT INTO t (bool) VALUES (TRUE);
-SELECT bool FROM t;
--- msg: CREATE TABLE 1
--- msg: INSERT 1
--- BOOL: TRUE
-
-/* extensions V701-01 */
-/* flags */
 VALUES CAST(TRUE AS BOOL);
--- #flags F641, F661, T031, V701-01
--- COL1: TRUE
+-- error 42704: no such data type: BOOL
+-- error 42704: no such data type: BOOL

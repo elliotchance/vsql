@@ -254,7 +254,8 @@ CREATE DOMAIN d AS INTEGER DEFAULT 1 CONSTRAINT c CHECK (VALUE > 0);
 -- msg: CREATE DOMAIN 1
 
 -- # A temporary domain can have a default and constraints. A permanent domain does
--- # not find a temporary function or domain.
+-- # not find a temporary function or domain. A column of a permanent table can use a
+-- # temporary domain, but not if its CHECK calls a temporary function.
 /* extensions V013-01 V103-04 V104-01 V122-02 V124-01 V124-02 */
 CREATE TEMPORARY FUNCTION f(a INTEGER) RETURNS INTEGER DETERMINISTIC CONTAINS SQL RETURN a * 2;
 CREATE DOMAIN p AS INTEGER CHECK (f(VALUE) < 10);
@@ -305,7 +306,7 @@ DROP FUNCTION f RESTRICT;
 -- error 23514: violates check constraint: CHECK (Y > 0) on ":memory:".PUBLIC.T
 -- DOMAIN_NAME: P DOMAIN_DEFAULT: 1
 -- DOMAIN_NAME: D DOMAIN_DEFAULT: 2
--- error 42704: no such data type: D
+-- error 42883: function does not exist: F(INTEGER)
 -- error 2BP01: dependent objects still exist on function ":memory:".PUBLIC.F: table ":memory:".PUBLIC.T
 -- msg: DROP DOMAIN 1
 -- error 23514: violates check constraint: CHECK (F(X) < 10) on ":memory:".PUBLIC.T

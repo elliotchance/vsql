@@ -77,15 +77,14 @@ SELECT specific_name FROM information_schema.routines;
 -- SPECIFIC_NAME: COUNT_NULLS_1
 -- SPECIFIC_NAME: GCD_1
 
--- # The PostgreSQL functions are in FUNCTIONS when they're registered for
--- # PostgreSQL clients. They're called when an argument is NULL, so
--- # IS_NULL_CALL is NO. A variadic function, such as CONCAT, is also called
--- # when an argument is NULL, which it leaves out.
+-- # A variadic function, such as CONCAT, is called when an argument is NULL,
+-- # which it leaves out. Thus, IS_NULL_CALL is NO. The functions of a
+-- # PostgreSQL client are also in FUNCTIONS.
 /* postgresql */
 SELECT specific_name, is_deterministic, sql_data_access, is_null_call FROM vsql.functions WHERE routine_name IN ('VERSION', 'CONCAT', 'CONCAT_WS');
 -- SPECIFIC_NAME: CONCAT_1 IS_DETERMINISTIC: YES SQL_DATA_ACCESS: NO SQL IS_NULL_CALL: NO
 -- SPECIFIC_NAME: CONCAT_WS_1 IS_DETERMINISTIC: YES SQL_DATA_ACCESS: NO SQL IS_NULL_CALL: NO
--- SPECIFIC_NAME: VERSION_1 IS_DETERMINISTIC: NO SQL_DATA_ACCESS: NO SQL IS_NULL_CALL: NO
+-- SPECIFIC_NAME: VERSION_1 IS_DETERMINISTIC: YES SQL_DATA_ACCESS: NO SQL IS_NULL_CALL: NO
 
 -- # VSQL.FUNCTION_PARAMETERS (V601-02) has a row for each parameter of each
 -- # function in FUNCTIONS, with the columns of PARAMETERS. The parameters of a

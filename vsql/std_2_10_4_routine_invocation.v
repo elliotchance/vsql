@@ -123,7 +123,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		args << arg.compile(mut c)!
 		arg_columns << c.aggregated_columns[columns..].clone()
 	}
-	arg_types := c.argument_types(e.function_name, args)
+	arg_types := c.argument_types(schema_name, e.function_name, args)!
 	if is_agg {
 		c.flag_set_function(e, arg_columns)
 		if arg_types.len > 0 {
@@ -639,7 +639,7 @@ struct Func {
 	// function. called_on_null_input is false for most built-in functions. It
 	// is true for:
 	//
-	// - QUOTE, CONCAT, CONCAT_WS, FORMAT, ERROR and the PostgreSQL functions.
+	// - QUOTE, CONCAT, CONCAT_WS, FORMAT and ERROR.
 	// - The functions that create_function registers. For RETURNS NULL ON NULL
 	//   INPUT, create_function gives a function that returns NULL itself.
 	//
@@ -647,15 +647,15 @@ struct Func {
 	called_on_null_input bool
 	// is_deterministic is true when the function always returns the same result
 	// for the same arguments, so a CHECK constraint can use it. Most built-in
-	// functions are deterministic, but NOW, RANDOM, RANDOM_NORMAL,
-	// RANDOM_BINARY and the PostgreSQL functions are not. The CREATE FUNCTION of
-	// a custom function decides, and NOT DETERMINISTIC is the default (see
-	// ISO/IEC 9075-2:2023, 4.24, Determinism).
+	// functions are deterministic, but NOW, RANDOM, RANDOM_NORMAL and
+	// RANDOM_BINARY are not. The CREATE FUNCTION of a custom function decides,
+	// and NOT DETERMINISTIC is the default (see ISO/IEC 9075-2:2023, 4.24,
+	// Determinism).
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
 	is_deterministic bool
 	// features are the features that the SQL Flagger flags when a statement
-	// calls the function (see register_flagged_function).
+	// calls the function (see register_pg_functions).
 	features []string
 	// arg_names are the names of the parameters, in the same order as
 	// arg_types. The PARAMETERS view shows them. They are empty when the

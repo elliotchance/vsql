@@ -176,19 +176,14 @@ fn (mut conn Connection) domain(name Identifier) !Domain {
 // as the table, because the file has the name of the domain without its
 // catalog.
 //
-// A permanent table does not find a temporary domain. A column of a temporary
-// table that uses a permanent domain does not keep the name of the domain.
+// Only a table and a domain that are both permanent, or both temporary, are in
+// the same catalog. If not, the column does not keep the name of the domain. Thus,
+// the file never has the name of a temporary domain.
 //
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 8, 13.b and 18
 // ISO/IEC 9075-2:2023, 6.7, <column reference>, Syntax Rules, 5.b
 // ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.c
 fn (mut conn Connection) with_named_types(elements []TableElement, catalog_name string) ![]TableElement {
-	in_saved_definition := conn.in_saved_definition
-	conn.in_saved_definition = !is_temporary_catalog(catalog_name)
-	defer {
-		conn.in_saved_definition = in_saved_definition
-	}
-
 	mut new_elements := []TableElement{cap: elements.len}
 	for element in elements {
 		if element is Column && element.domain_name.entity_name != '' {
@@ -201,7 +196,7 @@ fn (mut conn Connection) with_named_types(elements []TableElement, catalog_name 
 				continue
 			}
 			mut domain := conn.domain(element.domain_name)!
-			if is_temporary_catalog(catalog_name) && !domain.name.is_temporary() {
+			if is_temporary_catalog(catalog_name) != domain.name.is_temporary() {
 				domain = Domain{
 					...domain
 					name: Identifier{}

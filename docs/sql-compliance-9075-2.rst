@@ -960,7 +960,7 @@ Optional Features
    * - ✅ **F701**
      - **Referential update actions**
 
-   * - ❌ **F711**
+   * - ✅ **F711**
      - **ALTER domain**
 
    * - ✅ **F721**

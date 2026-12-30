@@ -223,6 +223,10 @@ import arrays
 // V126: CREATE CHARACTER SET.
 // - V126-01: CREATE TEMPORARY CHARACTER SET.
 //
+// V127: ALTER DOMAIN.
+// - V127-01: SET NOT NULL.
+// - V127-02: DROP NOT NULL.
+//
 // V128: CREATE TRANSLATION.
 // - V128-01: CREATE TEMPORARY TRANSLATION.
 //
@@ -645,6 +649,8 @@ const vsql_create_temporary_domain = 'V124-01'
 const vsql_domain_not_null = 'V124-02'
 const vsql_create_temporary_collation = 'V125-01'
 const vsql_create_temporary_character_set = 'V126-01'
+const vsql_set_domain_not_null = 'V127-01'
+const vsql_drop_domain_not_null = 'V127-02'
 const vsql_create_temporary_translation = 'V128-01'
 const vsql_select_without_from = 'V201-01'
 const vsql_derived_table_without_name = 'V201-02'

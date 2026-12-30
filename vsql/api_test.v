@@ -664,6 +664,7 @@ fn prepare_error(mut db Connection, sql_stmt string) string {
 fn test_command_function() {
 	mut db := open(':memory:')!
 	for sql, want in {
+		'ALTER DOMAIN d DROP DEFAULT':               'ALTER DOMAIN 3'
 		'ALTER SEQUENCE s RESTART':                  'ALTER SEQUENCE 134'
 		'ALTER TABLE t ADD COLUMN y INT':            'ALTER TABLE 4'
 		'COMMIT':                                    'COMMIT WORK 11'

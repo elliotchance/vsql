@@ -27,8 +27,11 @@ fn (stmt DropDomainStatement) execute(mut conn Connection, _ map[string]Value, e
 	check_writable_schema(name)!
 	mut catalog := conn.catalog_for(name)
 	// ISO/IEC 9075-2:2023, 11.40, <drop domain statement>, Syntax Rules, 1
-	domain := catalog.storage.domains[name.storage_id()] or {
-		return sqlstate_42704('domain', name.str())
+	domain := Domain{
+		...catalog.storage.domains[name.storage_id()] or {
+			return sqlstate_42704('domain', name.str())
+		}
+		name: name
 	}
 	check_no_domain_uses(catalog, [domain])!
 	drop_domain(mut catalog, domain, stmt.behavior)!

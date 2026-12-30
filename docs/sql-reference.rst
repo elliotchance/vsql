@@ -32,6 +32,7 @@ the page of a related statement:
 .. toctree::
    :maxdepth: 1
 
+   alter-domain.rst
    alter-sequence.rst
    alter-table.rst
    close.rst

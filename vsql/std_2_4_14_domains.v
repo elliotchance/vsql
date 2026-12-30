@@ -248,7 +248,12 @@ fn (mut c Compiler) cast_domain(name Identifier) !Domain {
 		c.leave_definition_schema(scope)
 	}
 
-	return c.conn.domain(name)!
+	domain := c.conn.domain(name)!
+	if domain.name == c.conn.altered_domain {
+		return sqlstate_42601('a CHECK of domain ${domain.name} cannot use the same domain')
+	}
+
+	return domain
 }
 
 // DomainData is the BoundData of a CAST to a domain that has CHECK constraints.

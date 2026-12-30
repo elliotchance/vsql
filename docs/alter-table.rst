@@ -89,8 +89,9 @@ the same as the ``DEFAULT`` of a column in a :doc:`create-table`. For example,
 ``DEFAULT 'x'`` is not valid for an ``INTEGER`` (``42601``).
 
 ``DROP DEFAULT`` removes the ``DEFAULT`` of a column, thus its default is
-``NULL``. If the column has no ``DEFAULT``, the error is ``42601``. But you can
-drop ``DEFAULT NULL``.
+``NULL``. If the column uses a domain, it then has the default of the domain (see
+:doc:`domains`). If the column has no ``DEFAULT``, the error is ``42601``. But you
+can drop ``DEFAULT NULL``.
 
 These two actions change only the definition of the table. The rows that exist
 keep their values. vsql uses the new default for the rows that you insert

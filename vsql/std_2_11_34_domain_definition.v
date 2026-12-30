@@ -61,11 +61,28 @@ fn (stmt DomainDefinition) create(mut conn Connection) ! {
 		}
 	}
 
-	// A constraint name must be unique in the schema, which is the schema of the
-	// domain.
+	conn.check_domain_constraint_names(domain)!
+
+	// The <search condition> has the same restrictions as the CHECK of a table,
+	// such as no subquery. The domain does not exist yet, so the condition
+	// cannot use it.
 	//
-	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 2 and 8.d
-	// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 13.c
+	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 6
+	table := domain.value_table()
+	check_default_clause(mut conn, table.columns[0])!
+	check_new_check_constraints(mut conn, table, 0)!
+
+	catalog.storage.create_domain(domain)!
+}
+
+// check_domain_constraint_names checks the names of the new constraints of a
+// domain. A constraint name must be unique in the schema, which is the schema of
+// the domain.
+//
+// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 2 and 8.d
+// ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 13.c
+fn (conn &Connection) check_domain_constraint_names(domain Domain) ! {
+	name := domain.name
 	mut constraint_names := conn.schema_constraint_names(name)
 	for constraint in domain.constraint_names() {
 		if constraint.catalog_name !in ['', name.catalog_name]
@@ -78,17 +95,6 @@ fn (stmt DomainDefinition) create(mut conn Connection) ! {
 		}
 		constraint_names << constraint_name
 	}
-
-	// The <search condition> has the same restrictions as the CHECK of a table,
-	// such as no subquery. The domain does not exist yet, so the condition
-	// cannot use it.
-	//
-	// ISO/IEC 9075-2:2023, 11.34, <domain definition>, Syntax Rules, 6
-	table := domain.value_table()
-	check_default_clause(mut conn, table.columns[0])!
-	check_new_check_constraints(mut conn, table, 0)!
-
-	catalog.storage.create_domain(domain)!
 }
 
 // domain is the domain of the definition.

@@ -66,4 +66,5 @@ See Also
 --------
 
 - :doc:`create-domain`
+- :doc:`alter-domain`
 - :doc:`domains`

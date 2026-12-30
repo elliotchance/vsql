@@ -96,7 +96,7 @@ file.
   domain. The definition of a permanent table, view or function does not find it.
 - A column of a temporary table can also use a permanent domain. The column then
   has the data type, the default and the constraints, and does not keep the name
-  of the domain.
+  of the domain. Thus, :doc:`alter-domain` does not change it.
 
 ``CREATE TEMPORARY DOMAIN`` is a vsql extension, not standard SQL. The SQL
 flagger flags it with ``V124-01`` (see :doc:`sql-flagging`).
@@ -134,6 +134,7 @@ Examples
 See Also
 --------
 
+- :doc:`alter-domain`
 - :doc:`drop-domain`
 - :doc:`domains`
 - :doc:`data-types`

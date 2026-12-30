@@ -214,6 +214,15 @@ for how the language is flagged.
    * - ``V126-01``
      - ``CREATE TEMPORARY CHARACTER SET`` (see :doc:`create-character-set`).
 
+   * - ``V127``
+     - ``ALTER DOMAIN``.
+
+   * - ``V127-01``
+     - ``ALTER DOMAIN ... SET NOT NULL`` (see :doc:`alter-domain`).
+
+   * - ``V127-02``
+     - ``ALTER DOMAIN ... DROP NOT NULL`` (see :doc:`alter-domain`).
+
    * - ``V128``
      - ``CREATE TRANSLATION``.
 
@@ -783,8 +792,8 @@ connections. Its only ``<domain constraint>`` is ``CHECK``, but vsql also has
       CREATE TEMPORARY DOMAIN email AS VARCHAR(100);
 
 2. Without Feature V124-02, "``NOT NULL`` as a constraint of a domain",
-   conforming SQL language shall not contain a ``<domain definition>`` that
-   contains a ``NOT NULL`` constraint.
+   conforming SQL language shall not contain a ``<domain definition>`` or an
+   ``<alter domain statement>`` that contains a ``NOT NULL`` constraint.
 
    .. code-block:: sql
 
@@ -823,6 +832,32 @@ all connections.
    .. code-block:: sql
 
       CREATE TEMPORARY CHARACTER SET latin GET utf8;
+
+V127: ALTER DOMAIN
+------------------
+
+The ``ALTER DOMAIN`` of the standard adds and removes a constraint only with
+``ADD`` and ``DROP CONSTRAINT``.
+
+**Conformance Rules**
+
+1. Without Feature V127-01, "``ALTER DOMAIN ... SET NOT NULL``", conforming SQL
+   language shall not contain an ``<alter domain statement>`` that contains ``SET
+   NOT NULL``.
+
+   .. code-block:: sql
+
+      ALTER DOMAIN age SET NOT NULL;
+
+   In standard SQL, ``ADD CHECK (VALUE IS NOT NULL)`` has the same effect.
+
+2. Without Feature V127-02, "``ALTER DOMAIN ... DROP NOT NULL``", conforming SQL
+   language shall not contain an ``<alter domain statement>`` that contains ``DROP
+   NOT NULL``.
+
+   .. code-block:: sql
+
+      ALTER DOMAIN age DROP NOT NULL;
 
 V128: CREATE TRANSLATION
 ------------------------

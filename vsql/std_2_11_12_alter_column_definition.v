@@ -57,7 +57,7 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 	}
 
 	mut sequence := ?Sequence(none)
-	new_column := match d.action {
+	mut new_column := match d.action {
 		AlterColumnDataTypeClause {
 			d.action.execute(mut conn, table, column)!
 		}
@@ -83,6 +83,19 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 		}
 		SetColumnNotNullClause {
 			d.action.execute(column)
+		}
+	}
+
+	// A column without its own default has the default of its domain.
+	//
+	// ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 13.b
+	if new_column.default_value == none && new_column.identity == none
+		&& new_column.generated == none {
+		domain := catalog.storage.domains[new_column.domain_name.storage_id()] or { Domain{} }
+		new_column = Column{
+			...new_column
+			default_value: domain.default_value
+			default_text:  domain.default_text
 		}
 	}
 

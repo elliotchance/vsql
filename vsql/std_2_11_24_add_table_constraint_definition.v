@@ -24,7 +24,13 @@ struct AddTableConstraintDefinition {
 fn (d AddTableConstraintDefinition) execute(mut conn Connection, mut catalog CatalogConnection, table Table) ! {
 	mut elements := table.elements()
 	elements << d.constraint
+	replace_table_elements(mut conn, mut catalog, table, elements)!
+}
 
+// replace_table_elements replaces the definition of a table with a new
+// definition that has more constraints. elements are the elements of the table
+// with the new constraints. The new CHECK constraints are after the others.
+fn replace_table_elements(mut conn Connection, mut catalog CatalogConnection, table Table, elements []TableElement) ! {
 	definition := TableDefinition{
 		table_name:     table.name
 		table_elements: elements

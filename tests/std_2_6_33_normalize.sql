@@ -106,8 +106,17 @@ VALUES NORMALIZE('abc', NFC, 0);
 VALUES NORMALIZE('abc', NFC, 10485761);
 -- error 42601: syntax error: NORMALIZE result length must not be greater than 10485760
 
-VALUES NORMALIZE(CAST('abc' AS CLOB), NFC, 2147483648);
--- error 42601: syntax error: NORMALIZE result length must not be greater than 2147483647
+/* types */
+VALUES NORMALIZE(CAST('abc' AS CLOB), NFC, 1T);
+-- COL1: abc (CHARACTER LARGE OBJECT(1099511627776))
+
+/* flags */
+VALUES NORMALIZE(CAST('abc' AS CLOB), NFC, 1P);
+-- #flags F394, F641, F661, T044, T046, T050, T061
+-- COL1: abc
+
+VALUES NORMALIZE(CAST('abc' AS CLOB), NFC, 8192P);
+-- error 42601: syntax error: NORMALIZE result length must not be greater than 9223372036854775807
 
 -- # A result that is longer than the result length is an error (General
 -- # Rules, 5.d.ii).

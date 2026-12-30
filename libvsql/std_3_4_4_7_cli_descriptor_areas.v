@@ -623,15 +623,17 @@ fn implementation_type_code(typ vsql.Type) i16 {
 	return if datetime_interval_code(typ) > 0 { sql_datetime } else { data_type_code(typ) }
 }
 
-// max_lob_length is the maximum length of a CHARACTER LARGE OBJECT (in
-// characters) or BINARY LARGE OBJECT (in octets), the same as the
-// INFORMATION_SCHEMA.
+// max_lob_length is the length of a CHARACTER LARGE OBJECT (in characters) or
+// BINARY LARGE OBJECT (in octets) without a length. It is also the largest
+// length that a descriptor shows, because a length is an SQLINTEGER. This is
+// the same as the INFORMATION_SCHEMA.
 const max_lob_length = i64(max_i32)
 
 // lob_length is the length of a large object type. If the type does not
-// specify a length, it is the maximum length.
+// specify a length, or the length is larger than an SQLINTEGER (such as
+// CLOB(1T)), it is max_lob_length.
 fn lob_length(typ vsql.Type) i64 {
-	return if typ.size == 0 { max_lob_length } else { i64(typ.size) }
+	return if typ.size == 0 || typ.size > max_lob_length { max_lob_length } else { i64(typ.size) }
 }
 
 // The codes from Table 9, "Codes associated with <interval qualifier> in

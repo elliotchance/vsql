@@ -122,7 +122,7 @@ fn concatenate_character_strings(mut conn Connection, typ Type, left Value, righ
 fn concatenation_type(left Type, right Type) !Type {
 	// A size of 0 means the length is unknown (or the maximum, for a CHARACTER
 	// LARGE OBJECT), so the result is too.
-	size := if left.size > 0 && right.size > 0 { i64(left.size) + right.size } else { 0 }
+	size := if left.size > 0 && right.size > 0 { add_lengths(left.size, right.size) } else { 0 }
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 3.b.i
 	if left.typ == .is_clob || right.typ == .is_clob {
@@ -223,7 +223,7 @@ fn concatenate_binary_strings(mut conn Connection, typ Type, left Value, right V
 //
 // ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 6.a
 fn binary_concatenation_type(left Type, right Type) !Type {
-	size := i64(binary_length(left)) + binary_length(right)
+	size := add_lengths(binary_length(left), binary_length(right))
 
 	// ISO/IEC 9075-2:2023, 6.32, <string value expression>, Syntax Rules, 6.a.i
 	if left.typ == .is_blob || right.typ == .is_blob {
@@ -248,6 +248,12 @@ fn binary_concatenation_type(left Type, right Type) !Type {
 	}
 
 	return Type{ typ: .is_binary, size: int(size) }
+}
+
+// add_lengths is the sum of two lengths, or max_i64 if the sum is larger. A
+// large object can be as long as max_i64 (see max_large_object_length).
+fn add_lengths(a int, b int) i64 {
+	return if a > max_i64 - b { max_i64 } else { i64(a) + b }
 }
 
 // binary_length is the length or maximum length in octets of a binary string

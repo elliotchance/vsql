@@ -17,10 +17,15 @@
 # headers by their absolute path in V, so they're copied too and included by
 # name instead.
 #
-# The release has the C from each OS and architecture, since V's cross platform
-# C (-os cross) has no garbage collector
-# (https://github.com/vlang/v/issues/31421), and the C that V generates for one
-# architecture (such as inline assembly and closures) doesn't work on another.
+# The C that V generates for one OS and architecture does not work on another.
+# $VSQL_TARGET_OS and $VSQL_TARGET_ARCH make V generate the C for a different
+# one, which can be done on any machine.
+#
+#   scripts/amalgamation.sh generate-all DIR
+#
+# Generates the C for each OS and architecture in the release, into
+# DIR/OS_ARCH. V can also generate one C file for every OS (-os cross), but
+# MinGW cannot build that file, because it includes <sys/mman.h> on Windows.
 #
 #   scripts/amalgamation.sh assemble FOLDER DIR...
 #
@@ -42,7 +47,8 @@ set -euo pipefail
 
 generate() {
   out="$1"
-  case "$(uname -s)" in
+  case "${VSQL_TARGET_OS:-$(uname -s)}" in
+    linux | macos | windows) os="$VSQL_TARGET_OS" ;;
     Linux) os=linux ;;
     Darwin) os=macos ;;
     FreeBSD) os=freebsd ;;
@@ -55,8 +61,7 @@ generate() {
 
   # This is the architecture that V generates C for, which may not be the
   # machine's, such as when V is emulated. $VSQL_TARGET_ARCH (arm64 or amd64)
-  # makes V generate the C for another architecture, which only macOS can
-  # build (see TARGET_ARCH in the Makefile).
+  # makes V generate the C for another architecture.
   arch="${VSQL_TARGET_ARCH:-$(v -e '$if arm64 { println("arm64") } $else $if amd64 { println("amd64") } $else { println("unsupported") }')}"
   if [ "$arch" = unsupported ]; then
     echo "unsupported architecture: $(uname -m)" >&2
@@ -77,6 +82,9 @@ generate() {
     # V uses no garbage collector for another architecture by default. "-gc
     # boehm" is the default for the machine's own architecture.
     v_options="$v_options -arch $VSQL_TARGET_ARCH -gc boehm"
+  fi
+  if [ -n "${VSQL_TARGET_OS:-}" ]; then
+    v_options="$v_options -os $VSQL_TARGET_OS"
   fi
 
   runtime="$out/vsql_runtime_$os.c"
@@ -149,6 +157,25 @@ generate() {
   cp "$vroot/LICENSE" "$out/LICENSE-V"
 
   rm -rf "$tmp"
+}
+
+# generate_all runs V for two platforms at a time, because V needs a lot of
+# memory for each one.
+generate_all() {
+  local dir="$1"
+  local os pids pid
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  for os in linux macos windows; do
+    pids=()
+    for arch in amd64 arm64; do
+      VSQL_TARGET_OS=$os VSQL_TARGET_ARCH=$arch "$0" generate "$dir/${os}_$arch" &
+      pids+=($!)
+    done
+    for pid in "${pids[@]}"; do
+      wait "$pid"
+    done
+  done
 }
 
 # unix_path is the path as bash on Windows (MSYS) has it, such as
@@ -267,6 +294,6 @@ package() {
   rm -rf "$name"
 }
 
-command="$1"
+command="${1//-/_}"
 shift
 "$command" "$@"

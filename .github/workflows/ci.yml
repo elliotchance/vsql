@@ -250,9 +250,8 @@ jobs:
           git diff --exit-code
 
       # This is what's released, and everything after this uses these binaries.
-      # V only generates the C (the amalgamation, which has to be generated on
-      # each OS and architecture, see the release job), and the binaries are
-      # built from it. make only builds them again if a source file changes, so
+      # V only generates the C (the amalgamation, see scripts/amalgamation.sh),
+      # and the binaries are built from it. make only builds them again if a source file changes, so
       # the source goes back to having no version for the V tests, and the
       # amalgamation and binaries are made newer than it.
       #
@@ -355,11 +354,22 @@ jobs:
           google-chrome --version
           make app-test PYTEST="--browser-channel chrome"
 
+      # V generates the C for every OS and architecture here, and the release
+      # job merges it (see scripts/amalgamation.sh). The C has the version, like
+      # the release package.
+      - name: Generate the C for every platform
+        if: matrix.arch == 'x86-64'
+        run: |
+          .github/workflows/set_version.sh
+          make amalgamation-all
+          git checkout vsql/version.v
+
       - name: Upload amalgamation C
+        if: matrix.arch == 'x86-64'
         uses: actions/upload-artifact@v7
         with:
-          name: amalgamation-linux-${{ matrix.v_arch }}
-          path: amalgamation/generated
+          name: amalgamation-c
+          path: amalgamation/all
 
       - name: Upload zip
         uses: actions/upload-artifact@v7
@@ -413,9 +423,8 @@ jobs:
         run: v version
 
       # This is what's released, and everything after this uses these binaries.
-      # V only generates the C (the amalgamation, which has to be generated on
-      # each OS and architecture, see the release job), and the binaries are
-      # built from it. make only builds them again if a source file changes, so
+      # V only generates the C (the amalgamation, see scripts/amalgamation.sh),
+      # and the binaries are built from it. make only builds them again if a source file changes, so
       # the source goes back to having no version for the V tests, and the
       # amalgamation and binaries are made newer than it.
       #
@@ -443,12 +452,6 @@ jobs:
       # (see docs/testing.rst).
       - name: Run tests
         run: make test MAX_RUN_TIME=${{ matrix.max_run_time }} TEST_OPTIMIZE="${{ matrix.test_optimize }}"
-
-      - name: Upload amalgamation C
-        uses: actions/upload-artifact@v7
-        with:
-          name: amalgamation-macos-${{ matrix.v_arch }}
-          path: amalgamation/generated
 
       - name: Upload zip
         uses: actions/upload-artifact@v7
@@ -485,15 +488,6 @@ jobs:
         with:
           name: fallback-macos-${{ matrix.other_arch }}
           path: vsql-*-macos-${{ matrix.other_arch }}.zip
-
-      # This is the C that the zip above was built from. The release job uses
-      # it for the amalgamation only when the job of the other architecture got
-      # no runner (see amalgamation-ready.sh).
-      - name: Upload amalgamation C of the other architecture
-        uses: actions/upload-artifact@v7
-        with:
-          name: fallback-amalgamation-macos-${{ matrix.other_v_arch }}
-          path: amalgamation/generated
 
   # Windows runs the same tests as the other OSs, with the binaries built with
   # MinGW (the Makefile uses bin/vsql.exe for the tests there).
@@ -551,9 +545,8 @@ jobs:
         run: v version
 
       # This is what's released, and everything after this uses these binaries.
-      # V only generates the C (the amalgamation, which has to be generated on
-      # each OS and architecture, see the release job), and the binaries are
-      # built from it with MinGW. make only builds them again if a source file
+      # V only generates the C (the amalgamation, see scripts/amalgamation.sh),
+      # and the binaries are built from it with MinGW. make only builds them again if a source file
       # changes, so the source goes back to having no version for the V tests,
       # and the amalgamation and binaries are made newer than it.
       #
@@ -628,12 +621,6 @@ jobs:
           export PATH="$(cygpath -u "$PGBIN"):$PATH"
           make -k test TEST_OPTIMIZE=
 
-      - name: Upload amalgamation C
-        uses: actions/upload-artifact@v7
-        with:
-          name: amalgamation-windows-${{ matrix.v_arch }}
-          path: amalgamation/generated
-
       - name: Upload zip
         uses: actions/upload-artifact@v7
         with:
@@ -648,7 +635,7 @@ jobs:
   # timeout), so one failed job doesn't stop the release. The zips of the jobs
   # that passed are published, and the one that failed has no zip ("vsql up"
   # ignores a release with no zip for its OS and architecture). The
-  # amalgamation has the C from all of the jobs, so it's only made when every
+  # amalgamation is for every OS and architecture, so it's only made when every
   # job has passed, or when the only problem is a macOS job that got no runner
   # (see below). When the failed jobs are run again, this job runs again
   # too, and adds the zips that are missing (uploading replaces a zip that's
@@ -658,15 +645,14 @@ jobs:
   # (fallback-macos-*), which is published only when the job of that
   # architecture has no zip. That zip is not tested, but macOS then has a
   # release for both architectures. When the failed job passes later, its zip
-  # replaces it. The C that it was built from (fallback-amalgamation-macos-*)
-  # is used for the amalgamation in the same way, but only when the job of that
-  # architecture got no runner. When that job ran and failed, there's no
-  # amalgamation (see amalgamation-ready.sh).
+  # replaces it. When a macOS job ran and failed, there's no amalgamation (see
+  # amalgamation-ready.sh).
   #
   # The amalgamation is the C for vsql and libvsql, so that they can be built
   # without V (see scripts/amalgamation.sh). vsql.c and libvsql.c have the C
-  # from each OS and architecture (amalgamation/generated/ in each job), which
-  # that job built the released binaries from and tested.
+  # for each OS and architecture, which the Linux x86-64 job generates. The
+  # other jobs generate the C for their own platform again, to build and test
+  # the released binaries.
   # scripts/amalgamation-merge.py checks that the C for each one is the same
   # once it's merged.
   release:
@@ -705,7 +691,7 @@ jobs:
       - name: Amalgamation tests
         if: steps.amalgamation.outputs.ready == 'true'
         run: |
-          scripts/amalgamation.sh assemble amalgamation amalgamation-*/
+          scripts/amalgamation.sh assemble amalgamation amalgamation-c/*/
           touch amalgamation/stamp
           make amalgamation-test AMALGAMATION_SOURCES=
           scripts/amalgamation.sh package ${GITHUB_REF##*/}

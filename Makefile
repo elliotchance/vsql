@@ -1,4 +1,4 @@
-.PHONY: calibrate-costs all-test amalgamation amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test libvsql-coverage libvsql-coverage-uncovered module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
+.PHONY: calibrate-costs all-test amalgamation amalgamation-all amalgamation-test app-test libvsql libvsql-example zig-example libvsql-test libvsql-c-test libvsql-coverage libvsql-coverage-uncovered module-example module-test embed-example embed-test release bench bench-on-disk bench-memory fmt fmt-verify c-fmt c-fmt-verify check-standard-index check-function-index check-docs-links check-vernacular test unit-test unit-test-uncovered big-test coverage coverage-uncovered btree-test cli-test concurrency-test examples-test sql-test sql-test-uncovered vorm-test vorm-test-uncovered docs clean-docs oldv
 
 # The built-in rules of make aren't used.
 .SUFFIXES:
@@ -60,8 +60,7 @@ SOURCES = $(filter-out vsql/all_test.v,$(wildcard vsql/*.v vsql/*.c cmd/vsql-cli
 # scripts/amalgamation.sh). V only generates the C, the binaries are built from
 # the amalgamation with amalgamation/Makefile, so what's tested locally and on
 # CI is what's released. amalgamation/ has everything that's needed to build
-# them without V, and amalgamation/generated/ has the C that V generated, which
-# CI merges with the C from each OS and architecture for the release. Only
+# them without V, and amalgamation/generated/ has the C that V generated. Only
 # AMALGAMATION_FILES are source, the rest of amalgamation/ is made by "make
 # amalgamation" (and ignored by git).
 #
@@ -110,6 +109,11 @@ amalgamation/stamp: $(AMALGAMATION_SOURCES) $(if $(AMALGAMATION_SOURCES),amalgam
 	V_OPTIONS="$(V3_OPTIONS) $(BUILD_OPTIONS) $(VERSION_OPTIONS) $(PROD)" scripts/amalgamation.sh generate amalgamation/generated
 	scripts/amalgamation.sh assemble amalgamation amalgamation/generated
 	touch $@
+
+# amalgamation-all generates the C for every OS and architecture in the release,
+# in amalgamation/all/, which CI merges for the release.
+amalgamation-all:
+	V_OPTIONS="$(V3_OPTIONS) $(BUILD_OPTIONS) $(VERSION_OPTIONS) $(PROD)" scripts/amalgamation.sh generate-all amalgamation/all
 
 bin/vsql bin/vsql.exe: amalgamation/stamp
 	$(MAKE) -C amalgamation vsql

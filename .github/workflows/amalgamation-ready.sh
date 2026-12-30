@@ -1,14 +1,13 @@
 #!/bin/bash
 
 # amalgamation-ready.sh tells the release job if it can make the amalgamation,
-# which needs the C from each OS and architecture. It writes "ready=true" or
-# "ready=false" to $GITHUB_OUTPUT. The current folder has the artifacts of the
-# run, and LINUX, MACOS and WINDOWS are the results of those jobs.
+# which is for each OS and architecture. It writes "ready=true" or "ready=false"
+# to $GITHUB_OUTPUT. LINUX, MACOS and WINDOWS are the results of those jobs.
 #
 # The amalgamation is ready when every job passed. It is also ready when the
-# only problem is that GitHub had no runner for a macOS job. Then the C comes
-# from the macOS job of the other architecture (fallback-amalgamation-macos-*),
-# and this script moves it to where the C of the missing job goes.
+# only problem is that GitHub had no runner for a macOS job. The C for macOS
+# comes from the Linux x86-64 job. Thus, it exists without the macOS job, but
+# nothing tested it on that architecture.
 #
 # A job with no runner is cancelled and has no steps. A job that started and
 # then failed (or reached its time limit) has steps. There is no amalgamation
@@ -39,9 +38,7 @@ if ! jobs=$(.github/workflows/retry.sh gh api \
 fi
 echo "$jobs"
 
-for job in "amd64 macOS (x86-64)" "arm64 macOS (ARM64)"; do
-  arch=${job%% *}
-  name=${job#* }
+for name in "macOS (x86-64)" "macOS (ARM64)"; do
   line=$(grep -F " $name" <<< "$jobs" || true)
   read -r conclusion steps _ <<< "$line"
 
@@ -52,14 +49,8 @@ for job in "amd64 macOS (x86-64)" "arm64 macOS (ARM64)"; do
     echo "$name did not pass, so there is no amalgamation."
     ready false
   fi
-  if [ ! -d "fallback-amalgamation-macos-$arch" ]; then
-    echo "$name had no runner, and there is no other C for it, so there is no amalgamation."
-    ready false
-  fi
 
-  echo "::warning::$name had no runner, so its C in the amalgamation is from the other macOS job and isn't tested"
-  rm -rf "amalgamation-macos-$arch"
-  mv "fallback-amalgamation-macos-$arch" "amalgamation-macos-$arch"
+  echo "::warning::$name had no runner, so the C for it in the amalgamation isn't tested"
 done
 
 ready true

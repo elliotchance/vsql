@@ -15,8 +15,9 @@ and for coding agents, which read it automatically.
 Building from Source
 --------------------
 
-vsql is built and tested with the latest V, so update V first with ``v up``.
-Then:
+vsql is built and tested with the latest V, so update V first with ``v up``. The
+command line of vsql uses the ``cli`` module, which is not in V. Install it one
+time with ``v install cli``. Then:
 
 .. code-block:: sh
 

@@ -108,6 +108,8 @@ SELECT constraint_name, check_clause FROM information_schema.check_constraints;
 -- CONSTRAINT_NAME: T1_CHECK_4 CHECK_CLAUSE: "y z" > 0
 -- CONSTRAINT_NAME: T3_CHECK_1 CHECK_CLAUSE: Z < 10
 -- CONSTRAINT_NAME: T3_CHECK_2 CHECK_CLAUSE: Z > 0
+-- CONSTRAINT_NAME: D_CHECK_1 CHECK_CLAUSE: "VALUE" < 10
+-- CONSTRAINT_NAME: POS CHECK_CLAUSE: "VALUE" > 0
 
 -- # If a row does not satisfy the new CHECK, nothing changes, also in a
 -- # transaction that continues.
@@ -189,6 +191,8 @@ SELECT constraint_name, check_clause FROM information_schema.check_constraints;
 -- CONSTRAINT_NAME: T_CHECK_1 CHECK_CLAUSE: X > 0
 -- CONSTRAINT_NAME: C2 CHECK_CLAUSE: Y > 0
 -- CONSTRAINT_NAME: T_CHECK_3 CHECK_CLAUSE: X > 1
+-- CONSTRAINT_NAME: C1 CHECK_CLAUSE: "VALUE" > 0
+-- CONSTRAINT_NAME: T_CHECK_2 CHECK_CLAUSE: "VALUE" > 1
 
 -- # The new constraint can be DEFERRABLE.
 CREATE DOMAIN d AS INTEGER;
@@ -228,6 +232,7 @@ SELECT check_clause FROM information_schema.check_constraints;
 -- CHECK_CLAUSE: X < 10
 -- CHECK_CLAUSE: Y < 10
 -- CHECK_CLAUSE: Y > 0
+-- CHECK_CLAUSE: "VALUE" < 10
 
 -- # The domain must exist. A domain of the INFORMATION_SCHEMA cannot change. The
 -- # standard has no <drop behavior> for DROP CONSTRAINT.
@@ -338,6 +343,7 @@ SELECT check_clause FROM information_schema.check_constraints;
 -- X: 1
 -- X: 6
 -- CHECK_CLAUSE: X > 0
+-- CHECK_CLAUSE: "VALUE" > 0
 
 -- # ALTER DOMAIN needs F711. The name of a constraint needs F491.
 /* flags */

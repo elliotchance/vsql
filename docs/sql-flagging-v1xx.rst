@@ -170,10 +170,13 @@ for how the language is flagged.
      - ``DROP CAST`` without ``CASCADE`` or ``RESTRICT`` (it is ``RESTRICT``).
 
    * - ``V121``
-     - ``CREATE CAST`` between predefined types (see :doc:`create-cast`).
+     - ``CREATE CAST`` (see :doc:`create-cast`).
 
    * - ``V121-01``
      - ``CREATE CAST`` between predefined types.
+
+   * - ``V121-02``
+     - ``CREATE TEMPORARY CAST``.
 
    * - ``V122``
      - ``CREATE FUNCTION`` (see :doc:`create-function`).
@@ -693,12 +696,13 @@ The ``DROP CAST`` of the standard always needs ``CASCADE`` or ``RESTRICT``.
    ``DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT`` is the same in
    standard SQL.
 
-V121: CREATE CAST between predefined types
-------------------------------------------
+V121: CREATE CAST
+-----------------
 
 In the standard, one of the two types of a cast must have a user-defined type
 (ISO/IEC 9075-2:2023, 11.63, Syntax Rule 4). vsql does not have user-defined
-types.
+types. The ``CREATE CAST`` of the standard always creates a cast for all
+connections.
 
 **Conformance Rules**
 
@@ -709,6 +713,14 @@ types.
    .. code-block:: sql
 
       CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
+
+2. Without Feature V121-02, "``CREATE TEMPORARY CAST``", conforming SQL language
+   shall not contain a ``<user-defined cast definition>`` that contains
+   ``TEMPORARY``.
+
+   .. code-block:: sql
+
+      CREATE TEMPORARY CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
 
 V122: CREATE FUNCTION
 ---------------------

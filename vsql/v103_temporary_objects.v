@@ -233,9 +233,14 @@ fn (mut conn Connection) has_index(name Identifier) !bool {
 }
 
 // named_object_key is the key of an object in a file, for the kinds of objects
-// that have the kind and the name in the key.
+// that have the kind and the name in the key. The name of a cast is not an
+// identifier (see cast_key).
 fn named_object_key(kind u8, name Identifier) []u8 {
 	mut key := [kind]
+	if kind == `Y` {
+		key << name.entity_name.bytes()
+		return key
+	}
 	key << name.storage_id().bytes()
 
 	return key

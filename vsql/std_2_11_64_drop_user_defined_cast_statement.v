@@ -28,17 +28,24 @@ fn (stmt DropUserDefinedCastStatement) execute(mut conn Connection, _ map[string
 	}
 
 	mut catalog := conn.catalog()
+	if temporary := conn.temporary_catalog(Identifier{}) {
+		if cast_key(stmt.source, stmt.target) in temporary.storage.casts {
+			catalog = temporary
+		}
+	}
 
 	// ISO/IEC 9075-2:2023, 11.64, <drop user-defined cast statement>, Syntax Rules, 2
 	cast := catalog.storage.casts[cast_key(stmt.source, stmt.target)] or {
 		return sqlstate_42704('cast', '${stmt.source} AS ${stmt.target}')
 	}
 
-	// The temporary objects of this connection can use the cast too. Nothing is
-	// dropped until all of the objects are checked.
+	// The temporary objects of this connection can use a permanent cast too. Nothing
+	// is dropped until all of the objects are checked.
 	mut catalogs := [catalog]
-	if temporary := conn.catalogs[temporary_catalog_name(catalog.catalog_name)] {
-		catalogs << temporary
+	if !is_temporary_catalog(catalog.catalog_name) {
+		if temporary := conn.catalogs[temporary_catalog_name(catalog.catalog_name)] {
+			catalogs << temporary
+		}
 	}
 	mut views := [][]View{}
 	mut functions := [][]SqlFunction{}

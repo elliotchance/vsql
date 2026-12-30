@@ -188,8 +188,12 @@ fn (mut l IsolationLock) wait(state IsolationLockState, deadline time.Time, mess
 fn (mut conn Connection) lock_transaction(read_only bool) ! {
 	mut catalogs := conn.catalogs.values()
 	catalogs.sort(a.path < b.path)
+	// A replica is read only, also if the SQL-transaction asked for READ
+	// WRITE: its transactions are readers, so they take a shared lock (see
+	// ConnectionOptions.replica).
+	effective_read_only := read_only || conn.is_replica()
 	for mut catalog in catalogs {
-		catalog.lock_transaction(read_only)!
+		catalog.lock_transaction(effective_read_only)!
 	}
 }
 

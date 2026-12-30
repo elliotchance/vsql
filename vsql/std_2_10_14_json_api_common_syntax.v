@@ -217,7 +217,7 @@ fn eval_json_api_input(mut conn Connection, context_expr &BoundExpr, args []Boun
 	if !context.is_null {
 		if context.typ.typ != .is_json {
 			if root := json_input_root(context, vars.context_encoding) {
-				context = new_json_value(json_encoding(root))
+				context = new_json_value_from_encoding(json_encoding(root))
 			} else {
 				context_error = err
 			}

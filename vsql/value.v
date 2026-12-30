@@ -315,6 +315,18 @@ pub fn new_binary_value(x []u8) Value {
 	return new_binary_string_value(.is_binary, x.bytestr())
 }
 
+// new_varbinary_value creates a ``BINARY VARYING`` value of the octets of x. The
+// size is the number of octets.
+pub fn new_varbinary_value(x []u8) Value {
+	return new_binary_string_value(.is_varbinary, x.bytestr())
+}
+
+// new_blob_value creates a ``BINARY LARGE OBJECT`` value of the octets of x. The
+// size is the number of octets.
+pub fn new_blob_value(x []u8) Value {
+	return new_binary_string_value(.is_blob, x.bytestr())
+}
+
 // new_binary_string_value is a BINARY, BINARY VARYING or BINARY LARGE OBJECT
 // of the octets of x.
 fn new_binary_string_value(typ SQLType, x string) Value {
@@ -366,6 +378,13 @@ pub fn new_decimal_value(x string) Value {
 			numeric_value: box_numeric(n.normalize_denominator(typ))
 		}
 	}
+}
+
+// new_decfloat_value creates a ``DECFLOAT(34)`` value of a number, such as
+// "-1.50" or "1.5E+20". It rounds the number to 34 digits. The error is 22018 if x
+// is not a number.
+pub fn new_decfloat_value(x string) !Value {
+	return cast_character_to_decfloat(new_varchar_value(x), new_decfloat_type(max_decfloat_precision)!)!
 }
 
 fn new_numeric_value_from_numeric(n Numeric) Value {
@@ -425,6 +444,19 @@ pub fn new_date_value(ts string) !Value {
 			time_value: box_time(t)
 		}
 	}
+}
+
+// new_interval_value creates an ``INTERVAL`` value of an interval literal, such as
+// "INTERVAL '1-2' YEAR TO MONTH". The error is 22006 if x is not an interval
+// literal.
+pub fn new_interval_value(x string) !Value {
+	return interval_from_literal(x.trim(' '))!
+}
+
+// new_json_value creates a ``JSON`` value of a JSON text, such as '{"a": 1}'. The
+// error is 22032 if x is not a JSON text.
+pub fn new_json_value(x string) !Value {
+	return new_json_value_from_encoding(parse_json_text(x)!)
 }
 
 fn f64_string(x f64, bits i16) string {

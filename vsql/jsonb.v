@@ -88,8 +88,8 @@ const jsonb_datetime = u8(38)
 const jsonb_datetime_types = [SQLType.is_date, .is_time_without_time_zone, .is_time_with_time_zone,
 	.is_timestamp_without_time_zone, .is_timestamp_with_time_zone]
 
-// new_json_value is a JSON value with the encoding s (see jsonb.v).
-fn new_json_value(s string) Value {
+// new_json_value_from_encoding is a JSON value with the encoding s (see jsonb.v).
+fn new_json_value_from_encoding(s string) Value {
 	return Value{
 		typ: Type{ typ: .is_json }
 		v:   InternalValue{

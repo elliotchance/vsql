@@ -267,7 +267,7 @@ fn datetime_difference(conn &Connection, a Value, b Value, typ Type) !Value {
 	}
 	q.check_leading(x)!
 
-	return new_interval_value(typ, x)
+	return new_interval_value_from_units(typ, x)
 }
 
 // datetime_units is the datetime v as an integer in units of the least

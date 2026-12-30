@@ -184,7 +184,7 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 	zero := if o.typ.typ.is_number() {
 		cast(mut o.conn, '', new_integer_value(0), o.typ)!
 	} else {
-		new_interval_value(step.typ, 0)
+		new_interval_value_from_units(step.typ, 0)
 	}
 	direction := compare(o.conn, step, zero)!
 	if direction == .is_equal {
@@ -228,6 +228,6 @@ fn (mut o GenerateSeriesOperation) next_value(start Value, value Value, step Val
 
 	// i times step cannot overflow, because the value before it was a datetime
 	// (between the years 1 and 9999), which is far from the limits of an i64.
-	return datetime_plus_interval(start, new_interval_value(step.typ, i * step.int_value()), false,
+	return datetime_plus_interval(start, new_interval_value_from_units(step.typ, i * step.int_value()), false,
 		o.typ)!
 }

@@ -184,9 +184,9 @@ fn interval_field_from_string(s string) IntervalField {
 	}
 }
 
-// new_interval_value is an interval of the type: a number of months for a
+// new_interval_value_from_units is an interval of the type: a number of months for a
 // year-month interval, or a number of microseconds for a day-time interval.
-fn new_interval_value(typ Type, x i64) Value {
+fn new_interval_value_from_units(typ Type, x i64) Value {
 	return Value{
 		typ: typ
 		v:   InternalValue{
@@ -303,7 +303,7 @@ fn new_interval_value_from_string(sign string, s string, q IntervalQualifier) !V
 		}
 	}
 
-	return new_interval_value(new_interval_type(q), if negative { -x } else { x })
+	return new_interval_value_from_units(new_interval_type(q), if negative { -x } else { x })
 }
 
 // invalid_interval_literal is the error for an <interval string> that does not
@@ -372,7 +372,7 @@ fn cast_interval(v Value, t Type) !Value {
 	x := q.truncate(v.int_value())
 	q.check_leading(x)!
 
-	return new_interval_value(t, x)
+	return new_interval_value_from_units(t, x)
 }
 
 // unit is the value of 1 in the least significant field of the qualifier. It
@@ -437,20 +437,7 @@ struct IntervalFieldPrecision {
 fn cast_character_to_interval(v Value, t Type) !Value {
 	s := v.string_value().trim(' ')
 	if s.to_upper().starts_with('INTERVAL') {
-		mut rest := s[8..].trim_left(' ')
-		mut sign := ''
-		if rest.starts_with('-') || rest.starts_with('+') {
-			sign = rest[..1]
-			rest = rest[1..].trim_left(' ')
-		}
-		end := rest.index_after("'", 1) or { -1 }
-		if !rest.starts_with("'") || end < 0 {
-			return sqlstate_22006()
-		}
-		q := parse_interval_qualifier_string(rest[end + 1..]) or { return sqlstate_22006() }
-		literal := new_interval_value_from_string(sign, rest[1..end], q) or {
-			return sqlstate_22006()
-		}
+		literal := interval_from_literal(s)!
 		if literal.typ.typ != t.typ {
 			return sqlstate_22006()
 		}
@@ -461,6 +448,28 @@ fn cast_character_to_interval(v Value, t Type) !Value {
 	return new_interval_value_from_string('', s, t.interval_qualifier()) or {
 		return sqlstate_22006()
 	}
+}
+
+// interval_from_literal is the value of the <interval literal> s, in any case and
+// with any spaces. The error is 22006 (invalid interval format) if s is not an
+// <interval literal>.
+fn interval_from_literal(s string) !Value {
+	if !s.to_upper().starts_with('INTERVAL') {
+		return sqlstate_22006()
+	}
+	mut rest := s[8..].trim_left(' ')
+	mut sign := ''
+	if rest.starts_with('-') || rest.starts_with('+') {
+		sign = rest[..1]
+		rest = rest[1..].trim_left(' ')
+	}
+	end := rest.index_after("'", 1) or { -1 }
+	if !rest.starts_with("'") || end < 0 {
+		return sqlstate_22006()
+	}
+	q := parse_interval_qualifier_string(rest[end + 1..]) or { return sqlstate_22006() }
+
+	return new_interval_value_from_string(sign, rest[1..end], q) or { return sqlstate_22006() }
 }
 
 // parse_interval_qualifier_string is the <interval qualifier> s, such as
@@ -531,7 +540,7 @@ fn cast_exact_numeric_to_interval(v Value, t Type) !Value {
 	x := interval_from_big(n.numerator * big.integer_from_i64(base) / n.denominator, q)!
 	q.check_leading(x)!
 
-	return new_interval_value(t, x)
+	return new_interval_value_from_units(t, x)
 }
 
 // cast_interval_to_exact_numeric is the interval v, which has one field, as a

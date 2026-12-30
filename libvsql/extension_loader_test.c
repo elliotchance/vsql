@@ -74,7 +74,9 @@ VSQL_EXTENSION_ENABLE(options) {
 static int defaults_enabled = 0;
 static int defaults_result = 0;
 
-static VSQL_FUNCTION(defaults_function) { VSQL_RETURN_INTEGER(42); }
+static VSQL_FUNCTION(defaults_function) {
+  return VSQLSetResult(Call, VSQLInteger(42));
+}
 
 VSQL_EXTENSION(defaults) {}
 
@@ -253,7 +255,8 @@ static int counter_live = 0;
 static int counter_result = 0;
 
 static VSQL_FUNCTION(next_number) {
-  VSQL_RETURN_INTEGER(++((struct counter *)UserData)->calls);
+  return VSQLSetResult(Call,
+                       VSQLInteger(++((struct counter *)UserData)->calls));
 }
 
 VSQL_EXTENSION(counter) {}

@@ -132,7 +132,7 @@ fn make_interval_value(typ Type, x big.Integer) !Value {
 	n := interval_from_big(x, q)!
 	q.check_leading(n)!
 
-	return new_interval_value(typ, n)
+	return new_interval_value_from_units(typ, n)
 }
 
 // make_interval_arg_names are the names of the parameters of the functions in

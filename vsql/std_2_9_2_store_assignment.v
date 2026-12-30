@@ -686,7 +686,7 @@ fn cast_to_decfloat(v Value, t Type) !Value {
 		}
 	}
 
-	return new_decfloat_value(t, new_decfloat_from_string(s, t.size)!)
+	return new_decfloat_value_from_decfloat(t, new_decfloat_from_string(s, t.size)!)
 }
 
 fn check_integer_range(x i64, typ SQLType) ! {

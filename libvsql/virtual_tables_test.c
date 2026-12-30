@@ -18,9 +18,11 @@ static VSQL_TABLE(numbers) {
   SQLINTEGER i;
 
   for (i = 1; i <= 3; i++) {
-    VSQL_COLUMN_INTEGER(1, i);
-    VSQL_COLUMN_VARCHAR(2, i == 2 ? "two" : "other");
-    VSQL_ADD_ROW();
+    if (VSQLAddRow(Table, VSQL_ROW(VSQLInteger(i),
+                                   VSQLVarchar(i == 2 ? "two" : "other"))) !=
+        SQL_SUCCESS) {
+      return SQL_ERROR;
+    }
   }
 
   VSQL_END_TABLE();
@@ -43,20 +45,24 @@ UTEST_F(db, virtual_table) {
   VSQL_ASSERT_ROWS(utest_fixture->stmt, "COL1: 9");
 }
 
-/* The routines without the macros, with UserData. */
+/* The routines without the macros, with UserData. The first row is not valid, so
+ * VSQLAddRow does not add it. */
 static SQLRETURN countdown(VSQLHTABLE table, SQLINTEGER batch,
                            SQLPOINTER user_data) {
   SQLINTEGER n = *(SQLINTEGER *)user_data;
-  char word[] = "abc";
+  VSQLValue values[2];
+  VSQLRow row;
 
   (void)batch;
-  if (VSQLSetColumn(table, 2, SQL_CHAR, word, 2) != SQL_SUCCESS) {
+  row.ValueCount = 2;
+  row.Values = values;
+  values[0] = VSQLInteger(n);
+  values[1] = VSQLVarchar("\xff");
+  if (VSQLAddRow(table, row) != SQL_ERROR) {
     return SQL_ERROR;
   }
-  if (VSQLSetColumn(table, 1, SQL_INTEGER, &n, 0) != SQL_SUCCESS) {
-    return SQL_ERROR;
-  }
-  if (VSQLAddRow(table) != SQL_SUCCESS) {
+  values[1] = VSQLVarcharN("abc", 2);
+  if (VSQLAddRow(table, row) != SQL_SUCCESS) {
     return SQL_ERROR;
   }
 
@@ -93,10 +99,7 @@ static VSQL_TABLE(batches) {
     return SQL_SUCCESS;
   }
 
-  VSQL_COLUMN_INTEGER(1, Batch);
-  VSQL_ADD_ROW();
-
-  return SQL_SUCCESS;
+  return VSQLAddRow(Table, VSQL_ROW(VSQLInteger(Batch)));
 }
 
 UTEST_F(db, virtual_table_batches) {
@@ -114,18 +117,14 @@ UTEST_F(db, virtual_table_batches) {
   EXPECT_EQ(batch_calls, 8);
 }
 
-/* A column that is not set is NULL, also after VSQL_ADD_ROW adds a row. */
+/* VSQLNull is a NULL of the type of the column. */
 static VSQL_TABLE(nulls) {
-  VSQL_COLUMN_INTEGER(1, 1);
-  VSQL_COLUMN_VARCHAR(2, "a");
-  VSQL_ADD_ROW();
-
-  VSQL_COLUMN_INTEGER(1, 2);
-  VSQL_ADD_ROW();
-
-  VSQL_COLUMN_VARCHAR(2, "c");
-  VSQL_COLUMN_NULL(2);
-  VSQL_ADD_ROW();
+  if (VSQLAddRow(Table, VSQL_ROW(VSQLInteger(1), VSQLVarchar("a"))) !=
+          SQL_SUCCESS ||
+      VSQLAddRow(Table, VSQL_ROW(VSQLInteger(2), VSQLNull())) != SQL_SUCCESS ||
+      VSQLAddRow(Table, VSQL_ROW(VSQLNull(), VSQLNull())) != SQL_SUCCESS) {
+    return SQL_ERROR;
+  }
 
   VSQL_END_TABLE();
 }
@@ -141,36 +140,34 @@ UTEST_F(db, virtual_table_nulls) {
                "a,NULL,NULL");
 }
 
-/* A column macro for each SQL type. */
+/* A value of each SQL type. */
 static VSQL_TABLE(all_types) {
   static const unsigned char octets[] = {0xde, 0xad, 0x00, 0xef};
 
-  VSQL_COLUMN_SMALLINT(1, 12);
-  VSQL_COLUMN_INTEGER(2, -34);
-  VSQL_COLUMN_BIGINT(3, 5000000000LL);
-  VSQL_COLUMN_REAL(4, 1.5);
-  VSQL_COLUMN_DOUBLE_PRECISION(5, 321.75);
-  VSQL_COLUMN_DECIMAL(6, "-12.34");
-  VSQL_COLUMN_NUMERIC(7, "56.7");
-  VSQL_COLUMN_DECFLOAT(8, "8.9");
-  VSQL_COLUMN_BOOLEAN(9, 1);
-  VSQL_COLUMN_CHARACTER(10, "ab");
-  VSQL_COLUMN_VARCHAR(11, "cd");
-  VSQL_COLUMN_CLOB(12, "ef");
-  VSQL_COLUMN_BINARY(13, octets, 2);
-  VSQL_COLUMN_VARBINARY(14, octets, 4);
-  VSQL_COLUMN_BLOB(15, octets + 3, 1);
-  VSQL_COLUMN_DATE(16, "2026-11-28");
-  VSQL_COLUMN_TIME(17, "10:20:30.5");
-  VSQL_COLUMN_TIME_WITH_TIME_ZONE(18, "10:20:30+05:30");
-  VSQL_COLUMN_TIMESTAMP(19, "2026-11-28 10:20:30.123456");
-  VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(20, "2026-11-28 10:20:30-08:00");
-  VSQL_COLUMN_INTERVAL(21, "1-2");
-  VSQL_COLUMN_INTERVAL(22, "INTERVAL '3 04:05:06.5' DAY TO SECOND");
-  VSQL_ADD_ROW();
-
-  VSQL_COLUMN_BOOLEAN(9, 0);
-  VSQL_ADD_ROW();
+  if (VSQLAddRow(
+          Table,
+          VSQL_ROW(VSQLSmallint(12), VSQLInteger(-34), VSQLBigint(5000000000LL),
+                   VSQLReal(1.5), VSQLDoublePrecision(321.75),
+                   VSQLDecimal("-12.34"), VSQLNumeric("56.7"),
+                   VSQLDecfloat("8.9"), VSQLBoolean(1), VSQLCharacter("ab"),
+                   VSQLVarchar("cd"), VSQLClob("ef"), VSQLBinary(octets, 2),
+                   VSQLVarbinary(octets, 4), VSQLBlob(octets + 3, 1),
+                   VSQLDate("2026-11-28"), VSQLTime("10:20:30.5"),
+                   VSQLTimeWithTimeZone("10:20:30+05:30"),
+                   VSQLTimestamp("2026-11-28 10:20:30.123456"),
+                   VSQLTimestampWithTimeZone("2026-11-28 10:20:30-08:00"),
+                   VSQLInterval("1-2"),
+                   VSQLInterval("INTERVAL '3 04:05:06.5' DAY TO SECOND"))) !=
+          SQL_SUCCESS ||
+      VSQLAddRow(Table, VSQL_ROW(VSQLNull(), VSQLNull(), VSQLNull(), VSQLNull(),
+                                 VSQLNull(), VSQLNull(), VSQLNull(), VSQLNull(),
+                                 VSQLBoolean(0), VSQLNull(), VSQLNull(),
+                                 VSQLNull(), VSQLNull(), VSQLNull(), VSQLNull(),
+                                 VSQLNull(), VSQLNull(), VSQLNull(), VSQLNull(),
+                                 VSQLNull(), VSQLNull(), VSQLNull())) !=
+          SQL_SUCCESS) {
+    return SQL_ERROR;
+  }
 
   VSQL_END_TABLE();
 }
@@ -204,7 +201,7 @@ UTEST_F(db, virtual_table_types) {
     }
   }
 
-  /* A datetime is a string without its literal, like VSQL_ARG_DATE. */
+  /* A datetime is a string without its literal. */
   EXPECT_STREQ(column(utest_fixture->stmt,
                       "SELECT p, q, r, s, t FROM all_types WHERE i", 1),
                "DATE '2026-11-28'");
@@ -232,9 +229,10 @@ UTEST_F(db, virtual_table_types) {
 
 /* An error from the C function fails the statement that reads the table. */
 static VSQL_TABLE(failing) {
-  VSQL_COLUMN_INTEGER(1, 1);
-  VSQL_ADD_ROW();
-  VSQL_TABLE_ERROR("22003", "too many rows");
+  if (VSQLAddRow(Table, VSQL_ROW(VSQLInteger(1))) != SQL_SUCCESS) {
+    return SQL_ERROR;
+  }
+  return VSQLSetError(Table, "22003", "too many rows");
 }
 
 UTEST_F(db, virtual_table_error) {
@@ -262,48 +260,40 @@ UTEST_F(db, virtual_table_external_routine_exception) {
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "38000", "SELECT * FROM quiet");
 }
 
-/* A value that the C function cannot set fails the statement with its error,
- * which the macro returns. UserData selects the value that it sets. */
+/* A row that VSQLAddRow cannot add fails the statement with its error. UserData
+ * selects the row. */
 static VSQL_TABLE(bad_values) {
-  switch (*(int *)UserData) {
-  case 0:
-    VSQL_COLUMN_INTEGER(2, 1); /* there is no column 2 */
-    break;
-  case 1:
-    VSQL_COLUMN_VARCHAR(1, "abc"); /* not a number */
-    break;
-  case 2:
-    VSQL_COLUMN_BIGINT(1, 5000000000LL); /* too big */
-    break;
-  case 3:
-    VSQL_COLUMN_VARCHAR(1, "\xff"); /* not UTF-8 */
-    break;
-  case 4:
-    VSQL_COLUMN_NUMBER_(SQLINTEGER, 999, 1, 1); /* not a C type */
-    break;
-  case 5:
-    if (VSQLSetColumn(Table, 1, SQL_INTEGER, NULL, 0) != SQL_SUCCESS) {
-      return SQL_ERROR;
-    }
-    break;
-  case 6:
-    if (VSQLSetColumn(Table, 1, SQL_CHAR, (SQLPOINTER) "1", -5) !=
-        SQL_SUCCESS) {
-      return SQL_ERROR;
-    }
-    break;
-  case 7:
-    VSQL_TABLE_ERROR("00000", "not an error"); /* HY024 */
-  }
+  VSQLValue value = VSQLInteger(1);
+  VSQLRow row;
 
-  VSQL_END_TABLE();
+  switch (*(int *)UserData) {
+  case 0: /* there is no column 2 */
+    return VSQLAddRow(Table, VSQL_ROW(value, value));
+  case 1: /* not a number */
+    return VSQLAddRow(Table, VSQL_ROW(VSQLVarchar("abc")));
+  case 2: /* too big */
+    return VSQLAddRow(Table, VSQL_ROW(VSQLBigint(5000000000LL)));
+  case 3: /* not UTF-8 */
+    return VSQLAddRow(Table, VSQL_ROW(VSQLVarchar("\xff")));
+  case 4: /* not a type */
+    value.Type = 999;
+    return VSQLAddRow(Table, VSQL_ROW(value));
+  case 5:
+    row.ValueCount = 1;
+    row.Values = NULL;
+    return VSQLAddRow(Table, row);
+  case 6:
+    return VSQLAddRow(Table, VSQL_ROW(VSQLVarcharN("1", -5)));
+  default:
+    return VSQLSetError(Table, "00000", "not an error"); /* HY024 */
+  }
 }
 
 UTEST_F(db, virtual_table_bad_values) {
   static int cases[] = {0, 1, 2, 3, 4, 5, 6, 7};
   static const char *names[] = {"bad0", "bad1", "bad2", "bad3",
                                 "bad4", "bad5", "bad6", "bad7"};
-  static const char *expected[] = {"07009", "22018", "22003", "22021",
+  static const char *expected[] = {"07008", "22018", "22003", "22021",
                                    "HY003", "HY009", "HY090", "HY024"};
   char sql[100];
   int i;
@@ -320,10 +310,7 @@ UTEST_F(db, virtual_table_bad_values) {
 
 /* The routines with a handle that is not a read that runs now. */
 UTEST(virtual_tables, invalid_handle) {
-  SQLINTEGER n = 1;
-
-  VSQL_ASSERT_INVALID_HANDLE(VSQLSetColumn(12345, 1, SQL_INTEGER, &n, 0));
-  VSQL_ASSERT_INVALID_HANDLE(VSQLAddRow(12345));
+  VSQL_ASSERT_INVALID_HANDLE(VSQLAddRow(12345, VSQL_ROW(VSQLInteger(1))));
   VSQL_ASSERT_INVALID_HANDLE(VSQLEndTable(12345));
 }
 

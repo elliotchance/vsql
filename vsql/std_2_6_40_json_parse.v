@@ -103,7 +103,7 @@ fn eval_json_parse(mut conn Connection, e &BoundExpr, data Row, params map[strin
 
 	// ISO/IEC 9075-2:2023, 6.40, <JSON parse>, General Rules, 3
 	d := &(e.data as JsonParseData)
-	return new_json_value(parse_json_text_with(json_text_of(value, d.encoding)!, d.unique)!)
+	return new_json_value_from_encoding(parse_json_text_with(json_text_of(value, d.encoding)!, d.unique)!)
 }
 
 // JsonParseData is the BoundData of JSON: the ENCODING of a binary string, and

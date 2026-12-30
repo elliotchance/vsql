@@ -54,8 +54,8 @@ fn box_decfloat(d DecFloat) voidptr {
 	})
 }
 
-// new_decfloat_value is a DECFLOAT of the type.
-fn new_decfloat_value(typ Type, d DecFloat) Value {
+// new_decfloat_value_from_decfloat is a DECFLOAT of the type.
+fn new_decfloat_value_from_decfloat(typ Type, d DecFloat) Value {
 	return Value{
 		typ: typ
 		v:   InternalValue{
@@ -469,7 +469,7 @@ fn with_double_precision(f fn (FunctionContext, []Value) !Value) fn (FunctionCon
 
 // ABS(DECFLOAT) DECFLOAT
 fn func_abs_decfloat(_ FunctionContext, args []Value) !Value {
-	return new_decfloat_value(args[0].typ, args[0].decfloat_value().abs())
+	return new_decfloat_value_from_decfloat(args[0].typ, args[0].decfloat_value().abs())
 }
 
 // MOD(DECFLOAT, DECFLOAT) DECFLOAT
@@ -491,7 +491,7 @@ fn func_mod_decfloat(_ FunctionContext, args []Value) !Value {
 		r = r.neg()
 	}
 
-	return new_decfloat_value(args[0].typ, round_decfloat(r, e, false, args[0].typ.size)!)
+	return new_decfloat_value_from_decfloat(args[0].typ, round_decfloat(r, e, false, args[0].typ.size)!)
 }
 
 // FLOOR(DECFLOAT) DECFLOAT
@@ -514,7 +514,7 @@ fn func_floor_ceil_decfloat(floor bool) fn (FunctionContext, []Value) !Value {
 			}
 		}
 
-		return new_decfloat_value(args[0].typ, round_decfloat(t.coefficient, t.exponent,
+		return new_decfloat_value_from_decfloat(args[0].typ, round_decfloat(t.coefficient, t.exponent,
 			false, args[0].typ.size)!)
 	}
 }
@@ -526,7 +526,7 @@ fn func_floor_ceil_decfloat(floor bool) fn (FunctionContext, []Value) !Value {
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 19
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 14.e
 fn func_sqrt_decfloat(_ FunctionContext, args []Value) !Value {
-	return new_decfloat_value(args[0].typ, args[0].decfloat_value().sqrt(args[0].typ.size)!)
+	return new_decfloat_value_from_decfloat(args[0].typ, args[0].decfloat_value().sqrt(args[0].typ.size)!)
 }
 
 // power_decfloat_integer is base raised to exponent, which is n or -n, with p
@@ -566,7 +566,7 @@ fn func_power_decfloat(ctx FunctionContext, args []Value) !Value {
 	}
 
 	if compare_decfloat(exponent, DecFloat{big.integer_from_int(5), -1}) == .is_equal {
-		return new_decfloat_value(args[0].typ, base.sqrt(p)!)
+		return new_decfloat_value_from_decfloat(args[0].typ, base.sqrt(p)!)
 	}
 
 	whole := exponent.abs().integer_part()
@@ -576,7 +576,7 @@ fn func_power_decfloat(ctx FunctionContext, args []Value) !Value {
 		// base is not a power of 10. Thus vsql uses the DOUBLE PRECISION for
 		// it.
 		if k.len < 6 && base.coefficient.abs().str().len * k.int() <= 20000 {
-			return new_decfloat_value(args[0].typ, power_decfloat_integer(base, exponent,
+			return new_decfloat_value_from_decfloat(args[0].typ, power_decfloat_integer(base, exponent,
 				u32(k.int()), p)!)
 		}
 	}
@@ -599,7 +599,7 @@ fn round_decfloat_value(v Value, places i64, truncate bool) !Value {
 	// result is 0.
 	digits := d.coefficient.abs().str().len
 	if -places >= i64(digits + d.exponent) + 1 {
-		return new_decfloat_value(v.typ, round_decfloat(big.zero_int, int_min(0, int(-places)),
+		return new_decfloat_value_from_decfloat(v.typ, round_decfloat(big.zero_int, int_min(0, int(-places)),
 			false, v.typ.size)!)
 	}
 
@@ -615,15 +615,15 @@ fn round_decfloat_value(v Value, places i64, truncate bool) !Value {
 
 	// The digits left of the decimal point are zeros, rather than an exponent.
 	if t > 0 {
-		return new_decfloat_value(v.typ, round_decfloat(q * pow10(t), 0, false, v.typ.size)!)
+		return new_decfloat_value_from_decfloat(v.typ, round_decfloat(q * pow10(t), 0, false, v.typ.size)!)
 	}
 
-	return new_decfloat_value(v.typ, round_decfloat(q, t, false, v.typ.size)!)
+	return new_decfloat_value_from_decfloat(v.typ, round_decfloat(q, t, false, v.typ.size)!)
 }
 
 // SIGN(DECFLOAT) DECFLOAT is -1, 0 or 1.
 fn func_sign_decfloat(_ FunctionContext, args []Value) !Value {
-	return new_decfloat_value(args[0].typ, DecFloat{big.integer_from_int(args[0].decfloat_value().coefficient.signum), 0})
+	return new_decfloat_value_from_decfloat(args[0].typ, DecFloat{big.integer_from_int(args[0].decfloat_value().coefficient.signum), 0})
 }
 
 // trim_scale_decfloat is d without the trailing zeros after the decimal point,
@@ -654,7 +654,7 @@ fn trim_scale_decfloat(d DecFloat) DecFloat {
 
 // TRIM_SCALE(DECFLOAT(p)) DECFLOAT(p)
 fn func_trim_scale_decfloat(_ FunctionContext, args []Value) !Value {
-	return new_decfloat_value(args[0].typ, trim_scale_decfloat(args[0].decfloat_value()))
+	return new_decfloat_value_from_decfloat(args[0].typ, trim_scale_decfloat(args[0].decfloat_value()))
 }
 
 // MIN_SCALE(DECFLOAT) INTEGER

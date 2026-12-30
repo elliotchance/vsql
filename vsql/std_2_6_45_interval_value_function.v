@@ -29,5 +29,5 @@ fn eval_interval_abs(mut conn Connection, e &BoundExpr, data Row, params map[str
 		return value
 	}
 
-	return new_interval_value(value.typ, -value.int_value())
+	return new_interval_value_from_units(value.typ, -value.int_value())
 }

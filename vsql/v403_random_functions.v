@@ -145,7 +145,7 @@ fn func_random_range(_ FunctionContext, args []Value) !Value {
 			fraction := DecFloat{random_big_integer(pow10(p) - big.one_int), -p}
 			x := a.add(width.multiply(fraction, p)!, p)!
 			if compare_decfloat(x, b) == .is_less {
-				return new_decfloat_value(typ, x)
+				return new_decfloat_value_from_decfloat(typ, x)
 			}
 		}
 	}

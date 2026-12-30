@@ -7,17 +7,17 @@
 #include "libvsql.h"
 
 /* hello returns 'hello'. */
-static VSQL_FUNCTION(hello) { VSQL_RETURN_VARCHAR("hello"); }
+static VSQL_FUNCTION(hello) {
+  return VSQLSetResult(Call, VSQLVarchar("hello"));
+}
 
 /* produce is a virtual table with one column, and it gives one row. */
 static VSQL_TABLE(produce) {
   if (Batch > 0) {
     VSQL_END_TABLE();
   }
-  VSQL_COLUMN_INTEGER(1, 42);
-  VSQL_ADD_ROW();
 
-  return SQL_SUCCESS;
+  return VSQLAddRow(Table, VSQL_ROW(VSQLInteger(42)));
 }
 
 /*

@@ -539,7 +539,7 @@ fn eval_set_function(mut conn Connection, name string, all_values []Value, t Typ
 		x := interval_from_big(sum, q) or { return sqlstate_2200p() }
 		q.check_leading(x) or { return sqlstate_2200p() }
 
-		return new_interval_value(typ, x)
+		return new_interval_value_from_units(typ, x)
 	}
 
 	// SUM or AVG. vsql adds approximate numerics as DOUBLE PRECISION values. It
@@ -1062,7 +1062,7 @@ fn eval_decfloat_binary_set_function(mut conn Connection, name string, ys []Valu
 		}
 	}
 
-	return new_decfloat_value(typ, result)
+	return new_decfloat_value_from_decfloat(typ, result)
 }
 
 // decfloat_coefficients is the values cast to DECFLOAT, as coefficients that
@@ -1729,7 +1729,7 @@ fn eval_decfloat_set_function(name string, values []Value, typ Type) !Value {
 		}
 	}
 
-	return new_decfloat_value(typ, result)
+	return new_decfloat_value_from_decfloat(typ, result)
 }
 
 // register_aggregate_funcs registers the aggregate functions, and also the

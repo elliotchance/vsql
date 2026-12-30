@@ -11,6 +11,17 @@ UTEST_F(db, 6_30_get_data_not_fetched) {
   VSQL_ASSERT_STATE(utest_fixture->stmt, "HY010");
 }
 
+UTEST_F(db, 6_30_get_data_bigint) {
+  SQLBIGINT i = 0;
+  SQLINTEGER ind;
+
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "VALUES 9223372036854775807");
+  VSQL_ASSERT_SUCCESS(SQLFetch(utest_fixture->stmt));
+  VSQL_ASSERT_SUCCESS(
+      SQLGetData(utest_fixture->stmt, 1, SQL_BIGINT, &i, 0, &ind));
+  EXPECT_EQ(i, 9223372036854775807);
+}
+
 UTEST_F(row, 6_30_get_data_null) {
   SQLINTEGER i, ind;
 

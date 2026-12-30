@@ -349,7 +349,8 @@ A ``Value`` has its data type (``typ``), and ``is_null`` if it is ``NULL``.
 It also has functions for its value, such as ``int_value()``, ``f64_value()``,
 ``string_value()``, ``bool_value()``, ``time_value()`` and
 ``numeric_value()``. ``str()`` is the same as ``get_string``. The ``new_*``
-functions (such as ``vsql.new_integer_value(42)``) make a ``Value``. A
+functions make a ``Value``, such as ``vsql.new_integer_value(42)`` or
+``vsql.new_json_value('{"a": 1}')!``. There is one for each SQL type. A
 prepared statement and a custom function (see `Custom Functions`_) get these
 values.
 

@@ -86,7 +86,7 @@ static VSQL_FUNCTION(fork_status) {
 
   (void)UserData;
 
-  return VSQLSetResult(Call, SQL_INTEGER, &status, 0);
+  return VSQLSetResult(Call, VSQLInteger(status));
 }
 
 /* A custom function forks while a routine runs. Then the thread is already

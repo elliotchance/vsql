@@ -3705,6 +3705,263 @@ Routines
      SQLTables(stmt, NULL, 0, (SQLCHAR *)"PUBLIC", SQL_NTS, NULL, 0,
                (SQLCHAR *)"TABLE", SQL_NTS);
 
+SQL values
+----------
+
+These are not part of the SQL/CLI, so their names start with VSQL instead of
+SQL. A :c:type:`VSQLValue` is one SQL value and its type. Custom functions use it for the
+arguments and the result. A :c:type:`VSQLRow` is a row of values, for virtual tables.
+
+There is a constructor for each SQL type, with the same name as the type. Each
+one has a similar constructor in V (such as ``new_integer_value``):
+
+.. list-table::
+   :widths: auto
+
+   * - Constructor
+     - Value
+   * - :c:func:`VSQLNull`\ ()
+     - NULL, for all types
+   * - :c:func:`VSQLBoolean`\ (Value)
+     - TRUE if Value is not 0, otherwise FALSE
+   * - :c:func:`VSQLSmallint`\ (Value)
+     - A number
+   * - :c:func:`VSQLInteger`\ (Value)
+     - A number
+   * - :c:func:`VSQLBigint`\ (Value)
+     - A number
+   * - :c:func:`VSQLReal`\ (Value)
+     - A number
+   * - :c:func:`VSQLDoublePrecision`\ (Value)
+     - A number
+   * - :c:func:`VSQLDecimal`\ (Value)
+     - A string, such as "-123.45"
+   * - :c:func:`VSQLNumeric`\ (Value)
+     - A string, such as "-123.45"
+   * - :c:func:`VSQLDecfloat`\ (Value)
+     - A string, such as "1.5E+20"
+   * - :c:func:`VSQLCharacter`\ (Value)
+     - A string
+   * - :c:func:`VSQLVarchar`\ (Value)
+     - A string
+   * - :c:func:`VSQLClob`\ (Value)
+     - A string
+   * - :c:func:`VSQLCharacterN`\ (Value, Length)
+     - A string of Length octets
+   * - :c:func:`VSQLVarcharN`\ (Value, Length)
+     - A string of Length octets
+   * - :c:func:`VSQLClobN`\ (Value, Length)
+     - A string of Length octets
+   * - :c:func:`VSQLBinary`\ (Value, Length)
+     - Length octets
+   * - :c:func:`VSQLVarbinary`\ (Value, Length)
+     - Length octets
+   * - :c:func:`VSQLBlob`\ (Value, Length)
+     - Length octets
+   * - :c:func:`VSQLDate`\ (Value)
+     - A string, such as "2026-11-28"
+   * - :c:func:`VSQLTime`\ (Value)
+     - A string, such as "10:20:30"
+   * - :c:func:`VSQLTimeWithTimeZone`\ (Value)
+     - A string, such as "10:20:30+05:30"
+   * - :c:func:`VSQLTimestamp`\ (Value)
+     - A string, such as "2026-11-28 10:20:30"
+   * - :c:func:`VSQLTimestampWithTimeZone`\ (Value)
+     - A string, such as "2026-11-28 10:20:30-08:00"
+   * - :c:func:`VSQLInterval`\ (Value)
+     - A string, such as "INTERVAL '1-2' YEAR TO MONTH" (or "1-2" if the result or the column is an INTERVAL)
+   * - :c:func:`VSQLJson`\ (Value)
+     - A JSON text, such as "[1, 2]"
+
+A string without a Length is null terminated. All character strings are UTF-8.
+
+A constructor does not fail, and it does not allocate memory. The routine that
+gets the :c:type:`VSQLValue` examines it, and returns :c:macro:`SQL_ERROR` if it is not valid. For
+example, the error for :c:func:`VSQLDate`\ ("tomorrow") is 22007.
+
+A :c:type:`VSQLValue` does not have a copy of the string. It has only the pointer. Thus,
+the string must not change until the routine that gets the :c:type:`VSQLValue` returns.
+That routine makes a copy. This is not correct, because both values have the
+last string::
+
+  char name[20];
+  VSQLValue a, b;
+
+  strcpy(name, "one");
+  a = VSQLVarchar(name);
+  strcpy(name, "two");
+  b = VSQLVarchar(name); // a is also "two"
+
+These functions read a :c:type:`VSQLValue`, such as an argument (see :c:func:`VSQLGetArgument`):
+
+.. list-table::
+   :widths: auto
+
+   * - Function
+     - Returns
+   * - :c:func:`VSQLIsNull`\ (Value)
+     - 1 if the value is NULL, otherwise 0
+   * - :c:func:`VSQLAsInteger`\ (Value)
+     - The number as an :c:type:`SQLBIGINT`. It removes a fraction. A number that is out of range is the nearest :c:type:`SQLBIGINT`. A BOOLEAN is 1 or 0.
+   * - :c:func:`VSQLAsDouble`\ (Value)
+     - The number as an :c:type:`SQLDOUBLE`, which can be an approximation. A BOOLEAN is 1 or 0.
+   * - :c:func:`VSQLAsString`\ (Value)
+     - The string of all types that are not a BOOLEAN, SMALLINT, INTEGER, BIGINT, REAL or DOUBLE PRECISION. For those types it is a null pointer.
+   * - :c:func:`VSQLLength`\ (Value)
+     - The length of that string in octets, without the null terminator
+
+:c:func:`VSQLAsInteger` and :c:func:`VSQLAsDouble` accept each number type. They do not read a number
+from a character string, which is 0. A NULL is 0 or a null pointer, so use
+:c:func:`VSQLIsNull` when NULL is important.
+
+Do not read the fields of a :c:type:`VSQLValue` directly. The Type is the type code, such as
+:c:macro:`SQL_INTEGER`, :c:macro:`SQL_VARCHAR` or :c:macro:`SQL_TYPE_DATE`.
+
+.. c:type:: VSQLValue
+
+   .. code-block:: c
+
+      typedef struct {
+        SQLSMALLINT Type;
+        SQLINTEGER StrLen_or_Ind;
+        union {
+          SQLBIGINT Integer;
+          SQLDOUBLE Double;
+          const void *Pointer;
+        } As;
+      } VSQLValue;
+
+
+
+.. c:function:: int VSQLIsNull(VSQLValue Value)
+
+
+.. c:function:: SQLBIGINT VSQLAsInteger(VSQLValue Value)
+
+
+.. c:function:: SQLDOUBLE VSQLAsDouble(VSQLValue Value)
+
+
+.. c:function:: const char *VSQLAsString(VSQLValue Value)
+
+
+.. c:function:: SQLINTEGER VSQLLength(VSQLValue Value)
+
+
+
+.. c:function:: VSQLValue VSQLNull(void)
+
+
+.. c:function:: VSQLValue VSQLBoolean(int Value)
+
+
+.. c:function:: VSQLValue VSQLSmallint(SQLSMALLINT Value)
+
+
+.. c:function:: VSQLValue VSQLInteger(SQLINTEGER Value)
+
+
+.. c:function:: VSQLValue VSQLBigint(SQLBIGINT Value)
+
+
+.. c:function:: VSQLValue VSQLReal(SQLREAL Value)
+
+
+.. c:function:: VSQLValue VSQLDoublePrecision(SQLDOUBLE Value)
+
+
+.. c:function:: VSQLValue VSQLDecimal(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLNumeric(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLDecfloat(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLCharacter(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLVarchar(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLClob(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLCharacterN(const char *Value, SQLINTEGER Length)
+
+
+.. c:function:: VSQLValue VSQLVarcharN(const char *Value, SQLINTEGER Length)
+
+
+.. c:function:: VSQLValue VSQLClobN(const char *Value, SQLINTEGER Length)
+
+
+.. c:function:: VSQLValue VSQLBinary(const void *Value, SQLINTEGER Length)
+
+
+.. c:function:: VSQLValue VSQLVarbinary(const void *Value, SQLINTEGER Length)
+
+
+.. c:function:: VSQLValue VSQLBlob(const void *Value, SQLINTEGER Length)
+
+
+.. c:function:: VSQLValue VSQLDate(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLTime(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLTimeWithTimeZone(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLTimestamp(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLTimestampWithTimeZone(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLInterval(const char *Value)
+
+
+.. c:function:: VSQLValue VSQLJson(const char *Value)
+
+
+A :c:type:`VSQLRow` is a list of one or more SQL values, in the order of the columns. It
+has only a pointer to the values. Thus, the values (and their strings) must not
+change until the routine that gets the :c:type:`VSQLRow` returns.
+
+:c:macro:`VSQL_ROW`\ (...) makes a :c:type:`VSQLRow` from its values, and counts them. The values are
+valid only in the block that has the :c:macro:`VSQL_ROW`, so do not keep the :c:type:`VSQLRow`. In
+C++, they are valid only in the same statement.
+
+For example::
+
+  VSQLAddRow(Table, VSQL_ROW(VSQLVarchar("Apple"), VSQLNumeric("0.42")));
+
+If you do not know the number of values when you compile the program, set the
+fields::
+
+  VSQLValue values[10];
+  VSQLRow row;
+
+  row.ValueCount = count;
+  row.Values = values;
+
+.. c:type:: VSQLRow
+
+   .. code-block:: c
+
+      typedef struct {
+        SQLSMALLINT ValueCount;
+        const VSQLValue *Values;
+      } VSQLRow;
+
+
+
+.. c:macro:: VSQL_ROW(...)
+
+
 Custom functions
 ----------------
 
@@ -3760,24 +4017,19 @@ For example (or see Custom function macros for a shorter way)::
 
   SQLRETURN no_pennies(VSQLHFUNC Call, SQLSMALLINT ArgumentCount,
                        SQLPOINTER UserData) {
-    SQLDOUBLE amount;
-    SQLINTEGER ind;
+    VSQLValue amount = VSQLGetArgument(Call, 1);
 
     (void)ArgumentCount;
     (void)UserData;
-    if (VSQLGetArgument(Call, 1, SQL_DOUBLE, &amount, 0, &ind) != SQL_SUCCESS) {
-      return SQL_ERROR;
-    }
-    if (ind == SQL_NULL_DATA) {
+    if (VSQLIsNull(amount)) {
       return SQL_SUCCESS; // the result is NULL
     }
-    if (amount < 0) {
-      VSQLSetError(Call, "22003", "amount is negative");
-      return SQL_ERROR;
+    if (VSQLAsDouble(amount) < 0) {
+      return VSQLSetError(Call, "22003", "amount is negative");
     }
 
-    amount = round(amount / 0.05) * 0.05;
-    return VSQLSetResult(Call, SQL_DOUBLE, &amount, 0);
+    return VSQLSetResult(
+        Call, VSQLDoublePrecision(round(VSQLAsDouble(amount) / 0.05) * 0.05));
   }
 
   VSQLCreateFunction(dbc,
@@ -3811,7 +4063,7 @@ arguments, and the UserData that you registered with it (or NULL). The
 
 - Describe the type of each parameter with :c:func:`VSQLDescribeArgument`.
 - Get the arguments with :c:func:`VSQLGetArgument`.
-- Set the result with :c:func:`VSQLSetResult` (if it does not, the result is NULL).
+- Set the result to an SQL value with :c:func:`VSQLSetResult` (if it does not, the result is NULL).
 
 Then, it returns :c:macro:`SQL_SUCCESS`. Or it returns :c:macro:`SQL_ERROR`, and the statement
 fails with the exception condition from :c:func:`VSQLSetError`, or from a VSQL routine
@@ -3862,234 +4114,79 @@ same SQL-environment. That routine would wait for the statement forever.
      VSQLDescribeArgument(call, 1, &type, &size, &digits);
      // type is SQL_NUMERIC, size is 5 and digits is 2
 
-.. c:function:: SQLRETURN VSQLGetArgument(VSQLHFUNC Call, SQLSMALLINT ArgumentNumber, SQLSMALLINT TargetType, SQLPOINTER TargetValue, SQLINTEGER BufferLength, SQLINTEGER *StrLen_or_Ind)
+.. c:function:: VSQLValue VSQLGetArgument(VSQLHFUNC Call, SQLSMALLINT ArgumentNumber)
 
-   :c:func:`VSQLGetArgument` gets argument ArgumentNumber (the first argument is 1) of the
-   call, and converts it to TargetType in the same way as :c:func:`SQLGetData` converts a
-   column (:c:macro:`SQL_DEFAULT` is the type of the parameter). It sets StrLen_or_Ind to
-   :c:macro:`SQL_NULL_DATA` for a NULL. Thus, StrLen_or_Ind can be a null pointer only if
-   the argument is not NULL, otherwise it is 22002. If a string does not fit in
-   BufferLength octets, :c:func:`VSQLGetArgument` truncates it and returns
-   :c:macro:`SQL_SUCCESS_WITH_INFO`. It sets StrLen_or_Ind to the whole length of the
-   string, so you can get it again with a larger buffer. The TargetType of a
-   locator can also be its locator type (:c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`),
-   which is the same as :c:macro:`SQL_INTEGER`.
+   :c:func:`VSQLGetArgument` is argument ArgumentNumber (the first argument is 1) of the call,
+   as an SQL value (see SQL values). CREATE FUNCTION gives the type of each
+   parameter, and vsql casts the argument to that type before it calls the C
+   function. The value is the same as from the constructor of the type. For example,
+   a DATE is the string "2026-11-28", and an INTERVAL is its literal. A parameter that
+   is AS LOCATOR is an INTEGER.
 
-   For example::
+   To get a different type, declare the parameter with that type.
 
-     SQLDOUBLE amount;
-     SQLINTEGER ind;
-     VSQLGetArgument(call, 1, SQL_DOUBLE, &amount, 0, &ind);
+   Use :c:func:`VSQLIsNull`, :c:func:`VSQLAsInteger`, :c:func:`VSQLAsDouble`, :c:func:`VSQLAsString` and :c:func:`VSQLLength` to read
+   the value. A string has a null terminator. The memory of the string belongs to
+   vsql, and it is valid until the C function returns.
 
-.. c:function:: SQLRETURN VSQLSetResult(VSQLHFUNC Call, SQLSMALLINT ValueType, SQLPOINTER Value, SQLINTEGER StrLen_or_Ind)
-
-   :c:func:`VSQLSetResult` sets the result of the call to a value of ValueType. It casts
-   the value to the return type of the function, in the same way as a parameter
-   of :c:func:`SQLBindParameter`. StrLen_or_Ind is the length of a string in octets (or
-   :c:macro:`SQL_NTS`), or :c:macro:`SQL_NULL_DATA` for a NULL (then Value is not used). The other
-   types ignore it. If the function RETURNS ... AS LOCATOR, the result is a
-   locator. Its ValueType can be :c:macro:`SQL_INTEGER` or the locator type
-   (:c:macro:`SQL_BLOB_LOCATOR` or :c:macro:`SQL_CLOB_LOCATOR`).
+   If the function does not have the argument, the value is NULL and the statement
+   fails (07009), also if the C function returns :c:macro:`SQL_SUCCESS`.
 
    For example::
 
-     SQLDOUBLE result = 3.45;
-     VSQLSetResult(call, SQL_DOUBLE, &result, 0);
+     VSQLValue name = VSQLGetArgument(call, 1);
+     // VSQLAsString(name) is the string
+
+.. c:function:: SQLRETURN VSQLSetResult(VSQLHFUNC Call, VSQLValue Value)
+
+   :c:func:`VSQLSetResult` sets the result of the call to Value (see SQL values). It casts
+   the value to the return type of the function. Thus, a :c:func:`VSQLVarchar`\ ("2026-11-28")
+   can be the result of a function that returns a DATE. If a CAST cannot change the type
+   of the value to the return type, the error is 07006. If the function RETURNS ...
+   AS LOCATOR, the result is a locator, which is a :c:func:`VSQLInteger`.
+
+   For example::
+
+     VSQLSetResult(call, VSQLDoublePrecision(3.45));
 
 .. c:function:: SQLRETURN VSQLSetError(VSQLHFUNC Call, const char *Sqlstate, const char *MessageText)
 
-   :c:func:`VSQLSetError` sets the exception condition that the statement fails with when
-   the C function returns :c:macro:`SQL_ERROR`. Call can also be a :c:type:`VSQLHTABLE` (see
-   :c:func:`VSQLCreateVirtualTable`). Sqlstate is 5 digits or upper case letters. It
-   cannot be a successful completion, a warning or no data (which start with 00,
-   01 or 02), otherwise :c:func:`VSQLSetError` returns :c:macro:`SQL_ERROR` (HY024, invalid attribute
-   value).
+   :c:func:`VSQLSetError` sets the exception condition that the statement fails with, and
+   returns :c:macro:`SQL_ERROR`. Thus, the C function can return the result of :c:func:`VSQLSetError`.
+   Call can also be a :c:type:`VSQLHTABLE` (see :c:func:`VSQLCreateVirtualTable`).
+
+   Sqlstate and MessageText are null terminated strings. Sqlstate is 5 digits or
+   upper case letters. It cannot be a successful
+   completion, a warning or no data (which start with 00, 01 or 02), otherwise the
+   statement fails with HY024 (invalid attribute value).
 
    For example::
 
-     VSQLSetError(call, "22003", "amount is negative");
-     return SQL_ERROR;
+     return VSQLSetError(call, "22003", "amount is negative");
 
 Custom function macros
 ~~~~~~~~~~~~~~~~~~~~~~
 
-The macros keep a custom function short. :c:macro:`VSQL_FUNCTION`\ (Name) declares a
-function with the name Name, and with the parameters Call, ArgumentCount and
-UserData. They have the maybe unused attribute, so there are no warnings for
+:c:macro:`VSQL_FUNCTION`\ (Name) declares a function with the name Name, and with the
+parameters Call, ArgumentCount and UserData. They have the maybe unused attribute, so there are no warnings for
 the parameters that a function does not use. Thus, the function does not need
 ``(void)`` casts. It can be static, or not static if a different file
 registers the function.
 
-You can use the other macros only in a :c:macro:`VSQL_FUNCTION`, because they use its
-Call. Their names come from the SQL types, and each one uses the simplest C
-type for its SQL type, which will not change. If a better C type for an SQL
-type becomes available, it will be a new macro.
-
-Each ``VSQL_ARG_*`` macro declares a variable X (the name that you give it),
-and gets argument N (the first argument is 1) into it. It also declares
-X_is_null, which is 1 if the argument is NULL, otherwise 0. A NULL argument
-sets X to 0 (or an empty string). Thus, examine X_is_null only when NULL is
-important, and it is not necessary to use it.
-
-The macro converts the argument from the type of the parameter. Thus, a macro
-does not have to match the parameter exactly (such as
-:c:macro:`VSQL_ARG_DOUBLE_PRECISION` for an INTEGER parameter, or :c:macro:`VSQL_ARG_VARCHAR` for
-all types that you can cast to a string). If the macro cannot get the
-argument (such as an argument number that does not exist, or a value that it
-cannot convert), the C function returns :c:macro:`SQL_ERROR`. Then, the statement fails
-with that error. The macros declare variables, so you can use each name only
-once. A macro cannot be the only statement of an if without braces.
-
-The strings (the exact numbers, character strings, binary strings and
-datetimes) are arrays on the stack. These macros also declare :c:type:`SQLINTEGER`
-X_len, the length of the value in octets (without the null terminator). A
-value that does not fit is an error 22001 (string data, right truncation).
-The macro does not cut it short. Call :c:func:`VSQLGetArgument` directly for a value
-that is too big for the stack, or has no maximum length.
-
-.. list-table::
-   :widths: auto
-
-   * - Macro
-     - Declares
-   * - :c:macro:`VSQL_ARG_SMALLINT`\ (N, X)
-     - :c:type:`SQLSMALLINT` X
-   * - :c:macro:`VSQL_ARG_INTEGER`\ (N, X)
-     - :c:type:`SQLINTEGER` X
-   * - :c:macro:`VSQL_ARG_BIGINT`\ (N, X)
-     - :c:type:`SQLBIGINT` X
-   * - :c:macro:`VSQL_ARG_REAL`\ (N, X)
-     - :c:type:`SQLREAL` X
-   * - :c:macro:`VSQL_ARG_DOUBLE_PRECISION`\ (N, X)
-     - :c:type:`SQLDOUBLE` X
-   * - :c:macro:`VSQL_ARG_DECIMAL`\ (N, X, Precision)
-     - char X[Precision + 3], such as "-123.45"
-   * - :c:macro:`VSQL_ARG_NUMERIC`\ (N, X, Precision)
-     - char X[Precision + 3], such as "-123.45"
-   * - :c:macro:`VSQL_ARG_DECFLOAT`\ (N, X)
-     - char X[64], such as "1.5"
-   * - :c:macro:`VSQL_ARG_BOOLEAN`\ (N, X)
-     - :c:type:`SQLSMALLINT` X, which is 1 for TRUE and 0 for FALSE (UNKNOWN is NULL)
-   * - :c:macro:`VSQL_ARG_CHARACTER`\ (N, X, Length)
-     - char X[(Length + 1) * 4]
-   * - :c:macro:`VSQL_ARG_VARCHAR`\ (N, X, Length)
-     - char X[(Length + 1) * 4]
-   * - :c:macro:`VSQL_ARG_CLOB`\ (N, X, Length)
-     - char X[(Length + 1) * 4]
-   * - :c:macro:`VSQL_ARG_BINARY`\ (N, X, Length)
-     - unsigned char X[Length]
-   * - :c:macro:`VSQL_ARG_VARBINARY`\ (N, X, Length)
-     - unsigned char X[Length]
-   * - :c:macro:`VSQL_ARG_BLOB`\ (N, X, Length)
-     - unsigned char X[Length]
-   * - :c:macro:`VSQL_ARG_DATE`\ (N, X)
-     - char X[32], such as "2026-11-28"
-   * - :c:macro:`VSQL_ARG_TIME`\ (N, X)
-     - char X[48], such as "10:20:30.5"
-   * - :c:macro:`VSQL_ARG_TIME_WITH_TIME_ZONE`\ (N, X)
-     - char X[48], such as "10:20:30+05:30"
-   * - :c:macro:`VSQL_ARG_TIMESTAMP`\ (N, X)
-     - char X[64], such as "2026-11-28 10:20:30.123456"
-   * - :c:macro:`VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE`\ (N, X)
-     - char X[64], such as "2026-11-28 10:20:30-08:00"
-   * - :c:macro:`VSQL_ARG_INTERVAL`\ (N, X)
-     - char X[64], such as "1-02" or "-3 04:05:06.5"
-
-- Precision is the precision of the DECIMAL or NUMERIC parameter. The array
-  has room for that many digits, a sign, a decimal point and the null
-  terminator.
-- A character string is a null terminated string (if the :c:macro:`SQL_ATTR_OUTPUT_NTS`
-  environment attribute is not :c:macro:`SQL_FALSE`), and Length is the length of the
-  parameter in characters. A character is up to 4 octets in UTF-8. Thus, the
-  array has room for Length characters of 4 octets and the null terminator.
-  This is (L+1)×k in the standard (ISO/IEC 9075-3:2003, 5.15, SQL/CLI data
-  type correspondences, Table 45). A CHARACTER value keeps its pad spaces.
-- A binary string does not have a null terminator, because it can have X'00'
-  octets. Use X_len for its length. Length is the length of the parameter in
-  octets.
-- A datetime is its value without the literal around it ("2026-11-28" rather
-  than "DATE '2026-11-28'"). WITH TIME ZONE values end with their time zone.
-- A BOOLEAN is a :c:type:`SQLSMALLINT`, since Table 45 makes it a short (libvsql's
-  other routines only get a BOOLEAN as a string, TRUE or FALSE).
-- An interval is its value without the literal around it, in the format
-  of its qualifier ("1-02" rather than "INTERVAL '1-02' YEAR(2) TO MONTH").
-
-Each ``VSQL_RETURN_*`` macro returns from the C function, after it sets the
-result or the error. The macro casts the value to the return type of the
-function, in the same way as a parameter of :c:func:`SQLBindParameter`. Thus, the value
-does not have to be the same type (such as :c:macro:`VSQL_RETURN_VARCHAR`\ ("2026-11-28")
-from a function that returns a DATE, or :c:macro:`VSQL_RETURN_DOUBLE_PRECISION` from a
-function that returns a NUMERIC(5,2)):
-
-.. list-table::
-   :widths: auto
-
-   * - Macro
-     - Returns
-   * - :c:macro:`VSQL_RETURN_SMALLINT`\ (Value)
-     - Value as an :c:type:`SQLSMALLINT`
-   * - :c:macro:`VSQL_RETURN_INTEGER`\ (Value)
-     - Value as an :c:type:`SQLINTEGER`
-   * - :c:macro:`VSQL_RETURN_BIGINT`\ (Value)
-     - Value as an :c:type:`SQLBIGINT`
-   * - :c:macro:`VSQL_RETURN_REAL`\ (Value)
-     - Value as an :c:type:`SQLREAL`
-   * - :c:macro:`VSQL_RETURN_DOUBLE_PRECISION`\ (Value)
-     - Value as an :c:type:`SQLDOUBLE`
-   * - :c:macro:`VSQL_RETURN_DECIMAL`\ (Value)
-     - Value, a null terminated string, such as "-123.45"
-   * - :c:macro:`VSQL_RETURN_NUMERIC`\ (Value)
-     - Value, a null terminated string, such as "-123.45"
-   * - :c:macro:`VSQL_RETURN_DECFLOAT`\ (Value)
-     - Value, a null terminated string, such as "-123.45"
-   * - :c:macro:`VSQL_RETURN_BOOLEAN`\ (Value)
-     - TRUE if Value is not 0, otherwise FALSE
-   * - :c:macro:`VSQL_RETURN_CHARACTER`\ (Value)
-     - Value, a null terminated string
-   * - :c:macro:`VSQL_RETURN_VARCHAR`\ (Value)
-     - Value, a null terminated string
-   * - :c:macro:`VSQL_RETURN_CLOB`\ (Value)
-     - Value, a null terminated string
-   * - :c:macro:`VSQL_RETURN_BINARY`\ (Value, Length)
-     - Length octets from Value
-   * - :c:macro:`VSQL_RETURN_VARBINARY`\ (Value, Length)
-     - Length octets from Value
-   * - :c:macro:`VSQL_RETURN_BLOB`\ (Value, Length)
-     - Length octets from Value
-   * - :c:macro:`VSQL_RETURN_DATE`\ (Value)
-     - Value, a null terminated string, such as "2026-11-28"
-   * - :c:macro:`VSQL_RETURN_TIME`\ (Value)
-     - Value, a null terminated string, such as "10:20:30"
-   * - :c:macro:`VSQL_RETURN_TIME_WITH_TIME_ZONE`\ (Value)
-     - Value, a null terminated string, such as "10:20:30+05:30"
-   * - :c:macro:`VSQL_RETURN_TIMESTAMP`\ (Value)
-     - Value, a null terminated string, such as "2026-11-28 10:20:30"
-   * - :c:macro:`VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE`\ (Value)
-     - Value, a null terminated string, such as "2026-11-28 10:20:30-08:00"
-   * - :c:macro:`VSQL_RETURN_INTERVAL`\ (Value)
-     - Value, a null terminated string, such as "1-2" or "INTERVAL '1-2' YEAR TO MONTH"
-   * - :c:macro:`VSQL_RETURN_NULL`\ ()
-     - NULL
-   * - :c:macro:`VSQL_RETURN_ERROR`\ (Sqlstate, Message)
-     - :c:macro:`SQL_ERROR`, so the statement fails with the SQLSTATE and message (null terminated strings)
-
-For all other things, such as when you get an argument into a field of a
-struct, call the routines directly. You can use the routines together with
-the macros.
-
 For example::
 
   static VSQL_FUNCTION(no_pennies) {
-    VSQL_ARG_DOUBLE_PRECISION(1, amount);
+    VSQLValue amount = VSQLGetArgument(Call, 1);
 
-    if (amount_is_null) {
-      VSQL_RETURN_NULL();
+    if (VSQLIsNull(amount)) {
+      return VSQLSetResult(Call, VSQLNull());
     }
-    if (amount < 0) {
-      VSQL_RETURN_ERROR("22003", "amount is negative");
+    if (VSQLAsDouble(amount) < 0) {
+      return VSQLSetError(Call, "22003", "amount is negative");
     }
 
-    VSQL_RETURN_DOUBLE_PRECISION(round(amount / 0.05) * 0.05);
+    return VSQLSetResult(
+        Call, VSQLDoublePrecision(round(VSQLAsDouble(amount) / 0.05) * 0.05));
   }
 
   VSQLCreateFunction(dbc,
@@ -4099,165 +4196,6 @@ For example::
 
 
 .. c:macro:: VSQL_FUNCTION(Name)
-
-
-
-
-Numbers.
-
-.. c:macro:: VSQL_ARG_SMALLINT(N, Var)
-
-
-.. c:macro:: VSQL_ARG_INTEGER(N, Var)
-
-
-.. c:macro:: VSQL_ARG_BIGINT(N, Var)
-
-
-.. c:macro:: VSQL_ARG_REAL(N, Var)
-
-
-.. c:macro:: VSQL_ARG_DOUBLE_PRECISION(N, Var)
-
-
-Exact numbers are strings, such as "-123.45" (a sign, Precision digits, a
-point and a null terminator).
-
-.. c:macro:: VSQL_ARG_DECIMAL(N, Var, Precision)
-
-
-.. c:macro:: VSQL_ARG_NUMERIC(N, Var, Precision)
-
-
-.. c:macro:: VSQL_ARG_DECFLOAT(N, Var)
-
-
-A BOOLEAN is a :c:type:`SQLSMALLINT` that is 1 (TRUE) or 0 (FALSE), and UNKNOWN is
-NULL.
-
-.. c:macro:: VSQL_ARG_BOOLEAN(N, Var)
-
-
-Character strings are null terminated strings, with room for Length
-characters of up to 4 octets each (UTF-8).
-
-.. c:macro:: VSQL_ARG_CHARACTER(N, Var, Length)
-
-
-.. c:macro:: VSQL_ARG_VARCHAR(N, Var, Length)
-
-
-.. c:macro:: VSQL_ARG_CLOB(N, Var, Length)
-
-
-Binary strings are Length octets, without a null terminator.
-
-.. c:macro:: VSQL_ARG_BINARY(N, Var, Length)
-
-
-.. c:macro:: VSQL_ARG_VARBINARY(N, Var, Length)
-
-
-.. c:macro:: VSQL_ARG_BLOB(N, Var, Length)
-
-
-Datetimes are strings, such as "2026-11-28". The buffer has room for the
-literal that is got first, such as "DATE '2026-11-28'".
-
-.. c:macro:: VSQL_ARG_DATE(N, Var)
-
-
-.. c:macro:: VSQL_ARG_TIME(N, Var)
-
-
-.. c:macro:: VSQL_ARG_TIME_WITH_TIME_ZONE(N, Var)
-
-
-.. c:macro:: VSQL_ARG_TIMESTAMP(N, Var)
-
-
-.. c:macro:: VSQL_ARG_TIMESTAMP_WITH_TIME_ZONE(N, Var)
-
-
-An interval is a string, such as "1-02". The buffer has room for the longest
-literal, such as "INTERVAL '-99999999 23:59:59.999999' DAY(8) TO SECOND(6)".
-
-.. c:macro:: VSQL_ARG_INTERVAL(N, Var)
-
-
-
-
-
-
-.. c:macro:: VSQL_RETURN_SMALLINT(Value)
-
-
-.. c:macro:: VSQL_RETURN_INTEGER(Value)
-
-
-.. c:macro:: VSQL_RETURN_BIGINT(Value)
-
-
-.. c:macro:: VSQL_RETURN_REAL(Value)
-
-
-.. c:macro:: VSQL_RETURN_DOUBLE_PRECISION(Value)
-
-
-.. c:macro:: VSQL_RETURN_DECIMAL(Value)
-
-
-.. c:macro:: VSQL_RETURN_NUMERIC(Value)
-
-
-.. c:macro:: VSQL_RETURN_DECFLOAT(Value)
-
-
-.. c:macro:: VSQL_RETURN_BOOLEAN(Value)
-
-
-.. c:macro:: VSQL_RETURN_CHARACTER(Value)
-
-
-.. c:macro:: VSQL_RETURN_VARCHAR(Value)
-
-
-.. c:macro:: VSQL_RETURN_CLOB(Value)
-
-
-.. c:macro:: VSQL_RETURN_BINARY(Value, Length)
-
-
-.. c:macro:: VSQL_RETURN_VARBINARY(Value, Length)
-
-
-.. c:macro:: VSQL_RETURN_BLOB(Value, Length)
-
-
-.. c:macro:: VSQL_RETURN_DATE(Value)
-
-
-.. c:macro:: VSQL_RETURN_TIME(Value)
-
-
-.. c:macro:: VSQL_RETURN_TIME_WITH_TIME_ZONE(Value)
-
-
-.. c:macro:: VSQL_RETURN_TIMESTAMP(Value)
-
-
-.. c:macro:: VSQL_RETURN_TIMESTAMP_WITH_TIME_ZONE(Value)
-
-
-.. c:macro:: VSQL_RETURN_INTERVAL(Value)
-
-
-
-.. c:macro:: VSQL_RETURN_NULL()
-
-
-
-.. c:macro:: VSQL_RETURN_ERROR(Sqlstate, Message)
 
 
 Virtual tables
@@ -4290,11 +4228,10 @@ thread again and again, until it calls :c:func:`VSQLEndTable`. The C function ge
   the calls.
 - The UserData that you registered with it (or NULL).
 
-The C function sets the columns of a row with :c:func:`VSQLSetColumn`, adds the row
-with :c:func:`VSQLAddRow`, and returns :c:macro:`SQL_SUCCESS` (also if it did not add rows). Or it
-returns :c:macro:`SQL_ERROR`. Then, the statement that reads the table fails with the
-exception condition from :c:func:`VSQLSetError` (which accepts a :c:type:`VSQLHTABLE` and a
-:c:type:`VSQLHFUNC`), or from a VSQL routine that failed, or 38000 (external routine
+The C function adds each row with :c:func:`VSQLAddRow`, and returns :c:macro:`SQL_SUCCESS` (also if
+it did not add rows). Or it returns :c:macro:`SQL_ERROR`. Then, the statement that reads
+the table fails with the exception condition from :c:func:`VSQLSetError` (which accepts a
+:c:type:`VSQLHTABLE` and a :c:type:`VSQLHFUNC`), or from a VSQL routine that failed, or 38000 (external routine
 exception).
 
 Like a custom function, it must not call any other routine with a handle of
@@ -4318,23 +4255,19 @@ the same SQL-environment.
 .. c:function:: SQLRETURN VSQLCreateVirtualTable(SQLHDBC ConnectionHandle, const char *CreateTable, VSQLTABLEFUNCTION Function, SQLPOINTER UserData)
 
 
-.. c:function:: SQLRETURN VSQLSetColumn(VSQLHTABLE Table, SQLSMALLINT ColumnNumber, SQLSMALLINT ValueType, SQLPOINTER Value, SQLINTEGER StrLen_or_Ind)
+.. c:function:: SQLRETURN VSQLAddRow(VSQLHTABLE Table, VSQLRow Row)
 
-   :c:func:`VSQLSetColumn` sets column ColumnNumber (the first column is 1) of the row
-   that the C function makes to a value of ValueType. It casts the value to the
-   type of the column in the same way as :c:func:`VSQLSetResult`. Thus, unlike in V, you
-   can set a string such as '12' for an INTEGER column. A column that you do not
-   set is NULL.
+   :c:func:`VSQLAddRow` adds Row to the table (see SQL values). The row must have a value for
+   each column, in the order of the columns, otherwise the error is 07008. Use
+   :c:func:`VSQLNull` for a NULL. :c:func:`VSQLAddRow` casts each value to the type of its column in the
+   same way as :c:func:`VSQLSetResult`. Thus, unlike in V, you can use a string such as '12'
+   for an INTEGER column. If :c:func:`VSQLAddRow` returns :c:macro:`SQL_ERROR`, it did not add the row.
 
    For example::
 
-     SQLINTEGER n = 1;
-     VSQLSetColumn(table, 1, SQL_INTEGER, &n, 0);
-
-.. c:function:: SQLRETURN VSQLAddRow(VSQLHTABLE Table)
-
-   :c:func:`VSQLAddRow` adds the row that the C function makes to the table, and starts a
-   new row where all of the columns are NULL.
+     if (VSQLAddRow(table, VSQL_ROW(VSQLInteger(1), VSQLNull())) != SQL_SUCCESS) {
+       return SQL_ERROR;
+     }
 
 .. c:function:: SQLRETURN VSQLEndTable(VSQLHTABLE Table)
 
@@ -4349,98 +4282,33 @@ Virtual table macros
 parameters Table, Batch and UserData, which have the maybe unused attribute.
 Thus, the function does not need ``(void)`` casts for them.
 
-You can use the other macros only in a :c:macro:`VSQL_TABLE`, because they use its
-Table. If a routine fails, the C function returns :c:macro:`SQL_ERROR`, so the statement
-fails with that error.
-
-There is a ``VSQL_COLUMN_*`` macro for each ``VSQL_RETURN_*`` macro (see
-Custom function macros), with the same name and C type, other than
-:c:macro:`VSQL_RETURN_ERROR`. It sets column N (the first column is 1) to Value:
-
-.. list-table::
-   :widths: auto
-
-   * - Macro
-     - Sets column N to
-   * - :c:macro:`VSQL_COLUMN_SMALLINT`\ (N, Value)
-     - Value, a number
-   * - :c:macro:`VSQL_COLUMN_INTEGER`\ (N, Value)
-     - Value, a number
-   * - :c:macro:`VSQL_COLUMN_BIGINT`\ (N, Value)
-     - Value, a number
-   * - :c:macro:`VSQL_COLUMN_REAL`\ (N, Value)
-     - Value, a number
-   * - :c:macro:`VSQL_COLUMN_DOUBLE_PRECISION`\ (N, Value)
-     - Value, a number
-   * - :c:macro:`VSQL_COLUMN_DECIMAL`\ (N, Value)
-     - Value, a null terminated string, such as "-123.45"
-   * - :c:macro:`VSQL_COLUMN_NUMERIC`\ (N, Value)
-     - Value, a null terminated string, such as "-123.45"
-   * - :c:macro:`VSQL_COLUMN_DECFLOAT`\ (N, Value)
-     - Value, a null terminated string, such as "-123.45"
-   * - :c:macro:`VSQL_COLUMN_BOOLEAN`\ (N, Value)
-     - TRUE if Value is not 0, otherwise FALSE
-   * - :c:macro:`VSQL_COLUMN_CHARACTER`\ (N, Value)
-     - Value, a null terminated string
-   * - :c:macro:`VSQL_COLUMN_VARCHAR`\ (N, Value)
-     - Value, a null terminated string
-   * - :c:macro:`VSQL_COLUMN_CLOB`\ (N, Value)
-     - Value, a null terminated string
-   * - :c:macro:`VSQL_COLUMN_BINARY`\ (N, Value, Length)
-     - Length octets from Value
-   * - :c:macro:`VSQL_COLUMN_VARBINARY`\ (N, Value, Length)
-     - Length octets from Value
-   * - :c:macro:`VSQL_COLUMN_BLOB`\ (N, Value, Length)
-     - Length octets from Value
-   * - :c:macro:`VSQL_COLUMN_DATE`\ (N, Value)
-     - Value, a null terminated string, such as "2026-11-28"
-   * - :c:macro:`VSQL_COLUMN_TIME`\ (N, Value)
-     - Value, a null terminated string, such as "10:20:30"
-   * - :c:macro:`VSQL_COLUMN_TIME_WITH_TIME_ZONE`\ (N, Value)
-     - Value, a null terminated string, such as "10:20:30+05:30"
-   * - :c:macro:`VSQL_COLUMN_TIMESTAMP`\ (N, Value)
-     - Value, a null terminated string, such as "2026-11-28 10:20:30"
-   * - :c:macro:`VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE`\ (N, Value)
-     - Value, a null terminated string, such as "2026-11-28 10:20:30-08:00"
-   * - :c:macro:`VSQL_COLUMN_INTERVAL`\ (N, Value)
-     - Value, a null terminated string, such as "1-2" or "INTERVAL '1-2' YEAR TO MONTH"
-   * - :c:macro:`VSQL_COLUMN_NULL`\ (N)
-     - NULL
-
-The rest are statements:
+You can use these macros only in a :c:macro:`VSQL_TABLE`, because they use its Table:
 
 .. list-table::
    :widths: auto
 
    * - Macro
      - Does
-   * - :c:macro:`VSQL_ADD_ROW`\ ()
-     - Adds the row (:c:func:`VSQLAddRow`).
    * - :c:macro:`VSQL_END_TABLE`\ ()
      - Ends the table (:c:func:`VSQLEndTable`), and returns from the C function.
-   * - :c:macro:`VSQL_TABLE_ERROR`\ (Sqlstate, Message)
-     - Returns :c:macro:`SQL_ERROR`, so the statement fails with the SQLSTATE and message (null terminated strings).
 
 For example::
 
   static VSQL_TABLE(produce) {
-    VSQL_COLUMN_VARCHAR(1, "Apple");
-    VSQL_COLUMN_NUMERIC(2, "0.42");
-    VSQL_COLUMN_BOOLEAN(3, 1);
-    VSQL_COLUMN_DATE(4, "2026-11-20");
-    VSQL_ADD_ROW();
-
-    VSQL_COLUMN_VARCHAR(1, "Banana");
-    VSQL_COLUMN_NUMERIC(2, "0.28");
-    VSQL_COLUMN_BOOLEAN(3, 0);
-    VSQL_COLUMN_DATE(4, "2026-11-25");
-    VSQL_ADD_ROW();
-
-    VSQL_COLUMN_VARCHAR(1, "Avocado");
-    VSQL_COLUMN_NUMERIC(2, "1.67");
-    VSQL_COLUMN_BOOLEAN(3, 1);
-    VSQL_COLUMN_NULL(4);
-    VSQL_ADD_ROW();
+    if (VSQLAddRow(Table, VSQL_ROW(VSQLVarchar("Apple"),
+                                   VSQLNumeric("0.42"),
+                                   VSQLBoolean(1),
+                                   VSQLDate("2026-11-20"))) != SQL_SUCCESS ||
+        VSQLAddRow(Table, VSQL_ROW(VSQLVarchar("Banana"),
+                                   VSQLNumeric("0.28"),
+                                   VSQLBoolean(0),
+                                   VSQLDate("2026-11-25"))) != SQL_SUCCESS ||
+        VSQLAddRow(Table, VSQL_ROW(VSQLVarchar("Avocado"),
+                                   VSQLNumeric("1.67"),
+                                   VSQLBoolean(1),
+                                   VSQLNull())) != SQL_SUCCESS) {
+      return SQL_ERROR;
+    }
 
     VSQL_END_TABLE();
   }
@@ -4461,8 +4329,10 @@ For a batch, the C function checks Batch::
     }
 
     for (i = 1; i <= 100; i++) {
-      VSQL_COLUMN_INTEGER(1, Batch * 100 + i);
-      VSQL_ADD_ROW();
+      if (VSQLAddRow(Table, VSQL_ROW(VSQLInteger(Batch * 100 + i))) !=
+          SQL_SUCCESS) {
+        return SQL_ERROR;
+      }
     }
 
     return SQL_SUCCESS;
@@ -4472,86 +4342,7 @@ For a batch, the C function checks Batch::
 
 
 
-
-
-
-.. c:macro:: VSQL_COLUMN_SMALLINT(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_INTEGER(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_BIGINT(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_REAL(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_DOUBLE_PRECISION(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_DECIMAL(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_NUMERIC(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_DECFLOAT(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_BOOLEAN(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_CHARACTER(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_VARCHAR(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_CLOB(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_BINARY(N, Value, Length)
-
-
-.. c:macro:: VSQL_COLUMN_VARBINARY(N, Value, Length)
-
-
-.. c:macro:: VSQL_COLUMN_BLOB(N, Value, Length)
-
-
-.. c:macro:: VSQL_COLUMN_DATE(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_TIME(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_TIME_WITH_TIME_ZONE(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_TIMESTAMP(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_TIMESTAMP_WITH_TIME_ZONE(N, Value)
-
-
-.. c:macro:: VSQL_COLUMN_INTERVAL(N, Value)
-
-
-
-.. c:macro:: VSQL_COLUMN_NULL(N)
-
-
-
-.. c:macro:: VSQL_ADD_ROW()
-
-
-
 .. c:macro:: VSQL_END_TABLE()
-
-
-
-.. c:macro:: VSQL_TABLE_ERROR(Sqlstate, Message)
 
 
 Extensions
@@ -4572,12 +4363,13 @@ https://vsql.readthedocs.io/en/latest/install.html#amalgamation)::
   #include "libvsql.h"
 
   static VSQL_FUNCTION(hello) {
-    VSQL_RETURN_VARCHAR("hello");
+    return VSQLSetResult(Call, VSQLVarchar("hello"));
   }
 
   static VSQL_TABLE(produce) {
-    VSQL_COLUMN_INTEGER(1, 42);
-    VSQL_ADD_ROW();
+    if (VSQLAddRow(Table, VSQL_ROW(VSQLInteger(42))) != SQL_SUCCESS) {
+      return SQL_ERROR;
+    }
 
     VSQL_END_TABLE();
   }
@@ -4686,7 +4478,7 @@ virtual tables of the extension can all use it as their UserData::
 
   static VSQL_FUNCTION(next_number) {
     struct counter *c = (struct counter *)UserData;
-    VSQL_RETURN_INTEGER(++c->calls);
+    return VSQLSetResult(Call, VSQLInteger(++c->calls));
   }
 
   VSQL_EXTENSION(counter) {}
@@ -4816,31 +4608,22 @@ An extension uses these macros:
      - Declares the C function of an SQL function.
    * - :c:func:`VSQLCreateFunction`
      - Registers a :c:macro:`VSQL_FUNCTION` on the connection.
-   * - ``VSQL_ARG_*``
-     - Declares a variable with the value of an argument, in a :c:macro:`VSQL_FUNCTION`. There is one for each SQL type.
-   * - ``VSQL_RETURN_*``
-     - Returns the result of a :c:macro:`VSQL_FUNCTION`. There is one for each SQL type.
-   * - :c:macro:`VSQL_RETURN_NULL`
-     - Returns NULL from a :c:macro:`VSQL_FUNCTION`.
-   * - :c:macro:`VSQL_RETURN_ERROR`
-     - Returns an error from a :c:macro:`VSQL_FUNCTION`.
+   * - :c:func:`VSQLGetArgument`
+     - Gets an argument, in a :c:macro:`VSQL_FUNCTION`.
+   * - :c:func:`VSQLSetResult`
+     - Sets the result of a :c:macro:`VSQL_FUNCTION`.
+   * - :c:func:`VSQLSetError`
+     - Sets the error of a :c:macro:`VSQL_FUNCTION` or :c:macro:`VSQL_TABLE`.
    * - :c:macro:`VSQL_TABLE`
      - Declares the C function that gives the rows of a virtual table.
    * - :c:func:`VSQLCreateVirtualTable`
      - Registers a :c:macro:`VSQL_TABLE` on the connection.
-   * - ``VSQL_COLUMN_*``
-     - Sets a column of the row, in a :c:macro:`VSQL_TABLE`. There is one for each SQL type.
-   * - :c:macro:`VSQL_COLUMN_NULL`
-     - Sets a column of the row to NULL.
-   * - :c:macro:`VSQL_ADD_ROW`
-     - Adds the row to the table.
+   * - :c:macro:`VSQL_ROW`
+     - Makes a row of SQL values for :c:func:`VSQLAddRow`.
    * - :c:macro:`VSQL_END_TABLE`
      - Ends the table, and returns from the :c:macro:`VSQL_TABLE`.
-   * - :c:macro:`VSQL_TABLE_ERROR`
-     - Returns an error from a :c:macro:`VSQL_TABLE`.
 
-`Custom function macros`_ shows each ``VSQL_ARG_*`` and ``VSQL_RETURN_*``
-macro, and `Virtual table macros`_ shows each ``VSQL_COLUMN_*`` macro.
+`SQL values`_ shows the values of the arguments, the results and a :c:macro:`VSQL_ROW`.
 
 .. c:struct:: VSQLExtension
 

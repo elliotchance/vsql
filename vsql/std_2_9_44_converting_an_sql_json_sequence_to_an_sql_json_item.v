@@ -57,7 +57,7 @@ fn (b JsonQueryBehavior) result(error IError) !Value {
 		}
 	}
 
-	return new_json_value(json_encoding([
+	return new_json_value_from_encoding(json_encoding([
 		if b == .empty_array { jsonb_empty_array } else { jsonb_empty_object },
 	]))
 }
@@ -89,5 +89,5 @@ fn json_sequence_item(seq [][]u8, wrapper JsonWrapper, on_empty JsonQueryBehavio
 		return sqlstate_22034()
 	}
 
-	return new_json_value(json_encoding(seq2[0]))
+	return new_json_value_from_encoding(json_encoding(seq2[0]))
 }

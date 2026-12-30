@@ -49,10 +49,10 @@ fn eval_json_scalar(mut conn Connection, e &BoundExpr, data Row, params map[stri
 	// constructor. Other scalars are the same as a value of a constructor (see
 	// json_constructor_item).
 	if cast_kind(value.typ.typ) in [.date, .time, .timestamp] {
-		return new_json_value(json_encoding(jsonb_datetime_node(value)))
+		return new_json_value_from_encoding(json_encoding(jsonb_datetime_node(value)))
 	}
 
-	return new_json_value(json_encoding(json_constructor_item(mut conn, value, false, .unspecified, false)!))
+	return new_json_value_from_encoding(json_encoding(json_constructor_item(mut conn, value, false, .unspecified, false)!))
 }
 
 // json_scalar is a <JSON scalar>. It is flagged with T801.

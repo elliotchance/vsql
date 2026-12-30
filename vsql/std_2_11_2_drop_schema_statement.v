@@ -201,9 +201,10 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	functions := o.functions
 	if functions.len > 0 {
 		mut routines := functions.map(it.routine_id())
-		_, callers, _ := conn.dependents(catalog, [], [], routines, [])!
-		routines << callers.map(it.routine_id())
-		conn.check_no_table_calls(catalog, functions[0].name, routines, table_names, schema_name)!
+		callers := conn.dependents(catalog, [], [], routines, [])!
+		routines << callers.functions.map(it.routine_id())
+		conn.check_no_table_calls(catalog, functions[0].name, routines, callers.cast_names(),
+			table_names, schema_name)!
 	}
 
 	// Each table is dropped like a DROP TABLE CASCADE, so the FOREIGN KEYs of
@@ -215,24 +216,27 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 
 	// A view, function or procedure in another schema that uses a table, view or
 	// function of the schema is dropped too, like DROP VIEW CASCADE and DROP
-	// FUNCTION CASCADE.
+	// FUNCTION CASCADE. So is a user-defined cast that uses a function.
 	//
 	// ISO/IEC 9075-2:2023, 11.2, <drop schema statement>, General Rules, 2, 2.a, 2.b and 10
 	mut used := table_names.clone()
 	used << views.map(it.name.storage_id())
-	dependent_views, dependent_functions, dependent_procedures := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
-	for dependent in dependent_views {
+	dependents := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
+	for dependent in dependents.views {
 		catalog.storage.delete_view(dependent)!
 	}
-	for dependent in dependent_functions {
+	for dependent in dependents.functions {
 		if dependent.name.schema_name != schema_name {
 			catalog.storage.delete_sql_function(dependent)!
 		}
 	}
-	for dependent in dependent_procedures {
+	for dependent in dependents.procedures {
 		if dependent.name.schema_name != schema_name {
 			catalog.storage.delete_sql_procedure(dependent)!
 		}
+	}
+	for cast in dependents.casts {
+		catalog.storage.delete_user_defined_cast(cast)!
 	}
 
 	for table_name in table_names {

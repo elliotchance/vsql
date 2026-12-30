@@ -220,9 +220,9 @@ fn (stmt InsertStatement) query_rows(mut conn Connection, params map[string]Valu
 			}
 		}
 
-		check_assignable(query_columns[i].typ, table_column.typ) or {
-			// insert_value uses the cast.
-			conn.assignment_cast(query_columns[i].typ, table_column.typ) or { return err }
+		// insert_value uses a user-defined cast.
+		if conn.assignment_cast(query_columns[i].typ, table_column.typ) == none {
+			check_assignable(query_columns[i].typ, table_column.typ)!
 		}
 	}
 
@@ -463,12 +463,13 @@ fn (stmt InsertStatement) check_insert_values(mut conn Connection, table Table, 
 // from to a column of type to (see assignable_value). A user-defined cast that
 // it uses is a dependency of the body.
 fn (mut conn Connection) check_insert_type(from Type, to Type) ! {
-	check_assignable(from, to) or {
-		cast := conn.assignment_cast(from, to) or { return err }
+	if cast := conn.assignment_cast(from, to) {
 		if !isnil(conn.view_usage) {
 			conn.view_usage.add_cast(cast_name(cast))
 		}
+		return
 	}
+	check_assignable(from, to)!
 }
 
 // insert_value returns the value to keep in a column of the table. The element

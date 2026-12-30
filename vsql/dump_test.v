@@ -352,6 +352,32 @@ fn test_dump_distinct_types() {
 	assert data_only.str().trim_space() == 'INSERT INTO "A"."T" ("X") VALUES (1);'
 }
 
+// The output has a cast only if it has the function and the types of the cast.
+fn test_dump_casts() {
+	mut db := open(':memory:')!
+	for stmt in ['CREATE TYPE i AS INTEGER', 'CREATE TYPE j AS INTEGER',
+		'CREATE FUNCTION f(x i) RETURNS j CONTAINS SQL DETERMINISTIC RETURN 1',
+		'CREATE CAST (i AS j) WITH FUNCTION f'] {
+		db.query(stmt)!
+	}
+
+	mut out := strings.new_builder(1024)
+	db.dump(mut out, DumpOptions{})!
+	assert out.str().contains('CREATE CAST ("PUBLIC"."I" AS "PUBLIC"."J") WITH FUNCTION "PUBLIC"."F";')
+	for excluded in ['public.f', 'public.i', 'public.j'] {
+		out = strings.new_builder(1024)
+		db.dump(mut out, exclude: [excluded])!
+		assert !out.str().contains('CREATE CAST')
+	}
+	mut data_only := strings.new_builder(1024)
+	db.dump(mut data_only, data_only: true)!
+	assert data_only.str().trim_space() == ''
+
+	mut no_schema := strings.new_builder(1024)
+	db.dump(mut no_schema, no_schema: true)!
+	assert no_schema.str().contains('CREATE CAST ("I" AS "J") WITH FUNCTION "F";')
+}
+
 fn test_dump_views() {
 	mut db := open(':memory:')!
 	for stmt in [

@@ -117,11 +117,11 @@ fn (conn &Connection) vsql_functions() []VsqlFunction {
 // A function that is part of the grammar does not have a data type or an
 // external name, so they are NULL. IS_NULL_CALL is NULL, because it changes
 // with the arguments.
-fn functions_view_row(catalog_name string, function VsqlFunction, external ?ExternalFunction) []Value {
+fn functions_view_row(catalog_name string, function VsqlFunction, external ?ExternalFunction, casts []UserDefinedCast) []Value {
 	f := function.func
 	routine_schema := if function.has_func && f.is_vsql_routine() { vsql_schema_name } else { '' }
 	mut row := routines_view_row(catalog_name, function.specific_name, routine_schema, f,
-		external)
+		external, casts)
 	if f.is_agg {
 		// An aggregate function is DETERMINISTIC: the same values always have
 		// the same result. Func.is_deterministic is only for the other
@@ -172,8 +172,10 @@ fn register_functions_views(mut catalog CatalogConnection) ! {
 		SHORT_DESCRIPTION ${cd},
 		LONG_DESCRIPTION ${cd}\n)',
 		vsql_functions_view, fn [catalog_name] (mut t VirtualTable) ! {
+			casts := t.conn.catalog_for(Identifier{ catalog_name: catalog_name }).storage.casts.values()
 			for function in t.conn.vsql_functions() {
-				t.next_values(functions_view_row(catalog_name, function, t.conn.external_function(function.func)))
+				t.next_values(functions_view_row(catalog_name, function, t.conn.external_function(function.func),
+					casts))
 			}
 			t.done()
 		})!

@@ -13,14 +13,15 @@ import time
 // support overloading, so the name is enough. With the types, they must be the
 // types of the function.
 //
-// With RESTRICT, you cannot drop a function that the body of a different
-// function, or the query of a view, calls. CASCADE also drops those functions
-// and views (see dependents).
+// With RESTRICT, you cannot drop a function that a different function or a view
+// calls. You also cannot drop the function of a user-defined cast. CASCADE also
+// drops those functions, views and casts, and the objects that use them (see
+// dependents).
 //
 // You cannot drop a function that a CHECK constraint or a generated column of
 // a table calls (see check_no_table_calls).
 //
-// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Syntax Rules, 4.c, 4.c.i, 4.c.iii and 4.c.iv
+// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Syntax Rules, 4.c, 4.c.i, 4.c.iii, 4.c.iv and 4.d.ii
 struct DropRoutineStatement {
 	name Identifier
 	// parameters have the types in the <data type list>, which is none without
@@ -74,25 +75,16 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	}
 	stmt.check_parameters(mut conn, 'function', name, function.parameters)!
 
-	views, functions, procedures := conn.dependents(catalog, [], [], [function.routine_id()], [])!
-	if (views.len > 0 || functions.len > 0 || procedures.len > 0)
-		&& stmt.behavior == 'RESTRICT' {
+	dependents := conn.dependents(catalog, [], [], [function.routine_id()], [])!
+	if !dependents.is_empty() && stmt.behavior == 'RESTRICT' {
 		return sqlstate_2bp01(name.str())
 	}
 	mut dropped := [function.routine_id()]
-	dropped << functions.map(it.routine_id())
-	conn.check_no_table_calls(catalog, name, dropped, [], '')!
-	for view in views {
-		catalog.storage.delete_view(view)!
-	}
-	for dependent in functions {
-		catalog.storage.delete_sql_function(dependent)!
-	}
-	for procedure in procedures {
-		catalog.storage.delete_sql_procedure(procedure)!
-	}
+	dropped << dependents.functions.map(it.routine_id())
+	conn.check_no_table_calls(catalog, name, dropped, dependents.cast_names(), [], '')!
 
-	// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, General Rules, 6
+	// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, General Rules, 3 and 6
+	dependents.drop(mut catalog)!
 	catalog.storage.delete_sql_function(function)!
 
 	return new_result_msg('DROP FUNCTION 1', elapsed_parse, t.elapsed())
@@ -131,16 +123,49 @@ fn routine_storage_id(schema_name string, specific_name string) string {
 	}.storage_id()
 }
 
-// dependents returns the views, SQL functions and SQL procedures of a catalog
-// that use one of these objects (each by its storage_id, see ViewUsage):
+// Dependents are the objects that Connection.dependents finds.
+struct Dependents {
+	views      []View
+	functions  []SqlFunction
+	procedures []SqlProcedure
+	casts      []UserDefinedCast
+}
+
+fn (d Dependents) is_empty() bool {
+	return d.views.len == 0 && d.functions.len == 0 && d.procedures.len == 0 && d.casts.len == 0
+}
+
+fn (d Dependents) cast_names() []string {
+	return d.casts.map(cast_name(it))
+}
+
+// drop deletes the objects from the catalog.
+fn (d Dependents) drop(mut catalog CatalogConnection) ! {
+	for view in d.views {
+		catalog.storage.delete_view(view)!
+	}
+	for function in d.functions {
+		catalog.storage.delete_sql_function(function)!
+	}
+	for procedure in d.procedures {
+		catalog.storage.delete_sql_procedure(procedure)!
+	}
+	for cast in d.casts {
+		catalog.storage.delete_user_defined_cast(cast)!
+	}
+}
+
+// dependents returns the views, SQL functions, SQL procedures and user-defined
+// casts of a catalog that use one of these objects (each by its storage_id, see
+// ViewUsage):
 //
 // - A table or view in tables.
 // - A column in columns.
 // - A routine in routines.
 // - A user-defined cast in casts (see cast_name).
 //
-// It also returns the views, functions and procedures that use those views,
-// functions and procedures, and so on. A view or a routine that vsql cannot
+// A cast uses its function. dependents also returns the objects that use those
+// objects, and so on. A view or a routine that vsql cannot
 // compile does not use anything. vsql finds them before it drops anything,
 // because it cannot compile them after the objects that they use are gone.
 //
@@ -148,7 +173,7 @@ fn routine_storage_id(schema_name string, specific_name string) string {
 // can depend on a routine. vsql reads the functions only when it drops a
 // routine or a cast. It reads the procedures when it drops anything, because their
 // bodies can use all of them.
-fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string, casts []string) !([]View, []SqlFunction, []SqlProcedure) {
+fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string, columns []string, routines []string, casts []string) !Dependents {
 	views := catalog.sorted_views()!
 	mut view_usages := map[string]ViewUsage{}
 	for view in views {
@@ -169,6 +194,11 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		}
 	}
 
+	mut catalog_casts := catalog.storage.casts.values()
+	catalog_casts.sort_with_compare(fn (a &UserDefinedCast, b &UserDefinedCast) int {
+		return cast_name(a).compare(cast_name(b))
+	})
+
 	procedures := if tables.len > 0 || columns.len > 0 || routines.len > 0 || casts.len > 0 {
 		catalog.storage.all_sql_procedures(catalog.catalog_name)!
 	} else {
@@ -183,17 +213,27 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 
 	mut used := tables.clone()
 	mut used_routines := routines.clone()
+	mut used_casts := casts.clone()
 	mut dependent_views := []View{}
 	mut dependent_functions := []SqlFunction{}
 	mut dependent_procedures := []SqlProcedure{}
+	mut dependent_casts := []UserDefinedCast{}
 	mut found := true
 	for found {
 		found = false
+		for cast in catalog_casts {
+			name := cast_name(cast)
+			if name !in used_casts && cast.routine_id() in used_routines {
+				used_casts << name
+				dependent_casts << cast
+				found = true
+			}
+		}
 		for function in functions {
 			id := function.routine_id()
 			usage := function_usages[id] or { continue }
 			if id !in used_routines && (usage.routines.any(it.storage_id() in used_routines)
-				|| usage.casts.any(it in casts)) {
+				|| usage.casts.any(it in used_casts)) {
 				used_routines << id
 				dependent_functions << function
 				found = true
@@ -205,7 +245,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 			if id !in used_routines && (usage.tables.any(it.catalog_name == catalog.catalog_name && it.storage_id() in used)
 				|| usage.columns.any(it.catalog_name == catalog.catalog_name && it.storage_id() in columns)
 				|| usage.routines.any(it.storage_id() in used_routines)
-				|| usage.casts.any(it in casts)) {
+				|| usage.casts.any(it in used_casts)) {
 				used_routines << id
 				dependent_procedures << procedure
 				found = true
@@ -217,7 +257,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 			if id !in used && (usage.tables.any(it.catalog_name == catalog.catalog_name && it.storage_id() in used)
 				|| usage.columns.any(it.catalog_name == catalog.catalog_name && it.storage_id() in columns)
 				|| usage.routines.any(it.storage_id() in used_routines)
-				|| usage.casts.any(it in casts)) {
+				|| usage.casts.any(it in used_casts)) {
 				used << id
 				dependent_views << view
 				found = true
@@ -225,11 +265,17 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		}
 	}
 
-	return dependent_views, dependent_functions, dependent_procedures
+	return Dependents{
+		views:      dependent_views
+		functions:  dependent_functions
+		procedures: dependent_procedures
+		casts:      dependent_casts
+	}
 }
 
 // check_no_table_calls returns an error (2BP01) if one of these calls one of the
-// routines (each is the routine_id of a function):
+// routines (each is the routine_id of a function), or uses one of the casts (each
+// is a cast_name):
 //
 // - A CHECK constraint or a generated column of a table.
 // - A CHECK of a domain.
@@ -240,18 +286,18 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 //
 // With CASCADE, the standard drops the constraint. vsql does not do this, so
 // CASCADE is the same error.
-fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name Identifier, routines []string, dropped []string, dropped_schema string) ! {
+fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name Identifier, routines []string, casts []string, dropped []string, dropped_schema string) ! {
 	for table_name, _ in catalog.storage.tables {
 		if table_name in dropped {
 			continue
 		}
 		table := catalog.storage.table(table_name)
-		if conn.table_routines(table).any(it in routines) {
+		if conn.table_usage(table).uses(routines, casts) {
 			return sqlstate_2bp01('function ${name}: table ${table.name}')
 		}
 	}
 	for _, domain in catalog.storage.domains {
-		if domain.name.schema_name != dropped_schema && conn.table_routines(domain.value_table()).any(it in routines) {
+		if domain.name.schema_name != dropped_schema && conn.table_usage(domain.value_table()).uses(routines, casts) {
 			return sqlstate_2bp01('function ${name}: domain ${domain.name}')
 		}
 	}

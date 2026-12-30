@@ -265,11 +265,12 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 			RoutineScope{}
 		}
 	}
-	compiled := if value := body.value {
+	result := if value := body.value {
 		value.compile(mut c)!
 	} else {
 		NullSpecification{}.compile(mut c)!
 	}
+	compiled := c.with_assignment_cast(result, function.return_type)!
 	check_no_aggregate(compiled.contains_agg, 'a function')!
 
 	// ISO/IEC 9075-2:2023, 9.2, Store assignment, Syntax Rules, 3

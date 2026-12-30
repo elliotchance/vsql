@@ -34,11 +34,12 @@ Syntax
   ``CAST`` to the type.
 - Each procedure that has the type as a parameter, or that has a ``CAST`` to the
   type.
-- Each view, function and procedure that uses one of these objects.
+- Each user-defined cast from or to the type (see :doc:`create-cast`).
+- Each view, function, procedure and cast that uses one of these objects.
 
 You cannot delete a type that a ``CAST`` in a different ``CHECK`` constraint, a
 different generated column or a domain uses, also with ``CASCADE``. This also
-applies to a ``CHECK`` or a generated column that calls one of the functions.
+applies to a ``CHECK`` or a generated column that uses one of the functions or casts.
 Delete that constraint, column or domain first.
 
 ``DROP SCHEMA ... CASCADE`` deletes the types of the schema in the same way (see

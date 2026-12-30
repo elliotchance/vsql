@@ -341,7 +341,7 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	// select it. It is in every schema dump (also with a filter), because a
 	// dump without it would not restore the database.
 	if !options.data_only {
-		mut casts := catalog.storage.casts.values()
+		mut casts := catalog.storage.casts.values().filter(it.is_independent())
 		casts.sort_with_compare(fn (a &UserDefinedCast, b &UserDefinedCast) int {
 			order := a.source.str().compare(b.source.str())
 			if order != 0 {
@@ -391,8 +391,12 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	// of a different schema, so then all of the schemas come before the
 	// functions.
 	functions := selected_functions(objects, selection, options.data_only)
+	distinct_types := selected_distinct_types(objects, selection, options.data_only)
 	domains := selected_domains(objects, selection, options.data_only)
-	mut functions_first := false
+	// A cast that uses an SQL function comes after the function, but a function or a
+	// CHECK can use the cast. Thus, the casts are in order with the functions.
+	casts := selected_casts(catalog.storage, functions, distinct_types)
+	mut functions_first := casts.len > 0
 	if functions.len > 0 {
 		for domain in domains {
 			functions_first = functions_first || conn.table_routines(domain.value_table()).any(it in functions.map(it.routine_id()))
@@ -405,7 +409,6 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 	}
 	// A table can use a domain or a distinct type of a schema that comes after
 	// it. Thus, if there are any, all of the schemas come first.
-	distinct_types := selected_distinct_types(objects, selection, options.data_only)
 	schemas_first := functions_first || domains.len > 0 || distinct_types.len > 0
 	if schemas_first {
 		for object in objects {
@@ -418,11 +421,11 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 			name: options.output_name(typ.name)
 		}}\n')!
 	}
-	write_domains_and_functions(mut w, catalog.storage, domains, if functions_first {
+	conn.write_domains_and_functions(mut w, catalog, domains, if functions_first {
 		functions
 	} else {
 		[]SqlFunction{}
-	}, options)!
+	}, casts, options)!
 
 	for i, object in objects {
 		schema := object.schema
@@ -637,17 +640,39 @@ fn write_schema(mut w io.Writer, storage &Storage, object DumpSchema, selection 
 	}
 }
 
-// write_domains_and_functions writes the domains and the functions in an order
-// where each one comes after the domains and functions that it uses (see
+// write_domains_and_functions writes the domains, the functions and the casts in an
+// order where each one comes after the objects that it uses (see
 // dump_order_by_names). A CHECK of a domain can call a function, and the body
-// of a function can have a CAST to a domain.
-fn write_domains_and_functions(mut w io.Writer, storage &Storage, domains []Domain, functions []SqlFunction, options DumpOptions) ! {
+// of a function can have a CAST to a domain. Both can also use a user-defined
+// cast. A cast has no name in the SQL of the object that uses it. Thus, the text
+// for the order also has the name of each cast as an identifier.
+fn (mut conn Connection) write_domains_and_functions(mut w io.Writer, catalog &CatalogConnection, domains []Domain, functions []SqlFunction, casts []UserDefinedCast, options DumpOptions) ! {
+	storage := catalog.storage
 	mut names := domains.map(it.name.entity_name)
 	names << functions.map(it.name.entity_name)
-	mut texts := domains.map(it.bytes().bytestr())
-	texts << functions.map(it.body)
+	names << casts.map(cast_dump_name(cast_name(it)))
+	mut texts := []string{}
+	for domain in domains {
+		usage := conn.table_usage(domain.value_table())
+		texts << domain.bytes().bytestr() + cast_dump_text(usage.casts)
+	}
+	for function in functions {
+		usage := conn.sql_function_usage(catalog.catalog_name, function) or { ViewUsage{} }
+		texts << function.body + cast_dump_text(usage.casts)
+	}
+	texts << casts.map(it.function_name.storage_sql())
 	order := dump_order_by_names(names, texts)
 	for i, position in order {
+		if position >= domains.len + functions.len {
+			cast := casts[position - domains.len - functions.len]
+			write_line(mut w, '${UserDefinedCast{
+				...cast
+				source:        options.output_type(cast.source)
+				target:        options.output_type(cast.target)
+				function_name: options.output_name(cast.function_name)
+			}}\n')!
+			continue
+		}
 		if position < domains.len {
 			domain := domains[position]
 			write_line(mut w, '${Domain{
@@ -658,10 +683,48 @@ fn write_domains_and_functions(mut w io.Writer, storage &Storage, domains []Doma
 		}
 		write_functions(mut w, storage, [functions[position - domains.len]], options)!
 		// An empty line is after the last function before a domain or a table.
-		if i + 1 == order.len || order[i + 1] < domains.len {
+		if i + 1 == order.len || order[i + 1] < domains.len
+			|| order[i + 1] >= domains.len + functions.len {
 			write_line(mut w, '')!
 		}
 	}
+}
+
+// cast_dump_name is the name of a cast for dump_order_by_names. If it is also the
+// name of a different object, only the order can change.
+fn cast_dump_name(name string) string {
+	return 'CAST ' + name.replace('"', "'")
+}
+
+// cast_dump_text is the SQL that contains the names of the casts for
+// dump_order_by_names.
+fn cast_dump_text(casts []string) string {
+	return casts.map(' "${cast_dump_name(it)}"').join('')
+}
+
+// is_independent is true if the cast does not use a distinct type or an SQL
+// function. Thus it can come before all of the other objects of a dump.
+fn (c UserDefinedCast) is_independent() bool {
+	return !c.source.is_distinct() && !c.target.is_distinct()
+		&& c.function_name.schema_name in ['', vsql_schema_name]
+}
+
+// selected_casts are the casts that are not independent, in the order of their
+// names. A cast is in the output only if its function and its distinct types are.
+// Thus, the output has no casts if it has only the data.
+fn selected_casts(storage &Storage, functions []SqlFunction, distinct_types []DistinctType) []UserDefinedCast {
+	routines := functions.map(it.routine_id())
+	types := distinct_types.map(it.name.storage_id())
+	mut casts := storage.casts.values().filter(fn [routines, types] (c UserDefinedCast) bool {
+		return !c.is_independent() && c.routine_id() in routines
+			&& (!c.source.is_distinct() || c.source.distinct_name().storage_id() in types)
+			&& (!c.target.is_distinct() || c.target.distinct_name().storage_id() in types)
+	})
+	casts.sort_with_compare(fn (a &UserDefinedCast, b &UserDefinedCast) int {
+		return cast_name(a).compare(cast_name(b))
+	})
+
+	return casts
 }
 
 // selected_domains are the domains of the output. The output has no domains if
@@ -691,6 +754,18 @@ fn selected_distinct_types(objects []DumpSchema, selection DumpFilter, data_only
 	return types
 }
 
+// output_type is a type with the name of its distinct type as the output has it.
+fn (o DumpOptions) output_type(typ Type) Type {
+	if !typ.is_distinct() {
+		return typ
+	}
+
+	return DistinctType{
+		name: o.output_name(typ.distinct_name())
+		typ:  typ
+	}.data_type()
+}
+
 // output_column is a column as the output has it. If the output does not have
 // the domain of the column, the column has the type of the domain. If it does
 // not have the distinct type of the column, the column has the source type.
@@ -703,10 +778,7 @@ fn (o DumpOptions) output_column(column Column, selection DumpFilter) Column {
 		typ:         if !column.typ.is_distinct() {
 			column.typ
 		} else if selection.selected(distinct_name.schema_name, distinct_name.entity_name) {
-			DistinctType{
-				name: o.output_name(distinct_name)
-				typ:  column.typ
-			}.data_type()
+			o.output_type(column.typ)
 		} else {
 			column.typ.source_type()
 		}

@@ -118,7 +118,7 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	// types that CAST cannot. It is used before the check of the types.
 	if !compiled_expr.null_parameter {
 		scope := c.enter_definition_schema()
-		found := c.conn.user_defined_cast(compiled_expr.typ, e.target)
+		found := c.conn.user_defined_cast(compiled_expr.typ, e.target, false)
 		c.leave_definition_schema(scope)
 		if user_cast := found {
 			return user_cast.compile(mut c, compiled_expr, e.target)!

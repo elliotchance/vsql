@@ -22,18 +22,28 @@ of an interval.
   :header-rows: 1
 
   * - Option
-    - When a view, an SQL function or a procedure uses the cast
+    - When a different object uses the cast
 
   * - ``RESTRICT`` (the default)
     - The error is ``2BP01``, and nothing changes.
 
   * - ``CASCADE``
-    - vsql also drops those views, functions and procedures, and the ones that use
-      them.
+    - vsql also drops the objects that use the cast.
 
-You cannot drop a cast that a ``CHECK`` constraint of a table or domain uses, or a
-generated column, also with ``CASCADE``. Drop the constraint or the column first. In
-the SQL standard, ``CASCADE`` drops the table.
+``CASCADE`` drops these objects:
+
+- Each view, SQL function and procedure that uses the cast.
+- Each different cast whose function uses the cast.
+- Each **table** that has a ``CHECK`` constraint that uses the cast, with all of its
+  rows. This is the rule of the SQL standard. To keep the table, drop the constraint
+  first.
+- Each domain that has a ``CHECK`` constraint that uses the cast.
+- Each object that uses one of these objects, and each ``FOREIGN KEY`` that references
+  one of the tables.
+
+You cannot drop a cast that a generated column uses, also with ``CASCADE``. This also
+applies to a ``CHECK`` or a generated column that calls one of the functions. Drop the
+constraint or the column first.
 
 The SQL standard must have ``CASCADE`` or ``RESTRICT``. vsql also accepts a
 statement without them, which is the same as ``RESTRICT``. The SQL flagger flags
@@ -49,8 +59,8 @@ Errors
     - Cause
 
   * - ``2BP01``
-    - A view, an SQL function or a procedure uses the cast, and the statement
-      does not have ``CASCADE``. Or, a table or domain uses the cast.
+    - A different object uses the cast, and the statement does not have
+      ``CASCADE``. Or, ``CASCADE`` cannot drop the object.
 
   * - ``42704``
     - There is no user-defined cast between the two types.

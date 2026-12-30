@@ -284,6 +284,12 @@ fn (mut u ViewUsage) add_routine(schema_name string, specific_name string) {
 	}
 }
 
+// uses is true if the usage has one of the routines (each is a storage_id), or
+// one of the user-defined casts (each is a cast_name).
+fn (u &ViewUsage) uses(routines []string, casts []string) bool {
+	return u.routines.any(it.storage_id() in routines) || u.casts.any(it in casts)
+}
+
 // add_cast adds a user-defined cast that the query uses (see cast_name).
 fn (mut u ViewUsage) add_cast(name string) {
 	if name !in u.casts {

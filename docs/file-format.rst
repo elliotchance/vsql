@@ -1532,8 +1532,8 @@ CAST`` statement:
 The data types do not have a length or precision, because a cast is for all of the
 values of its type. For example, ``CHARACTER VARYING(10)`` is ``CHARACTER
 VARYING``. ``BINARY VARYING`` has the maximum length, because it needs one. An
-interval keeps its qualifier. A cast function that is a routine of the ``VSQL``
-schema has the name of the schema.
+interval keeps its qualifier. A distinct type has its name. A cast function that is
+an SQL function, or a routine of the ``VSQL`` schema, has the name of the schema.
 
 Procedure Object
 ----------------

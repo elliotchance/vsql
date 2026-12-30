@@ -67,9 +67,9 @@ fn (stmt DropViewStatement) execute(mut conn Connection, _ map[string]Value, ela
 // the view needs (ISO/IEC 9075-2:2023, 12.7, <revoke statement>). A procedure
 // that reads the table or view is dropped too.
 fn (mut conn Connection) dependent_views(catalog &CatalogConnection, tables []string, columns []string) !([]View, []SqlProcedure) {
-	views, _, procedures := conn.dependents(catalog, tables, columns, [], [])!
+	dependents := conn.dependents(catalog, tables, columns, [], [])!
 
-	return views, procedures
+	return dependents.views, dependents.procedures
 }
 
 fn (stmt DropViewStatement) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

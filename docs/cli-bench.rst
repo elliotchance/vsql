@@ -10,5 +10,5 @@ vsql bench
    vsql bench -suite speedtest1 -size 1             # SQLite's speedtest1, a quick test
 
 See :ref:`benchmark:Usage` for the suites and the options (``-memory``,
-``-file``, ``-suite``, ``-size``, ``-duration``, ``-isolation`` and
-``-full-fsync``).
+``-file``, ``-suite``, ``-size``, ``-page-size``, ``-duration``, ``-isolation``
+and ``-full-fsync``).

@@ -44,8 +44,11 @@ fn serialize_json_sequence(mut conn Connection, seq [][]u8, wrapper JsonWrapper,
 	seq2 := if wrap { [jsonb_array_node(seq)] } else { seq }
 
 	// - GR 4.c and 5.a
-	if seq2.len == 0 && on_empty in [.is_null, .is_error] {
-		return on_empty.text_result(mut conn, to, encoding, sqlstate_22035())!
+	if seq2.len == 0 && on_empty == .is_error {
+		return sqlstate_22035()
+	}
+	if seq2.len == 0 && on_empty == .is_null {
+		return on_empty.text_result(mut conn, to, encoding)!
 	}
 	if seq2.len > 1 {
 		return sqlstate_22034()
@@ -92,15 +95,13 @@ fn json_text_value(mut conn Connection, text string, to Type, encoding JsonEncod
 	return cast_specification(mut conn, new_varchar_value(text), to)!
 }
 
-// text_result is the result of the behavior for the string type to, with the
-// encoding of a binary string. It is the error, NULL, or the JSON text "[]" or
-// "{}". Its error (such as when "[]" is too long for to) is raised.
+// text_result is the result of a behavior that is not ERROR (the caller returns
+// the error of ERROR) for the string type to, with the encoding of a binary
+// string. It is NULL, or the JSON text "[]" or "{}". Its error (such as when
+// "[]" is too long for to) is raised.
 //
 // ISO/IEC 9075-2:2023, 9.49, Serializing an SQL/JSON sequence to an SQL string type, General Rules, 4.c.i, 5.a and 6
-fn (b JsonQueryBehavior) text_result(mut conn Connection, to Type, encoding JsonEncoding, error IError) !Value {
-	if b == .is_error {
-		return error
-	}
+fn (b JsonQueryBehavior) text_result(mut conn Connection, to Type, encoding JsonEncoding) !Value {
 	if b == .is_null {
 		return Value{
 			typ:     to

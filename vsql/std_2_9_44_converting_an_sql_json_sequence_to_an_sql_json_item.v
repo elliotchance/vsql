@@ -43,13 +43,11 @@ fn (b JsonQueryBehavior) str() string {
 	}
 }
 
-// result is the result of the behavior: the error, NULL, [] or {}.
+// result is the result of a behavior that is not ERROR: NULL, [] or {}. The
+// caller returns the error of ERROR.
 //
 // ISO/IEC 9075-2:2023, 9.44, Converting an SQL/JSON sequence to an SQL/JSON item, General Rules, 4.c.i, 5.a.i and 5.b
-fn (b JsonQueryBehavior) result(error IError) !Value {
-	if b == .is_error {
-		return error
-	}
+fn (b JsonQueryBehavior) result() Value {
 	if b == .is_null {
 		return Value{
 			typ:     json_type
@@ -83,7 +81,10 @@ fn json_sequence_item(seq [][]u8, wrapper JsonWrapper, on_empty JsonQueryBehavio
 
 	// - GR 4.c
 	if seq2.len == 0 {
-		return on_empty.result(sqlstate_22035())!
+		if on_empty == .is_error {
+			return sqlstate_22035()
+		}
+		return on_empty.result()
 	}
 	if seq2.len > 1 {
 		return sqlstate_22034()

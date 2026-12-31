@@ -734,9 +734,10 @@ fn (mut p JsonPathParser) non_delimited() !JsonPathNode {
 	}
 	if p.accept_name('like_regex') {
 		p.feature('T837')
+		regex := p.like_regex()!
 		return JsonPathNode{
 			op:    .like_regex
-			regex: p.like_regex()!
+			regex: regex
 			args:  [left]
 		}
 	}
@@ -813,29 +814,23 @@ fn json_path_literal(node []u8) JsonPathNode {
 // - strict is true in strict mode.
 // - current is the node of @, the item that the innermost filter tests.
 // - conn is the connection, for a cast and the time zone of the session.
-// - state is the state of the evaluation, which keyvalue() changes.
 struct JsonPathEnv {
 	root    []u8
 	vars    map[string][][]u8
 	errors  map[string]IError
 	strict  bool
 	current []u8
-	conn    &Connection    = unsafe { nil }
-	state   &JsonPathState = unsafe { nil }
-}
-
-// JsonPathState is the state of the evaluation of a path. objects is the number
-// of objects that keyvalue() made.
-struct JsonPathState {
-mut:
-	objects i64
+	conn    &Connection = unsafe { nil }
 }
 
 // eval is the SQL/JSON sequence of the path for the values of env.
 //
 // ISO/IEC 9075-2:2023, 9.46, General Rules, 9, 10, 13 and 14
 fn (path JsonPath) eval(env JsonPathEnv) ![][]u8 {
-	return path.wff.eval(JsonPathEnv{ ...env, strict: path.strict }, -1)!
+	path_env := JsonPathEnv{ ...env, strict: path.strict }
+	mut conn := unsafe { env.conn }
+	conn.json_path_objects = 0
+	return path.wff.eval(path_env, -1)!
 }
 
 // eval is the SQL/JSON sequence of the node. last is the last subscript of
@@ -920,7 +915,8 @@ fn (n JsonPathNode) eval(env JsonPathEnv, last int) ![][]u8 {
 			// in the result if the predicate is True for it.
 			mut seq := [][]u8{}
 			for item in n.args[0].eval_unwrapped(env, last)! {
-				if n.args[1].test(JsonPathEnv{ ...env, current: item }, last) == .is_true {
+				item_env := JsonPathEnv{ ...env, current: item }
+				if n.args[1].test(item_env, last) == .is_true {
 					seq << item
 				}
 			}
@@ -1038,11 +1034,12 @@ fn (n JsonPathNode) eval_unary(env JsonPathEnv, last int) ![][]u8 {
 	mut negated := [][]u8{cap: seq.len}
 	for item in seq {
 		value := jsonb_scalar_value(item)
-		negated << jsonb_number_node_of(if value.typ.typ == .is_double_precision {
-			new_double_precision_value(-value.f64_value())
-		} else {
-			new_numeric_value_from_numeric(value.numeric_value().neg())
-		})!
+		if value.typ.typ == .is_double_precision {
+			negated << jsonb_number_node_of(new_double_precision_value(-value.f64_value()))!
+			continue
+		}
+		number := new_numeric_value_from_numeric(value.numeric_value().neg())
+		negated << jsonb_number_node_of(number)!
 	}
 
 	return negated
@@ -1197,7 +1194,8 @@ fn (n JsonPathNode) json_item_cast(env JsonPathEnv, item []u8) ![]u8 {
 	}
 
 	mut conn := unsafe { env.conn }
-	v := cast_specification(mut conn, jsonb_scalar_value(item), n.to)!
+	value := jsonb_scalar_value(item)
+	v := cast_specification(mut conn, value, n.to)!
 	return json_path_variable(mut conn, v, false, .unspecified)![0]
 }
 
@@ -1258,8 +1256,9 @@ fn json_item_double(env JsonPathEnv, item []u8) ![]u8 {
 	}
 
 	mut conn := unsafe { env.conn }
-	return jsonb_number_node_of(cast_specification(mut conn, jsonb_scalar_value(item),
-		new_type('DOUBLE PRECISION', 0, 0))!)!
+	value := jsonb_scalar_value(item)
+	number := cast_specification(mut conn, value, new_type('DOUBLE PRECISION', 0, 0))!
+	return jsonb_number_node_of(number)!
 }
 
 // json_item_number_function is the result of ceiling(), floor() or abs() for
@@ -1307,7 +1306,8 @@ fn (n JsonPathNode) json_item_datetime(env JsonPathEnv, item []u8) ![]u8 {
 		return sqlstate_22031()
 	}
 
-	s := jsonb_scalar_value(item).string_value()
+	text := jsonb_scalar_value(item)
+	s := text.string_value()
 	if template := n.template {
 		mut conn := unsafe { env.conn }
 		return jsonb_datetime_node(template.parse_datetime(mut conn, s, n.to) or {
@@ -1375,9 +1375,9 @@ fn (env JsonPathEnv) object_id(item []u8) i64 {
 		}
 	}
 
-	mut state := unsafe { env.state }
-	state.objects++
-	return (env.vars.len + 1) * 10000000000 + state.objects - 1
+	mut conn := unsafe { env.conn }
+	conn.json_path_objects++
+	return (env.vars.len + 1) * 10000000000 + conn.json_path_objects - 1
 }
 
 // json_path_offset is the position of the node item in the node container, if
@@ -1586,7 +1586,10 @@ fn (n JsonPathNode) test_like_regex(env JsonPathEnv, last int) JsonPathTruth {
 	for item in items {
 		if json_path_scalar_kind(item) != 'string' {
 			err = true
-		} else if n.regex.matches(jsonb_scalar_value(item).string_value()) {
+			continue
+		}
+		text := jsonb_scalar_value(item)
+		if n.regex.matches(text.string_value()) {
 			found = true
 		}
 	}
@@ -1614,7 +1617,10 @@ fn (n JsonPathNode) test_starts_with(env JsonPathEnv, last int) JsonPathTruth {
 	for item in a {
 		if json_path_scalar_kind(item) != 'string' {
 			err = true
-		} else if jsonb_scalar_value(item).string_value().starts_with(initial) {
+			continue
+		}
+		text := jsonb_scalar_value(item)
+		if text.string_value().starts_with(initial) {
 			found = true
 		}
 	}
@@ -1668,7 +1674,8 @@ fn json_path_variable(mut conn Connection, v Value, format bool, encoding JsonEn
 		}
 		else {
 			// - GR 11.b.i.2.B
-			s := cast_specification(mut conn, v, json_value_type)!.string_value()
+			text := cast_specification(mut conn, v, json_value_type)!
+			s := text.string_value()
 			return [json_path_string(s)]
 		}
 	}

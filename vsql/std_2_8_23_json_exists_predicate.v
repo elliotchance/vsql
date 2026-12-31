@@ -47,7 +47,7 @@ fn (e JsonExistsPredicate) compile(mut c Compiler) !BoundExpr {
 	common := e.common.compile(mut c, 'JSON_EXISTS')!
 	c.check_deterministic('JSON_EXISTS')!
 
-	d := JsonExistsData{&JsonPath{ ...e.common.path }, &JsonApiVars{ ...common.vars() }, e.on_error}
+	d := JsonExistsData{e.common.path, common.vars(), e.on_error}
 
 	// JSON_EXISTS is possibly not deterministic, so op is empty.
 	return BoundExpr{
@@ -59,8 +59,8 @@ fn (e JsonExistsPredicate) compile(mut c Compiler) !BoundExpr {
 // JsonExistsData is the BoundData of JSON_EXISTS. The operands are the context
 // item and the variables.
 struct JsonExistsData {
-	path     &JsonPath
-	vars     &JsonApiVars
+	path     JsonPath
+	vars     JsonApiVars
 	on_error JsonExistsBehavior
 }
 
@@ -74,13 +74,15 @@ fn eval_json_exists(mut conn Connection, e &BoundExpr, data Row, params map[stri
 	}
 
 	// - GR 2 to 4
+	if d.on_error == .is_error {
+		seq := eval_json_path(mut conn, d.path, input)!
+		return new_boolean_value(seq.len > 0)
+	}
 	seq := eval_json_path(mut conn, d.path, input) or {
-		return match d.on_error {
-			.is_false { new_boolean_value(false) }
-			.is_true { new_boolean_value(true) }
-			.is_unknown { new_unknown_value() }
-			.is_error { err }
+		if d.on_error == .is_unknown {
+			return new_unknown_value()
 		}
+		return new_boolean_value(d.on_error == .is_true)
 	}
 	return new_boolean_value(seq.len > 0)
 }

@@ -1141,6 +1141,16 @@ fn value_primary_of(e ValueExpression) ?NonparenthesizedValueExpressionPrimary {
 	}
 }
 
+// value_subquery_of returns the subquery that is an entire <value expression>, or
+// none if it is a different expression.
+fn value_subquery_of(e ValueExpression) ?Subquery {
+	primary := value_primary_of(e)?
+	if primary is Subquery {
+		return primary
+	}
+	return none
+}
+
 // is_dynamic_parameter is true if an expression is a
 // <dynamic parameter specification> ("?").
 fn is_dynamic_parameter(e ValueExpression) bool {

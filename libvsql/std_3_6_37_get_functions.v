@@ -110,7 +110,7 @@ const cli_routines = {
 	sql_api_sqlgetfunctions:     true
 	sql_api_sqlgetinfo:          true
 	sql_api_sqlgetlength:        false
-	sql_api_sqlgetparamdata:     false
+	sql_api_sqlgetparamdata:     true
 	sql_api_sqlgetposition:      false
 	sql_api_sqlgetsessioninfo:   false
 	sql_api_sqlgetstmtattr:      true

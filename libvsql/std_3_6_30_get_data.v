@@ -1,5 +1,7 @@
 module libvsql
 
+import vsql
+
 // ISO/IEC 9075-3:2003, 6.30, GetData
 //
 // This file contains GetData, which gets the value of one column of the current
@@ -120,6 +122,13 @@ fn get_data(mut stmt Stmt, column_number i16, target_type i16, target_value void
 		return cli_error('07002', 'using clause does not match target specifications')
 	}
 
+	return get_value(mut stmt, cn, row, column, typ, target_value, buffer_length, str_len_or_ind)
+}
+
+// get_value gets the value of a column, or its next piece, for GetData. For
+// GetParamData, the column is an output parameter, and cn is its parameter
+// number. The rule numbers are the General Rules of GetData.
+fn get_value(mut stmt Stmt, cn int, row vsql.Row, column vsql.Column, typ vsql.SQLType, target_value voidptr, buffer_length i64, str_len_or_ind &SQLInteger) !i16 {
 	// - 15.b, 25.a. Get the next piece of a character (or binary string)
 	// value, as the same type.
 	if stmt.fetched_column < 0 {

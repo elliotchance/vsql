@@ -52,6 +52,7 @@ fn parameter_values(mut stmt Stmt, prepared vsql.PreparedStmt) !(map[string]vsql
 	apd := cli_descs[stmt.apd] or { return cli_error('HY010', 'function sequence error') }
 	ipd := cli_descs[stmt.ipd] or { return cli_error('HY010', 'function sequence error') }
 	d := prepared.dynamic_parameter_count()
+	parameters := prepared.call_parameters()!
 
 	// - 4.c. The IPD (and the APD) must have an item descriptor area for each
 	// dynamic parameter.
@@ -75,11 +76,17 @@ fn parameter_values(mut stmt Stmt, prepared vsql.PreparedStmt) !(map[string]vsql
 	mut deferred := []int{}
 	for i in 1 .. d + 1 {
 		// - 4.e. Each item descriptor area of the IPD must be valid. The mode
-		// of a parameter cannot be OUT, because there are no output
-		// parameters.
-		if !ipd.is_consistent(ipd.records[i - 1])
-			|| ipd.record_int(i, sql_desc_parameter_mode) == sql_param_mode_out {
+		// can be OUT only for an OUT parameter of a CALL.
+		if !ipd.is_consistent(ipd.records[i - 1]) {
 			return using_clause_error()
+		}
+
+		// - 4.l. An output parameter does not have a value to pass.
+		if ipd.record_int(i, sql_desc_parameter_mode) == sql_param_mode_out {
+			if i > parameters.len || parameters[i - 1].mode != .output {
+				return using_clause_error()
+			}
+			continue
 		}
 		tdt := ipd_type(ipd, i)
 

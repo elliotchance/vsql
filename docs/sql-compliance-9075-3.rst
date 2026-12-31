@@ -62,11 +62,6 @@ Each routine raises the error that its own rules give without that feature:
     - Large object locators
     - A locator is never valid (SQLSTATE ``0F001``).
 
-  * - ``SQLGetParamData``
-    - Output parameters of a ``CALL`` statement
-    - vsql has only ``IN`` parameters. Thus, it is always an error: SQLSTATE
-      ``07009`` after a ``CALL``, and ``HY010`` after a different statement.
-
   * - ``SQLColumnPrivileges`` and ``SQLTablePrivileges``
     - Privileges
     - After it examines its arguments, SQLSTATE ``HYC00`` (optional feature
@@ -200,7 +195,7 @@ Each routine raises the error that its own rules give without that feature:
    * - ❌ 6.39
      - ``SQLGetLength``
 
-   * - ❌ 6.40
+   * - ✅ 6.40
      - ``SQLGetParamData``
 
    * - ❌ 6.41

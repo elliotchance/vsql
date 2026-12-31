@@ -101,6 +101,8 @@ mut:
 	executed bool
 	// is_call is true if the executed statement is a CALL (see GetParamData).
 	is_call bool
+	// output has the output parameters of the CALL (see CallOutput).
+	output ?CallOutput
 	// row_count is the number of rows that the executed statement changed (see
 	// RowCount).
 	row_count int
@@ -117,7 +119,8 @@ mut:
 	// fetched_column is the fetched column number. It is negative while
 	// GetData gets a character or binary string value in pieces.
 	// fetched_length is the number of octets of fetched_value that GetData
-	// returned before. fetched_type is its C type (CHARACTER VARYING or BINARY
+	// returned before. GetParamData uses them the same way for a parameter
+	// number (a CALL does not have a cursor). fetched_type is its C type (CHARACTER VARYING or BINARY
 	// VARYING).
 	fetched_column int
 	fetched_length int

@@ -54,6 +54,7 @@ const sql_type_timestamp_with_timezone = i16(95)
 // Codes from Table 26, "Miscellaneous codes used in CLI".
 const sql_default = i16(99)
 const sql_ard_type = i16(-99)
+const sql_apd_type = i16(-99)
 const sql_null_data = -1
 const sql_no_nulls = i16(0)
 const sql_nullable = i16(1)

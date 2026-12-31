@@ -284,6 +284,8 @@ fn run_statement(mut stmt Stmt, mut prepared &vsql.PreparedStmt, params map[stri
 	stmt.executed = true
 	command, _ := prepared.command_function()
 	stmt.is_call = command == 'CALL'
+	stmt.output = none
+	stmt.fetched_column = 0
 
 	// - 13, 14. S keeps the ROW_COUNT of the statement, for RowCount.
 	stmt.row_count = row_count_of(result)
@@ -299,7 +301,22 @@ fn run_statement(mut stmt Stmt, mut prepared &vsql.PreparedStmt, params map[stri
 		stmt.dynamic_cursor = name
 		stmt.has_cursor = is_select
 	}
-	describe(stmt, mut conn, result.columns)
+	if stmt.is_call {
+		// - 12.b.iv. The bound output parameters get their values. If a value
+		// cannot go into its bound target, it is an error. AUTOCOMMIT then
+		// rolls back the CALL.
+		describe(stmt, mut conn, [])
+		stmt.output = CallOutput{result, prepared.call_parameters()!}
+		call_using(mut stmt) or {
+			stmt.executed = false
+			stmt.output = none
+			stmt.row_count = 0
+			autocommit(mut stmt.diag, stmt.dbc, false) or {}
+			return err
+		}
+	} else {
+		describe(stmt, mut conn, result.columns)
+	}
 	autocommit(mut stmt.diag, stmt.dbc, true)!
 
 	return stmt.diag.result()

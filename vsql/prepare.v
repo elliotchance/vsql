@@ -153,10 +153,12 @@ pub fn (mut p PreparedStmt) query(params map[string]Value) !Result {
 	result := p.query_frame(params) or {
 		c.end_diagnostics(0, err)
 		if outermost {
-			if mut last := c.last_explain {
-				last.error_code = sqlstate_from_int(err.code())
-				last.error_message = err.msg()
-				c.last_explain = last
+			if last := c.last_explain {
+				c.last_explain = LastExplain{
+					...last
+					error_code:    sqlstate_from_int(err.code())
+					error_message: err.msg()
+				}
 			}
 		}
 		c.end_statement_clock(started_clock)
@@ -290,15 +292,43 @@ fn (mut p PreparedStmt) query_statement(params map[string]Value) !Result {
 		}
 	}
 
-	result := p.query_internal(params) or { return p.fail(err) }
+	return p.run_statement(params) or { return p.fail_statement(err) }
+}
+
+// fail_statement ends a statement that failed with err. The result is the
+// error of the statement, which is not err if a COMMIT cannot complete.
+fn (mut p PreparedStmt) fail_statement(err IError) !Result {
+	// A statement that fails must not change anything. But its transaction
+	// continues, unless the exception condition is a transaction rollback.
+	//
+	// ISO/IEC 9075-2:2023, 4.41.5, SQL-statement atomicity and statement execution contexts
+	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 20.b.i
+	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 8.b
+	p.c.take_isolation_error() or {}
+	p.c.finish_write(false) or {}
+
+	// The transaction is not active for a COMMIT that had nothing to commit.
+	if p.stmt is CommitStatement && !p.explain && p.c.in_transaction() {
+		if failure := commit_error(err) {
+			p.end_failed_statement(failure)!
+			return failure
+		}
+	}
+	p.end_failed_statement(err)!
+	return err
+}
+
+// run_statement runs the statement and saves its changes.
+fn (mut p PreparedStmt) run_statement(params map[string]Value) !Result {
+	result := p.query_internal(params)!
 
 	// If vsql cannot end an isolation block, the statement also fails, see
 	// Storage.end_isolation.
-	p.c.take_isolation_error() or { return p.fail(err) }
+	p.c.take_isolation_error()!
 
 	p.c.finish_write(true) or {
 		p.c.unlock_transactions()
-		return p.fail(err)
+		return err
 	}
 	p.c.unlock_transactions()
 
@@ -628,23 +658,9 @@ fn (mut conn Connection) resolved_table(name Identifier) !Table {
 	return conn.catalog_for(table_name).storage.table(table_name.storage_id())
 }
 
-// fail ends a statement that failed with err.
-fn (mut p PreparedStmt) fail(err IError) IError {
-	// A statement that fails must not change anything. But its transaction
-	// continues, unless the exception condition is a transaction rollback.
-	//
-	// ISO/IEC 9075-2:2023, 4.41.5, SQL-statement atomicity and statement execution contexts
-	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 20.b.i
-	// ISO/IEC 9075-2:2023, 22.1, <direct SQL statement>, General Rules, 8.b
-	p.c.take_isolation_error() or {}
-	p.c.finish_write(false) or {}
-
-	// The transaction is not active for a COMMIT that had nothing to commit.
-	failure := if p.stmt is CommitStatement && !p.explain && p.c.in_transaction() {
-		commit_error(err)
-	} else {
-		err
-	}
+// end_failed_statement rolls back the transaction if the failure of the
+// statement is a transaction rollback.
+fn (mut p PreparedStmt) end_failed_statement(failure IError) ! {
 	if sqlstate_from_int(failure.code()).starts_with('40') {
 		// The exception condition says that vsql rolled back the transaction.
 		// If the rollback fails, the error tells the client that the
@@ -655,8 +671,6 @@ fn (mut p PreparedStmt) fail(err IError) IError {
 		}
 	}
 	p.c.unlock_transactions()
-
-	return failure
 }
 
 fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {

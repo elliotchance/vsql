@@ -520,7 +520,7 @@ fn test_open_during_statement() ! {
 // file_pager_of returns the pager of the only catalog of a connection.
 fn file_pager_of(db &Connection) voidptr {
 	for _, catalog in db.catalogs {
-		return voidptr(catalog.storage.file_pager)
+		return voidptr(&catalog.storage.file_pager)
 	}
 
 	return unsafe { nil }

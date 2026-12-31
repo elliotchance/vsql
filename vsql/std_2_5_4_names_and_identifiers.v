@@ -597,8 +597,8 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 	// A column must be in one of the tables in the FROM clause.
 	if c.tables.len > 0 && c.context.entity_name == ''
 		&& !e.is_column_of(c.conn, c.tables, c.context) {
-		return sqlstate_42703_reference(c.conn.resolve_identifier(e).str(),
-			e.qualifying_table(c), e.sub_entity_name)
+		name := c.conn.resolve_identifier(e).str()
+		return sqlstate_42703_reference(name, e.qualifying_table(c), e.sub_entity_name)
 	}
 
 	if e.is_ambiguous_in(c.conn, c.tables) {
@@ -620,9 +620,7 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 		qualifier := if c.stored_definition {
 			c.context
 		} else {
-			c.conn.resolve_qualifier(e, {
-				c.context.id(): &Table{}
-			})
+			c.conn.resolve_qualifier_of(e, c.context)
 		}
 		if qualifier.catalog_name != c.context.catalog_name
 			|| qualifier.schema_name != c.context.schema_name
@@ -664,7 +662,8 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 		sub_entity_name: e.sub_entity_name
 	})
 	mut catalog := c.conn.catalogs[ident.catalog_name] or {
-		return sqlstate_42703_reference('${ident}', Identifier{}, ident.sub_entity_name)
+		name := ident.str()
+		return sqlstate_42703_reference(name, Identifier{}, ident.sub_entity_name)
 	}
 	// vsql finds the table by its name, and does not look at each table. When
 	// vsql gets the Table of a virtual table, it copies all of the columns.
@@ -734,7 +733,8 @@ fn (e Identifier) compile_column(mut c Compiler) !BoundExpr {
 		}
 	}
 
-	return sqlstate_42703_reference('${ident}', Identifier{}, ident.sub_entity_name)
+	name := ident.str()
+	return sqlstate_42703_reference(name, Identifier{}, ident.sub_entity_name)
 }
 
 // qualifying_table is the table in the FROM clause that a qualified column
@@ -815,9 +815,7 @@ fn (e Identifier) is_column_of_table(conn &Connection, table Table) bool {
 		return e.schema_name == '' && e.catalog_name == '' && table.name.id() == e.entity_name
 	}
 
-	qualifier := conn.resolve_qualifier(e, {
-		table.name.id(): &Table{}
-	})
+	qualifier := conn.resolve_qualifier_of(e, table.name)
 
 	return table.name.schema_name == qualifier.schema_name
 		&& table.name.entity_name == qualifier.entity_name
@@ -936,7 +934,8 @@ fn eval_column_ref(mut conn Connection, e &BoundExpr, data Row, params map[strin
 
 	i := data.data.index(ref.id)
 	if i < 0 {
-		return sqlstate_42703_reference('${ref.name}', Identifier{}, ref.name.sub_entity_name)
+		name := ref.name.str()
+		return sqlstate_42703_reference(name, Identifier{}, ref.name.sub_entity_name)
 	}
 	ref.slot = i
 	return data.data.values[i]
@@ -1081,7 +1080,8 @@ fn (mut p Parser) schema_name() !Identifier {
 	}
 	p.flag('F651')
 
-	return new_schema_identifier(name + '.' + p.identifier()!.identifier)!
+	schema := p.identifier()!
+	return new_schema_identifier('${name}.${schema.identifier}')!
 }
 
 // constraint_name is a <constraint name>. Every one needs F491, which includes

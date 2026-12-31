@@ -945,7 +945,7 @@ fn (mut p Parser) external_body_reference() !ExternalBodyReference {
 	mut name := ''
 	if p.accept(token_name) {
 		name = if p.peek() == token_literal_string {
-			p.character_string_literal()!.string_value()
+			p.character_string()!
 		} else {
 			new_function_identifier(p.identifier()!.identifier)!.entity_name
 		}

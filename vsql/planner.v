@@ -3188,6 +3188,7 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 		}
 		slots << slot
 	}
+	shared_keys := row_keys(keys)
 
 	// used are the positions of the expressions that vsql calculates. Each
 	// other expression is NULL (see unused).
@@ -3225,7 +3226,7 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 
 		// The new row keeps the id of the row, so that a positioned DELETE or
 		// UPDATE can change the current row of a cursor.
-		new_rows << Row{row.id, row.tid, RowData{keys, values}}
+		new_rows << Row{row.id, row.tid, RowData{shared_keys, values}}
 	}
 
 	return new_rows

@@ -930,7 +930,7 @@ fn column_ref(id string, name Identifier, typ Type) BoundExpr {
 fn eval_column_ref(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
 	mut ref := unsafe { &(e.data as ColumnRef) }
 	keys := data.data.keys
-	if ref.slot < keys.len && keys[ref.slot] == ref.id {
+	if ref.slot < keys.names.len && keys.names[ref.slot] == ref.id {
 		return data.data.values[ref.slot]
 	}
 

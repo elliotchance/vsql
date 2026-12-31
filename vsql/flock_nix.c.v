@@ -55,13 +55,10 @@ fn new_session_lock(path string) SessionLock {
 	}
 }
 
-fn session_lock(path string) !SessionLock {
-	mut l := SessionLock{
-		path: path
-	}
-	lock_path_file(mut l.file, path, C.LOCK_SH)!
-
-	return l
+// acquire gets the shared lock. It waits while another connection has the
+// exclusive lock.
+fn (mut l SessionLock) acquire() ! {
+	lock_path_file(mut l.file, l.path, C.LOCK_SH)!
 }
 
 // try_lock_exclusive gets an exclusive lock on the session file, if no other
@@ -123,8 +120,8 @@ mut:
 	file  os.File
 	state IsolationLockState
 	// queue is the lock that connections hold one at a time, to wait for this
-	// lock (see acquire).
-	queue &IsolationLock = unsafe { nil }
+	// lock (see acquire). It is empty until a connection waits.
+	queue []IsolationLock
 	// wait_ns is the total time that acquire waited for this lock, in
 	// nanoseconds (see Connection.lock_wait_ns).
 	wait_ns u64

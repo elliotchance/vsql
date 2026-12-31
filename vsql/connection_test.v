@@ -423,7 +423,8 @@ fn test_open_new_file_while_creator_is_open() ! {
 	mut made := open(made_name)!
 	made.close()
 
-	mut creator := session_lock(session_path(file_name))!
+	mut creator := new_session_lock(session_path(file_name))
+	creator.acquire()!
 	defer {
 		creator.close()
 	}

@@ -44,10 +44,14 @@ fn temporary_name_line(kind u8, name Identifier) string {
 	return '${kind.ascii_str()} ${escape_line(delimit_identifier(name.schema_name))} ${escape_line(name.storage_id())}'
 }
 
+// line_escapes are the characters that escape_line replaces, each with what
+// replaces it.
+const line_escapes = ['%', '%25', '\n', '%0A', '\r', '%0D', ' ', '%20']
+
 // escape_line makes sure that a name is on one line, and that a space only
 // separates the parts of a line.
 fn escape_line(name string) string {
-	return name.replace_each(['%', '%25', '\n', '%0A', '\r', '%0D', ' ', '%20'])
+	return name.replace_each(line_escapes)
 }
 
 // temporary_name_lines are the lines for all of the objects in the catalog.
@@ -124,14 +128,18 @@ fn (mut n TemporaryNames) publish(names []string) ! {
 
 	if n.path == '' {
 		// The address is different for each connection of the process.
-		n.path = '${n.database_path}.temporary.${os.getpid()}.${u64(voidptr(&n)).hex()}'
-		n.session = session_lock('${n.path}.lock')!
+		id := u64(voidptr(&n)).hex()
+		n.path = '${n.database_path}.temporary.${os.getpid()}.${id}'
+		lock_path := '${n.path}.lock'
+		n.session = new_session_lock(lock_path)
+		n.session.acquire()!
 	}
 
 	// A different connection can read the file now, if a ROLLBACK does not have
 	// the lock of the database file. Thus, the file must always be complete.
 	new_path := '${n.path}.new'
-	os.write_file(new_path, names.join('\n')) or {
+	text := names.join('\n')
+	os.write_file(new_path, text) or {
 		return sqlstate_58030('unable to write ${new_path}: ${err}')
 	}
 	os.mv(new_path, n.path, overwrite: true) or {
@@ -161,7 +169,8 @@ fn (n &TemporaryNames) others() ![]string {
 	}
 
 	directory := os.dir(n.database_path)
-	prefix := '${os.base(n.database_path)}.temporary.'
+	database_name := os.base(n.database_path)
+	prefix := '${database_name}.temporary.'
 	files := os.ls(directory) or {
 		return sqlstate_58030('unable to read ${directory}: ${err}')
 	}
@@ -232,7 +241,7 @@ fn (n &TemporaryNames) check_new_schema(schema_name string) ! {
 // the schema.
 fn (n &TemporaryNames) check_schema(schema_name string) ! {
 	schema := escape_line(delimit_identifier(schema_name))
-	if n.others()!.any(it.split(' ')[1] or { '' } == schema) {
+	if n.others()!.any(it.all_after_first(' ').all_before(' ') == schema) {
 		return sqlstate_2bp01('${schema_name}: another connection has temporary objects in the schema')
 	}
 }

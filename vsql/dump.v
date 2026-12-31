@@ -43,21 +43,23 @@ pub:
 
 // output_name is the name of an object as the output has it.
 fn (o DumpOptions) output_name(name Identifier) Identifier {
-	return if o.no_schema {
-		Identifier{
-			...name
-			schema_name: ''
-		}
-	} else {
-		name
+	if !o.no_schema {
+		return name
+	}
+
+	return Identifier{
+		...name
+		schema_name: ''
 	}
 }
 
 // output_foreign_key is a FOREIGN KEY as the output has it.
 fn (o DumpOptions) output_foreign_key(key ForeignKey) ForeignKey {
+	referenced_table := o.output_name(key.referenced_table)
+
 	return ForeignKey{
 		...key
-		referenced_table: o.output_name(key.referenced_table)
+		referenced_table: referenced_table
 	}
 }
 
@@ -369,19 +371,20 @@ pub fn (mut conn Connection) dump(mut w io.Writer, options DumpOptions) ! {
 // filter is the objects that the include and exclude patterns select.
 fn (o DumpOptions) filter() !DumpFilter {
 	for pattern in o.include {
-		schema_name := pattern.to_upper().all_before('.')
+		upper := pattern.to_upper()
+		schema_name := upper.all_before('.')
 		if schema_name in system_schema_names {
 			return error('${pattern}: ${schema_name} cannot be included')
 		}
 	}
-	return DumpFilter{
-		include: new_dump_patterns(if o.include.len == 0 {
-			['*.*']
-		} else {
-			o.include
-		})!
-		exclude: new_dump_patterns(o.exclude)!
+	mut included := o.include.clone()
+	if included.len == 0 {
+		included << '*.*'
 	}
+	include := new_dump_patterns(included)!
+	exclude := new_dump_patterns(o.exclude)!
+
+	return DumpFilter{include, exclude}
 }
 
 // dump_schemas reads the objects of each schema. Virtual schemas and tables are
@@ -488,7 +491,8 @@ fn order_tables(objects []DumpSchema, selection DumpFilter, options DumpOptions)
 			for key in table.foreign_keys {
 				if !options.data_only && selection.selected(object.schema.name, key.name)
 					&& table.name.storage_id() + '.' + key.name !in inline_keys {
-					foreign_keys << 'ALTER TABLE ${name} ADD CONSTRAINT ${delimit_identifier(key.name)} ${options.output_foreign_key(key)};'
+					output := options.output_foreign_key(key)
+					foreign_keys << 'ALTER TABLE ${name} ADD CONSTRAINT ${delimit_identifier(key.name)} ${output};'
 				}
 			}
 		}
@@ -523,7 +527,12 @@ fn write_sequence(mut w io.Writer, storage &Storage, sequence Sequence, options 
 	if !options.data_only {
 		comment := storage.object_comment(sequence_object_key(sequence.name), sequence.tid)!
 		write_sql_comment(mut w, comment)!
-		write_line(mut w, '${Sequence{ ...sequence, name: options.output_name(sequence.name) }}\n')!
+		output_name := options.output_name(sequence.name)
+		output := Sequence{
+			...sequence
+			name: output_name
+		}
+		write_line(mut w, output.str() + '\n')!
 		write_object_comment(mut w, 'SEQUENCE', name, comment)!
 	}
 	if options.schema_only {
@@ -586,13 +595,17 @@ fn write_table_definition(mut w io.Writer, storage &Storage, dump_table DumpTabl
 		write_line(mut w, 'SET SCHEMA ${new_varchar_value(delimited).literal()};')!
 	}
 	comments := storage.table_comments(table)!
-	definition := options.output_definition(without_catalog_qualifiers(Table{
+	output_name := options.output_name(table.name)
+	check_constraints := table.own_check_constraints(storage.domains, selection)!
+	output := Table{
 		...table
-		name:              options.output_name(table.name)
+		name:              output_name
 		columns:           table.columns.map(options.output_column(it, selection))
-		check_constraints: table.own_check_constraints(storage.domains, selection)!
+		check_constraints: check_constraints
 		foreign_keys:      dump_table.foreign_keys.map(options.output_foreign_key(it))
-	}.str())!, table.name)!
+	}
+	text := without_catalog_qualifiers(output.str())!
+	definition := options.output_definition(text, table.name)!
 	write_line(mut w, with_sql_comments(definition, table, comments) + '\n')!
 	if is_schema_needed {
 		write_line(mut w, "SET SCHEMA '${default_schema_name}';\n")!
@@ -648,7 +661,10 @@ fn (mut conn CatalogConnection) write_identity_position(mut w io.Writer, table T
 	// restarts it at its last value, which is the nearest value.
 	if column := table.identity_column() {
 		sequence := conn.identity_sequence(table)!
-		next_value := (sequence.next() or { sequence }).current_value
+		mut next_value := sequence.current_value
+		if next := sequence.next() {
+			next_value = next.current_value
+		}
 		if !sequence.unused || next_value != sequence.start_value {
 			name := options.output_name(table.name).storage_sql()
 			write_line(mut w, 'ALTER TABLE ${name} ALTER COLUMN ${delimit_identifier(column.name.sub_entity_name)} RESTART WITH ${next_value};')!
@@ -660,12 +676,13 @@ fn (mut conn CatalogConnection) write_identity_position(mut w io.Writer, table T
 fn write_view(mut w io.Writer, storage &Storage, view View, options DumpOptions) ! {
 	comment := storage.object_comment(view_object_key(view.name), view.tid)!
 	write_sql_comment(mut w, comment)!
-	write_line(mut w, View{
+	output_name := options.output_name(view.name)
+	output := View{
 		...view
-		name: options.output_name(view.name)
-	}.bytes().bytestr() + ';')!
-	write_object_comment(mut w, 'VIEW', options.output_name(view.name).storage_sql(),
-		comment)!
+		name: output_name
+	}
+	write_line(mut w, output.bytes().bytestr() + ';')!
+	write_object_comment(mut w, 'VIEW', output_name.storage_sql(), comment)!
 }
 
 // write_schema writes the CREATE SCHEMA and the collations of a schema, and
@@ -734,10 +751,11 @@ fn (mut conn Connection) write_domains_and_functions(mut w io.Writer, catalog &C
 		}
 		if position < domains.len {
 			domain := domains[position]
-			write_line(mut w, '${Domain{
+			output_domain := Domain{
 				...domain
 				name: options.output_name(domain.name)
-			}}\n')!
+			}
+			write_line(mut w, '${output_domain}\n')!
 			continue
 		}
 		write_functions(mut w, storage, [functions[position - domains.len]], options)!
@@ -832,21 +850,24 @@ fn (o DumpOptions) output_column(column Column, selection DumpFilter) Column {
 	name := column.domain_name
 	distinct_name := column.typ.distinct_name()
 
+	typ := if !column.typ.is_distinct() {
+		column.typ
+	} else if selection.selected(distinct_name.schema_name, distinct_name.entity_name) {
+		o.output_type(column.typ)
+	} else {
+		column.typ.source_type()
+	}
+	domain_name := if name.entity_name != ''
+		&& selection.selected(name.schema_name, name.entity_name) {
+		o.output_name(name)
+	} else {
+		Identifier{}
+	}
+
 	return Column{
 		...column
-		typ:         if !column.typ.is_distinct() {
-			column.typ
-		} else if selection.selected(distinct_name.schema_name, distinct_name.entity_name) {
-			o.output_type(column.typ)
-		} else {
-			column.typ.source_type()
-		}
-		domain_name: if name.entity_name != ''
-			&& selection.selected(name.schema_name, name.entity_name) {
-			o.output_name(name)
-		} else {
-			Identifier{}
-		}
+		typ:         typ
+		domain_name: domain_name
 	}
 }
 
@@ -875,10 +896,12 @@ fn write_functions(mut w io.Writer, storage &Storage, functions []SqlFunction, o
 	for function in functions {
 		comment := storage.object_comment(sql_function_object_key(function.name), function.tid)!
 		write_sql_comment(mut w, comment)!
-		write_line(mut w, SqlFunction{
+		output_name := options.output_name(function.name)
+		output := SqlFunction{
 			...function
-			name: options.output_name(function.name)
-		}.bytes().bytestr() + ';')!
+			name: output_name
+		}
+		write_line(mut w, output.bytes().bytestr() + ';')!
 		write_object_comment(mut w, 'FUNCTION', options.output_name(function.name).storage_sql(),
 			comment)!
 	}
@@ -998,10 +1021,12 @@ fn write_indexes(mut w io.Writer, indexes []Index, options DumpOptions, storage 
 	for index in indexes {
 		comment := storage.object_comment(index_object_key(index.table_id, index.id), index.tid)!
 		write_sql_comment(mut w, comment)!
-		write_line(mut w, Index{
+		output_table := options.output_name(index.table_name)
+		output := Index{
 			...index
-			table_name: options.output_name(index.table_name)
-		}.str())!
+			table_name: output_table
+		}
+		write_line(mut w, output.str())!
 		write_object_comment(mut w, 'INDEX', options.output_name(index.name).storage_sql(),
 			comment)!
 	}

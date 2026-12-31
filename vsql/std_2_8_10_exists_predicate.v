@@ -25,7 +25,7 @@ fn (e ExistsPredicate) compile(mut c Compiler) !BoundExpr {
 	// The op is empty, because it has a subquery.
 	return BoundExpr{
 		eval_fn:      eval_exists
-		data:         ExistsData{&SubqueryPlan{ ...plan }}
+		data:         ExistsData{c.conn.box_subquery_plan(plan)}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: plan.contains_agg
 	}

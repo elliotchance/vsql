@@ -48,7 +48,7 @@ fn (e QuantifiedComparisonPredicate) compile(mut c Compiler) !BoundExpr {
 	// The args are the fields of the expression. The op is empty, because it
 	// has a subquery.
 	return BoundExpr{
-		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, QuantifiedComparisonData{e.op, e.all, &SubqueryPlan{ ...plan }},
+		...bound_expr('', new_type('BOOLEAN', 0, 0), compiled_expr, QuantifiedComparisonData{e.op, e.all, c.conn.box_subquery_plan(plan)},
 			eval_quantified_comparison)
 		contains_agg: compiled_expr.any(it.contains_agg) || plan.contains_agg
 	}

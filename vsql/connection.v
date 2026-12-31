@@ -438,7 +438,7 @@ fn lock_new_database(path string, mut session SessionLock) !bool {
 	for {
 		exclusive := session.try_lock_exclusive()!
 		if !exclusive {
-			session = session_lock(session.path)!
+			session.acquire()!
 		}
 		if os.exists(path) {
 			session.close()
@@ -749,7 +749,12 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 
 	if path != ':memory:' {
 		catalog.temporary_names.database_path = path
-		catalog.storage.session = session or { session_lock(session_path(path))! }
+		if held := session {
+			catalog.storage.session = held
+		} else {
+			catalog.storage.session = new_session_lock(session_path(path))
+			catalog.storage.session.acquire()!
+		}
 		catalog.storage.cache_size = options.cache_size
 		catalog.storage.isolation = IsolationLock{
 			path: isolation_path(path)

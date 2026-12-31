@@ -130,14 +130,14 @@ fn (mut l IsolationLock) acquire_cancelable(state IsolationLockState, timeout ti
 		l.wait_ns += time.sys_mono_now() - start
 	}
 	deadline := time.now().add(timeout)
-	if isnil(l.queue) {
-		l.queue = &IsolationLock{
+	if l.queue.len == 0 {
+		l.queue << IsolationLock{
 			path: isolation_queue_path(l.path)
 		}
 	}
-	l.queue.wait(.exclusive, deadline, message, cancel_state)!
+	l.queue[0].wait(.exclusive, deadline, message, cancel_state)!
 	defer {
-		l.queue.release()
+		l.queue[0].release()
 	}
 	l.wait(state, deadline, message, cancel_state)!
 }
@@ -148,8 +148,8 @@ fn (mut l IsolationLock) acquire_cancelable(state IsolationLockState, timeout ti
 fn (mut l IsolationLock) close() {
 	l.release()
 	l.close_file()
-	if !isnil(l.queue) {
-		l.queue.close()
+	for mut queue in l.queue {
+		queue.close()
 	}
 }
 

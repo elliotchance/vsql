@@ -537,7 +537,8 @@ fn test_lock_on_deleted_file() ! {
 		// The session lock becomes exclusive on the deleted file, so this
 		// connection cannot know if it is the only connection. Thus it gets
 		// the shared lock on the new file.
-		mut session := session_lock(session_path(path))!
+		mut session := new_session_lock(session_path(path))
+		session.acquire()!
 		os.rm(session_path(path))!
 		assert !session.try_exclusive()!
 		assert lock_is_path_file(session.file, session_path(path))
@@ -547,11 +548,13 @@ fn test_lock_on_deleted_file() ! {
 		session.close()
 
 		// A lock file that vsql cannot open or lock.
-		if _ := session_lock(os.join_path(path, 'missing', 'x.session')) {
-			assert false
-		} else {
+		mut missing := new_session_lock(os.join_path(path, 'missing', 'x.session'))
+		mut failed := false
+		missing.acquire() or {
+			failed = true
 			assert err.msg().starts_with('unable to open ')
 		}
+		assert failed
 		mut file := os.File{}
 		if _ := lock_path_file(mut file, session_path(path), 0) {
 			assert false

@@ -327,10 +327,10 @@ fn test_isolation_lock() ! {
 
 	// close releases the lock and closes the two files.
 	a.close()
-	assert !a.file.is_opened && !a.queue.file.is_opened && a.state == .unlocked
+	assert !a.file.is_opened && !a.queue[0].file.is_opened && a.state == .unlocked
 	b.acquire(.exclusive, 0, 'busy')!
 	b.close()
-	assert !b.file.is_opened && !b.queue.file.is_opened
+	assert !b.file.is_opened && !b.queue[0].file.is_opened
 	turn.close()
 
 	// A database in memory has no lock and no queue.
@@ -338,7 +338,7 @@ fn test_isolation_lock() ! {
 	m.acquire(.exclusive, 0, 'busy')!
 	assert m.state == .unlocked
 	m.close()
-	assert isnil(m.queue)
+	assert m.queue.len == 0
 }
 
 // The isolation files of a connection stay open between statements, and they
@@ -358,10 +358,10 @@ fn test_isolation_files_closed_with_connection() ! {
 	mut catalog := db.catalogs[catalog_name_from_path(path)] or { panic('no catalog') }
 	assert catalog.storage.isolation.file.is_opened
 	assert catalog.storage.isolation.state == .unlocked
-	assert catalog.storage.isolation.queue.file.is_opened
+	assert catalog.storage.isolation.queue[0].file.is_opened
 	db.close()
 	assert !catalog.storage.isolation.file.is_opened
-	assert !catalog.storage.isolation.queue.file.is_opened
+	assert !catalog.storage.isolation.queue[0].file.is_opened
 }
 
 fn isolation_lock_error(mut l IsolationLock, state IsolationLockState, timeout time.Duration) string {

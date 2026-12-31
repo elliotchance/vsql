@@ -21,12 +21,15 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 		return
 	}
 	operation := plan.operations[0]
-	table := if operation is TableOperation && !operation.table_is_subplan {
-		operation.table
-	} else {
-		return
+	if operation is TableOperation {
+		if !operation.table_is_subplan {
+			use_min_max_key_of(mut plan, operation.table, select_exprs, params, mut conn, tables)!
+		}
 	}
+}
 
+// use_min_max_key_of is use_min_max_key for the table that the plan scans.
+fn use_min_max_key_of(mut plan Plan, table Table, select_exprs []DerivedColumn, params map[string]Value, mut conn Connection, tables map[string]&Table) ! {
 	mut c := Compiler{
 		conn:   conn
 		params: params
@@ -40,6 +43,7 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 	}
 
 	mut column := ''
+	result_columns := map[string][]ValueExpression{}
 	for aggregate in c.aggregates {
 		f := aggregate.func
 		if f !is RoutineInvocation {
@@ -51,13 +55,15 @@ fn use_min_max_key(mut plan Plan, body QuerySpecification, select_exprs []Derive
 			|| invocation.filter != none {
 			return
 		}
-		name := sort_key_column(SortSpecification{
+		sort_key := SortSpecification{
 			expr: invocation.args[0]
-		}, table, {}, conn) or { return }
-		if column != '' && name != column {
+		}
+		name := sort_key_column(sort_key, table, result_columns, conn) or { return }
+		if column == '' {
+			column = name
+		} else if name != column {
 			return
 		}
-		column = name
 	}
 	if table.primary_key.len > 0 && table.primary_key[0] == column {
 		if conn.optimization_enabled(optimization_primary_key_ends) {

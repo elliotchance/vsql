@@ -155,20 +155,23 @@ fn (stmt InsertStatement) insert_rows(mut conn Connection, params map[string]Val
 // row_elements returns each value of one row of the VALUES. A row with more than
 // one value is in parentheses. If not, the row has one value.
 fn row_elements(row_value ContextuallyTypedRowValueConstructor) []ContextuallyTypedRowValueConstructorElement {
-	return match row_value {
+	mut elements := []ContextuallyTypedRowValueConstructorElement{}
+	match row_value {
 		[]ContextuallyTypedRowValueConstructorElement {
-			row_value
+			elements << row_value
 		}
 		CommonValueExpression {
-			[ContextuallyTypedRowValueConstructorElement(ValueExpression(row_value))]
+			elements << ContextuallyTypedRowValueConstructorElement(ValueExpression(row_value))
 		}
 		BooleanValueExpression {
-			[ContextuallyTypedRowValueConstructorElement(ValueExpression(row_value))]
+			elements << ContextuallyTypedRowValueConstructorElement(ValueExpression(row_value))
 		}
 		ContextuallyTypedValueSpecification {
-			[ContextuallyTypedRowValueConstructorElement(row_value)]
+			elements << ContextuallyTypedRowValueConstructorElement(row_value)
 		}
 	}
+
+	return elements
 }
 
 // row_value_constructors returns the rows of a VALUES that is the start of a
@@ -179,25 +182,32 @@ fn row_elements(row_value ContextuallyTypedRowValueConstructor) []ContextuallyTy
 fn row_value_constructors(rows []ContextuallyTypedRowValueConstructor) ![]RowValueConstructor {
 	mut constructors := []RowValueConstructor{}
 	for row in rows {
-		match row {
-			CommonValueExpression, BooleanValueExpression {
-				constructors << RowValueConstructor(row)
-			}
-			ContextuallyTypedValueSpecification, []ContextuallyTypedRowValueConstructorElement {
-				mut exprs := []ValueExpression{}
-				for element in row_elements(row) {
-					if element is ValueExpression {
-						exprs << element
-					} else {
-						return sqlstate_42601('NULL and DEFAULT cannot be used in the VALUES of a query')
-					}
-				}
-				constructors << RowValueConstructor(ExplicitRowValueConstructor{exprs})
-			}
-		}
+		constructor := row_value_constructor(row)!
+		constructors << constructor
 	}
 
 	return constructors
+}
+
+fn row_value_constructor(row ContextuallyTypedRowValueConstructor) !RowValueConstructor {
+	match row {
+		CommonValueExpression, BooleanValueExpression {
+			return RowValueConstructor(row)
+		}
+		ContextuallyTypedValueSpecification, []ContextuallyTypedRowValueConstructorElement {
+			mut exprs := []ValueExpression{}
+			elements := row_elements(row)
+			for element in elements {
+				if element is ValueExpression {
+					exprs << element
+				} else {
+					return sqlstate_42601('NULL and DEFAULT cannot be used in the VALUES of a query')
+				}
+			}
+
+			return RowValueConstructor(ExplicitRowValueConstructor{exprs})
+		}
+	}
 }
 
 // query_rows returns the values for each new row from the result of a query.
@@ -447,7 +457,8 @@ fn (mut p Parser) insert_statement() !Stmt {
 			})
 		}
 		p.flag('F661')
-		body := p.query_expression_body(SimpleTable(row_value_constructors(rows)!))!
+		constructors := row_value_constructors(rows)!
+		body := p.query_expression_body(SimpleTable(constructors))!
 		query := p.query_expression_clauses(body)!
 		p.flag_query_expression(query, .from_subquery)
 		return Stmt(InsertStatement{

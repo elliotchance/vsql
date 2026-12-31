@@ -61,7 +61,7 @@ fn (mut p Parser) json_api_common_syntax(in_table bool) !JsonApiCommonSyntax {
 	context := p.value_expression()!
 	format := p.json_input_clause()!
 	p.expect(token_operator_comma)!
-	text := p.character_string_literal()!.string_value()
+	text := p.character_string()!
 	p.flag('T821')
 	mut path_name := ''
 	if in_table && p.accept(token_as) {

@@ -43,9 +43,9 @@ struct NotNullConstraint {
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 17
 fn add_column_constraint(elements []TableElement, constraint ColumnConstraint) []TableElement {
 	column := elements[0] as Column
+	mut new_elements := elements.clone()
 	match constraint {
 		NotNullConstraint {
-			mut new_elements := elements.clone()
 			new_elements[0] = Column{
 				...column
 				not_null: true
@@ -54,27 +54,28 @@ fn add_column_constraint(elements []TableElement, constraint ColumnConstraint) [
 				...constraint
 				column: column.name.sub_entity_name
 			}
-			return new_elements
 		}
 		UniqueConstraintDefinition {
-			return append_list(elements, TableElement(UniqueConstraintDefinition{
+			new_elements << UniqueConstraintDefinition{
 				...constraint
 				columns: [column.name]
-			}))
+			}
 		}
 		ReferentialConstraintDefinition {
-			return append_list(elements, TableElement(ReferentialConstraintDefinition{
+			new_elements << ReferentialConstraintDefinition{
 				...constraint
 				columns: [column.name]
-			}))
+			}
 		}
 		CheckConstraintDefinition {
-			return append_list(elements, TableElement(CheckConstraintDefinition{
+			new_elements << CheckConstraintDefinition{
 				...constraint
 				column_name: column.name.sub_entity_name
-			}))
+			}
 		}
 	}
+
+	return new_elements
 }
 
 // IdentityColumn is an <identity column specification>: "GENERATED { ALWAYS |

@@ -102,7 +102,7 @@ fn (mut p Parser) comment_statement() !Stmt {
 		name = p.transliteration_name(true)!
 	}
 	p.expect(token_is)!
-	comment := if p.accept(token_null) { '' } else { p.character_string_literal()!.string_value() }
+	comment := if p.accept(token_null) { '' } else { p.character_string()! }
 
 	return Stmt(CommentStatement{object_type, name, column_name, comment})
 }
@@ -199,7 +199,8 @@ fn (mut f Storage) commented_object(object_type string, name Identifier) !([]u8,
 			return index_object_key(index.table_id, index.id), index.tid
 		}
 		'SEQUENCE' {
-			return sequence_object_key(name), f.sequence(name)!.tid
+			object := f.sequence(name)!
+			return sequence_object_key(name), object.tid
 		}
 		'FUNCTION' {
 			function, found := f.find_sql_function(name)!
@@ -209,7 +210,8 @@ fn (mut f Storage) commented_object(object_type string, name Identifier) !([]u8,
 			return sql_function_object_key(name), function.tid
 		}
 		'CHARACTER SET' {
-			return character_set_key(name), f.character_set(name)!.tid
+			object := f.character_set(name)!
+			return character_set_key(name), object.tid
 		}
 		'COLLATION' {
 			collation := f.collations[name.storage_id()] or {
@@ -218,7 +220,8 @@ fn (mut f Storage) commented_object(object_type string, name Identifier) !([]u8,
 			return collation_object_key(name), collation.tid
 		}
 		else {
-			return translation_key(name), f.translation(name)!.tid
+			object := f.translation(name)!
+			return translation_key(name), object.tid
 		}
 	}
 }

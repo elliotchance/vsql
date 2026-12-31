@@ -569,11 +569,11 @@ fn (mut p Parser) case_expression() !CaseExpression {
 		token_coalesce {
 			p.pos++
 			p.expect(token_operator_left_paren)!
-			first := p.value_expression()!
+			mut exprs := [p.value_expression()!]
 			p.expect(token_operator_comma)!
-			rest := p.value_expression_list()!
+			exprs << p.value_expression_list()!
 			p.expect(token_operator_right_paren)!
-			return CaseExpression(CaseExpressionCoalesce{prepend_list(first, rest)})
+			return CaseExpression(CaseExpressionCoalesce{exprs})
 		}
 		token_if {
 			p.pos++

@@ -44,30 +44,3 @@ fn left_pad(s string, c string, len int) string {
 
 	return new_s
 }
-
-fn append_list[T](list []T, element T) []T {
-	mut new_list := list.clone()
-	new_list << element
-	return new_list
-}
-
-fn concat_lists[T](a []T, b []T) []T {
-	mut new_list := a.clone()
-	new_list << b
-	return new_list
-}
-
-fn prepend_list[T](element T, list []T) []T {
-	mut new_list := [element]
-	new_list << list
-	return new_list
-}
-
-fn push_list[T](element T, list []T) []T {
-	mut new_list := [element]
-	for e in list {
-		new_list << e
-	}
-
-	return new_list
-}

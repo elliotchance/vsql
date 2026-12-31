@@ -993,18 +993,22 @@ fn (mut p Parser) flag_row_count(count ValueSpecification, feature string) {
 // an entire expression (such as a column reference or a literal), or none if
 // it is a different expression.
 fn primary_of(e RowValueConstructorPredicand) ?NonparenthesizedValueExpressionPrimary {
-	return match e {
+	match e {
 		BooleanPredicand {
-			if e is NonparenthesizedValueExpressionPrimary { e } else { none }
+			if e is NonparenthesizedValueExpressionPrimary {
+				return e
+			}
 		}
 		CommonValueExpression {
 			primary := common_primary_of(e)?
-			if primary is NonparenthesizedValueExpressionPrimary { primary } else { none }
+			if primary is NonparenthesizedValueExpressionPrimary {
+				return primary
+			}
 		}
-		ExplicitRowValueConstructor {
-			none
-		}
+		ExplicitRowValueConstructor {}
 	}
+
+	return none
 }
 
 // common_primary_of returns the <value expression primary> that is an entire
@@ -1574,7 +1578,12 @@ fn (p ExternallyInvokedProcedure) parameter_features() ![]string {
 // duplicates.
 fn unique_features(all []string, others ...string) []string {
 	mut features := []string{}
-	for feature in arrays.append(all, others) {
+	for feature in all {
+		if feature !in features {
+			features << feature
+		}
+	}
+	for feature in others {
 		if feature !in features {
 			features << feature
 		}

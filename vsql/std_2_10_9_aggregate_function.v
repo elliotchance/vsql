@@ -1079,7 +1079,13 @@ fn decfloat_coefficients(mut conn Connection, name string, values []Value) !([]b
 		e = int_min(e, d.exponent)
 	}
 
-	return ds.map(it.coefficient * pow10(it.exponent - e)), e
+	mut coefficients := []big.Integer{cap: ds.len}
+	for d in ds {
+		factor := pow10(d.exponent - e)
+		coefficients << d.coefficient * factor
+	}
+
+	return coefficients, e
 }
 
 // ListaggSetFunction is a <listagg set function>, such as
@@ -1436,7 +1442,7 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		return sqlstate_42601('nested set function: ${name}')
 	}
 
-	not_found := sqlstate_42883('function does not exist: ${e.name}(${arg_types.map(it.str()).join(', ')}) WITHIN GROUP (ORDER BY ${key_types.map(it.str()).join(', ')})')
+	not_found := 'function does not exist: ${e.name}(${arg_types.map(it.str()).join(', ')}) WITHIN GROUP (ORDER BY ${key_types.map(it.str()).join(', ')})'
 	mut typ := ordered_set_function_type(e.name)
 	if e.is_hypothetical() {
 		// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 10.b and 10.c
@@ -1445,7 +1451,7 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		}
 		for i, arg_type in arg_types {
 			if !comparable_types(arg_type.typ, key_types[i].typ) {
-				return not_found
+				return sqlstate_42883(not_found)
 			}
 		}
 	} else if e.name in ['PERCENTILE_CONT', 'PERCENTILE_DISC', 'MODE'] {
@@ -1458,16 +1464,16 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 		// type of the result, like MAX.
 		if e.name == 'MODE' {
 			if arg_types.len != 0 {
-				return not_found
+				return sqlstate_42883(not_found)
 			}
 			typ = Type{ typ: key_types[0].typ, size: key_types[0].size, scale: key_types[0].scale, octets: key_types[0].octets, distinct: key_types[0].distinct }
 		} else if arg_types.len != 1 || !arg_types[0].typ.is_number()
 			|| !key_types[0].typ.is_number() || arg_types[0].is_distinct()
 			|| key_types[0].is_distinct() {
-			return not_found
+			return sqlstate_42883(not_found)
 		}
 	} else {
-		return not_found
+		return sqlstate_42883(not_found)
 	}
 
 	filter := compile_filter(mut c, e.filter, name)!
@@ -1763,33 +1769,7 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 	// ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 7.d.i
 	$for typ in SQLType.values {
 		if typ.value !in [SQLType.is_character, .is_binary] {
-			arg := Type{ typ: typ.value }
-			mut names := ['ANY_VALUE', 'COUNT']
-			if typ.value !in [SQLType.is_clob, .is_blob] {
-				names << ['MAX', 'MIN']
-			}
-			if typ.value.is_number() {
-				names << ['AVG', 'SUM', 'STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP', 'VAR_SAMP', 'PRODUCT',
-					'MEDIAN']
-			}
-			if typ.value in [SQLType.is_smallint, .is_integer, .is_bigint] {
-				names << ['BIT_AND', 'BIT_OR', 'BIT_XOR']
-			}
-			if typ.value == SQLType.is_boolean {
-				names << ['EVERY', 'ANY', 'SOME']
-			}
-			if typ.value.is_interval() {
-				names << ['AVG', 'SUM']
-			}
-			for name in names {
-				conn.register_func(Func{
-					name:        name
-					arg_types:   [arg]
-					is_agg:      true
-					return_type: set_function_type(name, arg)
-					features:    named_aggregate_features[name] or { []string{} }
-				})!
-			}
+			register_aggregate_funcs_of_type(mut conn, typ.value)!
 		}
 	}
 
@@ -1820,6 +1800,38 @@ fn register_aggregate_funcs(mut conn Connection) ! {
 			is_agg:      true
 			return_type: double_precision
 			features:    named_aggregate_features[name]
+		})!
+	}
+}
+
+// register_aggregate_funcs_of_type registers the aggregate functions that accept
+// an argument of the type.
+fn register_aggregate_funcs_of_type(mut conn Connection, typ SQLType) ! {
+	arg := Type{ typ: typ }
+	mut names := ['ANY_VALUE', 'COUNT']
+	if typ !in [SQLType.is_clob, .is_blob] {
+		names << ['MAX', 'MIN']
+	}
+	if typ.is_number() {
+		names << ['AVG', 'SUM', 'STDDEV_POP', 'STDDEV_SAMP', 'VAR_POP', 'VAR_SAMP', 'PRODUCT',
+			'MEDIAN']
+	}
+	if typ in [SQLType.is_smallint, .is_integer, .is_bigint] {
+		names << ['BIT_AND', 'BIT_OR', 'BIT_XOR']
+	}
+	if typ == SQLType.is_boolean {
+		names << ['EVERY', 'ANY', 'SOME']
+	}
+	if typ.is_interval() {
+		names << ['AVG', 'SUM']
+	}
+	for name in names {
+		conn.register_func(Func{
+			name:        name
+			arg_types:   [arg]
+			is_agg:      true
+			return_type: set_function_type(name, arg)
+			features:    named_aggregate_features[name] or { []string{} }
 		})!
 	}
 }

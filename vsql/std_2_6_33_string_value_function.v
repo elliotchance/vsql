@@ -48,10 +48,12 @@ fn (e CharacterValueFunction) compile(mut c Compiler) !BoundExpr {
 	// (see BoundExpr.op), and a RoutineInvocation already folds itself.
 	if !compiled.constant && compiled.op != '' && compiled.args.len > 0
 		&& compiled.args.all(it.constant) {
-		return BoundExpr{
+		expr := BoundExpr{
 			...compiled
 			constant: true
-		}.fold(mut c)
+		}
+
+		return expr.fold(mut c)
 	}
 	return operand_collation(compiled)!
 }
@@ -630,8 +632,8 @@ fn eval_similar_substring(mut conn Connection, e &BoundExpr, data Row, params ma
 	}
 
 	// ISO/IEC 9075-2:2023, 6.33, <string value function>, General Rules, 6.a.ii
-	result, found := similar_substring(value.string_value(), pattern.string_value(),
-		escape_character(escape)!)!
+	character := escape_character(escape)!
+	result, found := similar_substring(value.string_value(), pattern.string_value(), character)!
 	if !found {
 		return new_null_value(.is_varchar).with_type(typ)
 	}
@@ -739,9 +741,11 @@ fn (e TrimFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_character := if character := e.character {
 		character.compile(mut c)!
 	} else if is_binary {
-		ValueSpecification(new_binary_value([u8(0)])).compile(mut c)!
+		zero := ValueSpecification(new_binary_value([u8(0)]))
+		zero.compile(mut c)!
 	} else {
-		ValueSpecification(new_varchar_value(' ')).compile(mut c)!
+		space := ValueSpecification(new_varchar_value(' '))
+		space.compile(mut c)!
 	}
 
 	if is_binary {
@@ -890,7 +894,8 @@ struct MultiCharacterTrimFunction {
 }
 
 fn new_multi_character_trim_function(name string, source &CharacterValueExpression, character ?&CharacterValueExpression) MultiCharacterTrimFunction {
-	return MultiCharacterTrimFunction{name.to_upper(), source, character}
+	upper_name := name.to_upper()
+	return MultiCharacterTrimFunction{upper_name, source, character}
 }
 
 fn (e MultiCharacterTrimFunction) pstr(params map[string]Value) string {

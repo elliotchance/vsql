@@ -128,18 +128,19 @@ fn (o &GroupOperation) columns() Columns {
 // BY. A kept plan keeps them for the next time that it runs (see
 // kept_aggregates).
 fn (mut o GroupOperation) aggregates() ![]GroupAggregate {
-	warnings := o.conn.warning_count
-	agg_c := o.compile_aggregates()!
-	if agg_c.compiled_can_be_kept(warnings) {
-		o.kept_aggregates = agg_c.aggregates
+	aggregates, can_be_kept := o.compile_aggregates()!
+	if can_be_kept {
+		o.kept_aggregates = aggregates
 	}
 
-	return agg_c.aggregates
+	return aggregates
 }
 
-// compile_aggregates compiles the select list, HAVING and ORDER BY. The
-// aggregate functions of the result are in its aggregates.
-fn (o &GroupOperation) compile_aggregates() !Compiler {
+// compile_aggregates compiles the select list, HAVING and ORDER BY. It returns
+// their aggregate functions, and whether a kept plan can keep them (see
+// compiled_can_be_kept).
+fn (o &GroupOperation) compile_aggregates() !([]GroupAggregate, bool) {
+	warnings := o.conn.warning_count
 	mut agg_c := Compiler{
 		conn:   o.conn
 		params: o.params
@@ -156,14 +157,14 @@ fn (o &GroupOperation) compile_aggregates() !Compiler {
 		spec.expr.compile(mut agg_c)!
 	}
 
-	return agg_c
+	return agg_c.aggregates, agg_c.compiled_can_be_kept(warnings)
 }
 
 // only_counts is true when each aggregate function is COUNT(*) without a
 // FILTER. Then the result is only the number of rows (see execute_count). A
 // GROUP BY uses a column, so Plan.count_rows_in_scan does not call this for one.
 fn (o &GroupOperation) only_counts() !bool {
-	aggregates := o.compile_aggregates()!.aggregates
+	aggregates, _ := o.compile_aggregates()!
 	if aggregates.len == 0 {
 		return false
 	}
@@ -184,7 +185,8 @@ fn (o &GroupOperation) only_counts() !bool {
 // not need the rows, because each aggregate function is the number of rows.
 fn (mut o GroupOperation) execute_count(count int) ![]Row {
 	mut row := new_row(map[string]Value{})
-	for aggregate in o.kept_aggregates or { o.aggregates()! } {
+	aggregates := o.kept_aggregates or { o.aggregates()! }
+	for aggregate in aggregates {
 		row.data.set(aggregate.key, new_integer_value(count))
 	}
 

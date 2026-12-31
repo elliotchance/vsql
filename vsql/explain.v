@@ -447,27 +447,27 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 		}
 		KeyOperation {
 			range := operation.conditions.map(it.text).join(' AND ')
-			mut step := PlanStep{
+			table_name := short_name(operation.table.name)
+			reverse := if operation.reverse { ' in reverse order' } else { '' }
+			ends := if operation.ends { ', only the first and last rows' } else { '' }
+			mut where := ''
+			if range != '' {
+				where = ' where ${range}'
+			}
+			if index := operation.index {
+				return PlanStep{
+					operator:    'INDEX_RANGE'
+					object_name: index.name.str()
+					predicate:   range
+					description: 'Read ${table_name} by index ${short_name(index.name)}${reverse}${where}${ends}'
+				}
+			}
+			return PlanStep{
 				operator:    'PK_RANGE'
 				object_name: operation.table.name.str()
 				predicate:   range
-				description: 'Read ${short_name(operation.table.name)} by its primary key'
+				description: 'Read ${table_name} by its primary key${reverse}${where}${ends}'
 			}
-			if index := operation.index {
-				step.operator = 'INDEX_RANGE'
-				step.object_name = index.name.str()
-				step.description = 'Read ${short_name(operation.table.name)} by index ${short_name(index.name)}'
-			}
-			if operation.reverse {
-				step.description += ' in reverse order'
-			}
-			if range != '' {
-				step.description += ' where ${range}'
-			}
-			if operation.ends {
-				step.description += ', only the first and last rows'
-			}
-			return step
 		}
 		KeyUnionOperation {
 			mut reads := []string{}
@@ -601,7 +601,7 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 		else {
-			text := operation.str().trim_left('&')
+			text := operation_text(operation)
 			mut from := of
 			if input == 0 && named.len > 0 {
 				mut inputs := named.values()
@@ -615,6 +615,12 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 	}
+}
+
+// operation_text is the text of an operation, such as 'VALUES (...) = ...'.
+fn operation_text(operation PlanOperation) string {
+	text := operation.str()
+	return text.trim_left('&')
 }
 
 // short_name is the name of a table or index without its catalog and schema,
@@ -733,11 +739,12 @@ fn (o &ExplainOperation) connection() &Connection {
 }
 
 fn (o &ExplainOperation) str() string {
-	return 'EXPLAIN (${o.columns()}) = ${o.arg.pstr(o.params)}'
+	columns := o.columns()
+	return 'EXPLAIN (${columns}) = ${o.arg.pstr(o.params)}'
 }
 
 fn (o &ExplainOperation) columns() Columns {
-	return explain_columns
+	return explain_columns.clone()
 }
 
 fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
@@ -899,17 +906,19 @@ fn (mut conn Connection) end_statement_clock(started bool) WaitTimes {
 	conn.statement_clock = none
 
 	waits := conn.wait_times().since(clock.start_waits)
-	if mut last := conn.last_explain {
+	if last := conn.last_explain {
 		mut plan_ns := u64(0)
 		if clock.planned_ns > 0 {
 			plan_ns = ns_since(ns_since(clock.planned_ns, clock.start_ns), clock.planned_waits.since(clock.start_waits).total())
 		}
-		last.times = StatementTimes{
-			statement_ns: ns_since(time.sys_mono_now(), clock.start_ns)
-			waits:        waits
-			plan_ns:      plan_ns
+		conn.last_explain = LastExplain{
+			...last
+			times: StatementTimes{
+				statement_ns: ns_since(time.sys_mono_now(), clock.start_ns)
+				waits:        waits
+				plan_ns:      plan_ns
+			}
 		}
-		conn.last_explain = last
 	}
 
 	return waits

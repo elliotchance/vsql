@@ -107,8 +107,9 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 		primary_key: conn.optimization_enabled(optimization_primary_key_range)
 		indexes:     conn.optimization_enabled(optimization_index_range)
 	}
+	from_names := from_clause_names(body.table_expression.from_clause)
 	mut choice := best_key_operation(factors, base_table, table, map[string]&Table{},
-		from_clause_names(body.table_expression.from_clause), params, keys, mut conn)
+		from_names, params, keys, mut conn)
 	if conn.optimization_enabled(optimization_covered_conditions) {
 		if mut operation := choice.operation {
 			operation.covered = operation.covered_factors(factors)
@@ -120,7 +121,7 @@ fn key_operation(body QuerySpecification, base_table Table, table Table, params 
 	// choice already has a key that reads more rows than a scan.
 	if choice.operation == none && !choice.scan_instead_of_index {
 		return KeyOperationChoice{
-			key_union: key_union_operation(factors, base_table, table, from_clause_names(body.table_expression.from_clause),
+			key_union: key_union_operation(factors, base_table, table, from_names,
 				params, keys, mut conn)
 		}
 	}
@@ -1093,12 +1094,7 @@ fn (mut o KeyOperation) ranges(row Row, prefix []u8, key_columns []KeyColumn) []
 		}
 	}
 
-	in_list := list or {
-		min, max := key_range(mut o.conn, o.params, row, prefix, key_columns, conditions) or {
-			return []
-		}
-		return [KeyRange{min, max}]
-	}
+	in_list := list or { return o.single_range(row, prefix, key_columns, conditions) }
 
 	values := o.in_values(in_list, row) or {
 		return o.single_range(row, prefix, key_columns, conditions)
@@ -1356,8 +1352,10 @@ fn key_range(mut conn Connection, params map[string]Value, row Row, prefix []u8,
 		// A DESC column has the largest values first. The range starts after
 		// the keys of an open first bound, and it ends before the keys of an
 		// open last bound. An empty bound has no value, so it is never open.
-		first, first_open := if column.desc { upper, upper_open } else { lower, lower_open }
-		last, last_open := if column.desc { lower, lower_open } else { upper, upper_open }
+		first := if column.desc { upper } else { lower }
+		first_open := if column.desc { upper_open } else { lower_open }
+		last := if column.desc { lower } else { upper }
+		last_open := if column.desc { lower_open } else { upper_open }
 		min = key.clone()
 		min << column.part(first)
 		if first_open {

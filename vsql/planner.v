@@ -615,27 +615,7 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 		return none
 	}
 
-	mut references := []TablePrimary{}
-	mut node := TableReference(join)
-	for {
-		match node {
-			QualifiedJoin {
-				if !node.cross {
-					return none
-				}
-				right := *node.right_table
-				if right !is TablePrimary {
-					return none
-				}
-				references.prepend(right as TablePrimary)
-				node = *node.left_table
-			}
-			TablePrimary {
-				references.prepend(node)
-				break
-			}
-		}
-	}
+	references := comma_join_references(join)?
 	if references.len < 3 {
 		return none
 	}
@@ -657,10 +637,10 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 	mut tables := map[string]&Table{}
 	mut items := []CommaJoinTable{}
 	for reference in references {
-		name := match reference.body {
-			Identifier { reference.body }
-			QueryExpression, TableFunction, RecursiveQueryReference, JsonTable { return none }
+		if reference.body !is Identifier {
+			return none
 		}
+		name := reference.body as Identifier
 		if _, _ := conn.find_view(name) {
 			return none
 		}
@@ -747,6 +727,39 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 	return reordered, names
 }
 
+// comma_join_references returns the tables of a comma join (or CROSS JOIN) in
+// the order after FROM. It is none if a part of the join is a different type
+// of join, or is not a table.
+fn comma_join_references(join QualifiedJoin) ?[]TablePrimary {
+	if !join.cross {
+		return none
+	}
+	right := match join.right_table {
+		TablePrimary { join.right_table }
+		QualifiedJoin { return none }
+	}
+	mut references := match join.left_table {
+		TablePrimary { [join.left_table] }
+		QualifiedJoin { comma_join_references(join.left_table)? }
+	}
+	references << right
+
+	return references
+}
+
+// table_reference_name is the name of the table of a table reference, or none
+// if it is not only a table.
+fn table_reference_name(reference TableReference) ?Identifier {
+	if reference is TablePrimary {
+		body := reference.body
+		if body is Identifier {
+			return body
+		}
+	}
+
+	return none
+}
+
 // join_lookup finds the rows of the inner side of a join (inner_reference) for
 // each row of the outer side. The inner side must be a table with an index (or
 // PRIMARY KEY) that the join condition can use. An example is an index on y
@@ -757,15 +770,7 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 // the names of the inner side. It is none when there is no such index, such as
 // when the inner side is a derived table or a different join.
 fn join_lookup(inner_reference TableReference, inner_names []string, outer_names []string, specification BooleanValueExpression, tables map[string]&Table, params map[string]Value, mut conn Connection, allow_virtual bool) ?JoinLookup {
-	inner := match inner_reference {
-		TablePrimary { inner_reference }
-		QualifiedJoin { return none }
-	}
-	name := match inner.body {
-		Identifier { inner.body }
-		QueryExpression, TableFunction, RecursiveQueryReference, JsonTable { return none }
-	}
-
+	name := table_reference_name(inner_reference)?
 	inner_name := conn.resolve_table_identifier(name, allow_virtual) or { return none }
 	table_name_id := inner_name.storage_id()
 	mut catalog := conn.catalogs[inner_name.catalog_name] or { return none }
@@ -781,7 +786,8 @@ fn join_lookup(inner_reference TableReference, inner_names []string, outer_names
 		}
 	}
 	base_table := catalog.storage.table(table_name_id)
-	table := tables[inner_names[0]] or { return none }
+	inner_table := tables[inner_names[0]] or { return none }
+	table := *inner_table
 	// The lookup reads a range of the key, so it also needs the optimization of
 	// that range.
 	keys := KeyChoice{
@@ -1564,7 +1570,8 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	}
 	mut has_set_function := false
 	for e in select_exprs {
-		if e.expr.compile(mut c)!.contains_agg {
+		compiled := e.expr.compile(mut c)!
+		if compiled.contains_agg {
 			has_set_function = true
 			break
 		}
@@ -1874,7 +1881,8 @@ fn add_order_plan(mut plan Plan, stmt QueryExpression, tables map[string]&Table,
 		clause: .order_by
 	}
 	result_columns := if stmt.body is QuerySpecification {
-		new_expr_operation(mut conn, params, stmt.body.exprs, tables)!.columns()
+		operation := new_expr_operation(mut conn, params, stmt.body.exprs, tables)!
+		operation.columns()
 	} else {
 		plan.columns()
 	}
@@ -2518,7 +2526,9 @@ fn (mut o Plan) leave_out_unused_join_columns() ! {
 			mut side := join.subplans[name] or { continue }
 			if _ := side.column_subplan() {
 				table := side.operations[0] as TableOperation
-				side.leave_out_columns(table.table.columns.map(it.name.id() in collected))!
+				ids_of_table := table.table.columns.map(it.name.id())
+				used := ids_of_table.map(it in collected)
+				side.leave_out_columns(used)!
 			}
 		}
 	}
@@ -3042,19 +3052,19 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 		seen[name]++
 		if seen[name] > 1 {
 			key := '${name}\x00${seen[name]}'
-			exprs[i] = DerivedColumn{expr.expr, Identifier{
+			as_clause := Identifier{
 				custom_id:       key
 				sub_entity_name: expr.as_clause.sub_entity_name
-			}}
+			}
+			exprs[i] = DerivedColumn{expr.expr, as_clause}
+			original := columns[i]
+			column_name := Identifier{
+				...original.name
+				custom_id: key
+			}
 			columns[i] = Column{
-				name:      Identifier{
-					...columns[i].name
-					custom_id: key
-				}
-				typ:       columns[i].typ
-				not_null:  columns[i].not_null
-				unnamed:   columns[i].unnamed
-				recursive: columns[i].recursive
+				...original
+				name: column_name
 			}
 		}
 	}

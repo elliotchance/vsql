@@ -73,7 +73,9 @@ fn (f SqlFunction) bytes() []u8 {
 // new_sql_function_from_bytes reads a Function Object, which is only ever a
 // CREATE FUNCTION with a RETURN.
 fn new_sql_function_from_bytes(data []u8, tid u64, catalog_name string) !SqlFunction {
-	stmt := parse_definition(data)! as SchemaFunction
+	// The function keeps only the text of the RETURN, not the nodes of its value.
+	nodes := new_ast_ref()
+	stmt := parse_definition_boxes(data, nodes.boxes)! as SchemaFunction
 	body := stmt.return_statement or {
 		return error('a Function Object must be a CREATE FUNCTION with a RETURN')
 	}
@@ -108,8 +110,8 @@ fn (f SqlFunction) specific_name() string {
 
 // func is the function that a call finds (see find_function_in). vsql does not
 // call its func, because it evaluates the body (see eval_routine).
-fn (f SqlFunction) func() &Func {
-	return &Func{
+fn (f SqlFunction) func() Func {
+	return Func{
 		name:                 f.name.entity_name
 		arg_types:            f.parameters.map(it.typ)
 		func:                 fn (_ FunctionContext, _ []Value) !Value {
@@ -158,11 +160,14 @@ fn (f SqlFunction) parameter_row(args []Value) Row {
 	return new_row(data)
 }
 
-// return_statement is the RETURN of the function.
-fn (f SqlFunction) return_statement() !ReturnStatement {
-	stmt := parse_definition(f.bytes())! as SchemaFunction
+// return_statement is the RETURN of the function. The statement owns the nodes
+// of its value (see PlanMemory).
+fn (f SqlFunction) return_statement(mut conn Connection) !ReturnStatement {
+	stmt := parse_definition_boxes(f.bytes(), &conn.memory.boxes)! as SchemaFunction
 
-	return stmt.return_statement or { error('function ${f.name} has no RETURN') }
+	statement := stmt.return_statement or { return error('function ${f.name} has no RETURN') }
+
+	return statement
 }
 
 // compile compiles the body of the function, for CREATE FUNCTION and for each
@@ -187,13 +192,38 @@ fn (f SqlFunction) return_statement() !ReturnStatement {
 // - The routines that the body calls are not routines that a view uses (see
 //   ViewUsage).
 //
-// usage gets the routines that the body calls, unless it is nil. at_definition
+// at_definition
 // is true for the compile of CREATE FUNCTION, which flags the parameter
 // references that use Feature T325.
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 23.e
 // ISO/IEC 9075-2:2023, 16.2, <return statement>, Syntax Rules, 2 and 4
-fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &ViewUsage, at_definition bool) !BoundExpr {
+fn (f SqlFunction) compile(mut conn Connection, catalog_name string, at_definition bool) !BoundExpr {
+	view_usage := conn.view_usage
+	conn.view_usage = ViewUsage{}
+	defer {
+		conn.view_usage = view_usage
+	}
+
+	return f.compile_body(mut conn, catalog_name, at_definition)!
+}
+
+// routine_usage returns the routines that the body calls (see ViewUsage). It is an error if vsql
+// cannot compile the body.
+fn (f SqlFunction) routine_usage(mut conn Connection, catalog_name string, at_definition bool) !ViewUsage {
+	view_usage := conn.view_usage
+	conn.view_usage = ViewUsage{
+		active: true
+	}
+	defer {
+		conn.view_usage = view_usage
+	}
+	f.compile_body(mut conn, catalog_name, at_definition)!
+
+	return conn.view_usage
+}
+
+fn (f SqlFunction) compile_body(mut conn Connection, catalog_name string, at_definition bool) !BoundExpr {
 	function := SqlFunction{
 		...f
 		name: Identifier{
@@ -201,7 +231,7 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 			catalog_name: catalog_name
 		}
 	}
-	body := function.return_statement()!
+	body := function.return_statement(mut conn)!
 	table := function.parameter_table()
 
 	names := conn.enter_saved_query(function.name, 'a function')
@@ -213,14 +243,11 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 	} else {
 		''
 	}
-	view_usage := conn.view_usage
-	conn.view_usage = usage
 	collect_columns := conn.collected.active
 	conn.collected.active = false
 	defer {
 		conn.leave_names(names)
 		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
-		conn.view_usage = view_usage
 		conn.collected.active = collect_columns
 	}
 
@@ -358,7 +385,8 @@ fn (mut conn Connection) find_sql_function_call(schema_name string, func_name st
 	if !found {
 		return SqlFunction{}, false
 	}
-	function_cost(function.func(), arg_types) or { return SqlFunction{}, false }
+	func := function.func()
+	function_cost(&func, arg_types) or { return SqlFunction{}, false }
 
 	return function, true
 }
@@ -370,7 +398,7 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func &F
 	if e.distinct || e.filter != none {
 		return sqlstate_42601('${e.function_name} is not an aggregate function')
 	}
-	if !isnil(c.conn.view_usage) {
+	if c.conn.view_usage.active {
 		c.conn.view_usage.add_routine(function.name.schema_name, function.specific_name())
 	}
 	// A function without a <deterministic characteristic> is NOT DETERMINISTIC
@@ -390,7 +418,7 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func &F
 	is_deterministic := function.is_deterministic || is_implicit
 
 	body := implicit_body or {
-		function.compile(mut c.conn, function.name.catalog_name, unsafe { nil }, false)!
+		function.compile(mut c.conn, function.name.catalog_name, false)!
 	}
 
 	// Two calls of a DETERMINISTIC function with the same arguments are the
@@ -405,7 +433,7 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func &F
 	// A call of a DETERMINISTIC function with constant arguments is a constant
 	// expression, which vsql calculates one time (see fold and
 	// custom_function_folds).
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr(op, function.return_type, args, RoutineData{
 			func:          found_func
 			func_name:     e.function_name
@@ -424,7 +452,9 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func &F
 			is_implicit:   is_implicit
 		}, eval_routine)
 		constant: is_deterministic && args.all(it.constant) && c.conn.custom_function_folds()
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 // custom_function_folds is true if a call of a DETERMINISTIC function that is
@@ -462,5 +492,5 @@ fn (f SqlFunction) compile_implicit(mut conn Connection) ?BoundExpr {
 		...f
 		implicit_probe: true
 	}
-	return probe.compile(mut conn, f.name.catalog_name, unsafe { nil }, false) or { return none }
+	return probe.compile(mut conn, f.name.catalog_name, false) or { return none }
 }

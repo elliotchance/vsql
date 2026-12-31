@@ -83,10 +83,11 @@ fn (mut conn Connection) drop_character_set(mut catalog CatalogConnection, chara
 	for translation in catalog.storage.translations()! {
 		if [translation.source, translation.target].map(type_character_set(it)).any(it.schema == name.schema_name
 			&& it.name == name.entity_name) {
-			return sqlstate_2bp01('character set ${name}: translation ${Identifier{
+			translation_name := Identifier{
 				...translation.name
 				catalog_name: catalog.catalog_name
-			}}')
+			}
+			return sqlstate_2bp01('character set ${name}: translation ${translation_name}')
 		}
 	}
 

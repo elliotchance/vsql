@@ -99,7 +99,8 @@ fn full_character_set_sql(character_set string) string {
 }
 
 fn new_translation_from_bytes(data []u8, tid u64) !Translation {
-	stmt := parse_definition(data)! as TransliterationDefinition
+	parsed := parse_definition(data)!
+	stmt := parsed.stmt as TransliterationDefinition
 	mut translation := Translation{
 		tid:    tid
 		name:   stmt.name
@@ -377,9 +378,11 @@ fn (mut p Parser) transliteration_definition() !TransliterationDefinition {
 	p.expect(token_translation)!
 	name := p.transliteration_name(true)!
 	p.expect(token_for)!
-	source := p.character_set_specification()!.type_name()
+	source_set := p.character_set_specification()!
+	source := source_set.type_name()
 	p.expect(token_to)!
-	target := p.character_set_specification()!.type_name()
+	target_set := p.character_set_specification()!
+	target := target_set.type_name()
 	p.expect(token_from)!
 
 	if p.peek() in [token_specific, token_function, token_routine] {

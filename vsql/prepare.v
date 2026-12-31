@@ -103,6 +103,8 @@ pub struct PreparedStmt {
 mut:
 	c             &Connection
 	elapsed_parse time.Duration
+	// nodes are the nodes of stmt on the heap.
+	nodes AstRef
 }
 
 // query executes the prepared statement, with a value in params for each
@@ -700,7 +702,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}
 
-			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes)
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse, p.writes, p.nodes)
 		}
 		QueryExpression {
 			// A query without a cursor is the same as a

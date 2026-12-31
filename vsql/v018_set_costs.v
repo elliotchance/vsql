@@ -113,7 +113,7 @@ fn (stmt SetCostsStatement) execute(mut conn Connection, params map[string]Value
 	mut calibrated := []f64{}
 	if calibrate {
 		calibration := conn.calibrate_costs()!
-		calibrated = calibration.weights
+		calibrated = calibration.weights.clone()
 		conn.last_calibration = calibration.rows()
 	}
 

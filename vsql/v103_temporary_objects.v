@@ -238,7 +238,7 @@ fn (mut conn Connection) has_table(name Identifier) !bool {
 fn (mut conn Connection) has_index(name Identifier) !bool {
 	for full_name in [name.as_permanent(), name.as_temporary()] {
 		mut catalog := conn.catalogs[full_name.catalog_name] or { continue }
-		if name.storage_id() in catalog.storage.all_indexes()! {
+		if catalog.storage.has_index(name.storage_id())! {
 			return true
 		}
 	}
@@ -316,6 +316,17 @@ fn (mut conn Connection) check_name_of_other_connections(kinds []u8, name Identi
 	}
 }
 
+// virtual_table is the virtual table with storage_id (see
+// Identifier.storage_id), if there is one and the statement can use it.
+fn (catalog &CatalogConnection) virtual_table(storage_id string, allow_virtual bool) ?VirtualTable {
+	if !allow_virtual {
+		return none
+	}
+	virtual_table := catalog.virtual_tables[storage_id] or { return none }
+
+	return virtual_table
+}
+
 // temporary_view is the view of the temporary objects that adds rows to a view of
 // the INFORMATION_SCHEMA, or to VSQL.OBJECT_PROPERTIES. Thus, these views have the
 // temporary objects of the connection.
@@ -326,5 +337,5 @@ fn (conn &Connection) temporary_view(name Identifier) ?VirtualTable {
 	}
 	catalog := conn.temporary_catalog(name)?
 
-	return unsafe { catalog.virtual_tables[name.storage_id()] or { return none } }
+	return catalog.virtual_table(name.storage_id(), true)
 }

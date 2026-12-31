@@ -48,15 +48,22 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !PlanId 
 	}
 }
 
-// PlanMemory has all of the plans that vsql makes for a statement. The statement
-// owns it until it ends (see end_plans). All other code only borrows the plans.
-// See own for the objects that the plans use.
+// PlanMemory has all of the plans that vsql makes for a statement, and the
+// operations, the tables and the subqueries that they use. The statement owns it until it ends
+// (see end_plans). All other code only borrows these objects.
 //
 // The plan cache owns the PlanMemory of a plan that it keeps (see
-// CachedPlan.memory).
+// PlanCache.memories).
 struct PlanMemory {
 mut:
 	plans []&Plan
+	// boxes are the operations of the plans and the subqueries of compiled
+	// expressions. They are also the tables in a map of tables (such as
+	// Compiler.tables), and the nodes that the planner makes. See own.
+	boxes AstBoxes
+	// definitions are the nodes of replaced definitions that the plans can use
+	// (see Storage.retired_nodes).
+	definitions [][]AstRef
 }
 
 // PlanId is the position of a plan in PlanMemory.plans. A function that makes a
@@ -74,19 +81,6 @@ fn (mut conn Connection) own_plan(plan &Plan) &Plan {
 	owned.id = conn.memory.plans.len
 	conn.memory.plans << owned
 	return owned
-}
-
-// own makes the statement the owner of value. value is on the heap, such as an
-// operation of a plan, or a table in a map of tables (such as Compiler.tables).
-// Thus, more than one plan can have an operation. The planner can also replace
-// it in a plan, or not use it. All other code only borrows value.
-//
-// The garbage collector frees value, thus own only shows who the owner is.
-//
-// The statement keeps value until it ends. Thus, do not use own for a value that
-// vsql makes for each row or group.
-fn (mut conn Connection) own[T](value &T) &T {
-	return value
 }
 
 // plan returns the plan of the statement that runs now with id.
@@ -110,9 +104,14 @@ fn (mut conn Connection) new_operation_plan(operation PlanOperation) &Plan {
 }
 
 // end_plans forgets the plans of the outermost statement when it ends.
-// vsql.last_explain keeps the plan that it shows.
+// They stay until the next statement ends, because VSQL.LAST_EXPLAIN shows the
+// plan of the statement before it.
 fn (mut conn Connection) end_plans() {
-	conn.memory = &PlanMemory{}
+	for _, mut catalog in conn.catalogs {
+		conn.memory.definitions << take(mut catalog.storage.retired_nodes)
+	}
+	conn.released_memories << take(mut conn.memory)
+	conn.ended_memories = take(mut conn.released_memories)
 }
 
 fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connection, allow_virtual bool, correlation Correlation) !(PlanId, map[string]&Table) {
@@ -135,10 +134,10 @@ fn create_basic_plan(body SimpleTable, params map[string]Value, mut conn Connect
 			// INTERSECT.
 			//
 			// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
-			names := conn.enter_names(NameScope{
+			names := conn.enter_names(conn.own(&NameScope{
 				...*conn.name_scope
 				next_value_not_allowed: conn.name_scope.not_allowed_in(body.op)
-			})
+			}))
 			defer {
 				conn.leave_names(names)
 			}
@@ -418,8 +417,8 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		tables: join_tables
 		clause: .join_condition
 	}
-	check_no_aggregate(c.compile_boolean(specification)!.contains_agg,
-		'a join condition')!
+	condition := c.compile_boolean(specification)!
+	check_no_aggregate(condition.contains_agg, 'a join condition')!
 
 	left_names := before_right.filter(it !in before_left)
 	right_names := tables.keys().filter(it !in before_right)
@@ -1151,7 +1150,7 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 		if compiled.contains_agg || c.check_columns.len == 0 {
 			continue
 		}
-		term = conn.plan_ref(BooleanTerm{
+		term = conn.own(&BooleanTerm{
 			term:   term
 			factor: factor
 		})
@@ -1191,11 +1190,12 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 	match from_clause.body {
 		Identifier {
 			if view, catalog_name := conn.find_view(from_clause.body) {
-				if !isnil(conn.view_usage) {
-					conn.view_usage.add_table(Identifier{
+				if conn.view_usage.active {
+					view_name := Identifier{
 						...view.name
 						catalog_name: catalog_name
-					})
+					}
+					conn.view_usage.add_table(view_name)
 				}
 				return create_view_plan(body, from_clause, view, params, mut conn, catalog_name,
 					filter, push)
@@ -1265,7 +1265,7 @@ fn create_correlated_table_plan(body QuerySpecification, from_clause TablePrimar
 	subplan := conn.plan(subplan_id)
 	mut table := add_correlation_plan(mut plan, from_clause.correlation.name,
 		subplan, from_clause.correlation, params, mut conn)!
-	if !isnil(conn.view_usage) {
+	if conn.view_usage.active {
 		conn.view_usage.add_correlation(table, base_table.name, base_table.column_names())
 	}
 
@@ -1307,14 +1307,12 @@ fn add_table_plan(mut plan Plan, body QuerySpecification, name Identifier, param
 	}
 	// A virtual table (see Connection.create_virtual_table) is not part
 	// of the catalog, so the view usage does not include it.
-	if !isnil(conn.view_usage) && (table_name_id in catalog.storage.tables
+	if conn.view_usage.active && (table_name_id in catalog.storage.tables
 		|| table_name.schema_name in system_schema_names) {
 		conn.view_usage.add_table(table_name)
 	}
 
-	if allow_virtual && table_name_id in catalog.virtual_tables {
-		// The condition above shows that the table is there.
-		virtual_table := unsafe { catalog.virtual_tables[table_name_id] }
+	if virtual_table := catalog.virtual_table(table_name_id, allow_virtual) {
 		plan.operations << conn.own(&VirtualTableOperation{table_name_id, virtual_table, conn.temporary_view(table_name), conn, StepStats{}})
 		table = virtual_table.table()
 		conn.flag_information_schema_view(table_name)
@@ -1373,11 +1371,11 @@ fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, 
 	// A derived table also cannot contain a NEXT VALUE FOR.
 	//
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, Syntax Rules, 1
-	names := conn.enter_names(NameScope{
+	names := conn.enter_names(conn.own(&NameScope{
 		...*conn.name_scope
 		next_value_not_allowed: conn.name_scope.not_allowed_in('a derived table')
 		in_derived_table:       true
-	})
+	}))
 	defer {
 		conn.leave_names(names)
 	}
@@ -1445,11 +1443,11 @@ fn add_recursive_query_plan(mut plan Plan, body QuerySpecification, from_clause 
 	subplan_id := if working {
 		working_table_plan(reference.query, mut conn)!
 	} else {
-		names := conn.enter_names(NameScope{
+		names := conn.enter_names(conn.own(&NameScope{
 			...*conn.name_scope
 			next_value_not_allowed: conn.name_scope.not_allowed_in('a WITH query')
 			in_derived_table:       true
-		})
+		}))
 		defer {
 			conn.leave_names(names)
 		}
@@ -1619,7 +1617,7 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 			mut term := ?&BooleanTerm(none)
 			for i, factor in factors {
 				if !covered[i] {
-					term = c.conn.plan_ref(BooleanTerm{
+					term = c.conn.own(&BooleanTerm{
 						term:   term
 						factor: factor
 					})
@@ -1715,8 +1713,9 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	mut group := new_group_operation(select_exprs, group_clause, having_clause, params, mut
 		conn, tables)!
 	if group_clause.len > 0 {
+		result_columns := map[string][]ValueExpression{}
 		group.order = conn.own(new_order_operation(order, params, conn, plan.columns(),
-			tables, {}))
+			tables, result_columns))
 	}
 	plan.operations << group
 
@@ -1734,7 +1733,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut conn Connection) !PlanId {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: conn.plan_ref(TableExpression{
+		table_expression: conn.own(&TableExpression{
 			from_clause:  TablePrimary{
 				body:        stmt.table_name
 				correlation: Correlation{
@@ -1754,7 +1753,7 @@ fn create_delete_plan(stmt DeleteStatementSearched, params map[string]Value, mut
 fn create_update_plan(stmt UpdateStatementSearched, params map[string]Value, mut conn Connection) !PlanId {
 	select_stmt := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: conn.plan_ref(TableExpression{
+		table_expression: conn.own(&TableExpression{
 			from_clause:  TablePrimary{
 				body:        stmt.table_name
 				correlation: Correlation{
@@ -1832,11 +1831,7 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	}
 
 	recursive_reads := conn.recursive_reads
-	plan_id, tables := if recursive_query != unsafe { nil } {
-		create_recursive_union_plan(recursive_query, params, mut conn)!, map[string]&Table{}
-	} else {
-		create_basic_plan(stmt.body, params, mut conn, true, correlation)!
-	}
+	plan_id, tables := create_body_plan(stmt, recursive_query, params, mut conn, correlation)!
 	mut plan := conn.plan(plan_id)
 
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3.j.ix.3 and
@@ -1854,6 +1849,17 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 	}
 
 	return plan.id
+}
+
+// create_body_plan returns the plan of the body of stmt, and the tables of the
+// body. recursive_query is nil if the body is not a WITH RECURSIVE query that
+// reads itself.
+fn create_body_plan(stmt QueryExpression, recursive_query &RecursiveQuery, params map[string]Value, mut conn Connection, correlation Correlation) !(PlanId, map[string]&Table) {
+	if recursive_query != unsafe { nil } {
+		return create_recursive_union_plan(recursive_query, params, mut conn)!, map[string]&Table{}
+	}
+
+	return create_basic_plan(stmt.body, params, mut conn, true, correlation)!
 }
 
 // add_query_expression_operations adds the operations that come after the body of
@@ -3045,8 +3051,8 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 	match select_list {
 		AsteriskExpr {
 			for _, table in tables {
-				columns << star_columns(table)
 				for column in table.columns {
+					columns << star_column(column)
 					exprs << column_derived_column(mut conn, column)
 				}
 			}
@@ -3056,8 +3062,8 @@ fn new_expr_operation(mut conn Connection, params map[string]Value, select_list 
 				match item {
 					QualifiedAsteriskExpr {
 						for table in qualified_asterisk_tables(item, mut conn, tables)! {
-							columns << star_columns(table)
 							for column in table.columns {
+								columns << star_column(column)
 								exprs << column_derived_column(mut conn, column)
 							}
 						}
@@ -3195,7 +3201,7 @@ fn qualified_asterisk_table(e QualifiedAsteriskExpr, mut conn Connection, tables
 	// name.
 	if e.table_name.schema_name == '' {
 		if table := tables[e.table_name.entity_name] {
-			return table
+			return *table
 		}
 	}
 
@@ -3214,24 +3220,24 @@ fn qualified_asterisk_table(e QualifiedAsteriskExpr, mut conn Connection, tables
 		if table.name.schema_name == table_name.schema_name
 			&& table.name.entity_name == table_name.entity_name
 			&& table.name.catalog_name in ['', table_name.catalog_name] {
-			return table
+			return *table
 		}
 	}
 
 	return sqlstate_42p01_table(table_name)
 }
 
-// star_columns are the columns of a table in the result of "*" or "t.*". A
-// column of a derived table with a name that is not unique has a key for its
-// position (see add_correlation_plan). That key is not the key in the result.
-fn star_columns(table Table) []Column {
-	return table.columns.map(Column{
-		...it
+// star_column is the column of a table in the result of "*" or "t.*". A column
+// of a derived table with a name that is not unique has a key for its position
+// (see add_correlation_plan). That key is not the key in the result.
+fn star_column(column Column) Column {
+	return Column{
+		...column
 		name: Identifier{
-			...it.name
+			...column.name
 			custom_id: ''
 		}
-	})
+	}
 }
 
 // column_derived_column is the select list item for one column of "t.*".
@@ -3263,9 +3269,9 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 	mut new_rows := []Row{cap: rows.len}
 	// vsql compiles each expression for the first row, and then keeps it for
 	// the rows after it. A kept plan can also keep it for the next time that
-	// it runs (see kept). vsql replaces compiled with a new array, and never
-	// changes the array of kept.
-	mut compiled := unsafe { o.kept }
+	// it runs (see kept).
+	mut compiled := take(mut o.kept)
+	mut keep := compiled.len > 0
 
 	// All of the rows have the same keys. An expression with the same id as an
 	// expression before it replaces its value (slots is the position of each
@@ -3307,9 +3313,7 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 			for i in used {
 				compiled << o.exprs[i].expr.compile(mut c)!
 			}
-			if c.compiled_can_be_kept(warnings) {
-				o.kept = compiled
-			}
+			keep = c.compiled_can_be_kept(warnings)
 		}
 		mut values := nulls.clone()
 		o.conn.add_evaluations(compiled.len)
@@ -3322,6 +3326,9 @@ fn (mut o ExprOperation) execute(rows []Row) ![]Row {
 		new_rows << Row{row.id, row.tid, RowData{shared_keys, values}}
 	}
 
+	if keep {
+		o.kept = take(mut compiled)
+	}
 	return new_rows
 }
 
@@ -3411,7 +3418,7 @@ fn pushed_down_query(query QueryExpression, subplan &Plan, body QuerySpecificati
 		...query
 		body: QuerySpecification{
 			...spec
-			table_expression: conn.plan_ref(TableExpression{
+			table_expression: conn.own(&TableExpression{
 				...spec.table_expression
 				where_clause: BooleanValueExpression{
 					term: term
@@ -3587,7 +3594,7 @@ fn is_pushed_down_value(side RowValueConstructorPredicand, params map[string]Val
 		conn:   conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': table_without_columns
 		}
 		clause: .where_clause
 	}
@@ -3612,7 +3619,7 @@ fn is_pushed_down_subquery(subquery Subquery, params map[string]Value, mut conn 
 		conn:   conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': table_without_columns
 		}
 		clause: .where_clause
 	}

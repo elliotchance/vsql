@@ -164,7 +164,7 @@ fn (mut conn Connection) check_view_deterministic(view View, name Identifier) ! 
 		conn.nondeterministic_leaf_allowed = nondeterministic_leaf_allowed
 	}
 
-	query := view.query_expression()!
+	query := view.query_expression(mut conn)!
 	view_query_plan(mut conn, name, query, map[string]Value{})!
 
 	names := conn.enter_view(name)
@@ -196,7 +196,7 @@ fn view_query_plan(mut conn Connection, name Identifier, query QueryExpression, 
 // query that reads the view uses (see Connection.view_usage).
 fn view_query_plan_without_usage(mut conn Connection, name Identifier, query QueryExpression, params map[string]Value) !PlanId {
 	usage := conn.view_usage
-	conn.view_usage = unsafe { nil }
+	conn.view_usage = ViewUsage{}
 	defer {
 		conn.view_usage = usage
 	}
@@ -214,17 +214,19 @@ fn (mut conn Connection) enter_view(name Identifier) &NameScope {
 // SQL function called name, until leave_names. object is what name is, for the
 // error of a NEXT VALUE FOR.
 fn (mut conn Connection) enter_saved_query(name Identifier, object string) &NameScope {
-	return conn.enter_names(NameScope{
-		catalog:                if name.catalog_name != '' {
-			permanent_catalog_name(name.catalog_name)
-		} else {
-			conn.name_scope.catalog
-		}
+	catalog := if name.catalog_name != '' {
+		permanent_catalog_name(name.catalog_name)
+	} else {
+		conn.name_scope.catalog
+	}
+
+	return conn.enter_names(conn.own(&NameScope{
+		catalog:                catalog
 		schema:                 name.schema_name
 		next_value_not_allowed: object
 		in_derived_table:       true
 		in_saved_definition:    !name.is_temporary()
-	})
+	}))
 }
 
 // view_table returns a view as a virtual table, for the INFORMATION_SCHEMA. The
@@ -239,7 +241,7 @@ fn view_table(mut conn Connection, catalog_name string, view View) Table {
 	}
 	mut columns := []Column{}
 	// The query was parsed when the view was created, so it always can be.
-	if query := view.query_expression() {
+	if query := view.query_expression(mut conn) {
 		if plan_id := view_query_plan(mut conn, name, query, map[string]Value{}) {
 			query_columns := conn.plan(plan_id).columns()
 			if query_columns.len >= view.columns.len {
@@ -304,14 +306,14 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
 	}
 
-	mut query := view.query_expression()!
+	mut query := view.query_expression(mut conn)!
 	if conn.without_view_where && query.body is QuerySpecification {
 		spec := query.body as QuerySpecification
 		query = QueryExpression{
 			...query
 			body: QuerySpecification{
 				...spec
-				table_expression: conn.plan_ref(TableExpression{
+				table_expression: conn.own(&TableExpression{
 					...spec.table_expression
 					where_clause: none
 				})
@@ -354,7 +356,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 	mut plan := conn.new_plan()
 	mut table := add_correlation_plan(mut plan, correlation.name, subplan, correlation,
 		params, mut conn)!
-	if !isnil(conn.view_usage) {
+	if conn.view_usage.active {
 		conn.view_usage.add_correlation(table, name, view.columns)
 	}
 
@@ -403,16 +405,18 @@ fn (v View) bytes() []u8 {
 	return 'CREATE VIEW ${v.name.storage_sql()} (${columns}) AS ${escape_definition_strings(v.query)}${check_option}'.bytes()
 }
 
-// query_expression parses the query of the view again.
-fn (v View) query_expression() !QueryExpression {
-	stmt := parse_definition(v.bytes())!
+// query_expression parses the query of the view again. The statement owns the
+// nodes of the query (see PlanMemory).
+fn (v View) query_expression(mut conn Connection) !QueryExpression {
+	stmt := parse_definition_boxes(v.bytes(), &conn.memory.boxes)!
 
 	return (stmt as ViewDefinition).query
 }
 
 // new_view_from_bytes reads a View Object, which is only ever a CREATE VIEW.
 fn new_view_from_bytes(data []u8, tid u64) !View {
-	stmt := parse_definition(data)! as ViewDefinition
+	parsed := parse_definition(data)!
+	stmt := parsed.stmt as ViewDefinition
 
 	return View{
 		name:         Identifier{
@@ -580,7 +584,8 @@ fn (mut p Parser) view_definition_body() !ViewDefinition {
 		head := p.recursive_view_head(table_name, columns)!
 		first := p.pos
 		query := p.query_expression()!
-		return p.recursive_view_definition(head, query, p.written_text(first, p.pos - 1))!
+		text := p.written_text(first, p.pos - 1)
+		return p.recursive_view_definition(head, query, text)!
 	}
 
 	first := p.pos

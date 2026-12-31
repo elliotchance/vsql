@@ -328,7 +328,8 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 			c.null_type = table_column.typ
 			c.default_value = table_column.default_value
 			c.identity = identity_of(table, table_column)
-			raw_value := clause.source.compile(mut c)!.eval(mut conn, empty_row, params)!
+			source := clause.source.compile(mut c)!
+			raw_value := source.eval(mut conn, empty_row, params)!
 			check_store_assignment(raw_value, table_column.typ)!
 			cast(mut conn, raw_value, table_column.typ)!
 		}

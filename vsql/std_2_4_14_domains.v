@@ -111,8 +111,8 @@ fn (d Domain) value_table() Table {
 // column_checks are the CHECK constraints of the domain for a column that uses
 // it. The name of the column replaces VALUE. A constraint does not have the
 // name that it has in the domain, because more than one column can use the
-// domain (see Table.name_constraints).
-fn (d Domain) column_checks(column_name string) ![]CheckConstraintDefinition {
+// domain (see Table.name_constraints). Their nodes go into boxes.
+fn (d Domain) column_checks(column_name string, boxes &AstBoxes) ![]CheckConstraintDefinition {
 	mut checks := []CheckConstraintDefinition{}
 	for check in d.check_constraints {
 		text := check.str()
@@ -127,18 +127,18 @@ fn (d Domain) column_checks(column_name string) ![]CheckConstraintDefinition {
 			}
 		}
 		new_text += text[from..]
-		stmt := parse_definition('CREATE TABLE t (c INTEGER, ${new_text})'.bytes())! as TableDefinition
+		stmt := parse_definition_boxes('CREATE TABLE t (c INTEGER, ${new_text})'.bytes(), boxes)! as TableDefinition
 		checks << stmt.table_elements[1] as CheckConstraintDefinition
 	}
 
 	return checks
 }
 
-fn new_domain_from_bytes(data []u8, tid u64) !Domain {
-	stmt := parse_definition(data)! as DomainDefinition
+fn new_domain_from_bytes(data []u8, tid u64, boxes &AstBoxes) !Domain {
+	stmt := parse_definition_boxes(data, boxes)! as DomainDefinition
 
 	return Domain{
-		...stmt.domain()
+		...stmt.domain(boxes)
 		tid: tid
 	}
 }
@@ -174,11 +174,11 @@ fn (mut conn Connection) domain(name Identifier) !Domain {
 //
 // ISO/IEC 9075-2:2023, 11.4, <column definition>, Syntax Rules, 8, 13.b and 18
 // ISO/IEC 9075-2:2023, 6.7, <column reference>, Syntax Rules, 5.b
-fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name string) ![]TableElement {
-	names := conn.enter_names(NameScope{
+fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name string, boxes &AstBoxes) ![]TableElement {
+	names := conn.enter_names(conn.own(&NameScope{
 		...*conn.name_scope
 		in_saved_definition: !is_temporary_catalog(catalog_name)
-	})
+	}))
 	defer {
 		conn.leave_names(names)
 	}
@@ -216,7 +216,7 @@ fn (mut conn Connection) with_domain_types(elements []TableElement, catalog_name
 					characteristics: not_null.characteristics
 				})
 			}
-			for check in domain.column_checks(column)! {
+			for check in domain.column_checks(column, boxes)! {
 				new_elements << TableElement(check)
 			}
 		} else {
@@ -269,9 +269,12 @@ fn (d Domain) compile_constraints(mut c Compiler, cast BoundExpr) !BoundExpr {
 	}
 
 	mut conn := c.conn
-	constraints := new_check_constraints(mut conn, d.value_table())!
+	checks := new_check_constraints(mut conn, d.value_table())!
+	constraints := conn.own(&CheckConstraints{
+		...checks
+	})
 
-	return bound_expr('CAST AS DOMAIN ${d.name}', cast.typ, [cast], DomainData{d.name, &constraints},
+	return bound_expr('CAST AS DOMAIN ${d.name}', cast.typ, [cast], DomainData{d.name, constraints},
 		eval_domain_constraints)
 }
 
@@ -289,9 +292,11 @@ fn eval_domain_constraints(mut conn Connection, e &BoundExpr, data Row, params m
 	}
 
 	table := d.constraints.table
-	row := new_row({
-		table.columns[0].name.id(): value
-	})
+	column := table.columns[0].name.id()
+	values := {
+		column: value
+	}
+	row := new_row(values)
 	for i, constraint in d.constraints.constraints {
 		result := constraint.eval(mut conn, row, map[string]Value{})!
 		if !result.is_null && result.bool_value() == .is_false {
@@ -309,11 +314,13 @@ fn eval_domain_constraints(mut conn Connection, e &BoundExpr, data Row, params m
 // the object.
 fn cast_uses_domain(definition []u8, schema string, name Identifier) !bool {
 	text := definition.bytestr()
+	mut memory := AstBoxes{}
 	mut p := Parser{
-		tokens: tokenize(text)!
-		text:   text
+		tokens:    tokenize(text)!
+		text:      text
+		ast_boxes: &memory
 	}
-	p.start()!
+	_ := p.start()!
 
 	return p.cast_domains.any(it.entity_name == name.entity_name
 		&& (it.schema_name == name.schema_name

@@ -44,7 +44,9 @@ fn set_sql_test_location(location string) {
 // sql_test_dir is the directory for the database files of the tests in this
 // process.
 fn sql_test_dir() string {
-	return os.join_path(os.temp_dir(), 'vsql-sql-test-${os.getpid()}')
+	name := 'vsql-sql-test-${os.getpid()}'
+
+	return os.join_path(os.temp_dir(), name)
 }
 
 // sql_test_options are the connection options for all of the tests:
@@ -116,7 +118,9 @@ mut:
 // query protocol send its messages one at a time (see send).
 struct PGTestClient {
 mut:
-	conn &net.TcpConn
+	// memory owns conn.
+	memory AstBoxes
+	conn   &net.TcpConn
 	// parameters are the run-time parameters that the server sent (with
 	// ParameterStatus) when the client connected.
 	parameters map[string]string
@@ -125,9 +129,11 @@ mut:
 }
 
 fn new_pg_test_client(port int, database string) !&PGTestClient {
+	conn := net.dial_tcp('127.0.0.1:${port}')!
 	mut client := &PGTestClient{
-		conn: net.dial_tcp('127.0.0.1:${port}')!
+		conn: conn
 	}
+	own_in(mut client.memory, conn)
 
 	// On a slow machine, a statement can take more time than the default of V
 	// (30 seconds).
@@ -613,7 +619,7 @@ fn child_function(name string) fn () {
 		'catalog' {
 			fn () {
 				mut db := open(':memory:') or { panic(err) }
-				db.name_scope = &NameScope{
+				db.session_names = NameScope{
 					catalog: 'NOPE'
 				}
 				_ := db.catalog()

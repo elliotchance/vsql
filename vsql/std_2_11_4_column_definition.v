@@ -405,7 +405,7 @@ fn (mut p Parser) column_definition() ![]TableElement {
 				name:        name
 				typ:         typ
 				domain_name: domain_name
-				identity:    p.box(identity)
+				identity:    identity
 			})
 		} else {
 			elements << TableElement(Column{
@@ -418,7 +418,8 @@ fn (mut p Parser) column_definition() ![]TableElement {
 
 	for {
 		if p.at_constraint_characteristic() {
-			elements = with_constraint_characteristic(elements, p.constraint_characteristic()!)!
+			clause := p.constraint_characteristic()!
+			elements = with_constraint_characteristic(elements, clause)!
 			continue
 		}
 		constraint := p.column_constraint_definition() or {

@@ -147,7 +147,8 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 			}
 			for assignment in stmt.assignments {
 				if value := assignment.value {
-					c.compile_typed(value, new_type('DOUBLE PRECISION', 0, 0))!
+					mut compiled := value.compile(mut c)!
+					c.set_type(mut compiled, new_type('DOUBLE PRECISION', 0, 0))
 				}
 			}
 		}
@@ -157,7 +158,8 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 					conn:   conn
 					params: params
 				}
-				c.compile_typed(value, hour_to_minute_type)!
+				mut compiled := value.compile(mut c)!
+				c.set_type(mut compiled, hour_to_minute_type)
 			}
 		}
 		else {}
@@ -208,7 +210,8 @@ fn (stmt InsertStatement) describe_values(mut conn Connection, params map[string
 				default_value: column.default_value
 				identity:      identity_of(table, column)
 			}
-			c.compile_typed(element, column.typ)!
+			mut compiled := element.compile(mut c)!
+			c.set_type(mut compiled, column.typ)
 		}
 	}
 
@@ -289,7 +292,8 @@ fn (stmt UpdateStatementSearched) describe_set_clauses(mut conn Connection, para
 		c.null_type = table_column.typ
 		c.default_value = table_column.default_value
 		c.identity = identity_of(table, table_column)
-		c.compile_typed(clause.source, table_column.typ)!
+		mut compiled := clause.source.compile(mut c)!
+		c.set_type(mut compiled, table_column.typ)
 	}
 }
 
@@ -591,7 +595,10 @@ fn (mut c Compiler) set_argument_types(args []BoundExpr, derive fn (Type) Type, 
 	}
 	typ := c.combined_type(operands) or { return }
 	for i in 0 .. args.len {
-		types[i] = c.parameter_type(&args[i], derive(typ))
+		// unsafe, because -autofree passes the mut array as a pointer.
+		unsafe {
+			types[i] = c.parameter_type(&args[i], derive(typ))
+		}
 	}
 }
 

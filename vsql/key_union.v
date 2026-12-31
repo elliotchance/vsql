@@ -39,7 +39,7 @@ fn (o &KeyUnionOperation) str() string {
 }
 
 fn (o &KeyUnionOperation) columns() Columns {
-	return key_operation_columns(o.table, false)
+	return key_operation_columns(o.table)
 }
 
 // execute reads the rows of each key. A row has the same id when two keys read

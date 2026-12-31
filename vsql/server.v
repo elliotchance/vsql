@@ -152,6 +152,8 @@ pub fn (mut s Server) serve() ! {
 		s.mutex.unlock()
 		if stopping {
 			conn.close() or {}
+			mut memory := AstBoxes{}
+			own_in(mut memory, conn)
 			break
 		}
 
@@ -176,6 +178,8 @@ fn (mut s Server) accept() !&net.TcpConn {
 
 	fault_point('accept') or {
 		conn.close() or {}
+		mut memory := AstBoxes{}
+		own_in(mut memory, conn)
 		return err
 	}
 
@@ -211,13 +215,17 @@ pub fn (mut s Server) stop() ! {
 	// The address is read only now, because a second stop has a closed
 	// listener, which has no address.
 	address := s.address()!
-	mut wake := net.dial_tcp(address.replace('0.0.0.0:', '127.0.0.1:').replace('[::]:', '[::1]:'))!
+	mut memory := AstBoxes{}
+	mut wake := own_in(mut memory, net.dial_tcp(address.replace('0.0.0.0:', '127.0.0.1:').replace('[::]:',
+		'[::1]:'))!)
 	wake.close()!
 }
 
 // handle_client runs in its own thread for each client. An error only
 // disconnects that client.
 fn (s &Server) handle_client(mut c net.TcpConn) {
+	mut memory := AstBoxes{}
+	own_in(mut memory, c)
 	mut conn := new_pg_conn(c)
 	conn.lower_case_names = s.options.lower_case_names
 	database := conn.accept() or {

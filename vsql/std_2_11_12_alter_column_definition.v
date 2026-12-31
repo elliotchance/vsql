@@ -79,7 +79,7 @@ fn (d AlterColumnDefinition) execute(mut conn Connection, mut catalog CatalogCon
 			d.action.execute(column)
 		}
 		SetColumnDefaultClause {
-			d.action.execute(mut conn, column)!
+			d.action.execute(mut conn, mut catalog.storage.nodes.boxes, column)!
 		}
 		SetColumnNotNullClause {
 			d.action.execute(column)

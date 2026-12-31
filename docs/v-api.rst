@@ -861,6 +861,7 @@ ConnectionOptions
       pub mut:
       	page_size int
       	mutex &sync.RwMutex = unsafe { nil }
+      	mutex_owner AstRef
       	create_index_timeout time.Duration
       	cache_size int
       	lock_timeout time.Duration
@@ -906,6 +907,11 @@ ConnectionOptions
 
       A lock on every database is not ideal, so it can be a mutex for each file
       instead, such as from a map.
+
+   .. vfield:: ConnectionOptions.mutex_owner AstRef
+
+      :vfield:`mutex_owner <ConnectionOptions.mutex_owner>` owns the mutex that :vfunc:`default_connection_options` makes. The
+      last copy of the options frees it.
 
    .. vfield:: ConnectionOptions.create_index_timeout time.Duration
 

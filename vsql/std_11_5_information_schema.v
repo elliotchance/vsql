@@ -297,7 +297,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for row in sql_packages_view_rows(parse_sql_features(sql_compliance_rst)) {
+			for row in sql_packages_view_rows(parse_sql_features(sql_compliance_rst())) {
 				t.next_values(row)
 			}
 			t.done()
@@ -312,7 +312,7 @@ fn register_information_schema(mut catalog CatalogConnection) ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for part in sql_parts {
+			for part in sql_parts() {
 				t.next_values(sql_parts_view_row(part))
 			}
 			t.done()
@@ -504,17 +504,18 @@ fn (mut catalog CatalogConnection) add_short_name_view(name string, view_name st
 // add_information_schema_table adds a view of the INFORMATION_SCHEMA from its
 // CREATE TABLE (without the schema name).
 fn (mut catalog CatalogConnection) add_information_schema_table(create_table string, data VirtualTableProviderFn) ! {
-	stmt := parse_definition(create_table.bytes())!
+	stmt := parse_definition_boxes(create_table.bytes(), catalog.storage.nodes.boxes)!
 	if stmt is TableDefinition {
 		table_name := Identifier{
 			catalog_name: catalog.catalog_name
 			schema_name:  information_schema_name
 			entity_name:  stmt.table_name.entity_name
 		}
+		definition := stmt
 		catalog.virtual_tables[table_name.storage_id()] = VirtualTable{
 			create_table_sql:  create_table
 			create_table_stmt: TableDefinition{
-				...stmt
+				...definition
 				table_name: table_name
 			}
 			data:              data

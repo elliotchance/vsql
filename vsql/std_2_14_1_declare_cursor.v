@@ -93,6 +93,8 @@ struct Cursor {
 	// end. If table is a view, this is the base table of the view (see
 	// updatable_view).
 	base_table Identifier
+	// nodes are the nodes of query on the heap.
+	nodes AstRef
 mut:
 	// When the cursor is open, these fields are set:
 	//
@@ -138,7 +140,7 @@ mut:
 	deleted bool
 }
 
-fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration, writes bool) !Result {
+fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration, writes bool, nodes AstRef) !Result {
 	t := start_timer()
 
 	if stmt.name in conn.cursors {
@@ -196,7 +198,7 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		sort_columns = stmt.sort_columns(cursor_table, params, mut conn)!
 	}
 
-	conn.cursors[stmt.name] = &Cursor{
+	conn.cursors[stmt.name] = Cursor{
 		name:           stmt.name
 		hold:           stmt.hold
 		scroll:         stmt.scroll
@@ -207,6 +209,7 @@ fn (stmt DeclareCursor) execute(mut conn Connection, params map[string]Value, el
 		update_columns: update_columns
 		sort_columns:   sort_columns
 		base_table:     base_table
+		nodes:          nodes
 	}
 
 	return new_result_msg('DECLARE CURSOR', elapsed_parse, t.elapsed())
@@ -404,17 +407,24 @@ fn (stmt DeclareCursor) sort_columns(table_name Identifier, params map[string]Va
 	// The columns of a view are named like the columns of a table (see
 	// add_correlation_plan).
 	if view, _ := conn.find_view(table_name) {
-		return view.columns.filter(Identifier{
+		return view.columns.filter(conn.is_collected(Identifier{
 			schema_name:     table_name.schema_name
 			entity_name:     table_name.entity_name
 			sub_entity_name: it
-		}.id() in conn.collected.columns)
+		}))
 	}
 
 	// create_plan found the table.
 	table := conn.catalog_for(table_name).storage.table(table_name.storage_id())
 
-	return table.columns.filter(it.name.id() in conn.collected.columns).map(it.name.sub_entity_name)
+	return table.columns.filter(conn.is_collected(it.name)).map(it.name.sub_entity_name)
+}
+
+// is_collected is true if the column is one of the collected columns (see
+// collect_column_id).
+fn (conn &Connection) is_collected(column Identifier) bool {
+	id := column.id()
+	return id in conn.collected.columns
 }
 
 // compile_result_column compiles the <derived column> with the name of the sort
@@ -513,7 +523,10 @@ fn (stmt DeclareCursor) explain(mut _ Connection, _ map[string]Value, _ time.Dur
 // ISO/IEC 9075-2:2023, 14.8, <delete statement: positioned>, Syntax Rules, 1
 // ISO/IEC 9075-2:2023, 14.13, <update statement: positioned>, Syntax Rules, 1
 fn (mut conn Connection) cursor(name string) !&Cursor {
-	return conn.cursors[name] or { return sqlstate_34000('cursor ${name} does not exist') }
+	if name !in conn.cursors {
+		return sqlstate_34000('cursor ${name} does not exist')
+	}
+	return unsafe { &conn.cursors[name] }
 }
 
 // open_cursor returns the cursor with the name, which must be open.
@@ -597,7 +610,7 @@ pub fn (mut conn Connection) position_cursor(name string, row int) ! {
 //
 // ISO/IEC 9075-2:2023, 15.4, Effect of closing a cursor, General Rules, 4-6
 pub fn (mut conn Connection) close_cursor(name string) {
-	mut cursor := conn.cursors[name] or { return }
+	mut cursor := conn.cursor(name) or { return }
 	cursor.close()
 }
 
@@ -791,9 +804,7 @@ fn (mut conn Connection) note_row_changes(table Table, rows []Row, changes []Row
 					cursor.row_states[i].changed = false
 				}
 			} else {
-				mut new_row := change.new
-				new_row.object_key(table)!
-				cursor.rows[i].id = new_row.id
+				cursor.rows[i].id = change.new.key_id(table)!
 				cursor.rows[i].tid = tid
 			}
 		}

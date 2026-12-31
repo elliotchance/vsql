@@ -119,7 +119,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	for arg in e.args {
 		columns := c.aggregated_columns.len
 		args << arg.compile(mut c)!
-		arg_columns << c.aggregated_columns[columns..].clone()
+		arg_columns << c.aggregated_columns_from(columns)
 	}
 	arg_types := c.argument_types(e.function_name, args)
 	if is_agg {
@@ -155,11 +155,11 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 	if is_sql_function {
 		return c.compile_sql_function_call(e, found_func, sql_function, args, arg_types)
 	}
-	if !isnil(c.conn.view_usage) && c.conn.external_function(found_func) != none {
+	if c.conn.view_usage.active && c.conn.external_function(found_func) != none {
 		c.conn.view_usage.add_routine(vsql_schema_name, c.conn.vsql_routine_specific_name(found_func))
 	}
 	if e.using != '' {
-		found_func = using_function(found_func, e.using, arg_types)!
+		found_func = c.conn.using_function(found_func, e.using, arg_types)!
 	}
 	if c.conn.flagging {
 		c.conn.flag(...found_func.features)
@@ -296,7 +296,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		'FUNCTION ${func_name}(${arg_types.map(it.str()).join(', ')}) USING ${e.using}'
 	}
 
-	return operand_collation(BoundExpr{
+	expr := BoundExpr{
 		...bound_expr(op, return_type, compiled_args, RoutineData{
 			func:          found_func
 			func_name:     func_name
@@ -317,7 +317,9 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 		// custom_function_folds).
 		constant: found_func.is_deterministic && compiled_args.all(it.constant)
 			&& (!is_external || c.conn.custom_function_folds())
-	}.fold(mut c))!
+	}
+
+	return operand_collation(expr.fold(mut c))!
 }
 
 // routine_schema returns the schema of the qualified name of a function (see
@@ -353,15 +355,15 @@ fn (mut c Compiler) find_function(schema_name string, func_name string, arg_type
 fn (mut c Compiler) enter_definition_schema() &NameScope {
 	if c.clause !in [.check_condition, .check_constraint, .retrospective_comparand,
 		.generation_expression] {
-		return c.conn.enter_names(*c.conn.name_scope)
+		return c.conn.enter_names(c.conn.name_scope)
 	}
 
-	return c.conn.enter_names(NameScope{
+	return c.conn.enter_names(c.conn.own(&NameScope{
 		...*c.conn.name_scope
 		catalog:             permanent_catalog_name(c.context.catalog_name)
 		schema:              c.context.schema_name
 		in_saved_definition: !c.context.is_temporary()
-	})
+	}))
 }
 
 // RoutineData is a call of the function func (see RoutineInvocation.compile).
@@ -604,7 +606,7 @@ fn fold_result(mut conn Connection, result Value, typ Type) Value {
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 5.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 2.b
-fn using_function(f &Func, using string, arg_types []Type) !&Func {
+fn (mut conn Connection) using_function(f &Func, using string, arg_types []Type) !&Func {
 	if arg_types.any(it.typ.is_binary_string()) {
 		return sqlstate_42601('${f.name} of ${arg_types.map(it.str()).join(' IN ')} cannot have USING ${using}')
 	}
@@ -613,10 +615,10 @@ fn using_function(f &Func, using string, arg_types []Type) !&Func {
 		return unsafe { f }
 	}
 
-	return &Func{
+	return conn.own(&Func{
 		...*f
 		func: if f.name == 'POSITION' { func_octet_position } else { func_octet_length }
-	}
+	})
 }
 
 // A Func is a built-in function, or a function that create_function registers.

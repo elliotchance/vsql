@@ -1151,7 +1151,7 @@ fn (mut p Parser) numeric_value_function() !NumericPrimary {
 			if feature := vsql_extract_fields[field] {
 				p.flag(feature)
 			}
-			return NumericPrimary(ExtractExpression{field, &source})
+			return NumericPrimary(ExtractExpression{field, p.box(source)})
 		}
 		token_mod, token_log, token_power {
 			args << ValueExpression(CommonValueExpression(p.numeric_value_expression()!))
@@ -1429,8 +1429,7 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 3.c
 	mut from := ValueSpecification(new_integer_value(1)).compile(mut c)!
 	if f := e.from {
-		check_substring_argument(e.name, 'start position', f, c.compile_typed(f, position_parameter_type)!.typ)!
-		from = f.compile(mut c)!
+		from = c.compile_substring_argument(e.name, 'start position', f)!
 	}
 	strings << from
 	if e.name == 'OCCURRENCES_REGEX' {
@@ -1522,8 +1521,7 @@ fn is_zero_length_literal(e CharacterValueExpression) bool {
 // must be an exact numeric with scale 0. Without it, it is value.
 fn (mut c Compiler) regex_number(function_name string, name string, e ?&NumericValueExpression, value int) !BoundExpr {
 	if n := e {
-		check_substring_argument(function_name, name, n, c.compile_typed(n, position_parameter_type)!.typ)!
-		return n.compile(mut c)!
+		return c.compile_substring_argument(function_name, name, n)!
 	}
 
 	return ValueSpecification(new_integer_value(value)).compile(mut c)!

@@ -270,10 +270,11 @@ fn (mut o JoinOperation) join_rows(outer_rows []Row, all_inner_rows_ []Row, mut 
 	// it, and uses the lookup.
 	mut hash_keys := unsafe { o.hash_keys }
 	mut use_lookup := o.lookup != none
+	mut scanned := []Row{}
 	if mut scan := o.scan_plan {
 		if use_lookup && o.scan_hash_keys.len > 0 && outer_rows.len >= join_scan_threshold {
 			scan.set_row_limit(outer_rows.len)
-			scanned := scan.execute([]Row{})!
+			scanned = scan.execute([]Row{})!
 			scan.set_row_limit(0)
 			if scanned.len < outer_rows.len {
 				all_inner_rows = unsafe { scanned }

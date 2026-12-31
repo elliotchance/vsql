@@ -56,6 +56,8 @@ mut:
 	// parsing_recursive_query is the RecursiveQuery whose query the parser
 	// reads now, if there is one (see add_recursive_query_name).
 	parsing_recursive_query &RecursiveQuery = unsafe { nil }
+	// ast_boxes are the nodes that the parser put on the heap (see box).
+	ast_boxes &AstBoxes = unsafe { nil }
 	// furthest is the furthest token that the parser looked at. A syntax error
 	// is at that token (see syntax_error). expected is the tokens that the
 	// parser tried there with accept or expect. expected_all is false if the

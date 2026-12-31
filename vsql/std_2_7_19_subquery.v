@@ -300,10 +300,10 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		grouping_columns:  c.grouping_columns
 		aggregation_query: c.aggregation_query
 	}
-	names := c.conn.enter_names(NameScope{
+	names := c.conn.enter_names(c.conn.own(&NameScope{
 		...*c.conn.name_scope
 		in_derived_table: false
-	})
+	}))
 	defer {
 		c.conn.leave_names(names)
 	}

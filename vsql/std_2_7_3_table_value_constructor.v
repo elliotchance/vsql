@@ -154,7 +154,8 @@ fn (o &ValuesOperation) str() string {
 		rows << row.pstr(o.params)
 	}
 
-	return 'VALUES (${o.columns()}) = ${rows.join(', ')}'
+	columns := o.columns()
+	return 'VALUES (${columns}) = ${rows.join(', ')}'
 }
 
 fn (o &ValuesOperation) columns() Columns {

@@ -166,15 +166,15 @@ fn eval_collate(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 fn (f &Storage) resolve_column_types(table Table) !Table {
 	mut columns := []Column{cap: table.columns.len}
 	for column in table.columns {
-		typ := if column.domain_name.entity_name == '' {
-			column.typ
-		} else {
+		mut typ := column.typ
+		if column.domain_name.entity_name != '' {
 			domain := f.domains[column.domain_name.storage_id()] or { Domain{} }
-			domain.typ
+			typ = domain.typ
 		}
+		resolved := f.resolve_type(typ)!
 		columns << Column{
 			...column
-			typ: f.resolve_type(typ)!
+			typ: resolved
 		}
 	}
 

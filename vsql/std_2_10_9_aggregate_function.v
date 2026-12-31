@@ -280,7 +280,7 @@ fn compile_filter(mut c Compiler, filter ?&BooleanValueExpression, agg string) !
 		return sqlstate_42601('nested set function: ${agg}')
 	}
 
-	for column in c.aggregated_columns[columns..] {
+	for column in c.aggregated_columns_from(columns) {
 		if column.scope == scope {
 			continue
 		}
@@ -1062,7 +1062,8 @@ fn decfloat_coefficients(mut conn Connection, values []Value) !([]big.Integer, i
 	decfloat := Type{ typ: .is_decfloat, size: max_decfloat_precision }
 	mut ds := []DecFloat{}
 	for value in values {
-		ds << cast(mut conn, value, decfloat)!.decfloat_value()
+		number := cast(mut conn, value, decfloat)!
+		ds << number.decfloat_value()
 	}
 
 	mut e := ds[0].exponent
@@ -1220,9 +1221,7 @@ fn check_listagg_literal(literal Value) ! {
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, Syntax Rules, 11.b
 // ISO/IEC 9075-2:2023, 10.9, <aggregate function>, General Rules, 11
 fn (e ListaggSetFunction) eval(mut c Compiler, rows []Row) !(Value, bool) {
-	mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
-		map[string][]ValueExpression{})
-	sorted := order.execute(rows)!
+	sorted := c.sort_rows(e.order, rows)!
 
 	compiled := e.value.compile(mut c)!
 	mut values := []Value{}
@@ -1471,14 +1470,13 @@ fn (e OrderedSetFunction) compile(mut c Compiler) !BoundExpr {
 fn (e OrderedSetFunction) eval(mut c Compiler, group_row Row, rows []Row) !(Value, bool) {
 	mut args := []Value{}
 	for arg in e.args {
-		args << arg.compile(mut c)!.eval(mut c.conn, group_row, c.params)!
+		compiled := arg.compile(mut c)!
+		args << compiled.eval(mut c.conn, group_row, c.params)!
 	}
 
 	// The rows are sorted first, so their sort keys are in order. Rows that are
 	// equal for every sort key are peers.
-	mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
-		map[string][]ValueExpression{})
-	sorted := order.execute(rows)!
+	sorted := c.sort_rows(e.order, rows)!
 	mut compiled := []BoundExpr{}
 	for spec in e.order {
 		compiled << spec.expr.compile(mut c)!

@@ -375,8 +375,7 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 		...stmt.sql_function(name, body)
 		properties: conn.created_properties(old.properties)
 	}
-	mut usage := &ViewUsage{}
-	f.compile(mut conn, name.catalog_name, usage, true)!
+	usage := f.routine_usage(mut conn, name.catalog_name, true)!
 
 	if exists {
 		stmt.replace(mut conn, mut catalog, old, f, usage)!
@@ -401,7 +400,7 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 //   calls old, because the function would call itself (0A000). A body can
 //   only call a function that already exists, so a CREATE FUNCTION cannot do
 //   this.
-fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnection, old SqlFunction, new SqlFunction, usage &ViewUsage) ! {
+fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnection, old SqlFunction, new SqlFunction, usage ViewUsage) ! {
 	views, functions := conn.dependents(catalog, [], [], [old.routine_id()])!
 
 	mut calls := [old.routine_id()]
@@ -488,7 +487,8 @@ pub:
 pub fn (mut conn Connection) create_function(statement string, func fn (FunctionContext, []Value) !Value) !ExternalFunction {
 	conn.plan_cache.epoch++
 	tokens := tokenize(statement)!
-	stmt := parse_statement(tokens, statement, statement)!.stmt
+	parsed := parse_statement(tokens, statement, statement)!
+	stmt := parsed.stmt
 	if stmt !is SchemaFunction {
 		return sqlstate_42601('must provide a CREATE FUNCTION statement')
 	}
@@ -500,7 +500,7 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		return sqlstate_0a000('CREATE OR REPLACE FUNCTION is only supported for a function with RETURN')
 	}
 
-	external := &ExternalFunction{
+	external := own_in(mut conn.boxes, &ExternalFunction{
 		name:                 f.name.entity_name
 		parameter_names:      f.parameters.map(it.name)
 		parameter_types:      f.parameters.map(it.typ)
@@ -510,7 +510,7 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		called_on_null_input: f.called_on_null_input
 		external_name:        f.body.name
 		security:             f.body.security
-	}
+	})
 
 	conn.register_func(Func{
 		name:                 external.name

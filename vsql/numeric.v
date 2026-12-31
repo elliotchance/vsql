@@ -117,9 +117,10 @@ fn new_numeric_from_string(x string) Numeric {
 	mut denominator := big.one_int
 
 	if parts.len == 2 {
-		denominator = big.integer_from_int(10).pow(u32(parts[1].len))
+		denominator = pow10(parts[1].len)
 		numerator *= denominator
-		numerator += big.integer_from_string(parts[1]) or { big.zero_int }
+		fraction := big.integer_from_string(parts[1]) or { big.zero_int }
+		numerator += fraction
 	}
 
 	if is_negative {
@@ -162,7 +163,7 @@ fn new_numeric_from_bytes(typ Type, data []u8) Numeric {
 	flags := buf.read_u8()
 
 	if flags & numeric_is_zero != 0 {
-		return new_numeric(typ, big.zero_int, big.integer_from_int(10).pow(u32(typ.scale)))
+		return new_numeric(typ, big.zero_int, pow10(typ.scale))
 	}
 
 	numerator_len := buf.read_i16()
@@ -179,7 +180,7 @@ fn new_numeric_from_bytes(typ Type, data []u8) Numeric {
 }
 
 fn (n Numeric) str() string {
-	denominator := big.integer_from_int(10).pow(u32(n.typ.scale))
+	denominator := pow10(n.typ.scale)
 	denominator_str := denominator.str()
 	mut numerator := n.scale_numerator(denominator).numerator.str()
 
@@ -301,7 +302,7 @@ fn (n Numeric) scale_numerator(denominator big.Integer) Numeric {
 // precision of DECIMAL can be larger. vsql does not use this, so only the names
 // are different.
 fn (n Numeric) normalize_denominator(typ Type) Numeric {
-	denominator := big.integer_from_int(10).pow(u32(typ.scale))
+	denominator := pow10(typ.scale)
 	if typ.typ in [.is_numeric, .is_decimal] && n.denominator != denominator {
 		return n.scale_numerator(denominator)
 	}

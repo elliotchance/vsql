@@ -39,8 +39,6 @@ mut:
 	box         &ParamBox = unsafe { nil }
 	versions    string
 	uncacheable bool
-	// memory has plan and its subplans. The closures of the frame use them.
-	memory &PlanMemory = unsafe { nil }
 }
 
 // A PlanCache keeps the plans of the queries that a connection runs. The key
@@ -58,6 +56,12 @@ struct PlanCache {
 mut:
 	lifetime closure.Lifetime
 	plans    []&CachedPlan
+	// oldest is the position of the oldest plan when there are plan_cache_size
+	// plans. The next plan replaces it.
+	oldest int
+	// memories own the plans, in the same order. Each one has the CachedPlan, its
+	// box, its plan and its subplans.
+	memories []PlanMemory
 	by_key   map[string]&CachedPlan
 	// next_id is the last ParsedStmt.plan_id.
 	next_id u64
@@ -151,42 +155,52 @@ fn (mut c Connection) end_plan_frame(ran bool) {
 		return
 	}
 
-	mut cached := c.plan_cache.built or {
-		&CachedPlan{
+	cached := c.plan_cache.built or {
+		c.own(&CachedPlan{
 			key: ''
-		}
+		})
 	}
 	c.plan_cache.built = none
-	// The kept plan runs again, so the cache owns it, not the statement.
-	cached.memory = c.memory
-	c.memory = &PlanMemory{}
-	c.plan_cache.plans << cached
-	if cached.key != '' {
-		c.plan_cache.by_key[cached.key] = cached
-	}
-
-	if c.plan_cache.plans.len > plan_cache_size {
+	mut position := c.plan_cache.plans.len
+	if position < plan_cache_size {
+		c.plan_cache.plans << cached
+		c.plan_cache.memories << PlanMemory{}
+	} else {
 		// reclaim fails only on a different thread or in a frame. The frame of
 		// the plan ran on this thread, and it ended. If reclaim fails, the
 		// old frames stay, which uses more memory but is safe.
 		c.plan_cache.lifetime.reclaim(plan_cache_size) or {}
-		for old in c.plan_cache.plans[..c.plan_cache.plans.len - plan_cache_size] {
-			if found := c.plan_cache.by_key[old.key] {
-				if voidptr(found) == voidptr(old) {
-					c.plan_cache.by_key.delete(old.key)
-				}
+		position = c.plan_cache.oldest
+		c.plan_cache.oldest = (position + 1) % plan_cache_size
+		old := c.plan_cache.plans[position]
+		if found := c.plan_cache.by_key[old.key] {
+			if voidptr(found) == voidptr(old) {
+				c.plan_cache.by_key.delete(old.key)
 			}
 		}
-		c.plan_cache.plans = c.plan_cache.plans[c.plan_cache.plans.len - plan_cache_size..].clone()
+		c.released_memories << take(mut c.plan_cache.memories[position])
+		c.plan_cache.plans[position] = cached
+	}
+	// The kept plan runs again, so the cache owns it, not the statement.
+	c.plan_cache.memories[position] = take(mut c.memory)
+	if cached.key != '' {
+		c.plan_cache.by_key[cached.key] = cached
 	}
 }
 
 // reset_plan_cache forgets all of the plans. It is used when lifetime cannot
-// run a frame (a different thread uses the connection). Then the closures of
-// the plans are not released.
+// run a frame. This occurs when a different thread uses the connection, or when
+// a statement of a different connection runs on this thread. Only the thread that made lifetime
+// can release the closures of the plans.
 fn (mut c Connection) reset_plan_cache() {
+	c.plan_cache.lifetime.dispose() or {}
 	c.plan_cache.lifetime = closure.new_lifetime()
+	for i in 0 .. c.plan_cache.memories.len {
+		c.released_memories << take(mut c.plan_cache.memories[i])
+	}
+	c.plan_cache.memories = []
 	c.plan_cache.plans = []
+	c.plan_cache.oldest = 0
 	c.plan_cache.by_key = map[string]&CachedPlan{}
 }
 

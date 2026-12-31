@@ -193,7 +193,8 @@ fn (mut f Storage) commented_object(object_type string, name Identifier) !([]u8,
 			return view_object_key(name), view.tid
 		}
 		'INDEX' {
-			index := f.all_indexes()![name.storage_id()] or {
+			f.load_indexes()!
+			index := f.lazy.indexes[name.storage_id()] or {
 				return sqlstate_42704('index', name.str())
 			}
 			return index_object_key(index.table_id, index.id), index.tid

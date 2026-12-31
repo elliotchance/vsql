@@ -27,16 +27,18 @@ struct NameScope {
 // not_allowed_in is the next_value_not_allowed of a query that object contains.
 // The object that contains all of the others stays in the error.
 fn (s &NameScope) not_allowed_in(object string) string {
-	return if s.next_value_not_allowed == '' { object } else { s.next_value_not_allowed }
+	if s.next_value_not_allowed != '' {
+		return s.next_value_not_allowed
+	}
+
+	return object
 }
 
 // enter_names makes the connection use names, until leave_names. It returns the
 // NameScope that the connection used before, which leave_names needs.
-fn (mut conn Connection) enter_names(names NameScope) &NameScope {
+fn (mut conn Connection) enter_names(names &NameScope) &NameScope {
 	before := conn.name_scope
-	conn.name_scope = &NameScope{
-		...names
-	}
+	conn.name_scope = names
 
 	return before
 }

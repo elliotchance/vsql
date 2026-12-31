@@ -1318,7 +1318,8 @@ fn read_non_decimal_integer_at(s string, end int, start int, radix u32) !(string
 		return sqlstate_42601('invalid ${radix_name(radix)} integer: ${s[start..i + size]}')
 	}
 
-	return s[start + 2..i], i
+	digits := s[start + 2..i]
+	return digits, i
 }
 
 // is_exponent_at returns true if s[i] is the E of an approximate numeric

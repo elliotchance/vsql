@@ -138,7 +138,7 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		'CAST AS ${e.target}'
 	}
 
-	return BoundExpr{
+	expr := BoundExpr{
 		eval_fn:      eval_cast
 		op:           op
 		args:         [compiled_expr]
@@ -149,7 +149,9 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 		// A CAST to a character or binary string can add a warning. fold adds
 		// it again for each row.
 		constant:     compiled_expr.constant
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 // CastData is the BoundData of a CAST: its target type, which has the
@@ -244,8 +246,8 @@ fn eval_cast_template(mut conn Connection, e &BoundExpr, data Row, params map[st
 		return d.template.parse_datetime(mut conn, value.string_value(), d.target)!
 	}
 
-	return formatted_character_value(d.template.format_datetime(value.time_value()),
-		d.target)!
+	formatted := d.template.format_datetime(value.time_value())
+	return formatted_character_value(formatted, d.target)
 }
 
 // formatted_character_value is the formatted string s as the character string
@@ -258,12 +260,10 @@ fn formatted_character_value(s string, to Type) !Value {
 		return sqlstate_22001(to)
 	}
 
+	padding := if to.typ == .is_character { to.size - s.len } else { 0 }
+	text := s + ' '.repeat(padding)
 	return Value{
-		...new_character_value(if to.typ == .is_character {
-			s + ' '.repeat(to.size - s.len)
-		} else {
-			s
-		})
+		...new_character_value(text)
 		typ: to
 	}
 }
@@ -588,7 +588,7 @@ fn (mut p Parser) cast_specification() !CastSpecification {
 		p.pos++
 		p.box[CastOperand](CastOperand(NullSpecification{}))
 	} else {
-		p.box[CastOperand](CastOperand(p.value_expression()!))
+		p.box_result[CastOperand](CastOperand(p.value_expression()!))
 	}
 	p.expect(token_as)!
 	// A <data type> of a CAST cannot have a <collate clause> in the standard,

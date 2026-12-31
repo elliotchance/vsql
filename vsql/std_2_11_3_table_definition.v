@@ -153,11 +153,14 @@ fn (stmt TableDefinition) create_table(mut conn Connection, defer_foreign_keys b
 	conn.check_name_of_other_connections([`T`, `W`], table_name)!
 
 	typed := stmt.with_schema_character_set(conn.schema_character_set(table_name))
-	definition := TableDefinition{
+	elements := conn.with_domain_types(typed.table_elements, table_name.catalog_name,
+		catalog.storage.nodes.boxes)!
+	resolved := TableDefinition{
 		...typed
-		table_elements: conn.with_domain_types(typed.table_elements, table_name.catalog_name)!
-	}.as_table_elements(mut conn)!.with_like_columns(mut conn,
-		table_name)!
+		table_elements: elements
+	}
+	selected := resolved.as_table_elements(mut conn)!
+	definition := selected.with_like_columns(mut conn, table_name, catalog.storage.nodes.boxes)!
 	definition.check_limits(table_name)!
 	mut table := definition.table(table_name, 0)!
 	if !stmt.is_temporary {
@@ -298,7 +301,7 @@ fn (stmt TableDefinition) as_table_elements(mut conn Connection) !TableDefinitio
 // than NOT NULL.
 //
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b
-fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Identifier) !TableDefinition {
+fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Identifier, boxes &AstBoxes) !TableDefinition {
 	if !stmt.table_elements.any(it is LikeClause) {
 		return stmt
 	}
@@ -333,7 +336,7 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 					if include_identity {
 						new_column = Column{
 							...new_column
-							identity: &IdentityColumn{
+							identity: IdentityColumn{
 								always:  identity.always
 								options: [
 									SequenceGeneratorOption(SequenceGeneratorStartWithOption{new_bigint_value(identity.sequence.start_value)}),
@@ -352,7 +355,7 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 					if include_generated {
 						new_column = Column{
 							...new_column
-							generated: like_generated_column(table_name, generated.text)!.generated
+							generated: like_generated_column(table_name, generated.text, boxes)!.generated
 						}
 					}
 				}
@@ -390,7 +393,7 @@ fn (stmt TableDefinition) with_like_columns(mut conn Connection, table_name Iden
 // file.
 //
 // ISO/IEC 9075-2:2023, 11.3, <table definition>, Syntax Rules, 9.b.iv.6.A and 9.b.iv.6.B
-fn like_generated_column(table_name Identifier, text string) !Column {
+fn like_generated_column(table_name Identifier, text string, boxes &AstBoxes) !Column {
 	tokens := tokenize(text)!
 	mut new_text := ''
 	mut from := 0
@@ -407,7 +410,7 @@ fn like_generated_column(table_name Identifier, text string) !Column {
 	}
 	new_text += text[from..]
 
-	stmt := parse_definition('CREATE TABLE ${table_name.storage_sql()} (c INTEGER GENERATED ALWAYS AS ${new_text})'.bytes())!
+	stmt := parse_definition_boxes('CREATE TABLE ${table_name.storage_sql()} (c INTEGER GENERATED ALWAYS AS ${new_text})'.bytes(), boxes)!
 
 	return (stmt as TableDefinition).table_elements[0] as Column
 }
@@ -418,14 +421,11 @@ fn (mut conn Connection) like_table(name Identifier) !Table {
 	table_name := conn.resolve_table_identifier(name, true)!
 	catalog := conn.catalog_for(table_name)
 	id := table_name.storage_id()
-	if table := catalog.storage.tables[id] {
-		return table
+	if virtual_table := catalog.virtual_table(id, true) {
+		return virtual_table.table()
 	}
 
-	// resolve_table_identifier found it, so it is a virtual table.
-	virtual_table := unsafe { catalog.virtual_tables[id] }
-
-	return virtual_table.table()
+	return catalog.storage.table(id)
 }
 
 // table checks the definition and returns the table that it describes. vsql
@@ -451,11 +451,14 @@ fn (stmt TableDefinition) table(table_name Identifier, tid u64) !Table {
 				t.add_column(table_element)!
 			}
 			CheckConstraintDefinition {
+				constraint_name := table_constraint_name(table_element.name, table_name)!
 				t.check_constraints << CheckConstraintDefinition{
-					...table_element
-					name: Identifier{
-						entity_name: table_constraint_name(table_element.name, table_name)!
+					search_condition: table_element.search_condition
+					column_name:      table_element.column_name
+					name:             Identifier{
+						entity_name: constraint_name
 					}
+					characteristics:  table_element.characteristics
 				}
 			}
 			NotNullConstraint {
@@ -528,12 +531,13 @@ fn (mut t Table) add_column(definition Column) ! {
 		if _ := t.identity_column() {
 			return sqlstate_42601_table('table ${t.name} has more than one identity column', t.name)
 		}
+		sequence := new_identity_sequence(column, identity.options)!
 		column = Column{
 			...column
 			not_null: true
-			identity: &IdentityColumn{
+			identity: IdentityColumn{
 				...identity
-				sequence: new_identity_sequence(column, identity.options)!
+				sequence: sequence
 			}
 		}
 	}

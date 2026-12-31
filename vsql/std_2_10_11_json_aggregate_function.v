@@ -204,9 +204,7 @@ fn (e JsonArrayAggregate) eval(mut c Compiler, rows []Row) !Value {
 	// - GR 5.a to 5.e
 	mut sorted := rows.clone()
 	if e.order.len > 0 {
-		mut order := new_order_operation(e.order, c.params, c.conn, []Column{}, c.tables,
-			map[string][]ValueExpression{})
-		sorted = order.execute(rows)!
+		sorted = c.sort_rows(e.order, rows)!
 	}
 
 	// - GR 5.f.ii and 5.g

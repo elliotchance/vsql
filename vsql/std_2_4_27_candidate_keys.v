@@ -64,7 +64,7 @@ fn set_result_key(mut columns []Column, body QuerySpecification, tables map[stri
 						mut source := -1
 						if reference := item.column_reference() {
 							if reference.is_column_of_table(conn, table) {
-								source = table.column_names().index(reference.sub_entity_name)
+								source = table.column_index(reference.sub_entity_name)
 							}
 						}
 						sources << source
@@ -105,7 +105,7 @@ fn set_result_key(mut columns []Column, body QuerySpecification, tables map[stri
 fn key_counterparts(table Table, names []string, sources []int) []int {
 	mut numbers := []int{}
 	for name in names {
-		number := sources.index(table.column_names().index(name)) + 1
+		number := sources.index(table.column_index(name)) + 1
 		if number == 0 {
 			return []int{}
 		}

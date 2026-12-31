@@ -826,7 +826,7 @@ fn (mut e Estimator) constant_number(expr RowValueConstructorPredicand, params m
 		conn:   e.conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': table_without_columns
 		}
 	}
 	value := expr.compile(mut c) or { return none }
@@ -835,7 +835,7 @@ fn (mut e Estimator) constant_number(expr RowValueConstructorPredicand, params m
 
 // constant_value is the value of a constant expression. An estimate must not add
 // warnings, because the statement adds them when it runs.
-fn (mut e Estimator) constant_value(expr BoundExpr, params map[string]Value) ?Value {
+fn (mut e Estimator) constant_value(expr &BoundExpr, params map[string]Value) ?Value {
 	muted := e.conn.mute_warnings()
 	defer {
 		e.conn.warnings_muted = muted

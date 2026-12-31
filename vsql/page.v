@@ -170,8 +170,8 @@ mut:
 	data []u8 // len = page size - page_header_size
 }
 
-fn new_page(kind u8, page_size int) &Page {
-	return &Page{
+fn new_page(kind u8, page_size int) Page {
+	return Page{
 		kind: kind
 		used: page_header_size // includes kind and self
 		data: []u8{len: page_size - page_header_size}

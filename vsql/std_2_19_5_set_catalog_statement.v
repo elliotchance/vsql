@@ -33,10 +33,11 @@ fn (stmt SetCatalogStatement) execute(mut conn Connection, params map[string]Val
 	}
 
 	// ISO/IEC 9075-2:2023, 19.5, <set catalog statement>, General Rules, 3
-	conn.name_scope = &NameScope{
+	conn.session_names = NameScope{
 		...*conn.name_scope
 		catalog: new_catalog
 	}
+	conn.name_scope = &conn.session_names
 
 	return new_result_msg('SET CATALOG 1', elapsed_parse, t.elapsed())
 }
@@ -50,7 +51,8 @@ fn (stmt SetCatalogStatement) explain(mut _ Connection, _ map[string]Value, _ ti
 // spaces at the start and end. NULL is the empty string, which is not a
 // name.
 fn session_name_value(mut conn Connection, mut c Compiler, value ValueSpecification, statement string) !string {
-	v := value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!
+	compiled := value.compile(mut c)!
+	v := compiled.eval(mut conn, Row{}, map[string]Value{})!
 	if !v.typ.typ.is_string() {
 		return sqlstate_42804('for ${statement}', 'character string', v.typ.str())
 	}

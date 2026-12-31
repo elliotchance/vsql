@@ -53,7 +53,7 @@ fn (stmt DomainDefinition) create(mut conn Connection) ! {
 	}
 
 	domain := Domain{
-		...stmt.domain()
+		...stmt.domain(catalog.storage.nodes.boxes)
 		name: name
 		typ:  Type{
 			...stmt.typ
@@ -92,22 +92,23 @@ fn (stmt DomainDefinition) create(mut conn Connection) ! {
 }
 
 // domain is the domain of the definition.
-fn (stmt DomainDefinition) domain() Domain {
-	mut domain := Domain{
+fn (stmt DomainDefinition) domain(boxes &AstBoxes) Domain {
+	mut default_value := ?&DefaultOption(none)
+	mut default_text := ''
+	if clause := stmt.default_clause {
+		mut owner := unsafe { boxes }
+		default_value = own_in(mut owner, new_ref(clause.option))
+		default_text = clause.text
+	}
+
+	return Domain{
 		name:              stmt.name
 		typ:               stmt.typ
 		not_null:          stmt.not_null
 		check_constraints: stmt.check_constraints
+		default_value:     default_value
+		default_text:      default_text
 	}
-	if clause := stmt.default_clause {
-		domain = Domain{
-			...domain
-			default_value: new_ref(clause.option)
-			default_text:  clause.text
-		}
-	}
-
-	return domain
 }
 
 fn (stmt DomainDefinition) explain(mut _ Connection, _ map[string]Value, _ time.Duration) !Result {

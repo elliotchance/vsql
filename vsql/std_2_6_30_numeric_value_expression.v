@@ -28,7 +28,12 @@ fn (e NumericValueExpression) pstr_unfolded(params map[string]Value) string {
 }
 
 fn (e NumericValueExpression) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e NumericValueExpression) compile_unfolded(mut c Compiler) !BoundExpr {
@@ -75,7 +80,12 @@ fn (e Term) pstr_unfolded(params map[string]Value) string {
 }
 
 fn (e Term) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e Term) compile_unfolded(mut c Compiler) !BoundExpr {
@@ -141,7 +151,12 @@ fn (e NumericPrimary) pstr_unfolded(params map[string]Value) string {
 }
 
 fn (e NumericPrimary) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e NumericPrimary) compile_unfolded(mut c Compiler) !BoundExpr {
@@ -259,31 +274,30 @@ fn (mut e BoundExpr) resolve_binary() {
 	}
 
 	e.eval_fn = eval_resolved_operator
-	e.data = ResolvedOperator{e.data as Operator, &ResolvedBinary{}}
+	e.data = ResolvedOperator{e.data as Operator, ResolvedBinary{}}
 }
 
 // ResolvedOperator is the BoundData of a + or - of two numbers. It is the entry
 // of the operator (see Operator), and the function that vsql found for the
 // types of its last two values (see ResolvedBinary).
 struct ResolvedOperator {
-	op       Operator
-	resolved &ResolvedBinary
+	op Operator
+mut:
+	resolved ResolvedBinary
 }
 
 fn eval_resolved_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	d := e.data as ResolvedOperator
+	mut d := unsafe { &(e.data as ResolvedOperator) }
 	left := e.args[0].eval(mut conn, data, params)!
 	right := e.args[1].eval(mut conn, data, params)!
 
-	mut resolved := d.resolved
-	return resolved.eval(mut conn, d.op, e.typ, left, right)!
+	return d.resolved.eval(mut conn, d.op, e.typ, left, right)!
 }
 
 // A ResolvedBinary is the operator function that eval_numbers found for the
 // types of the last two numbers of an expression. The values of an expression
 // usually have the same types each time. Thus, vsql does not find the
 // function, the supertype and the casts again for each row.
-@[heap]
 struct ResolvedBinary {
 mut:
 	ok         bool

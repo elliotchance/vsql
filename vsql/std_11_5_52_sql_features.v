@@ -17,9 +17,15 @@ module vsql
 // has the name from the first table. There are no packages or parts in the
 // view.
 
-const sql_compliance_rst = $embed_file('../docs/sql-compliance-9075-2.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-3.rst').to_string() +
-	$embed_file('../docs/sql-compliance-9075-11.rst').to_string()
+fn sql_compliance_rst() string {
+	files := [
+		$embed_file('../docs/sql-compliance-9075-2.rst'),
+		$embed_file('../docs/sql-compliance-9075-3.rst'),
+		$embed_file('../docs/sql-compliance-9075-11.rst'),
+	]
+
+	return files.map(it.to_string()).join('')
+}
 
 // SqlFeature is a feature ("E011") or subfeature ("E011-01") from the
 // compliance tables.
@@ -119,7 +125,7 @@ fn (mut catalog CatalogConnection) register_sql_features_view() ! {
 		COMMENTS ${cd}
 	)',
 		fn (mut t VirtualTable) ! {
-			for row in sql_features_view_rows(parse_sql_features(sql_compliance_rst)) {
+			for row in sql_features_view_rows(parse_sql_features(sql_compliance_rst())) {
 				t.next_values(row)
 			}
 			t.done()

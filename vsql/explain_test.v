@@ -81,7 +81,9 @@ fn test_plan_operation_str() ! {
 		]
 	}
 	for sql, expected in tests {
-		stmt := parse_sql(sql)!.stmt
+		// parsed owns the nodes of stmt.
+		parsed := parse_sql(sql)!
+		stmt := parsed.stmt
 		plan := db.plan(create_plan(stmt, map[string]Value{}, mut db)!)
 		assert plan_operation_texts(plan) == expected, sql
 	}

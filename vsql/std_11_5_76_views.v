@@ -199,9 +199,10 @@ fn (catalog &CatalogConnection) sorted_views() ![]View {
 
 // ViewUsage is what the query of a view uses (see Connection.view_usage_of).
 // Each is in the order of their names.
-@[heap]
 struct ViewUsage {
 mut:
+	// active is true while vsql records what a query uses.
+	active bool
 	// tables are the base tables and views that the query reads.
 	tables []Identifier
 	// columns are the columns of the tables that the query references. The
@@ -297,7 +298,7 @@ fn compare_view_usage(a &Identifier, b &Identifier) int {
 // vsql plans now (see ViewUsage). vsql calls it only after it compiles the
 // reference, so the reference is valid.
 fn (mut c Compiler) record_column_usage(e Identifier) {
-	if isnil(c.conn.view_usage) || e.custom_id != '' {
+	if !c.conn.view_usage.active || e.custom_id != '' {
 		return
 	}
 
@@ -319,14 +320,15 @@ fn (mut conn Connection) view_usage_of(catalog_name string, view View) ?ViewUsag
 		...view.name
 		catalog_name: catalog_name
 	}
-	query := view.query_expression() or { return none }
+	query := view.query_expression(mut conn) or { return none }
 	previous := conn.view_usage
-	mut usage := &ViewUsage{}
-	conn.view_usage = usage
+	conn.view_usage = ViewUsage{
+		active: true
+	}
 	defer {
 		conn.view_usage = previous
 	}
 	view_query_plan(mut conn, name, query, map[string]Value{}) or { return none }
 
-	return *usage
+	return conn.view_usage
 }

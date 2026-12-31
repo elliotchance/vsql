@@ -487,7 +487,8 @@ fn operation_step(operation PlanOperation, input int, named map[string]int) Plan
 			}
 		}
 		WhereOperation {
-			predicate := operation.condition.pstr(with_folds(operation.params, operation.folds))
+			params := with_folds(operation.params, operation.folds)
+			predicate := operation.condition.pstr(params)
 			return PlanStep{
 				operator:    'FILTER'
 				input_1:     input
@@ -752,16 +753,21 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 		conn:   o.conn
 		params: o.params
 	}
-	sql := o.arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+	arg := o.arg.compile(mut c)!
+	sql := arg.eval(mut o.conn, Row{}, o.params)!
 	if sql.is_null {
 		return []Row{}
 	}
-	stmt := parse_sql(sql.string_value())!.stmt
+	parsed := parse_sql(sql.string_value())!
+	// VSQL.LAST_EXPLAIN shows the plan after this statement, thus the plan needs
+	// the nodes of the statement for that long.
+	o.conn.own(new_ref(parsed.nodes))
+	stmt := parsed.stmt
 	if stmt !is QueryExpression && stmt !is DeleteStatementSearched
 		&& stmt !is UpdateStatementSearched {
 		return sqlstate_42601('EXPLAIN can only plan a query, UPDATE or DELETE')
 	}
-	plan := o.conn.plan(create_plan(stmt, map[string]Value{}, mut o.conn)!)
+	plan := o.conn.plan(create_plan(o.conn.plan_ref(stmt), map[string]Value{}, mut o.conn)!)
 	o.conn.set_last_explain(plan)
 
 	return plan.explain_rows(LastExplain{

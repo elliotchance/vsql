@@ -1,7 +1,5 @@
 module vsql
 
-import arrays
-
 // ISO/IEC 9075-1:2023, 9.6, SQL flagger
 //
 // An SQL Flagger finds the SQL language that is not Core SQL, so that you can
@@ -1767,7 +1765,7 @@ fn (mut conn Connection) resolved_features(stmt Stmt, params map[string]Value) [
 				resolved := conn.resolve_identifier(stmt.name)
 				name := if stmt.is_temporary { resolved.as_temporary() } else { resolved }
 				f := stmt.sql_function(name, body)
-				f.compile(mut conn, name.catalog_name, unsafe { nil }, true) or {}
+				f.compile(mut conn, name.catalog_name, true) or {}
 			}
 		}
 		UpdateStatementPositioned {
@@ -2054,7 +2052,7 @@ fn (mut c Compiler) flag_ordered_set_function(e OrderedSetFunction) {
 	for expr in exprs {
 		aggregate := c.begin_aggregate()
 		expr.compile(mut c) or {}
-		c.flag_mixed_references(c.aggregated_columns[c.aggregated_start..])
+		c.flag_mixed_references(c.aggregated_columns_from(c.aggregated_start))
 		c.end_aggregate(aggregate)
 	}
 }
@@ -2117,7 +2115,8 @@ fn (mut c Compiler) flag_column_reference(e Identifier) {
 pub fn (p PreparedStmt) features() []string {
 	mut conn := unsafe { p.c }
 
-	return unique_features(p.features, ...conn.resolved_features(p.stmt, map[string]Value{}))
+	resolved := conn.resolved_features(p.stmt, map[string]Value{})
+	return unique_features(p.features, ...resolved)
 }
 
 // any_dynamic_parameter is true if any of values is a dynamic parameter.

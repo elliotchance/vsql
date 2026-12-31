@@ -89,13 +89,18 @@ mut:
 	// connection owns them, and a call in a statement borrows its function.
 	funcs []&Func
 	// external_functions are the definitions of the functions that
-	// create_function registered. The connection owns them, and a call in a
-	// statement borrows its definition.
+	// create_function registered. boxes owns them, and a call in a statement
+	// borrows its definition.
 	external_functions []&ExternalFunction
+	// boxes own the values that have the lifetime of the connection.
+	boxes AstBoxes
 	// cast_rules are for CAST() (see cast.v).
 	cast_rules map[string]CastFunc
 	// name_scope is how the connection resolves names now, see enter_names.
-	name_scope &NameScope = &NameScope{}
+	name_scope &NameScope = unsafe { nil }
+	// session_names are the names outside of enter_names. SET CATALOG and SET
+	// SCHEMA change them.
+	session_names NameScope
 	// session_collation is the SQL-session collation (see SET COLLATION), or 0
 	// if there is none.
 	session_collation Collation
@@ -162,8 +167,8 @@ mut:
 	collect_subquery_tables bool
 	subquery_tables         []string
 	// view_usage records what the query of a view uses while vsql plans it
-	// (see Connection.view_usage_of), when it is not nil.
-	view_usage &ViewUsage = unsafe { nil }
+	// (see Connection.view_usage_of), when it is active.
+	view_usage ViewUsage
 	// json_path_objects is the number of objects that keyvalue() made in the
 	// SQL/JSON path that vsql evaluates now (see JsonPathEnv.object_id).
 	json_path_objects i64
@@ -231,7 +236,7 @@ mut:
 	direct_query_headers map[string]Header
 	// cursors are the standing cursors that the connection declared, by name
 	// (see DeclareCursor).
-	cursors map[string]&Cursor
+	cursors map[string]Cursor
 	// statement_timestamp is the time (in UTC) of the statement that executes
 	// now, and statement_time_zone is its time zone (in minutes). Each
 	// <datetime value function> in the statement returns this time, see
@@ -288,7 +293,12 @@ mut:
 	// memory has the plans of the statement that runs now, see PlanMemory. A
 	// plan that vsql makes without a statement (such as in prepare) is also in
 	// it, until the next statement ends.
-	memory &PlanMemory = &PlanMemory{}
+	memory PlanMemory
+	// released_memories are the plans that the plan cache forgot while the
+	// statement runs, and ended_memories are the plans of the statement before it.
+	// VSQL.LAST_EXPLAIN can still show one of these plans (see end_plans).
+	released_memories []PlanMemory
+	ended_memories    []PlanMemory
 	// last_explain is the plan of the last statement that planned a query (or
 	// of the last EXPLAIN statement or EXPLAIN() call), see set_last_explain.
 	// Each statement clears it when it starts, and moves it to shown_explain,
@@ -499,16 +509,19 @@ fn create_database(path string, catalog_name string, options ConnectionOptions, 
 // Each statement is on the catalog, which is the current catalog while they
 // run. The current catalog is then the same as before.
 fn (mut conn Connection) init_catalog(catalog_name string) ! {
-	names := conn.enter_names(NameScope{
-		...*conn.name_scope
+	// No statement runs now, so the names cannot be those of enter_names, which
+	// end with a statement.
+	names := conn.session_names
+	conn.session_names = NameScope{
+		...names
 		catalog: catalog_name
-	})
+	}
 	next := conn.next_transaction
 	read_only := conn.read_only
 	isolation_level := conn.isolation_level
 	condition_area_limit := conn.condition_area_limit
 	defer {
-		conn.leave_names(names)
+		conn.session_names = names
 		conn.next_transaction = next
 		conn.read_only = read_only
 		conn.isolation_level = isolation_level
@@ -553,7 +566,7 @@ pub fn catalog_name_from_path(path string) string {
 fn open_connection(path string, catalog_name string, options ConnectionOptions, session ?SessionLock) !&Connection {
 	mut conn := &Connection{
 		files:                   options.files
-		name_scope:              &NameScope{
+		session_names:           NameScope{
 			catalog: catalog_name
 			schema:  default_schema_name
 		}
@@ -565,18 +578,20 @@ fn open_connection(path string, catalog_name string, options ConnectionOptions, 
 		}
 	}
 
+	conn.name_scope = &conn.session_names
+	own_in(mut conn.boxes, conn.cancel_state)
 	conn.set_optimizations(optimization_codes(options.disabled_optimizations)!, false)
 	conn.step = &conn.idle_step
 	conn.lifetime = closure.new_lifetime()
 	conn.kept = closure.new_lifetime()
 	conn.plan_cache.lifetime = closure.new_lifetime()
-	mut work := &KeptWork{
+	mut work := own_in(mut conn.boxes, &KeptWork{
 		open:         true
 		catalog_name: catalog_name
 		path:         path
 		options:      options
 		session:      session
-	}
+	})
 	conn.keep(mut work) or {
 		conn.close()
 		return err
@@ -623,11 +638,11 @@ fn (mut conn Connection) keep(mut work KeptWork) ! {
 		}
 	}
 
-	err := work.err
+	failure := work.err
 	work.conn = unsafe { nil }
 	work.err = none
-	if err !is none {
-		return err
+	if failure !is none {
+		return failure
 	}
 }
 
@@ -652,10 +667,10 @@ fn (mut work KeptWork) run() ! {
 // their closures refer to the catalog. If not, vsql never releases those
 // closures, and thus the full database, also after the connection closes.
 fn (mut conn Connection) register_postgresql(database string) ! {
-	mut work := &KeptWork{
+	mut work := own_in(mut conn.boxes, &KeptWork{
 		postgresql:  true
 		pg_database: database
-	}
+	})
 	conn.keep(mut work)!
 }
 
@@ -704,6 +719,12 @@ pub fn (mut conn Connection) close() {
 			catalog.storage.session.close()
 		}
 	}
+	// It fails if a statement of the connection runs now (a statement closes
+	// the connection). That statement keeps its closures until it ends.
+	conn.lifetime.dispose() or {}
+	// The connection, and all that it owns, goes away with last_owner.
+	mut last_owner := AstBoxes{}
+	own_in(mut last_owner, conn)
 }
 
 // add_catalog adds another database file (path) to the connection, as the
@@ -732,7 +753,7 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 		check_page_size(options.page_size)!
 	}
 
-	mut catalog := &CatalogConnection{
+	mut catalog := own_in(mut conn.boxes, &CatalogConnection{
 		catalog_name: catalog_name
 		path:         path
 		// The B-tree uses this pager only when path == ':memory:'. For a file,
@@ -742,7 +763,7 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 		}
 		options:      options
 		cancel_state: conn.cancel_state
-	}
+	})
 	catalog.storage.catalog = catalog
 
 	if path != ':memory:' {
@@ -1281,6 +1302,7 @@ fn (mut conn Connection) parse_statement(sql_stmt string) !PreparedStmt {
 		parameter_types:    parameter_types
 		features:           parsed.features.clone()
 		character_sets:     parsed.character_sets
+		nodes:              parsed.nodes
 		c:                  &conn
 		elapsed_parse:      elapsed_parse
 	}
@@ -1316,6 +1338,7 @@ fn (mut conn Connection) parse_cached(sql_stmt string) !ParsedStmt {
 		dynamic_parameters: count_dynamic_parameters(sql.tokens)
 		features:           sql.features
 		character_sets:     sql.character_sets
+		nodes:              sql.nodes
 	}
 	conn.statement_cache.add(sql_stmt, parsed)
 
@@ -1337,6 +1360,8 @@ struct ParsedSQL {
 	// character_sets are the names of the character sets that are not in the
 	// INFORMATION_SCHEMA (see Connection.check_character_sets).
 	character_sets []CharacterSetName
+	// nodes are the nodes of stmt on the heap.
+	nodes AstRef
 }
 
 // parse_sql parses a statement, which can have EXPLAIN.
@@ -1385,17 +1410,29 @@ fn parse_sql_all(sql_stmt string, literal_character_set string) !ParsedSQL {
 
 // parse_tokens parses the tokens of text. A syntax error does not say where
 // the error is.
-fn parse_tokens(tokens []Token, text string) !Stmt {
-	return parse_statement(tokens, text, '')!.stmt
+fn parse_tokens(tokens []Token, text string) !ParsedSQL {
+	return parse_statement(tokens, text, '')!
 }
 
 // parse_statement parses a statement, which cannot have EXPLAIN. text is the
 // text of the tokens. source is also the text if a syntax error must say where
 // it is (see describe_syntax_error).
 fn parse_statement(tokens []Token, text string, source string) !ParsedSQL {
+	nodes := new_ast_ref()
+
+	return ParsedSQL{
+		...parse_statement_boxes(tokens, text, source, nodes.boxes)!
+		nodes: nodes
+	}
+}
+
+// parse_statement_boxes is parse_statement. The nodes of the statement on the
+// heap go into boxes, and not into the result.
+fn parse_statement_boxes(tokens []Token, text string, source string, boxes &AstBoxes) !ParsedSQL {
 	mut p := Parser{
-		tokens: tokens
-		text:   text
+		tokens:    tokens
+		text:      text
+		ast_boxes: unsafe { boxes }
 	}
 	stmt := p.start() or {
 		if err is ParseUnhandled {
@@ -1501,10 +1538,10 @@ fn (mut conn Connection) register_func(func Func) ! {
 		}
 	}
 
-	conn.funcs << &Func{
+	conn.funcs << own_in(mut conn.boxes, &Func{
 		...func
 		arg_names: arg_names
-	}
+	})
 }
 
 // same_function_arg_types is true if the same arguments find a function with
@@ -1735,7 +1772,7 @@ pub struct FunctionContext {
 // statement started, as a TIMESTAMP(6) WITH TIME ZONE in the session's time
 // zone. Every call in the same statement returns the same time.
 pub fn (ctx FunctionContext) current_timestamp() !Value {
-	return new_timestamp_value(local_now(ctx.conn).strftime('%Y-%m-%d ') +
+	return new_timestamp_value(date_text(local_now(ctx.conn)) + ' ' +
 		time_value(ctx.conn, 6, true))
 }
 
@@ -2110,6 +2147,9 @@ pub mut:
 	// A lock on every database is not ideal, so it can be a mutex for each file
 	// instead, such as from a map.
 	mutex &sync.RwMutex = unsafe { nil }
+	// mutex_owner owns the mutex that default_connection_options makes. The
+	// last copy of the options frees it.
+	mutex_owner AstRef
 	// create_index_timeout is how long CREATE INDEX waits for other
 	// transactions that changed the table to finish, before it fails with a
 	// 55P03 lock not available. The index cannot include rows that it cannot
@@ -2171,9 +2211,12 @@ pub mut:
 // default_connection_options returns the sensible defaults that open() uses,
 // and the correct base for your own options. See ConnectionOptions.
 pub fn default_connection_options() ConnectionOptions {
+	mut owner := new_ast_ref()
+	mutex := own_in(mut owner.boxes, sync.new_rwmutex())
 	return ConnectionOptions{
 		page_size:            16384
-		mutex:                sync.new_rwmutex()
+		mutex:                mutex
+		mutex_owner:          owner
 		create_index_timeout: 60 * time.second
 		cache_size:           500
 		lock_timeout:         5 * time.second

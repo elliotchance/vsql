@@ -186,7 +186,7 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 			}
 			if changed {
 				did_modify = true
-				row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
+				row2.data.set(column_id, cast(mut conn, raw_value,
 					table_column.typ)!)
 			}
 		}
@@ -271,7 +271,7 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 			}
 			set_value := set.compile(table_column, clause)!.eval(mut conn, empty_row, params)!
 			raw_value := assignable_value(mut conn, set_value, table_column.typ)!
-			cast(mut conn, 'for column ${column_name}', raw_value, table_column.typ)!
+			cast(mut conn, raw_value, table_column.typ)!
 		}
 	}
 

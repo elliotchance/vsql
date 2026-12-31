@@ -315,7 +315,7 @@ fn eval_coalesce_result(mut conn Connection, e &BoundExpr, data Row, params map[
 		return new_null_value(e.typ.typ)
 	}
 
-	return convert_to_combined_type(mut conn, 'in COALESCE', value, e.typ)!
+	return convert_to_combined_type(mut conn, value, e.typ)!
 }
 
 fn eval_case_searched(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -343,7 +343,7 @@ fn eval_case_result(mut conn Connection, e &BoundExpr, data Row, params map[stri
 		return new_null_value(e.typ.typ)
 	}
 
-	return convert_to_combined_type(mut conn, 'in CASE', value, e.typ)!
+	return convert_to_combined_type(mut conn, value, e.typ)!
 }
 
 // a and b are references because a ValueExpression can contain a CaseExpression,

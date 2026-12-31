@@ -482,7 +482,7 @@ fn insert_value(mut conn Connection, params map[string]Value, table Table, colum
 	column_name := column.name.sub_entity_name
 	compiled := compile_insert_value(mut conn, params, table, column, element)!
 	raw_value := assignable_value(mut conn, compiled.eval(mut conn, Row{}, params)!, column.typ)!
-	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
+	value := cast(mut conn, raw_value, column.typ)!
 
 	if value.is_null && column.not_null {
 		return sqlstate_23502(table, column_name)

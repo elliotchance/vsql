@@ -173,16 +173,16 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 		values << v
 	}
 
-	start := convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', values[0], o.typ)!
-	stop := convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', values[1], o.typ)!
+	start := convert_to_combined_type(mut o.conn, values[0], o.typ)!
+	stop := convert_to_combined_type(mut o.conn, values[1], o.typ)!
 	step := if values.len == 3 {
-		convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', values[2], o.step_typ)!
+		convert_to_combined_type(mut o.conn, values[2], o.step_typ)!
 	} else {
-		cast(mut o.conn, '', new_integer_value(1), o.typ)!
+		cast(mut o.conn, new_integer_value(1), o.typ)!
 	}
 
 	zero := if o.typ.typ.is_number() {
-		cast(mut o.conn, '', new_integer_value(0), o.typ)!
+		cast(mut o.conn, new_integer_value(0), o.typ)!
 	} else {
 		new_interval_value_from_units(step.typ, 0)
 	}
@@ -223,7 +223,7 @@ fn (mut o GenerateSeriesOperation) execute(_ []Row) ![]Row {
 fn (mut o GenerateSeriesOperation) next_value(start Value, value Value, step Value, i i64) !Value {
 	if o.typ.typ.is_number() {
 		next := add_numbers(mut o.conn, o.typ, value, step)!
-		return convert_to_combined_type(mut o.conn, 'in GENERATE_SERIES', next, o.typ)!
+		return convert_to_combined_type(mut o.conn, next, o.typ)!
 	}
 
 	// i times step cannot overflow, because the value before it was a datetime

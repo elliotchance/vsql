@@ -1256,7 +1256,7 @@ fn (mut o SetOperationOperation) values(rows []Row, columns Columns) ![][]Value 
 	for row in rows {
 		mut values := []Value{}
 		for i, column in columns {
-			values << convert_to_combined_type(mut o.conn, 'in ${o.op}', row.get_column(column)!,
+			values << convert_to_combined_type(mut o.conn, row.get_column(column)!,
 				o.columns[i].typ)!
 		}
 		all_values << values
@@ -1754,7 +1754,7 @@ fn (mut o RecursiveUnionOperation) add_rows(i int, mut kept RowSet, rows []Row, 
 	for row in rows {
 		mut values := []Value{}
 		for j, column in columns {
-			values << convert_to_combined_type(mut o.conn, 'in UNION', row.get_column(column)!,
+			values << convert_to_combined_type(mut o.conn, row.get_column(column)!,
 				member.columns[j].typ)!
 		}
 		if member.all || kept.find(o.conn, values)! < 0 {

@@ -190,7 +190,7 @@ fn combine_types(t1 Type, t2 Type) ?Type {
 // convert_to_combined_type converts a value to the type from combine_types. A
 // NUMERIC or DECIMAL without a precision has no limit. Thus a value keeps its
 // own precision and scale, and vsql does not round it to a scale of 0.
-fn convert_to_combined_type(mut conn Connection, context string, v Value, typ Type) !Value {
+fn convert_to_combined_type(mut conn Connection, v Value, typ Type) !Value {
 	mut to := Type{ typ: typ.typ, size: typ.size, scale: typ.scale, collation: typ.collation, distinct: typ.distinct }
 	if typ.typ in fractional_types && typ.size == 0 && v.typ.typ in fractional_types {
 		to = Type{ typ: typ.typ, size: v.typ.size, scale: v.typ.scale, distinct: typ.distinct }
@@ -209,7 +209,7 @@ fn convert_to_combined_type(mut conn Connection, context string, v Value, typ Ty
 		return v
 	}
 
-	return cast(mut conn, context, v, to)!.with_type(to)
+	return cast(mut conn, v, to)!.with_type(to)
 }
 
 // integer_digits is the number of digits before the decimal point that an exact

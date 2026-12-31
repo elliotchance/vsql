@@ -504,7 +504,7 @@ fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 			target = param_typ
 		}
 
-		args << cast(mut conn, 'argument ${i + 1} in ${d.func_name}', arg, target)!
+		args << cast(mut conn, arg, target)!
 	}
 
 	// See Func.called_on_null_input.
@@ -553,7 +553,7 @@ fn call_routine(mut conn Connection, d &RoutineData, args []Value) !Value {
 	if body := d.body {
 		function := d.sql_function or { return error('${d.func_name} has no SQL function') }
 		value := body.eval(mut conn, function.parameter_row(args), map[string]Value{})!
-		return cast(mut conn, 'RETURN of ${d.func_name}', value, d.return_type)
+		return cast(mut conn, value, d.return_type)
 	}
 
 	result := d.func.func(FunctionContext{ conn: conn }, args)!
@@ -565,7 +565,7 @@ fn call_routine(mut conn Connection, d &RoutineData, args []Value) !Value {
 	//
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 17.d.ii and 17.e.ii
 	if d.func_name == 'WIDTH_BUCKET' {
-		return cast(mut conn, 'WIDTH_BUCKET', result, d.return_type)!
+		return cast(mut conn, result, d.return_type)!
 	}
 	if d.is_fold {
 		return fold_result(mut conn, result, d.return_type)

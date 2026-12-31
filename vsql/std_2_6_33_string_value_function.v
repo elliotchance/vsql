@@ -1699,7 +1699,7 @@ fn eval_transliteration(mut conn Connection, e &BoundExpr, data Row, params map[
 		}
 	}
 	arg := if d.is_external {
-		cast(mut conn, 'argument 1 in TRANSLATE', value, d.func.arg_types[0])!
+		cast(mut conn, value, d.func.arg_types[0])!
 	} else {
 		value
 	}

@@ -106,7 +106,7 @@ fn sequence_value(mut conn Connection, value i64, typ Type) !Value {
 	}
 
 	// The column can have a distinct type that a BIGINT is not assignable to.
-	result := cast(mut conn, 'for NEXT VALUE FOR', new_bigint_value(value), typ.source_type())!
+	result := cast(mut conn, new_bigint_value(value), typ.source_type())!
 
 	return Value{
 		...result

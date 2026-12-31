@@ -251,6 +251,14 @@ fn (s &Server) log(message string) {
 	}
 }
 
+// log_result is log for the result of a query. It makes the text of the result,
+// which has all its rows, only when log prints it.
+fn (s &Server) log_result(result &Result) {
+	if s.options.verbose {
+		s.log('response: ${result}')
+	}
+}
+
 // is_empty_query is true if a query has only white space, comments and
 // semicolons. A query that the lexer cannot tokenize is not empty, so the
 // client gets its error.
@@ -452,7 +460,7 @@ fn (s &Server) handle_conn(mut db Connection, mut conn PGConn, database string) 
 								conn.write_notice(warning)!
 							}
 
-							s.log('response: ${result}')
+							s.log_result(result)
 							conn.write_result(pg_begin(query, result))!
 						} else {
 							s.log('error: ${err}')
@@ -826,7 +834,7 @@ fn (s &Server) run_portal(mut db Connection, mut conn PGConn, portal PGPortal) !
 		for warning in db.warnings {
 			conn.write_notice(warning)!
 		}
-		s.log('response: ${result}')
+		s.log_result(result)
 
 		return pg_begin(portal.statement.query, result)
 	}

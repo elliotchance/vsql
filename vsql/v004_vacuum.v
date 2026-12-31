@@ -352,27 +352,27 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 		match object.kind {
 			.all {
 				for name, _ in conn.catalogs {
-					vacuum_target(mut targets, name).whole = true
+					conn.vacuum_target(mut targets, name).whole = true
 				}
 			}
 			.catalog {
 				name := conn.resolve_catalog_identifier(object.name)!
-				vacuum_target(mut targets, name.catalog_name).whole = true
+				conn.vacuum_target(mut targets, name.catalog_name).whole = true
 				if temporary := conn.temporary_catalog(name) {
-					vacuum_target(mut targets, temporary.catalog_name).whole = true
+					conn.vacuum_target(mut targets, temporary.catalog_name).whole = true
 				}
 			}
 			.schema {
 				name := conn.resolve_schema_identifier(object.name)!
 				catalog := conn.catalog_for(name)
-				mut target := vacuum_target(mut targets, name.catalog_name)
+				mut target := conn.vacuum_target(mut targets, name.catalog_name)
 				for _, table in catalog.storage.tables {
 					if table.name.schema_name == name.schema_name {
 						target.add_table(catalog.storage, table, true, true)!
 					}
 				}
 				if temporary := conn.temporary_catalog(name) {
-					mut temporary_target := vacuum_target(mut targets, temporary.catalog_name)
+					mut temporary_target := conn.vacuum_target(mut targets, temporary.catalog_name)
 					for _, table in temporary.storage.tables {
 						if table.name.schema_name == name.schema_name {
 							temporary_target.add_table(temporary.storage, table, true, true)!
@@ -383,7 +383,7 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 			.table {
 				name := conn.resolve_table_identifier(object.name, false)!
 				catalog := conn.catalog_for(name)
-				mut target := vacuum_target(mut targets, name.catalog_name)
+				mut target := conn.vacuum_target(mut targets, name.catalog_name)
 				target.add_table(catalog.storage, catalog.storage.table(name.storage_id()),
 					object.indexes, object.large_objects)!
 			}
@@ -393,7 +393,7 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 				index := catalog.storage.all_indexes()![name.storage_id()] or {
 					return sqlstate_42704('index', name.str())
 				}
-				vacuum_target(mut targets, name.catalog_name).add_range(`X`, index.id,
+				conn.vacuum_target(mut targets, name.catalog_name).add_range(`X`, index.id,
 					'INDEX ${index.id}')
 			}
 		}
@@ -413,11 +413,11 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 	return sorted
 }
 
-fn vacuum_target(mut targets map[string]&VacuumTarget, catalog string) &VacuumTarget {
+fn (mut conn Connection) vacuum_target(mut targets map[string]&VacuumTarget, catalog string) &VacuumTarget {
 	if catalog !in targets {
-		targets[catalog] = &VacuumTarget{
+		targets[catalog] = conn.own(&VacuumTarget{
 			catalog: catalog
-		}
+		})
 	}
 
 	return targets[catalog] or { panic(catalog) }

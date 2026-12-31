@@ -166,7 +166,7 @@ fn use_join_drive(mut plan Plan, mut conn Connection) {
 		if drive := join_drive(first, second, third, mut conn) {
 			mut join := first as JoinOperation
 			join.drive = drive
-			plan.operations[0] = conn.own_operation(new_ref(join))
+			plan.operations[0] = conn.own(new_ref(join))
 		}
 	}
 }
@@ -196,7 +196,7 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 		|| base.primary_key.len == 0 {
 		return none
 	}
-	inner := conn.own_table(&Table{
+	inner := conn.own(&Table{
 		...join.inner_table
 	})
 	key_names := lookup.table.columns.map(it.name.sub_entity_name)
@@ -239,11 +239,11 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 	}
 
 	return JoinDrive{
-		order:  conn.own_operation(new_order_operation(order.order[..prefix], order.params, conn,
+		order:  conn.own(new_order_operation(order.order[..prefix], order.params, conn,
 			order.columns, inner_tables, order.result_columns))
 		lookup: driven_lookup
 		names:  names
-		limit:  conn.own_operation(new_ref(limit))
+		limit:  conn.own(new_ref(limit))
 	}
 }
 

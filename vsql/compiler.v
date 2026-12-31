@@ -1042,8 +1042,9 @@ struct Let {
 	slot  &LetSlot = unsafe { nil }
 }
 
-// new_let returns a Let for value (see Let).
-fn new_let(value BoundExpr) Let {
+// new_let returns a Let for value (see Let). The statement owns the slot (see
+// Connection.own).
+fn (mut c Compiler) new_let(value BoundExpr) Let {
 	if value.is_simple() {
 		return Let{
 			value: value
@@ -1051,7 +1052,7 @@ fn new_let(value BoundExpr) Let {
 		}
 	}
 
-	slot := &LetSlot{}
+	slot := c.conn.own(&LetSlot{})
 	return Let{
 		value: value
 		slot:  slot

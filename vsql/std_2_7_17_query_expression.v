@@ -899,7 +899,7 @@ fn (o &LimitOperation) connection() &Connection {
 }
 
 fn new_limit_operation(fetch ?FetchFirstClause, offset ?ValueSpecification, params map[string]Value, mut conn Connection, columns Columns) &LimitOperation {
-	return conn.own_operation(&LimitOperation{
+	return conn.own(&LimitOperation{
 		fetch:   fetch
 		offset:  offset
 		params:  params
@@ -1165,7 +1165,7 @@ fn new_set_operation_operation(op SetOperation, left &Plan, right &Plan, mut con
 		}
 	}
 
-	return conn.own_operation(&SetOperationOperation{op.op, op.all, columns, conn, left, right, StepStats{}})
+	return conn.own(&SetOperationOperation{op.op, op.all, columns, conn, left, right, StepStats{}})
 }
 
 fn (o &SetOperationOperation) str() string {
@@ -1335,7 +1335,7 @@ fn working_table_plan(query &RecursiveQuery, mut conn Connection) !PlanId {
 	}
 	conn.recursive_reads++
 
-	return conn.new_operation_plan(conn.own_operation(&WorkingTableOperation{voidptr(query), state.columns, conn, StepStats{}})).id
+	return conn.new_operation_plan(conn.own(&WorkingTableOperation{voidptr(query), state.columns, conn, StepStats{}})).id
 }
 
 // create_recursive_union_plan returns the plan of a RecursiveQuery that reads
@@ -1416,7 +1416,7 @@ fn create_recursive_union_plan(query &RecursiveQuery, params map[string]Value, m
 		n++
 		operation.recursives << recursive
 	}
-	plan.operations << conn.own_operation(operation)
+	plan.operations << conn.own(operation)
 
 	return plan.id
 }

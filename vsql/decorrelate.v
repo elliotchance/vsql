@@ -205,11 +205,11 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 		eval_fn:      eval_decorrelated_exists
 		data:         DecorrelatedExistsData{
 			subquery: c.conn.box_subquery_plan(subquery)
-			d:        &DecorrelatedExists{
+			d:        c.conn.own(&DecorrelatedExists{
 				inner: inner
 				outer: outer
 				plan:  plan
-			}
+			})
 		}
 		typ:          new_type('BOOLEAN', 0, 0)
 		contains_agg: false

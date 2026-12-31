@@ -574,7 +574,7 @@ fn resolve_update_names(stmt UpdateStatementSearched, params map[string]Value, m
 	has_correlation := stmt.correlation_name.sub_entity_name != ''
 	mut tables := map[string]&Table{}
 	if has_correlation {
-		tables[stmt.correlation_name.id()] = conn.own_table(&Table{
+		tables[stmt.correlation_name.id()] = conn.own(&Table{
 			name:    stmt.correlation_name
 			columns: plan.columns()
 		})

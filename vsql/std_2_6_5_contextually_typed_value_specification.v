@@ -56,11 +56,16 @@ struct DefaultSpecification {}
 fn (e DefaultSpecification) compile(mut c Compiler) !BoundExpr {
 	if table := c.identity {
 		mut catalog := c.conn.catalog_for(table.name)
-		start_value := ((table.identity_column() or { Column{} }).identity or { &IdentityColumn{} }).sequence.start_value
+		column := table.identity_column() or { Column{} }
+		start_value := if identity := column.identity {
+			identity.sequence.start_value
+		} else {
+			i64(0)
+		}
 
 		return BoundExpr{
 			eval_fn:      eval_default_identity
-			data:         DefaultIdentity{&Table{ ...table }, start_value, catalog}
+			data:         DefaultIdentity{c.conn.own(&Table{ ...table }), start_value, catalog}
 			typ:          new_type('BIGINT', 0, 0)
 			contains_agg: false
 		}

@@ -86,7 +86,7 @@ fn (e CaseExpressionNullIf) compile(mut c Compiler) !BoundExpr {
 
 	// vsql evaluates V1 one time (see Let). The result is V1, not V1
 	// converted to a type.
-	v1 := new_let(compiled_a)
+	v1 := c.new_let(compiled_a)
 	return wrap_lets([v1], bound_expr('CASE WHEN 1', compiled_a.typ, [
 		compare_fields(.equal, [v1.ref], [compiled_b]),
 		bound_expr('CASE NULL', compiled_a.typ, [], NoData{}, eval_case_null),
@@ -130,7 +130,7 @@ fn (e CaseExpressionCoalesce) compile(mut c Compiler) !BoundExpr {
 	mut result := bound_expr('COALESCE RESULT', typ, [compiled_exprs.last()], NoData{},
 		eval_coalesce_result)
 	for i := compiled_exprs.len - 2; i >= 0; i-- {
-		v := new_let(compiled_exprs[i])
+		v := c.new_let(compiled_exprs[i])
 		result = wrap_lets([v], bound_expr('CASE WHEN 1', typ, [
 			bound_expr('IS NOT NULL', new_type('BOOLEAN', 0, 0), [v.ref], NullData{true},
 				eval_null_predicate),
@@ -183,7 +183,7 @@ fn (e CaseExpressionSimple) compile(mut c Compiler) !BoundExpr {
 
 	// vsql evaluates each field of the case operand one time (see
 	// Let). Each <when operand> reads it as the case operand.
-	lets := compiled_operand.map(new_let(it))
+	lets := compiled_operand.map(c.new_let(it))
 	c.case_operands << lets.map(it.ref)
 	defer {
 		c.case_operands.pop()

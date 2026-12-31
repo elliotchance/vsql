@@ -36,7 +36,7 @@ fn table_function_plan(mut plan Plan, f TableFunction, correlation Correlation, 
 		} else {
 			new_column_identifier('EXPLAIN')!
 		}
-		operation := conn.own_operation(&ExplainOperation{f.args[0], params, conn, StepStats{}})
+		operation := conn.own(&ExplainOperation{f.args[0], params, conn, StepStats{}})
 		return add_correlation_plan(mut plan, table_name, conn.new_operation_plan(operation), correlation, params, mut conn)!
 	}
 	operation := match f.name.entity_name {
@@ -140,7 +140,7 @@ fn new_generate_series_operation(args []ValueExpression, params map[string]Value
 		return not_exist
 	}
 
-	return conn.own_operation(&GenerateSeriesOperation{args, params, Type{ typ: typ.typ, size: typ.size, scale: typ.scale }, step_typ, conn, StepStats{}})
+	return conn.own(&GenerateSeriesOperation{args, params, Type{ typ: typ.typ, size: typ.size, scale: typ.scale }, step_typ, conn, StepStats{}})
 }
 
 fn (o &GenerateSeriesOperation) str() string {

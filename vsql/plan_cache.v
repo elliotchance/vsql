@@ -234,7 +234,7 @@ fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !PlanId
 		return create_plan(stmt, params, mut conn)!
 	}
 
-	mut box := &ParamBox{}
+	mut box := conn.own(&ParamBox{})
 	box.fill(params)
 	warnings := conn.warning_count
 	conn.plan_cache.box = box
@@ -247,13 +247,13 @@ fn (mut conn Connection) cached_plan(stmt Stmt, params map[string]Value) !PlanId
 	conn.plan_cache.generation++
 
 	uncacheable := box.reads > 0 || conn.warning_count != warnings
-	conn.plan_cache.built = &CachedPlan{
+	conn.plan_cache.built = conn.own(&CachedPlan{
 		key:         key
 		plan:        if uncacheable { none } else { plan }
 		box:         box
 		versions:    versions
 		uncacheable: uncacheable
-	}
+	})
 
 	return plan_id
 }

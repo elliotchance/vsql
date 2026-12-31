@@ -359,6 +359,9 @@ mut:
 	// new_catalog is the name of the catalog that init_catalog starts, or empty.
 	// Only this catalog is locked and changed until it is complete.
 	new_catalog string
+	// compiling_casts are the user-defined casts (see cast_name) whose functions
+	// vsql compiles now, see UserDefinedCast.routine.
+	compiling_casts []string
 	// plan_cache keeps the plans of queries, see PlanCache.
 	plan_cache PlanCache
 	// disabled_optimizations are the codes of the query optimizations that are

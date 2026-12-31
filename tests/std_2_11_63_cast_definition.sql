@@ -131,15 +131,28 @@ VALUES cast_function('abcd');
 -- msg: DROP CAST 1
 -- error 42883: function does not exist: CAST_FUNCTION(CHARACTER(4))
 
--- # A CHECK constraint that uses the cast is a dependent too (SR 7.c), also
--- # for CASCADE, which cannot drop it.
+-- # A CHECK constraint that uses the cast is a dependent too (SR 7.c). CASCADE
+-- # drops the table, a FOREIGN KEY that references it, and a view that reads it
+-- # (GR 3).
 /* extensions V121-01 */
 CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
-CREATE TABLE t (x INT, CONSTRAINT c CHECK (CAST('abcd' AS INTEGER) > 0));
+CREATE TABLE t (x INT PRIMARY KEY, CONSTRAINT c CHECK (CAST('abcd' AS INTEGER) > 0));
+CREATE TABLE u (x INT, FOREIGN KEY (x) REFERENCES t (x));
+CREATE VIEW v AS SELECT x FROM t;
+DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT;
 DROP CAST (CHARACTER VARYING AS INTEGER) CASCADE;
+SELECT * FROM t;
+SELECT * FROM v;
+INSERT INTO u VALUES (1);
 -- msg: CREATE CAST 1
 -- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: CREATE VIEW 1
 -- error 2BP01: dependent objects still exist on cast CHARACTER VARYING AS INTEGER: table ":memory:".PUBLIC.T
+-- msg: DROP CAST 1
+-- error 42P01: no such table: ":memory:".PUBLIC.T
+-- error 42P01: no such table: ":memory:".PUBLIC.V
+-- msg: INSERT 1
 
 -- # A CHECK constraint of a domain that uses the cast is also a dependent.
 /* extensions V121-01 */
@@ -147,16 +160,25 @@ CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "CHAR_LENGTH";
 CREATE DOMAIN d AS VARCHAR(5) CHECK (CAST(VALUE AS INTEGER) > 2);
 VALUES CAST('abc' AS d);
 VALUES CAST('9' AS d);
-DROP CAST (CHARACTER VARYING AS INTEGER) CASCADE;
-DROP DOMAIN d RESTRICT;
+CREATE TABLE t (x d);
+CREATE TABLE u (x INTEGER);
 DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT;
+DROP TABLE t RESTRICT;
+DROP CAST (CHARACTER VARYING AS INTEGER) RESTRICT;
+DROP CAST (CHARACTER VARYING AS INTEGER) CASCADE;
+VALUES CAST('abc' AS d);
+SELECT * FROM u;
 -- msg: CREATE CAST 1
 -- msg: CREATE DOMAIN 1
 -- COL1: abc
 -- error 23514: violates check constraint: CHECK (CAST("VALUE" AS INTEGER) > 2) on domain ":memory:".PUBLIC.D
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- error 2BP01: dependent objects still exist on cast CHARACTER VARYING AS INTEGER: table ":memory:".PUBLIC.T
+-- msg: DROP TABLE 1
 -- error 2BP01: dependent objects still exist on cast CHARACTER VARYING AS INTEGER: domain ":memory:".PUBLIC.D
--- msg: DROP DOMAIN 1
 -- msg: DROP CAST 1
+-- error 42704: no such data type: D
 
 -- # A ROLLBACK removes an uncommitted cast from the cache.
 /* extensions V121-01 */
@@ -247,13 +269,51 @@ VALUES CAST(7 AS VARCHAR(10)) = 'no';
 -- #out CREATE CAST (INTEGER AS CHARACTER VARYING) WITH FUNCTION "VSQL"."INT_TO_TEXT";
 -- #out CREATE FUNCTION "PUBLIC"."INT_TO_TEXT"("X" INTEGER) RETURNS CHARACTER VARYING(10) CONTAINS SQL DETERMINISTIC RETURN 'no';
 
--- # An SQL function cannot be a cast function, because its body can have a CAST
--- # that uses the same cast.
+-- # The function cannot use the cast, because it would call itself.
 /* extensions V121-01 */
 CREATE FUNCTION f(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN CAST(x AS INTEGER);
 CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION f;
+VALUES CAST('9' AS INTEGER);
 -- msg: CREATE FUNCTION 1
--- error 0A000: the SQL function F cannot be a cast function
+-- error 0A000: the function of the cast CHARACTER VARYING AS INTEGER cannot use the cast
+-- COL1: 9
+
+-- # The function also cannot call a function that uses the cast.
+/* extensions V121-01 */
+CREATE FUNCTION g(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN CAST(x AS INTEGER);
+CREATE FUNCTION f(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN g(x) + 1;
+CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION f;
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE FUNCTION 1
+-- error 0A000: the function of the cast CHARACTER VARYING AS INTEGER cannot use the cast
+
+-- # An SQL function can be the cast function. A CREATE OR REPLACE FUNCTION changes
+-- # the cast, but the new function must also be valid for the cast.
+/* extensions V121-01 V122-01 */
+CREATE FUNCTION f(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN CHAR_LENGTH(x) * 10;
+CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION f;
+VALUES CAST('abc' AS INTEGER);
+CREATE OR REPLACE FUNCTION f(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN CHAR_LENGTH(x) * 20;
+VALUES CAST('abc' AS INTEGER);
+CREATE OR REPLACE FUNCTION f(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN CAST(x AS INTEGER);
+CREATE OR REPLACE FUNCTION f(x VARCHAR(10)) RETURNS INTEGER CONTAINS SQL RETURN 1;
+CREATE OR REPLACE FUNCTION f(x VARCHAR(10)) RETURNS BIGINT CONTAINS SQL DETERMINISTIC RETURN 1;
+VALUES CAST('abc' AS INTEGER);
+/* out */
+/* in */
+VALUES CAST('abc' AS INTEGER);
+-- msg: CREATE FUNCTION 1
+-- msg: CREATE CAST 1
+-- COL1: 30
+-- msg: CREATE FUNCTION 1
+-- COL1: 60
+-- error 0A000: function PUBLIC.F cannot call itself
+-- error 2BP01: dependent objects still exist on PUBLIC.F
+-- error 2BP01: dependent objects still exist on PUBLIC.F
+-- COL1: 60
+-- #out CREATE FUNCTION "PUBLIC"."F"("X" CHARACTER VARYING(10)) RETURNS INTEGER CONTAINS SQL DETERMINISTIC RETURN CHAR_LENGTH(x) * 20;
+-- #out CREATE CAST (CHARACTER VARYING AS INTEGER) WITH FUNCTION "PUBLIC"."F";
+-- COL1: 60
 
 -- # An aggregate function cannot be a cast function.
 /* extensions V121-01 */
@@ -282,7 +342,8 @@ VALUES CAST(X'0AFF' AS VARCHAR(2));
 VALUES CAST(X'0AFF' AS VARCHAR(10));
 -- msg: CREATE CAST 1
 -- COL1: 0AFF
--- error 22001: string data right truncation for CHARACTER VARYING(2)
+-- warning 01004: string data, right truncation
+-- COL1: 0A
 -- #out CREATE CAST (BINARY VARYING(10485760) AS CHARACTER VARYING) WITH FUNCTION "VSQL"."BINARY_TO_HEX";
 -- COL1: 0AFF
 

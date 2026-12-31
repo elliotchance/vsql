@@ -1174,7 +1174,7 @@ Optional Features
    * - ❌ **S204**
      - **Array as result type of functions**
 
-   * - ❌ **S211**
+   * - ✅ **S211**
      - **User-defined cast functions**
 
    * - ❌ **S231**

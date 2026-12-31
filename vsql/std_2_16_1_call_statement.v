@@ -90,10 +90,12 @@ fn (stmt CallStatement) arguments(mut conn Connection, procedure SqlProcedure, p
 		} else {
 			// A dynamic parameter has no declared type to compare (see
 			// describe_parameters), so the value is assigned to the parameter.
-			if compiled.parameter == '' {
-				check_assignable(value.typ, parameters[i].typ)!
+			assignable := if compiled.parameter == '' {
+				assignable_value(mut conn, value, parameters[i].typ)!
+			} else {
+				value
 			}
-			args << conn.store_assignment(value, parameters[i].typ)!
+			args << conn.store_assignment(assignable, parameters[i].typ)!
 		}
 	}
 

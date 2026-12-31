@@ -756,20 +756,7 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
-	f.casts = map[string]UserDefinedCast{}
-	iter = f.btree.new_range_iterator('Y'.bytes(), 'Z'.bytes())
-	for {
-		object := iter.next() or { break }
-		if f.is_visible(object.tid, object.xid) {
-			cast := new_user_defined_cast_from_bytes(object.value, object.tid)!
-			f.casts[cast_key(cast.source, cast.target)] = cast
-		}
-	}
-	if err := iter.err {
-		return err
-	}
-
-	// A table definition can also use a distinct type.
+	// A table definition and a cast can also use a distinct type.
 	f.distinct_types = map[string]DistinctType{}
 	iter = f.btree.new_range_iterator('M'.bytes(), 'N'.bytes())
 	for {
@@ -777,6 +764,20 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		if f.is_visible(object.tid, object.xid) {
 			typ := new_distinct_type_from_bytes(object.value, object.tid)!
 			f.distinct_types[typ.name.storage_id()] = typ
+		}
+	}
+	if err := iter.err {
+		return err
+	}
+
+	f.casts = map[string]UserDefinedCast{}
+	iter = f.btree.new_range_iterator('Y'.bytes(), 'Z'.bytes())
+	for {
+		object := iter.next() or { break }
+		if f.is_visible(object.tid, object.xid) {
+			cast := f.new_user_defined_cast_from_bytes(object.value, object.tid,
+				catalog_name)!
+			f.casts[cast_key(cast.source, cast.target)] = cast
 		}
 	}
 	if err := iter.err {

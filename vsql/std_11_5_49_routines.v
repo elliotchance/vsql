@@ -47,8 +47,11 @@ module vsql
 // - TYPE_UDT_* are the distinct type of the result, if any (Description, 22).
 //
 // - There are no modules (Description, 3), methods (Description, 4), transforms (Description, 19) or result casts (Description, 23).
-//   None of the routines are user-defined casts (Description, 16 and 17).
 //   Thus, their columns are NULL or NO.
+//
+// - IS_USER_DEFINED_CAST is YES for the function of a user-defined cast.
+//   IS_IMPLICITLY_INVOCABLE is then YES if the cast is AS ASSIGNMENT, and NO if it
+//   is not. It is NULL for each other routine (Description, 16 and 17).
 //
 // The data type of the result has the same description as the data type of a
 // column (see routine_data_type). The DTD_IDENTIFIER is
@@ -63,14 +66,14 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 	catalog.add_information_schema_table('CREATE TABLE ROUTINES (\n${routines_columns()}\n)',
 		fn [c] (mut t VirtualTable) ! {
 			for function in c.storage.all_sql_functions(c.catalog_name)! {
-				t.next_values(sql_function_routines_row(c.catalog_name, function))
+				t.next_values(sql_function_routines_row(c.catalog_name, function, c.storage.casts.values()))
 			}
 			for procedure in c.storage.all_sql_procedures(c.catalog_name)! {
 				t.next_values(sql_procedure_routines_row(c.catalog_name, procedure))
 			}
 			for routine in t.conn.vsql_routines() {
 				t.next_values(routines_view_row(c.catalog_name, routine.specific_name, vsql_schema_name,
-					routine.func, routine.external))
+					routine.func, routine.external, c.storage.casts.values()))
 			}
 			t.done()
 		})!
@@ -93,9 +96,9 @@ fn (mut catalog CatalogConnection) register_routines_view() ! {
 // - SECURITY_TYPE is INVOKER or DEFINER, the rights clause of the function
 //   (DEFINER is implicit without one) (Description, 18). They run the same,
 //   because vsql does not have authorization identifiers yet (#732).
-fn sql_function_routines_row(catalog_name string, function SqlFunction) []Value {
+fn sql_function_routines_row(catalog_name string, function SqlFunction, casts []UserDefinedCast) []Value {
 	mut row := routines_view_row(catalog_name, function.specific_name(), function.name.schema_name,
-		function.func(), none)
+		function.func(), none, casts)
 	null_varchar := new_null_value(.is_varchar)
 	security := if function.rights == '' { 'DEFINER' } else { function.rights }
 	values := {
@@ -141,7 +144,7 @@ fn sql_procedure_routines_row(catalog_name string, procedure SqlProcedure) []Val
 		return_type: Type{ typ: SQLType.is_varchar }
 	}
 	mut row := routines_view_row(catalog_name, procedure.specific_name(), procedure.name.schema_name,
-		func, none)
+		func, none, [])
 	null_varchar := new_null_value(.is_varchar)
 	mut values := map[string]Value{}
 	for column in routines_data_type_columns {
@@ -276,7 +279,7 @@ fn routines_columns() string {
 // a function. Its routine schema is empty for a function that is not in a
 // schema, such as UPPER. external is the CREATE FUNCTION of a function that
 // create_function registered.
-fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction) []Value {
+fn routines_view_row(catalog_name string, specific_name string, routine_schema string, f Func, routine_external ?ExternalFunction, casts []UserDefinedCast) []Value {
 	// The CREATE FUNCTION of a function that create_function registered gives
 	// PARAMETER STYLE SQL (the implicit style), RETURNS NULL ON NULL INPUT or
 	// not, and the EXTERNAL NAME.
@@ -294,6 +297,7 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 	}
 	null_varchar := new_null_value(.is_varchar)
 	null_integer := new_null_value(.is_integer)
+	function_casts := casts.filter(it.is_function(routine_schema, f))
 	mut row := [
 		new_varchar_value(catalog_name), // SPECIFIC_CATALOG
 		new_varchar_value(vsql_schema_name), // SPECIFIC_SCHEMA
@@ -329,8 +333,12 @@ fn routines_view_row(catalog_name string, specific_name string, routine_schema s
 		null_varchar, // SQL_PATH
 		yes_or_no(true), // SCHEMA_LEVEL_ROUTINE
 		new_integer_value(0), // MAX_DYNAMIC_RESULT_SETS
-		yes_or_no(false), // IS_USER_DEFINED_CAST
-		null_varchar, // IS_IMPLICITLY_INVOCABLE
+		yes_or_no(function_casts.len > 0), // IS_USER_DEFINED_CAST
+		if function_casts.len > 0 {
+			yes_or_no(function_casts.any(it.is_assignment))
+		} else {
+			null_varchar
+		}, // IS_IMPLICITLY_INVOCABLE
 		new_varchar_value(security), // SECURITY_TYPE
 		null_varchar, // TO_SQL_SPECIFIC_CATALOG
 		null_varchar, // TO_SQL_SPECIFIC_SCHEMA

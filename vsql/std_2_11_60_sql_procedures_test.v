@@ -45,9 +45,9 @@ fn test_procedure_that_cannot_be_planned() ! {
 
 	mut catalog := db.catalog()
 	catalog.storage.create_sql_procedure(procedure)!
-	_, _, procedures := db.dependents(catalog, [Identifier{
+	dependents := db.dependents(catalog, [Identifier{
 		schema_name: 'PUBLIC'
 		entity_name: 'T'
 	}.storage_id()], [], [], [])!
-	assert procedures.len == 0
+	assert dependents.is_empty()
 }

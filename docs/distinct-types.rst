@@ -58,7 +58,8 @@ rules, and does not need a ``CAST``.
 
 The value can also have a smaller type of the same kind than the source type. For
 example, a ``SMALLINT`` or an ``INTEGER`` can become a distinct type of
-``BIGINT``. All other casts are errors (``42846``).
+``BIGINT``. All other casts are errors (``42846``), unless you create a cast (see
+:doc:`create-cast`).
 
 .. code-block:: sql
 
@@ -120,14 +121,15 @@ Limitations
 - A client library reports the source type as the type of a result column.
 - The standard also creates two functions that do the same as the casts. vsql does
   not have these functions.
-- There are no structured types (Feature S023), user-defined casts (Feature S211)
-  or user-defined orderings (Feature S251).
+- There are no structured types (Feature S023) or user-defined orderings (Feature
+  S251).
 
 See Also
 --------
 
 - :doc:`create-type`
 - :doc:`drop-type`
+- :doc:`create-cast`
 - :doc:`domains`
 - :doc:`data-types`
 - :doc:`information-schema`

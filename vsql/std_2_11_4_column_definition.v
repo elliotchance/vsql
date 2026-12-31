@@ -254,7 +254,10 @@ fn (g GenerationClause) compile(mut conn Connection, table Table, column Column,
 		generation_column: column.name.sub_entity_name
 		stored_definition: stored
 	}
-	compiled := g.expr.compile(mut c)!
+	mut compiled := g.expr.compile(mut c)!
+	if !g.infer_type {
+		compiled = c.with_assignment_cast(compiled, column.typ)!
+	}
 
 	check_no_aggregate(compiled.contains_agg, 'a generation expression')!
 

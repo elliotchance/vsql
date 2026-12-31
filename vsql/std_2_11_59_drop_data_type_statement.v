@@ -41,16 +41,17 @@ fn (stmt DropUserDefinedTypeStatement) execute(mut conn Connection, _ map[string
 // - A function that has the type as a parameter or its result, or that has a
 //   CAST to the type.
 // - A procedure that has the type as a parameter, or that has a CAST to the type.
+// - A user-defined cast from or to the type.
 //
-// CASCADE also drops the views, functions and procedures that use those objects (see
-// dependents).
+// CASCADE also drops the views, functions, procedures and casts that use those
+// objects (see dependents).
 //
-// A CAST in a CHECK constraint, a generated column or a domain is always an
-// error, unless CASCADE drops its column. So is a function that one of them
-// calls. The standard drops the constraint or the domain with CASCADE.
+// A CAST to the type in a CHECK constraint, a generated column or a domain is
+// always an error, unless CASCADE drops its column. So is a function or a
+// user-defined cast that one of them uses. The standard drops the constraint or the domain with CASCADE.
 //
-// ISO/IEC 9075-2:2023, 11.59, <drop data type statement>, Syntax Rules, 4.b, 4.f.i, 4.f.ii and 4.g
-// ISO/IEC 9075-2:2023, 11.59, <drop data type statement>, General Rules, 1, 8 and 9
+// ISO/IEC 9075-2:2023, 11.59, <drop data type statement>, Syntax Rules, 4.b, 4.f.i, 4.f.ii, 4.f.iv and 4.g
+// ISO/IEC 9075-2:2023, 11.59, <drop data type statement>, General Rules, 1, 3, 4, 8 and 9
 fn (mut conn Connection) drop_distinct_type(mut catalog CatalogConnection, typ DistinctType, behavior string) ! {
 	distinct := typ.data_type_in(catalog.catalog_name).distinct
 	mut columns := []Identifier{}
@@ -88,11 +89,16 @@ fn (mut conn Connection) drop_distinct_type(mut catalog CatalogConnection, typ D
 			procedures << procedure
 		}
 	}
+	mut casts := catalog.storage.casts.values().filter(it.uses_type(distinct))
+	casts.sort_with_compare(fn (a &UserDefinedCast, b &UserDefinedCast) int {
+		return cast_name(a).compare(cast_name(b))
+	})
 	if behavior == 'RESTRICT' {
 		mut uses := columns.map('column ${it}')
 		uses << views.map('view ${it.name}')
 		uses << functions.map('function ${it.name}')
 		uses << procedures.map('procedure ${it.name}')
+		uses << casts.map('cast ${cast_name(it)}')
 		if uses.len > 0 {
 			return sqlstate_2bp01('type ${typ.name}: ${uses[0]}')
 		}
@@ -100,12 +106,12 @@ fn (mut conn Connection) drop_distinct_type(mut catalog CatalogConnection, typ D
 
 	// vsql cannot find the dependents after it drops a column.
 	mut routines := functions.map(it.routine_id())
-	dependent_views, dependent_functions, dependent_procedures := conn.dependents(catalog, views.map(it.name.storage_id()),
-		[], routines, [])!
-	views << dependent_views
-	functions << dependent_functions
-	procedures << dependent_procedures.filter(it.name !in procedures.map(it.name))
-	routines << dependent_functions.map(it.routine_id())
+	dependents := conn.dependents(catalog, views.map(it.name.storage_id()), [], routines, casts.map(cast_name(it)))!
+	views << dependents.views
+	functions << dependents.functions
+	procedures << dependents.procedures.filter(it.name !in procedures.map(it.name))
+	casts << dependents.casts
+	routines << dependents.functions.map(it.routine_id())
 
 	for column in columns {
 		table := catalog.storage.table(Identifier{
@@ -119,7 +125,8 @@ fn (mut conn Connection) drop_distinct_type(mut catalog CatalogConnection, typ D
 	}
 
 	if functions.len > 0 {
-		conn.check_no_table_calls(catalog, functions[0].name, routines, [], '')!
+		conn.check_no_table_calls(catalog, functions[0].name, routines, casts.map(cast_name(it)),
+			[], '')!
 	}
 	for _, table in catalog.storage.tables {
 		if cast_uses_type(table.bytes(), table.name.schema_name, typ.name)! {
@@ -147,6 +154,9 @@ fn (mut conn Connection) drop_distinct_type(mut catalog CatalogConnection, typ D
 		if found {
 			catalog.storage.delete_sql_procedure(procedure)!
 		}
+	}
+	for cast in casts {
+		catalog.storage.delete_user_defined_cast(cast)!
 	}
 	catalog.storage.delete_distinct_type(typ)!
 }

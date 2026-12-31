@@ -453,14 +453,14 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 }
 
 // replace drops the function old, which CREATE OR REPLACE FUNCTION replaces
-// with new. new has the same name. usage has the routines that the body of new
-// calls. The views and functions that call old (see Connection.dependents)
-// call new after this:
+// with new. new has the same name. usage has the routines and the user-defined
+// casts that the body of new uses. The views, functions and casts that call old
+// (see Connection.dependents) call new after this:
 //
 // - They are not dropped. Thus, new must have the same parameter types and
-//   result type as old, if a view or function calls it (2BP01).
+//   result type as old, if a view, function or cast calls it (2BP01).
 // - Something that calls old can depend on it to be DETERMINISTIC, such as a
-//   DETERMINISTIC function. Thus, new must be DETERMINISTIC too (2BP01).
+//   DETERMINISTIC function or a cast. Thus, new must be DETERMINISTIC too (2BP01).
 // - A table that calls old in a CHECK constraint or a generated column has
 //   rows that agree with old. Thus, you cannot replace old (2BP01).
 // - The body of new cannot call old (the function itself), or a function that
@@ -468,20 +468,18 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 //   only call a function that already exists, so a CREATE FUNCTION cannot do
 //   this.
 fn (stmt SchemaFunction) replace(mut conn Connection, mut catalog CatalogConnection, old SqlFunction, new SqlFunction, usage &ViewUsage) ! {
-	views, functions, procedures := conn.dependents(catalog, [], [], [old.routine_id()], [])!
+	dependents := conn.dependents(catalog, [], [], [old.routine_id()], [])!
 
 	mut calls := [old.routine_id()]
-	calls << functions.map(it.routine_id())
-	calls << procedures.map(it.routine_id())
-	for routine in usage.routines {
-		if routine.storage_id() in calls {
-			return sqlstate_0a000('function ${new.name} cannot call itself')
-		}
+	calls << dependents.functions.map(it.routine_id())
+	calls << dependents.procedures.map(it.routine_id())
+	if usage.uses(calls, dependents.cast_names()) {
+		return sqlstate_0a000('function ${new.name} cannot call itself')
 	}
 
-	conn.check_no_table_calls(catalog, old.name, calls, [], '')!
+	conn.check_no_table_calls(catalog, old.name, calls, dependents.cast_names(), [], '')!
 
-	if (views.len > 0 || functions.len > 0 || procedures.len > 0)
+	if !dependents.is_empty()
 		&& ((old.is_deterministic && !new.is_deterministic)
 			|| !same_function_arg_types(old.parameters.map(it.typ), new.parameters.map(it.typ))
 			|| old.return_type.str() != new.return_type.str()) {

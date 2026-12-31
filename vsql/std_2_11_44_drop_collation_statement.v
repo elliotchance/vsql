@@ -101,14 +101,14 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 	}
 
 	used := views.map(it.name.storage_id())
-	dependent_views, dependent_functions, dependent_procedures := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
-	views << dependent_views
-	functions << dependent_functions
+	dependents := conn.dependents(catalog, used, [], functions.map(it.routine_id()), [])!
+	views << dependents.views
+	functions << dependents.functions
 	if functions.len > 0 {
-		conn.check_no_table_calls(catalog, functions[0].name, functions.map(it.routine_id()), [],
-			'')!
+		conn.check_no_table_calls(catalog, functions[0].name, functions.map(it.routine_id()),
+			dependents.cast_names(), [], '')!
 	}
-	procedures << dependent_procedures.filter(it.name !in procedures.map(it.name))
+	procedures << dependents.procedures.filter(it.name !in procedures.map(it.name))
 	for procedure in procedures {
 		catalog.storage.delete_sql_procedure(procedure)!
 	}
@@ -117,6 +117,9 @@ fn drop_collation(mut conn Connection, mut catalog CatalogConnection, collation 
 	}
 	for function in functions {
 		catalog.storage.delete_sql_function(function)!
+	}
+	for cast in dependents.casts {
+		catalog.storage.delete_user_defined_cast(cast)!
 	}
 	for i, table in tables {
 		replace_table_definition(mut conn, mut catalog, old_tables[i], table)!

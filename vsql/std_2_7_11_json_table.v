@@ -608,8 +608,13 @@ fn (mut p Parser) json_table_column_definition() !JsonTableColumn {
 		}
 	}
 
-	is_empty := (on_empty or { JsonTableBehavior{} }).empty != none
-		|| (on_error or { JsonTableBehavior{} }).empty != none
+	mut is_empty := false
+	if b := on_empty {
+		is_empty = b.empty != none
+	}
+	if b := on_error {
+		is_empty = is_empty || b.empty != none
+	}
 	if !format.explicit && typ.typ != .is_json && !has_wrapper && !has_quotes && !is_empty {
 		return JsonTableRegularColumn{
 			name:     name
@@ -1038,11 +1043,11 @@ fn (mut o JsonTableOperation) siblings_rows(siblings JsonTableSiblings, item []u
 	for i, operand in siblings.operands {
 		operand_rows := match operand {
 			JsonTableNode {
-				items := operand.path.eval(JsonPathEnv{
-					root:  item
-					conn:  o.conn
-					state: &JsonPathState{}
-				}) or {
+				env := JsonPathEnv{
+					root: item
+					conn: o.conn
+				}
+				items := operand.path.eval(env) or {
 					if o.on_error == .is_error {
 						return err
 					}
@@ -1092,37 +1097,50 @@ fn (mut o JsonTableOperation) column_value(column CompiledJsonTableColumn, j int
 	}
 
 	env := JsonPathEnv{
-		root:  item
-		conn:  o.conn
-		state: &JsonPathState{}
+		root: item
+		conn: o.conn
 	}
 	if column.kind == .regular {
-		seq := column.path.eval(env) or {
-			return column.on_error.result(mut o.conn, data, o.params, column.typ, err)!
-		}
-		if seq.len == 0 {
-			return column.on_empty.result(mut o.conn, data, o.params, column.typ, sqlstate_22035()) or {
-				return column.on_error.result(mut o.conn, data, o.params, column.typ, err)!
+		return o.regular_column_value(column, env, data) or {
+			if column.on_error.kind == .is_error {
+				return err
 			}
-		}
-		return cast_json_sequence(mut o.conn, seq, column.typ) or {
-			return column.on_error.result(mut o.conn, data, o.params, column.typ, err)!
+			return column.on_error.result(mut o.conn, data, o.params, column.typ)!
 		}
 	}
 
-	if column.typ.typ == .is_json {
-		seq := column.path.eval(env) or { return column.query_on_error.result(err)! }
-		return json_sequence_item(seq, column.wrapper, column.query_on_empty) or {
-			return column.query_on_error.result(err)!
+	return o.formatted_column_value(column, env) or {
+		if column.query_on_error == .is_error {
+			return err
 		}
+		return column.query_on_error.result_of(mut o.conn, column.typ, column.encoding)!
 	}
-	seq := column.path.eval(env) or {
-		return column.query_on_error.text_result(mut o.conn, column.typ, column.encoding, err)!
+}
+
+// regular_column_value is the value of a regular column before its ON ERROR
+// behavior.
+fn (mut o JsonTableOperation) regular_column_value(column CompiledJsonTableColumn, env JsonPathEnv, data Row) !Value {
+	seq := column.path.eval(env)!
+	if seq.len == 0 {
+		if column.on_empty.kind == .is_error {
+			return sqlstate_22035()
+		}
+		return column.on_empty.result(mut o.conn, data, o.params, column.typ)!
 	}
+
+	return cast_json_sequence(mut o.conn, seq, column.typ)!
+}
+
+// formatted_column_value is the value of a formatted column before its ON ERROR
+// behavior.
+fn (mut o JsonTableOperation) formatted_column_value(column CompiledJsonTableColumn, env JsonPathEnv) !Value {
+	seq := column.path.eval(env)!
+	if column.typ.typ == .is_json {
+		return json_sequence_item(seq, column.wrapper, column.query_on_empty)!
+	}
+
 	return serialize_json_sequence(mut o.conn, seq, column.wrapper, column.omit_quotes,
-		column.query_on_empty, column.typ, column.encoding) or {
-		return column.query_on_error.text_result(mut o.conn, column.typ, column.encoding, err)!
-	}
+		column.query_on_empty, column.typ, column.encoding)!
 }
 
 // contains_json_table is true if the table reference has a JSON_TABLE.

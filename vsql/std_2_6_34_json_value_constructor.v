@@ -394,12 +394,10 @@ fn (mut p Parser) json_array_constructor() !JsonArrayConstructor {
 			}
 		}
 		if elements.len == 1 {
-			if primary := value_primary_of(*elements[0].value) {
-				if primary is Subquery {
-					query = primary
-					query_format = elements[0].format
-					elements = []
-				}
+			query = value_subquery_of(*elements[0].value)
+			if query != none {
+				query_format = elements[0].format
+				elements = []
 			}
 		}
 		null_clause = p.json_constructor_null_clause()!

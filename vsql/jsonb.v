@@ -442,31 +442,34 @@ fn jsonb_scalar_value(node []u8) Value {
 		return new_numeric_value((node[0] - jsonb_small_integer).str())
 	}
 
-	return match node[0] {
+	match node[0] {
 		jsonb_false, jsonb_true {
-			new_boolean_value(node[0] == jsonb_true)
+			return new_boolean_value(node[0] == jsonb_true)
 		}
 		jsonb_integer {
-			new_numeric_value(i64(binary.big_endian_u64_at(node, 1)).str())
+			return new_numeric_value(i64(binary.big_endian_u64_at(node, 1)).str())
 		}
 		jsonb_approximate {
-			new_double_precision_value(math.f64_from_bits(binary.big_endian_u64_at(node, 1)))
+			return new_double_precision_value(math.f64_from_bits(binary.big_endian_u64_at(node, 1)))
 		}
 		jsonb_exact {
-			new_numeric_value(node[5..].bytestr())
+			return new_numeric_value(node[5..].bytestr())
 		}
 		jsonb_datetime {
 			typ := jsonb_datetime_type(node)
-			Value{
+			return Value{
 				typ: typ
 				v:   InternalValue{
 					time_value: box_time(new_time_from_bytes(typ, node[3..]))
 				}
 			}
 		}
+		jsonb_string {
+			return new_varchar_value(node[5..].bytestr())
+		}
 		else {
-			// An empty string, or a string.
-			new_varchar_value(if node[0] == jsonb_string { node[5..].bytestr() } else { '' })
+			// An empty string.
+			return new_varchar_value('')
 		}
 	}
 }

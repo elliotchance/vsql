@@ -85,12 +85,14 @@ fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 	c.check_deterministic('JSON')!
 
 	// JSON is possibly not deterministic, so op is empty.
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr('', Type{ typ: .is_json }, [compiled],
 			JsonParseData{encoding, unique},
 			eval_json_parse)
 		constant: compiled.constant
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 fn eval_json_parse(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

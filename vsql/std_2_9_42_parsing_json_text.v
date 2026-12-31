@@ -150,7 +150,8 @@ fn decode_json_utf16(b []u8) !string {
 		if code >= 0xd800 && code <= 0xdfff {
 			return sqlstate_22032('not valid UTF16')
 		}
-		sb.write_string(utf32_to_str(code))
+		text := utf32_to_str(code)
+		sb.write_string(text)
 	}
 
 	return sb.str()
@@ -192,7 +193,8 @@ fn decode_json_utf32(b []u8) !string {
 		if code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) {
 			return sqlstate_22032('not valid UTF32')
 		}
-		sb.write_string(utf32_to_str(code))
+		text := utf32_to_str(code)
+		sb.write_string(text)
 	}
 
 	return sb.str()

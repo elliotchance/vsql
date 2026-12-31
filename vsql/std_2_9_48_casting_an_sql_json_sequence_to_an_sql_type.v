@@ -97,16 +97,13 @@ fn compile_json_behavior(mut c Compiler, b ?JsonBehavior, to Type) !CompiledJson
 	return CompiledJsonBehavior{behavior.kind, compiled}
 }
 
-// result is the result of the behavior: the error, NULL or the DEFAULT cast to
-// the type to.
+// result is the result of a behavior that is not ERROR: NULL or the DEFAULT
+// cast to the type to. The caller returns the error of ERROR.
 //
 // ISO/IEC 9075-2:2023, 9.48, Casting an SQL/JSON sequence to an SQL type, General Rules, 4.b and 5
-fn (b CompiledJsonBehavior) result(mut conn Connection, data Row, params map[string]Value, to Type, error IError) !Value {
+fn (b CompiledJsonBehavior) result(mut conn Connection, data Row, params map[string]Value, to Type) !Value {
 	if value := b.value {
 		return cast_specification(mut conn, value.eval(mut conn, data, params)!, to)!
-	}
-	if b.kind == .is_error {
-		return error
 	}
 
 	return Value{
@@ -123,12 +120,9 @@ struct JsonBehaviorRef {
 }
 
 // result is CompiledJsonBehavior.result.
-fn (b JsonBehaviorRef) result(mut conn Connection, data Row, params map[string]Value, to Type, error IError) !Value {
+fn (b JsonBehaviorRef) result(mut conn Connection, data Row, params map[string]Value, to Type) !Value {
 	if !isnil(b.value) {
 		return cast_specification(mut conn, b.value.eval(mut conn, data, params)!, to)!
-	}
-	if b.kind == .is_error {
-		return error
 	}
 
 	return Value{

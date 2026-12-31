@@ -55,9 +55,9 @@ fn (mut conn Connection) updatable_view(view View, catalog_name string, params m
 	}
 
 	// The names in the query are resolved in the schema of the view.
-	scope := conn.enter_view(name)
+	names := conn.enter_view(name)
 	defer {
-		conn.leave_view(scope)
+		conn.leave_names(names)
 	}
 
 	updatable, ok := conn.updatable_query(view.query_expression()!, view.columns, params)!

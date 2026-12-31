@@ -91,9 +91,9 @@ fn (conn &Connection) resolve_collation(c Collation) !Collation {
 // resolve_collation is Connection.resolve_collation, also for a CHECK constraint
 // or a generation expression (see enter_definition_schema).
 fn (mut c Compiler) resolve_collation(collation Collation) !Collation {
-	scope := c.enter_definition_schema()
+	names := c.enter_definition_schema()
 	defer {
-		c.leave_definition_schema(scope)
+		c.conn.leave_names(names)
 	}
 
 	return c.conn.resolve_collation(collation)

@@ -264,10 +264,12 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		grouping_columns:  c.grouping_columns
 		aggregation_query: c.aggregation_query
 	}
-	in_derived_table := c.conn.in_derived_table
-	c.conn.in_derived_table = false
+	names := c.conn.enter_names(NameScope{
+		...*c.conn.name_scope
+		in_derived_table: false
+	})
 	defer {
-		c.conn.in_derived_table = in_derived_table
+		c.conn.leave_names(names)
 	}
 	// An aggregate function of a query that contains this subquery is a value of
 	// that query's row (or group), see Compiler.aggregation_scope.

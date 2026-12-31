@@ -248,9 +248,9 @@ fn (c Column) uses_domain(id string) bool {
 //
 // ISO/IEC 9075-2:2023, 6.13, <cast specification>, Syntax Rules, 16
 fn (mut c Compiler) cast_domain(name Identifier) !Domain {
-	scope := c.enter_definition_schema()
+	names := c.enter_definition_schema()
 	defer {
-		c.leave_definition_schema(scope)
+		c.conn.leave_names(names)
 	}
 
 	domain := c.conn.domain(name)!

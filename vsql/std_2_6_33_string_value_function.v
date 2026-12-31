@@ -1634,7 +1634,7 @@ fn (e CharacterTransliteration) compile(mut c Compiler) !BoundExpr {
 	compiled := e.value.compile(mut c)!
 	scope := c.enter_definition_schema()
 	defer {
-		c.leave_definition_schema(scope)
+		c.conn.leave_names(scope)
 	}
 	translation := c.conn.translation(e.name)!
 	mut func := builtin_transliteration_func(translation.function_name)

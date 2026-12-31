@@ -27,7 +27,7 @@ fn test_no_active_transactions_after_autocommit() ! {
 	db.query('INSERT INTO t (x) VALUES (NEXT VALUE FOR s)')!
 	db.query('DROP TABLE t')!
 
-	catalog := db.catalogs[db.current_catalog] or { panic('no catalog') }
+	catalog := db.catalogs[db.name_scope.catalog] or { panic('no catalog') }
 	for tid in catalog.storage.header.active_transaction_ids.tids {
 		assert tid == 0
 	}

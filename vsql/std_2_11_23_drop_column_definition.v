@@ -86,44 +86,44 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 		table = catalog.storage.table(table.name.storage_id())
 	}
 
-	// The constraints that need CASCADE, as the table and constraint names.
-	mut dependent := [][]string{}
-
-	mut primary_key := table.primary_key.clone()
-	mut primary_key_name := table.primary_key_name
+	// A constraint that also uses other columns needs CASCADE. With RESTRICT,
+	// the error is about the first one.
+	is_restrict := d.behavior == 'RESTRICT'
+	mut new_table := table.clone()
 	if name in table.primary_key {
-		if table.primary_key.len > 1 {
-			dependent << [table.name.str(), table.primary_key_name]
+		if table.primary_key.len > 1 && is_restrict {
+			return drop_column_restrict_error(table.name, table.primary_key_name)
 		}
-		primary_key = []string{}
-		primary_key_name = ''
+		new_table.primary_key.clear()
+		new_table.primary_key_name = ''
 	}
 
 	mut unique_constraints := []UniqueConstraint{}
 	for constraint in table.unique_constraints {
 		if name !in constraint.columns {
 			unique_constraints << constraint
-		} else if constraint.columns.len > 1 {
-			dependent << [table.name.str(), constraint.name]
+		} else if constraint.columns.len > 1 && is_restrict {
+			return drop_column_restrict_error(table.name, constraint.name)
 		}
 	}
+	new_table.unique_constraints = unique_constraints
 
 	mut check_constraints := []CheckConstraintDefinition{}
 	for constraint in table.check_constraints {
 		check_columns := constraint.columns(mut conn, table)!
 		if name !in check_columns {
 			check_constraints << constraint
-		} else if check_columns.len > 1 {
-			dependent << [table.name.str(), constraint.name.entity_name]
+		} else if check_columns.len > 1 && is_restrict {
+			return drop_column_restrict_error(table.name, constraint.name.entity_name)
 		}
 	}
+	new_table.check_constraints = check_constraints
 
 	// vsql sorts the tables, so it always returns the same error and always
 	// changes the tables in the same order.
 	mut referencing_tables := []Table{}
 	mut table_names := catalog.storage.tables.keys()
 	table_names.sort()
-	mut foreign_keys := []ForeignKey{}
 	for table_name in table_names {
 		mut referencing := catalog.storage.table(table_name)
 		is_table := table_name == table.name.storage_id()
@@ -139,21 +139,17 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 			// Only a FOREIGN KEY of the table that references the same column
 			// of the table does not use other columns.
 			if !(is_table && is_referenced && key.columns.all(it == name)
-				&& key.referenced_columns.all(it == name)) {
-				dependent << [referencing.name.str(), key.name]
+				&& key.referenced_columns.all(it == name)) && is_restrict {
+				return drop_column_restrict_error(referencing.name, key.name)
 			}
 		}
 
 		if is_table {
-			foreign_keys = keys.clone()
+			new_table.foreign_keys = keys
 		} else if keys.len != referencing.foreign_keys.len {
 			referencing.foreign_keys = keys
 			referencing_tables << referencing
 		}
-	}
-
-	if dependent.len > 0 && d.behavior == 'RESTRICT' {
-		return sqlstate_2bp01('constraint ${requote_identifier(dependent[0][1])} on ${dependent[0][0]}')
 	}
 
 	// The index of a UNIQUE constraint is dropped with the constraint.
@@ -164,29 +160,16 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 		}
 	}
 	user_indexes := indexes.filter(!table.is_constraint_index(it))
-	if user_indexes.len > 0 && d.behavior == 'RESTRICT' {
+	if user_indexes.len > 0 && is_restrict {
 		return sqlstate_2bp01('index ${user_indexes[0].name}')
 	}
 	for index in indexes {
 		catalog.storage.delete_index(index)!
 	}
 
-	columns := table.columns.filter(it.name.sub_entity_name != name)
-	mut not_null_names := table.not_null_names.clone()
-	not_null_names.delete(name)
-	mut deferrable_not_nulls := table.deferrable_not_nulls.clone()
-	deferrable_not_nulls.delete(name)
-	new_table := Table{
-		...table
-		columns:              columns
-		primary_key:          primary_key
-		primary_key_name:     primary_key_name
-		deferrable_not_nulls: deferrable_not_nulls
-		not_null_names:       not_null_names
-		unique_constraints:   unique_constraints
-		check_constraints:    check_constraints
-		foreign_keys:         foreign_keys
-	}
+	new_table.columns = table.columns.filter(it.name.sub_entity_name != name)
+	new_table.not_null_names.delete(name)
+	new_table.deferrable_not_nulls.delete(name)
 
 	for referencing in referencing_tables {
 		catalog.storage.update_table(referencing)!
@@ -196,4 +179,10 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	if _ := column.identity {
 		catalog.storage.delete_identity(table.id)!
 	}
+}
+
+// drop_column_restrict_error is the error of a DROP COLUMN with RESTRICT, when
+// a constraint of table_name also uses other columns.
+fn drop_column_restrict_error(table_name Identifier, constraint string) IError {
+	return sqlstate_2bp01('constraint ${requote_identifier(constraint)} on ${table_name}')
 }

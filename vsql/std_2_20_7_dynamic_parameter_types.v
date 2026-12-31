@@ -115,6 +115,9 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 				set:              stmt.set
 			}.describe_set_clauses(mut conn, params)!
 		}
+		CallStatement {
+			stmt.describe_arguments(mut conn, params)!
+		}
 		InsertStatement {
 			stmt.describe_values(mut conn, params)!
 		}

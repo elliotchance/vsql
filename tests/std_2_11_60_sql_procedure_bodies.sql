@@ -165,7 +165,7 @@ SELECT * FROM t;
 -- msg: CREATE PROCEDURE 1
 -- error 42601: syntax error: a procedure with an UPDATE must be MODIFIES SQL DATA, not CONTAINS SQL
 -- error 42601: syntax error: a procedure with a DELETE must be MODIFIES SQL DATA, not READS SQL DATA
--- error 42601: syntax error: a procedure with a CALL must be MODIFIES SQL DATA, not READS SQL DATA
+-- error 42601: syntax error: a READS SQL DATA procedure cannot call P10, which is MODIFIES SQL DATA
 -- error 42601: syntax error: an aggregate function cannot be used in SET
 -- A: 1 B: 2 C: 1
 -- error 22012: division by zero

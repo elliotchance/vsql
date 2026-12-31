@@ -4,9 +4,104 @@ module vsql
 //
 // This file contains SELECT ... INTO, which reads the values of one row.
 //
-// It is only in an SQL-client module, where each target is a host parameter.
-// Thus, vsql compiles it into C that executes the query with libvsql and gets
-// the values of the row with SQLGetData.
+// It can be the body of a procedure, where each target is an SQL parameter (see
+// SelectStatementSingleRow).
+//
+// It can also be in an SQL-client module, where each target is a host
+// parameter. Then vsql compiles it into C that executes the query with libvsql
+// and gets the values of the row with SQLGetData (see select_statement).
+
+// A SelectStatementSingleRow is a SELECT ... INTO in the body of a procedure.
+// Each target is a parameter of the procedure.
+struct SelectStatementSingleRow {
+	query   QuerySpecification
+	targets []Identifier
+}
+
+// plan plans the query, and checks the select list against the targets. It
+// returns the plan and the index of the parameter of each target. vsql has no
+// row types, so one target cannot get more than one column.
+//
+// ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, Syntax Rules, 3.a, 3.b.i and 3.b.ii.2
+fn (stmt SelectStatementSingleRow) plan(mut conn Connection, procedure SqlProcedure) !(&Plan, []int) {
+	plan := conn.plan(create_plan(QueryExpression{
+		body: stmt.query
+	}, map[string]Value{}, mut conn)!)
+
+	columns := plan.columns()
+	if columns.len != stmt.targets.len {
+		are := if stmt.targets.len == 1 { 'is' } else { 'are' }
+		return sqlstate_42601('the select list has ${columns.len} ${pluralize(columns.len, 'column')}, but there ${are} ${stmt.targets.len} ${pluralize(stmt.targets.len, 'target')}')
+	}
+	mut targets := []int{}
+	for i, name in stmt.targets {
+		target := procedure.target(name)!
+		conn.check_body_assignment(columns[i].typ, procedure.parameters[target].typ)!
+		targets << target
+	}
+
+	return plan, targets
+}
+
+// check_select checks the statement without running it. usage gets the objects
+// that the query uses, unless it is nil (see ViewUsage).
+fn (stmt SelectStatementSingleRow) check_select(mut conn Connection, procedure SqlProcedure, usage &ViewUsage) ! {
+	view_usage := conn.view_usage
+	conn.view_usage = usage
+	defer {
+		conn.view_usage = view_usage
+	}
+
+	stmt.plan(mut conn, procedure)!
+}
+
+// select_into runs the query, and returns the parameters of the procedure after
+// the targets get the values of the row. args are the parameters before it. If
+// there is no row, the targets keep their values.
+//
+// ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, General Rules, 2, 3 and 4.b.ii.2
+fn (stmt SelectStatementSingleRow) select_into(mut conn Connection, procedure SqlProcedure, args []Value) ![]Value {
+	mut plan, targets := stmt.plan(mut conn, procedure)!
+	rows := plan.execute([]Row{})!
+	if rows.len > 1 {
+		return sqlstate_21000_select_into()
+	}
+	if rows.len == 0 {
+		conn.add_warning(sqlstate_02000())
+		return args
+	}
+
+	mut assigned := args.clone()
+	for i, column in plan.columns() {
+		typ := procedure.parameters[targets[i]].typ
+		value := assignable_value(mut conn, rows[0].get_column(column)!, typ)!
+		assigned[targets[i]] = conn.assign_parameter(value, typ)!
+	}
+
+	return assigned
+}
+
+// select_statement_single_row is a SELECT ... INTO, such as:
+//
+//   SELECT SUM(amount), COUNT(*) INTO total, orders FROM sales
+//
+// ISO/IEC 9075-2:2023, 14.7, <select statement: single row>
+fn (mut p Parser) select_statement_single_row() !SelectStatementSingleRow {
+	query, targets := p.query_specification_into(true)!
+
+	return SelectStatementSingleRow{query, targets}
+}
+
+// select_target_list is the <select target list> of a SELECT ... INTO. A
+// <target specification> is the name of a parameter.
+fn (mut p Parser) select_target_list() ![]Identifier {
+	mut targets := [new_column_identifier(p.identifier_chain()!.identifier)!]
+	for p.accept(token_operator_comma) {
+		targets << new_column_identifier(p.identifier_chain()!.identifier)!
+	}
+
+	return targets
+}
 
 // split_select_into splits a statement that starts with SELECT, and has an INTO
 // that is not in parentheses, into two parts:

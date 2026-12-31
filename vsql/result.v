@@ -34,7 +34,8 @@ pub:
 	elapsed_sleep time.Duration
 	// msg is the status of a statement that does not return rows, such as
 	// "CREATE TABLE 1" or "INSERT 3". It is empty for a query, and a statement
-	// with a msg has no columns or rows.
+	// with a msg has no columns or rows. The exception is a CALL of a procedure
+	// with OUT or INOUT parameters. It has one row with their values.
 	msg string
 mut:
 	idx int

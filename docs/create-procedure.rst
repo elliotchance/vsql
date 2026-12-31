@@ -11,17 +11,23 @@ Syntax
 
 .. code-block:: text
 
-  CREATE PROCEDURE <procedure_name> ( [ [ IN ] <parameter_name> <type> , ... ] )
+  CREATE PROCEDURE <procedure_name> (
+      [ [ IN | OUT | INOUT ] <parameter_name> <type> , ... ] )
     [ LANGUAGE SQL ]
     [ SPECIFIC <specific_name> ]
     [ [ NOT ] DETERMINISTIC ]
-    MODIFIES SQL DATA
+    { READS SQL DATA | MODIFIES SQL DATA }
     [ SQL SECURITY { INVOKER | DEFINER } ]
-    { <insert statement> | <update statement> | <delete statement> | <call statement> }
+    { <insert statement> | <update statement> | <delete statement> | <call statement>
+      | <select into statement> }
+
+  <select into statement> ::=
+    SELECT [ DISTINCT ] <select_list> INTO <parameter_name> , ...
+      FROM ... [ WHERE ... ] [ GROUP BY ... ] [ HAVING ... ]
 
 The characteristics (the lines from ``LANGUAGE SQL`` to ``MODIFIES SQL DATA``) can
-be in any order, but ``MODIFIES SQL DATA`` is necessary. ``SQL SECURITY`` must be
-after all of them.
+be in any order. ``READS SQL DATA`` or ``MODIFIES SQL DATA`` is necessary.
+``SQL SECURITY`` must be after all of them.
 
 .. code-block:: sql
 
@@ -39,13 +45,16 @@ vsql creates the procedure in the current schema, unless its name has a schema.
 There is no overloading. Thus, a schema cannot have two procedures, or a
 procedure and a function, with the same name.
 
-The body of the procedure is one :doc:`insert`, :doc:`update`, :doc:`delete` or
-:doc:`call`. These items are not supported:
+The body of the procedure is one :doc:`insert`, :doc:`update`, :doc:`delete`,
+:doc:`call` or ``SELECT ... INTO``. These items are not supported:
 
 - A different statement, or more than one statement.
 - ``WHERE CURRENT OF`` in an ``UPDATE`` or ``DELETE``.
-- ``OUT`` and ``INOUT`` parameters. A parameter is always ``IN``.
 - ``NEXT VALUE FOR`` and dynamic parameters (``?``) in the body.
+
+``READS SQL DATA`` is for a procedure that does not change data. Its body must be a
+``SELECT ... INTO``, or a ``CALL`` of a different ``READS SQL DATA`` procedure. You
+can call it in a ``READ ONLY`` transaction.
 
 ``SPECIFIC`` gives the procedure a specific name, which must be different from the
 specific name of each other routine in the schema. ``DROP SPECIFIC PROCEDURE`` uses
@@ -62,6 +71,22 @@ have users yet, so both run the same way.
 
 Parameters
 ----------
+
+The mode of a parameter is one of these:
+
+- ``IN``: the ``CALL`` gives the value. This is the mode without a keyword.
+- ``OUT``: the procedure gives the value to the caller. It is ``NULL`` until the body
+  sets it.
+- ``INOUT``: the ``CALL`` gives the value, and the procedure can change it for the
+  caller.
+
+A body can set ``OUT`` and ``INOUT`` parameters in two ways:
+
+- ``SELECT ... INTO`` puts the columns of one row into the parameters. The select
+  list must have one column for each parameter after ``INTO``. If there is no row,
+  the parameters do not change and there is a ``02000`` warning. More than one row
+  is an error (``21000``).
+- ``CALL`` with the parameter as the argument of an ``OUT`` or ``INOUT`` parameter.
 
 The body can use a parameter with its name, or with the name of the procedure
 before it (such as ``add_item.id``). If a query in the body has a column with the
@@ -111,12 +136,13 @@ Errors
     - Cause
 
   * - ``0A000``
-    - The procedure has an ``OUT`` or ``INOUT`` parameter, or its body has ``WHERE
-      CURRENT OF``.
+    - The body has ``WHERE CURRENT OF``.
 
   * - ``42601``
-    - The procedure has no ``MODIFIES SQL DATA``, or the body is a statement that
-      is not supported. Or, the body has an item that a procedure cannot have.
+    - The procedure has no ``READS SQL DATA`` or ``MODIFIES SQL DATA``, or it is
+      ``READS SQL DATA`` and the body changes data. Or, the body is a statement that
+      is not supported, or it has an item that a procedure cannot have. Or, the body
+      sets an ``IN`` parameter.
 
   * - ``42703``
     - The table does not have a column that the body uses.
@@ -130,7 +156,8 @@ Errors
       number of arguments.
 
   * - ``42846``
-    - vsql cannot store a value of the body in its column, because of its type.
+    - vsql cannot store a value of the body in its column or parameter, because of
+      its type.
 
   * - ``42P01``
     - A table that the body uses does not exist.
@@ -159,6 +186,22 @@ A procedure can change rows, and a different procedure can call it:
   -- msg: CALL
   -- ID: 1 PRICE: 150
   -- ID: 2 PRICE: 0
+
+A procedure can return values in its ``OUT`` parameters:
+
+.. code-block:: sql
+
+  CREATE TABLE sales (region VARCHAR(10), amount INTEGER);
+  INSERT INTO sales VALUES ('EU', 10), ('EU', 20), ('US', 5);
+  CREATE PROCEDURE region_total(r VARCHAR(10), OUT total INTEGER, OUT orders INTEGER)
+    READS SQL DATA
+    SELECT SUM(amount), COUNT(*) INTO total, orders FROM sales WHERE region = r;
+  CALL region_total('EU', ?, ?);
+  -- msg: CREATE TABLE 1
+  -- msg: INSERT 3
+  -- msg: CREATE PROCEDURE 1
+  -- msg: CALL
+  -- TOTAL: 30 ORDERS: 2
 
 A procedure can insert the rows of a query:
 

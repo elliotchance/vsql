@@ -793,7 +793,7 @@ fn (s &Server) execute_portal(mut db Connection, mut conn PGConn, mut portal PGP
 	}
 
 	result := portal.result
-	if result.msg != '' {
+	if result.columns.len == 0 {
 		conn.write_command_complete(pg_command_tag(result))!
 		return
 	}
@@ -813,7 +813,8 @@ fn (s &Server) execute_portal(mut db Connection, mut conn PGConn, mut portal PGP
 		return
 	}
 
-	conn.write_command_complete('SELECT ${end - start}')!
+	tag := if result.msg == '' { 'SELECT ${end - start}' } else { result.msg }
+	conn.write_command_complete(tag)!
 }
 
 // run_portal executes the statement of a portal with its values.

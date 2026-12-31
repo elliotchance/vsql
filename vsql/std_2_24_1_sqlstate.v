@@ -220,6 +220,17 @@ fn sqlstate_21000() IError {
 	}
 }
 
+// sqlstate_21000_select_into returns the error for a SELECT ... INTO that has
+// more than one row.
+//
+// ISO/IEC 9075-2:2023, 14.7, <select statement: single row>, General Rules, 2.a
+fn sqlstate_21000_select_into() IError {
+	return SQLState21000{
+		code: sqlstate_to_int('21000')
+		msg:  'cardinality violation: more than one row returned by SELECT ... INTO'
+	}
+}
+
 // SQLState24000 is SQLSTATE 24000, invalid cursor state: a cursor is not in the
 // right state for a statement. An example is a FETCH of a cursor that is not
 // open. cursor_name is that cursor.

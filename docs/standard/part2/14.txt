@@ -160,28 +160,28 @@
 14.6/GR/1                definition   - -
 14.6/GR/2                implemented  vsql/std_2_14_6_close_statement.v tests/std_2_14_1_cursors.sql
 # 14.7, <select statement: single row>
-14.7                     implemented  vsql/std_2_14_7_select_statement_single_row.v libvsql/module/test_main.c
+14.7                     implemented  vsql/std_2_14_7_select_statement_single_row.v libvsql/module/test_main.c,tests/std_2_14_7_select_into.sql
 14.7/SR/1                implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v
 14.7/SR/2                definition   - -
 14.7/SR/3                container    - -
-14.7/SR/3.a              implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v a host parameter can't be a row type
+14.7/SR/3.a              implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v,tests/std_2_14_7_select_into.sql a host parameter or an SQL parameter can't be a row type
 14.7/SR/3.a.i            n/a          - - SQL parameters (T321)
 14.7/SR/3.a.ii           n/a          - - a host parameter can't be a row type
 14.7/SR/3.b              container    - -
-14.7/SR/3.b.i            implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v
+14.7/SR/3.b.i            implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v,tests/std_2_14_7_select_into.sql
 14.7/SR/3.b.ii           n/a          - - SQL parameters (T321) and arrays (S091)
 14.7/SR/3.b.ii.1         n/a          - - arrays (S091)
-14.7/SR/3.b.ii.2         n/a          - - SQL parameters (T321)
+14.7/SR/3.b.ii.2         implemented  vsql/std_2_14_7_select_statement_single_row.v tests/std_2_14_7_select_into.sql
 14.7/SR/3.b.iii          implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/module/test_main.c
 14.7/SR/3.b.iv           implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/embed/example.sqc
-14.7/SR/4                implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v
+14.7/SR/4                implemented  vsql/std_2_14_7_select_statement_single_row.v vsql/module_test.v,tests/std_2_14_7_select_into.sql
 14.7/SR/5                definition   - -
 14.7/GR/1                definition   - -
 14.7/GR/2                container    - -
-14.7/GR/2.a              implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/module/test_main.c the values of the first row are assigned
-14.7/GR/2.b              implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/module/test_main.c
-14.7/GR/2.c              implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/module/test_main.c
-14.7/GR/3                implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/module/test_main.c
+14.7/GR/2.a              implemented  vsql/std_2_14_7_select_statement_single_row.c,vsql/std_2_14_7_select_statement_single_row.v libvsql/module/test_main.c,tests/std_2_14_7_select_into.sql the values of the first row are assigned
+14.7/GR/2.b              implemented  vsql/std_2_14_7_select_statement_single_row.c,vsql/std_2_14_7_select_statement_single_row.v libvsql/module/test_main.c,tests/std_2_14_7_select_into.sql
+14.7/GR/2.c              implemented  vsql/std_2_14_7_select_statement_single_row.c,vsql/std_2_14_7_select_statement_single_row.v libvsql/module/test_main.c,tests/std_2_14_7_select_into.sql
+14.7/GR/3                implemented  vsql/std_2_14_7_select_statement_single_row.c,vsql/std_2_14_7_select_statement_single_row.v libvsql/module/test_main.c,tests/std_2_14_7_select_into.sql
 14.7/GR/4                container    - -
 14.7/GR/4.a              n/a          - - a host parameter can't be a row type
 14.7/GR/4.a.i            n/a          - - SQL-invoked routines (T321)
@@ -209,7 +209,7 @@
 14.7/GR/4.b.ii.1.B.V.3   n/a          - - arrays (S091)
 14.7/GR/4.b.ii.2         container    - -
 14.7/GR/4.b.ii.2.A       n/a          - - SQL-invoked routines (T321)
-14.7/GR/4.b.ii.2.B       n/a          - - SQL parameters (T321)
+14.7/GR/4.b.ii.2.B       implemented  vsql/std_2_14_7_select_statement_single_row.v tests/std_2_14_7_select_into.sql
 14.7/GR/4.b.iii          implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/module/test_main.c
 14.7/GR/4.b.iv           implemented  vsql/std_2_14_7_select_statement_single_row.c libvsql/embed/example.sqc
 14.7/GR/5                untestable   - - the values are implementation-dependent

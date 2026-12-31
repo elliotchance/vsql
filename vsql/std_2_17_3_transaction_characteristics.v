@@ -313,13 +313,16 @@ fn (p PreparedStmt) changes_database() bool {
 // changes_database_name is the name of a statement that always changes the
 // database. For other statements, it is empty. NEXT VALUE FOR is not one of
 // these statements, because changes to a sequence generator are not part of the
-// SQL-transaction.
+// SQL-transaction. A CALL changes the database only if its procedure is
+// MODIFIES SQL DATA.
 fn (p PreparedStmt) changes_database_name() string {
 	return match p.stmt {
 		AlterDomainStatement { 'ALTER DOMAIN' }
 		AlterSequenceGeneratorStatement { 'ALTER SEQUENCE' }
 		AlterTableStatement { 'ALTER TABLE' }
-		CallStatement { 'CALL' }
+		CallStatement {
+			if p.call_modifies_sql_data() or { true } { 'CALL' } else { '' }
+		}
 		CharacterSetDefinition { 'CREATE CHARACTER SET' }
 		CollationDefinition { 'CREATE COLLATION' }
 		CommentStatement { 'COMMENT' }
@@ -357,6 +360,18 @@ fn (p PreparedStmt) changes_database_name() string {
 		ViewDefinition { 'CREATE VIEW' }
 		else { '' }
 	}
+}
+
+// call_modifies_sql_data is CallStatement.modifies_sql_data for a CALL. If
+// vsql cannot read the file, the CALL also has that error.
+fn (p PreparedStmt) call_modifies_sql_data() !bool {
+	mut conn := unsafe { p.c }
+	conn.open_read_connection()!
+	defer {
+		conn.release_read_connection()
+	}
+
+	return (p.stmt as CallStatement).modifies_sql_data(mut conn)
 }
 
 // transaction_characteristics is the <transaction mode>s of <transaction

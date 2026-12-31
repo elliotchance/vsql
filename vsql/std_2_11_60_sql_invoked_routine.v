@@ -80,7 +80,7 @@ struct ReturnStatement {
 
 // A SqlParameterDeclaration is an <SQL parameter declaration>. The name is
 // empty when the parameter does not have one. locator is true for a
-// <locator indication> (AS LOCATOR).
+// <locator indication> (AS LOCATOR). mode is always input for a function.
 struct SqlParameterDeclaration {
 	name string
 	typ  Type
@@ -88,6 +88,25 @@ struct SqlParameterDeclaration {
 	// SchemaFunction.return_type_name.
 	type_name Identifier
 	locator   bool
+	mode      ParameterMode
+}
+
+// ParameterMode is the <parameter mode> of an SQL parameter: IN, OUT or INOUT.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 16.e
+enum ParameterMode {
+	input
+	output
+	inout
+}
+
+// str is the <parameter mode>, as SQL and the PARAMETERS view have it.
+fn (m ParameterMode) str() string {
+	return match m {
+		.input { 'IN' }
+		.output { 'OUT' }
+		.inout { 'INOUT' }
+	}
 }
 
 enum RoutineCharacteristicKind {

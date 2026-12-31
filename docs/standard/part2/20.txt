@@ -336,7 +336,7 @@
 20.7/GR/5.a.xxix         implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_19_4_set_time_zone.sql
 20.7/GR/5.a.xxx          implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql a function is treated as an SQL-invoked routine if it's the only one with that name and number of arguments
 20.7/GR/5.a.xxx.1        implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql a function is treated as an SQL-invoked routine if it's the only one with that name and number of arguments
-20.7/GR/5.a.xxx.2        implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql a function is treated as an SQL-invoked routine if it's the only one with that name and number of arguments
+20.7/GR/5.a.xxx.2        implemented  vsql/std_2_20_7_dynamic_parameter_types.v,vsql/std_2_16_1_call_statement.v tests/std_2_20_7_dynamic_parameter_types.sql,tests/std_2_16_1_call_output_parameters.sql a function is treated as an SQL-invoked routine if it's the only one with that name and number of arguments
 20.7/GR/5.a.xxx.2.A      implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql
 20.7/GR/5.a.xxx.2.B      n/a          - - row types (T051)
 20.7/GR/5.a.xxxi         n/a          - - window functions (T611)

@@ -756,13 +756,23 @@ fn is_distinct(conn &Connection, a Value, b Value) !bool {
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 9, 10 and 17
 // ISO/IEC 9075-2:2023, 15.18, Execution of referential actions, General Rules, 12 and 13
 fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, changes []RowChange) ! {
-	if changes.len == 0 {
+	mut inserted := []Row{}
+	insert_after_referential_actions(mut conn, mut f, t, changes, mut inserted)!
+}
+
+// insert_after_referential_actions is apply_referential_actions for a statement
+// that also inserts rows in t (a MERGE). It writes the rows of inserted after the
+// referential actions, so an action does not change them. The checks of the
+// constraints are after that, because a changed row can reference an inserted
+// row.
+fn insert_after_referential_actions(mut conn Connection, mut f Storage, t Table, changes []RowChange, mut inserted []Row) ! {
+	if changes.len == 0 && inserted.len == 0 {
 		return
 	}
 
 	// If no foreign key references t, there are no actions and no rows that
 	// reference the old rows. Thus, vsql checks only the new rows (as below).
-	if !f.is_referenced(t.name.storage_id()) {
+	if changes.len == 0 || !f.is_referenced(t.name.storage_id()) {
 		table := f.table(t.name.storage_id())
 		mut rows := []Row{cap: changes.len}
 		if changes.len == 1 {
@@ -778,6 +788,10 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 				}
 			}
 			rows = written.values()
+		}
+		for mut row in inserted {
+			f.write_row(mut row, t)!
+			rows << row
 		}
 		f.check_unique_indexes(table, rows)!
 		f.check_unique_constraints(table, rows)!
@@ -983,6 +997,14 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 				pending_tables << table_name
 				pending_changes << new_changes
 			}
+		}
+	}
+
+	for mut row in inserted {
+		f.write_row(mut row, t)!
+		row_key := row.object_key(t)!.bytestr()
+		unsafe {
+			written[t.name.storage_id()][row_key] = row
 		}
 	}
 

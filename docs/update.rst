@@ -73,9 +73,9 @@ another statement changed the current row after the cursor opened:
 - If the other statement deleted the row, the positioned ``UPDATE`` changes no
   rows.
 
-A searched ``DELETE`` or ``UPDATE`` (or a referential action) also gives the
-warning ``01001``, if it changes a row that a positioned ``UPDATE`` of an open
-cursor changed. This is only for the cursors of the same connection.
+A searched ``DELETE`` or ``UPDATE`` also gives the warning ``01001``, if it changes a
+row that a positioned ``UPDATE`` of an open cursor changed. The same is true for a
+``MERGE`` and a referential action. This is only for the cursors of the same connection.
 
 .. code-block:: sql
 
@@ -124,3 +124,4 @@ See Also
 - :doc:`declare-cursor`
 - :doc:`delete`
 - :doc:`insert`
+- :doc:`merge`

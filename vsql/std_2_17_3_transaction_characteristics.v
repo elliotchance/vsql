@@ -343,6 +343,7 @@ fn (p PreparedStmt) changes_database_name() string {
 		DropUserDefinedTypeStatement { 'DROP TYPE' }
 		DropViewStatement { 'DROP VIEW' }
 		InsertStatement { 'INSERT' }
+		MergeStatement { 'MERGE' }
 		SchemaDefinition { 'CREATE SCHEMA' }
 		// A CREATE FUNCTION with EXTERNAL cannot be executed (see
 		// SchemaFunction.execute).

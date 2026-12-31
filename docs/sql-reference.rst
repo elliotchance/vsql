@@ -72,6 +72,7 @@ the page of a related statement:
    explain.rst
    fetch.rst
    insert.rst
+   merge.rst
    open.rst
    release-savepoint.rst
    rollback.rst

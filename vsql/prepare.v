@@ -37,6 +37,7 @@ type Stmt = AlterDomainStatement
 	| DropViewStatement
 	| FetchStatement
 	| InsertStatement
+	| MergeStatement
 	| OpenStatement
 	| QueryExpression
 	| RollbackStatement
@@ -395,6 +396,7 @@ pub fn (p PreparedStmt) command_function() (string, int) {
 		DropViewStatement { 'DROP VIEW', 36 }
 		FetchStatement { 'FETCH', 45 }
 		InsertStatement { 'INSERT', 50 }
+		MergeStatement { 'MERGE', 128 }
 		OpenStatement { 'OPEN', 53 }
 		QueryExpression { 'SELECT CURSOR', 85 }
 		RollbackStatement { 'ROLLBACK WORK', 62 }
@@ -505,7 +507,7 @@ fn is_name_resolution_error(err IError) bool {
 }
 
 // resolve_names raises an error for a table or column that does not exist, but
-// that a query, DECLARE CURSOR, INSERT, UPDATE or DELETE uses. Such a statement
+// that a query, DECLARE CURSOR, INSERT, UPDATE, DELETE or MERGE uses. Such a statement
 // does not conform to the Syntax Rules. resolve_names does not execute the
 // statement, and it keeps nothing that it finds. Each execution resolves the
 // names again, so the statement is still valid if a table is dropped and
@@ -522,12 +524,12 @@ fn is_name_resolution_error(err IError) bool {
 //
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 6.c
 pub fn (mut p PreparedStmt) resolve_names() ! {
-	// EXPLAIN is possible only for a query, searched DELETE or searched
-	// UPDATE. EXPLAIN of all other statements is a syntax error when it
+	// EXPLAIN is possible only for a query, searched DELETE, searched UPDATE
+	// or MERGE. EXPLAIN of all other statements is a syntax error when it
 	// executes. An error for a name that the statement uses must not hide
 	// that syntax error.
 	if p.explain && p.stmt !is QueryExpression && p.stmt !is DeleteStatementSearched
-		&& p.stmt !is UpdateStatementSearched {
+		&& p.stmt !is UpdateStatementSearched && p.stmt !is MergeStatement {
 		return
 	}
 
@@ -567,6 +569,9 @@ fn resolve_statement_names(stmt Stmt, params map[string]Value, mut conn Connecti
 		}
 		InsertStatement {
 			resolve_insert_names(stmt, params, mut conn)!
+		}
+		MergeStatement {
+			stmt.bind(mut conn, params, unsafe { nil })!
 		}
 		UpdateStatementPositioned {
 			resolve_set_columns(stmt.table_name, stmt.set, mut conn)!
@@ -695,6 +700,7 @@ fn (mut p PreparedStmt) query_internal(params map[string]Value) !Result {
 	// ISO/IEC 9075-2:2023, 9.17, Executing an <SQL procedure statement>, General Rules, 12
 	// ISO/IEC 9075-2:2023, 14.9, <delete statement: searched>, General Rules, 1
 	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 1
+	// ISO/IEC 9075-2:2023, 14.12, <merge statement>, General Rules, 1
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 1
 	// ISO/IEC 9075-2:2023, 15.6, Effect of a positioned delete, General Rules, 2
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 2
@@ -1029,6 +1035,13 @@ fn (mut p PreparedStmt) execute_statement(all_params map[string]Value) !Result {
 			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
 		}
 		InsertStatement {
+			if p.explain {
+				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
+			}
+
+			return stmt.execute(mut p.c, all_params, p.elapsed_parse)
+		}
+		MergeStatement {
 			if p.explain {
 				return stmt.explain(mut p.c, all_params, p.elapsed_parse)
 			}

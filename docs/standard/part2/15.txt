@@ -458,7 +458,7 @@
 15.17                    implemented  vsql/std_2_15_17_check_option.v tests/std_2_11_32_check_option.sql
 15.17/GR/1               definition   - -
 15.17/GR/2               definition   - -
-15.17/GR/3               n/a          - - MERGE (F312)
+15.17/GR/3               implemented  vsql/std_2_14_12_merge_statement.v tests/std_2_14_12_merge_views.sql
 15.17/GR/4               implemented  vsql/std_2_15_17_check_option.v tests/std_2_11_32_check_option.sql
 15.17/GR/4.a             definition   - -
 15.17/GR/4.b             definition   - -
@@ -475,7 +475,7 @@
 15.17/GR/4.b.iii.4.B     definition   - -
 15.17/GR/4.b.iii.4.B.I   definition   - -
 15.17/GR/4.b.iii.4.B.II  definition   - -
-15.17/GR/4.b.iii.4.B.III n/a          - - MERGE (F312)
+15.17/GR/4.b.iii.4.B.III definition   - -
 15.17/GR/4.b.iii.4.C     definition   - -
 15.17/GR/4.b.iii.5       implemented  vsql/std_2_15_17_check_option.v tests/std_2_11_32_check_option.sql
 15.17/GR/4.c             implemented  vsql/std_2_15_17_check_option.v tests/std_2_11_32_check_option.sql
@@ -483,7 +483,7 @@
 15.17/GR/4.e             container    - -
 15.17/GR/4.e.i           implemented  vsql/std_2_15_17_check_option.v tests/std_2_11_32_check_option.sql
 15.17/GR/4.e.ii          implemented  vsql/std_2_15_17_check_option.v tests/std_2_11_32_check_option.sql
-15.17/GR/4.e.iii         n/a          - - MERGE (F312)
+15.17/GR/4.e.iii         implemented  vsql/std_2_14_12_merge_statement.v tests/std_2_14_12_merge_views.sql
 15.17/GR/4.f             implemented  vsql/std_2_15_17_check_option.v tests/std_2_11_32_check_option.sql
 15.17/GR/5               definition   - -
 # 15.18, Execution of referential actions

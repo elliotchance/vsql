@@ -125,6 +125,16 @@ EXPLAIN UPDATE t SET x = 2;
 -- #flags V001-03
 -- STEP: 1 DESCRIPTION: Read all of T
 
+/* extensions V001-04 */
+/* flags */
+EXPLAIN MERGE INTO t USING t AS u ON t.x = u.x WHEN MATCHED THEN UPDATE SET x = 2;
+-- #flags F312, V001-04
+-- STEP: 1 DESCRIPTION: Read all of T
+-- STEP: 2 DESCRIPTION: Use the rows of step 1 as U
+-- STEP: 3 DESCRIPTION: Read all of T
+-- STEP: 4 DESCRIPTION: Build a hash table of step 3 by T.X
+-- STEP: 5 DESCRIPTION: LEFT join step 2 to the hash table of step 4: T.X = U.X
+
 /* flags */
 EXPLAIN COMMIT;
 -- #flags

@@ -32,7 +32,7 @@ struct UpdateStatementSearched {
 fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	stmt.check_set_columns()!
+	check_set_columns(stmt.set)!
 
 	conn.open_write_connection()!
 	defer {
@@ -52,9 +52,9 @@ fn (stmt UpdateStatementSearched) execute(mut conn Connection, params map[string
 // time.
 //
 // ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 8
-fn (stmt UpdateStatementSearched) check_set_columns() ! {
+fn check_set_columns(set []SetClause) ! {
 	mut set_columns := map[string]bool{}
-	for clause in stmt.set {
+	for clause in set {
 		if clause.column_name in set_columns {
 			return sqlstate_42601('column ${clause.column_name} is set more than once')
 		}
@@ -89,15 +89,6 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 	base_rows := if is_view { conn.base_rows(target, rows)! } else { rows }
 	mut set := stmt.new_update_set(mut conn, params, table, target, is_view, plan.columns())!
 
-	// vsql checks the PRIMARY KEY after all of the rows change, not after each
-	// row. If not, "SET id = id + 1" fails on the old key of the next row.
-	// Thus, vsql first deletes a row that gets a new key, and adds it again
-	// after the update of all of the rows. vsql checks UNIQUE and FOREIGN KEY
-	// constraints after that, and after the referential actions (see
-	// apply_referential_actions).
-	//
-	// ISO/IEC 9075-2:2023, 4.25.2, Checking of constraints
-	mut moved := []Row{}
 	check_constraints := new_check_constraints(mut conn, table)!
 	generated_columns := new_generated_columns(mut conn, table)!
 
@@ -109,10 +100,7 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 5.b, 10, 11.b and 12
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 10, 11 and 13
 	// ISO/IEC 9075-2:2023, 15.5, Evaluating a <set clause list>, General Rules, 3.b.ii
-	mut changes := [][]Row{}
-	// vsql compiles the value of each <set clause> for the first row. Then it
-	// keeps the result (by its position) for the rows after it.
-	mut compiled_set := map[int]BoundExpr{}
+	mut changes := []RowChange{}
 	// The plan has no step for the SET. Thus, the work of the SET (such as
 	// the work of a subquery) is added to the last step of the plan.
 	mut set_step := conn.step
@@ -127,80 +115,12 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 		}
 	}
 	for r, row in rows {
-		base := base_rows[r]
 		conn.begin_row()
-		mut did_modify := false
-
-		// The new row gets the internal id of the old row. Thus, the storage
-		// knows that it is a different version of the same row. It also gets
-		// the tid of the old row, so that the storage knows which version to
-		// expire.
-		mut row2 := Row{
-			data: base.data.clone()
-		}
-		row2.id = base.id
-		row2.tid = base.tid
-
-		for i, clause in stmt.set {
-			column_name := set.column_names[i]
-			table_column := table.column(column_name)!
-
-			// vsql sets a generated column when it knows the other columns
-			// (see GeneratedColumns.apply).
-			if table_column.generated != none {
-				continue
-			}
-
-			if i !in compiled_set {
-				compiled_set[i] = set.compile(table_column, clause)!
-			}
-			set_value := compiled_set[i] or { return error('not compiled') }.eval(mut conn, row,
-				params)!
-			raw_value := assignable_value(mut conn, set_value, table_column.typ)!
-
-			if table_column.not_null && raw_value.is_null {
-				return sqlstate_23502(table, column_name)
-			}
-
-			// Here, NULL is like a known value (but not in most comparisons).
-			// A change from a value that is not NULL to NULL is a change, and a
-			// NULL that stays NULL is not a change.
-			column_id := if is_view {
-				table_column.name.id()
-			} else {
-				'${set.row_table_id}.${column_name}'
-			}
-			old_value := base.data.value(column_id)
-			if old_value.is_null && raw_value.is_null {
-				continue
-			}
-			// Two JSON values can be equal and still be different, such as 1.5
-			// and 1.50, or two objects with their members in a different
-			// order. Thus, the UPDATE compares the encodings of JSON values, so
-			// that it writes the new value.
-			changed := if table_column.typ.typ == .is_json {
-				old_value.is_null || raw_value.is_null
-					|| old_value.string_value() != raw_value.string_value()
-			} else {
-				compare(conn, old_value, raw_value)! != .is_equal
-			}
-			if changed {
-				did_modify = true
-				row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
-					table_column.typ)!)
-			}
-		}
-
+		change, did_modify := set.change(mut conn, row, base_rows[r], generated_columns, check_constraints)!
 		// vsql does not write a row that does not change, but it counts the
 		// row.
 		if did_modify {
-			// Remove the table names from the column names, so that the storage
-			// can write the row.
-			before := base.for_storage()
-			mut after := row2.for_storage()
-			generated_columns.apply(mut conn, mut after)!
-			check_constraints.verify(mut conn, after)!
-			changes << [before, after]
+			changes << change
 		}
 	}
 	conn.leave_step(previous_step)
@@ -211,30 +131,13 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 14.a
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 17.a
 	// ISO/IEC 9075-2:2023, 15.14, Effect of replacing rows in base tables, General Rules, 10.b
-	for change in changes {
-		mut before := change[0]
-		mut after := change[1]
-		if before.object_key(table)! != after.object_key(table)! {
-			catalog.storage.delete_row(table_name.storage_id(), mut before)!
-			moved << after
-		} else {
-			catalog.storage.update_row(before, mut after, table)!
-		}
-	}
-
-	for mut row in moved {
-		catalog.storage.write_row(mut row, table)!
-	}
-	row_changes := changes.map(RowChange{
-		old: it[0]
-		new: it[1]
-	})
-	apply_referential_actions(mut conn, mut catalog.storage, table, row_changes)!
+	catalog.storage.replace_rows(table, changes)!
+	apply_referential_actions(mut conn, mut catalog.storage, table, changes)!
 
 	// ISO/IEC 9075-2:2023, 14.14, <update statement: searched>, General Rules, 14.b.ii
 	// ISO/IEC 9075-2:2023, 15.7, Effect of a positioned update, General Rules, 17.b.ii
 	if is_view {
-		conn.check_view_option(target, changes.map(it[1]))!
+		conn.check_view_option(target, changes.map(it.new))!
 	}
 
 	// When the UPDATE identifies no rows, vsql did not evaluate the set
@@ -275,13 +178,15 @@ fn (stmt UpdateStatementSearched) update(mut conn Connection, params map[string]
 		}
 	}
 
-	conn.note_row_changes(table, base_rows, row_changes, stmt.current_of)!
+	conn.note_row_changes(table, base_rows, changes, stmt.current_of)!
 
 	return rows.len
 }
 
-// UpdateSet compiles the <set clause list> of an UPDATE.
+// UpdateSet compiles the <set clause list> of an UPDATE, or of a <merge update
+// specification> (see MergeStatement).
 struct UpdateSet {
+	set []SetClause
 	// table is the base table.
 	table Table
 	// column_names has the column of the base table for each <set clause>.
@@ -293,22 +198,21 @@ struct UpdateSet {
 	// name row_table_id.
 	row_columns  []Column
 	row_table_id string
+	// is_view is true if the columns of a base row have the full names of the
+	// columns of the base table. If not, they have the name row_table_id.
+	is_view bool
 mut:
 	c Compiler
+	// compiled has the value of each <set clause>, by its position. vsql
+	// compiles it for the first row, and keeps it for the rows after it.
+	compiled map[int]BoundExpr
 }
 
 // new_update_set checks the columns of the <set clause list>. An UPDATE of a view
 // changes the columns of its base table. read_columns are the columns of the
 // plan that reads the rows.
 fn (stmt UpdateStatementSearched) new_update_set(mut conn Connection, params map[string]Value, table Table, target UpdatableView, is_view bool, read_columns []Column) !UpdateSet {
-	mut column_names := []string{}
-	for clause in stmt.set {
-		column_names << if is_view {
-			target.base_column(clause.column_name)!
-		} else {
-			clause.column_name
-		}
-	}
+	column_names := set_column_names(stmt.set, table, target, is_view)!
 
 	// A correlation name is the only name of the table in the set clauses, as
 	// in the search condition. The columns of the rows that the plan read have
@@ -333,34 +237,162 @@ fn (stmt UpdateStatementSearched) new_update_set(mut conn Connection, params map
 		}
 	}
 
-	// The only permitted value for a generated column, or a GENERATED ALWAYS
-	// identity column, is DEFAULT.
-	//
-	// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 5
-	for i, clause in stmt.set {
-		if table.column(column_names[i])!.is_generated_always() {
-			is_default := if clause.source is ContextuallyTypedValueSpecification {
-				clause.source is DefaultSpecification
-			} else {
-				false
-			}
-			if !is_default {
-				return sqlstate_428c9(column_names[i])
-			}
-		}
-	}
-
 	return UpdateSet{
 		table:           table
 		column_names:    column_names
 		has_correlation: has_correlation
 		row_columns:     row_columns
 		row_table_id:    row_table_id
+		is_view:         is_view
+		set:             stmt.set
 		c:               Compiler{
 			conn:   conn
 			params: params
 			tables: tables
 		}
+	}
+}
+
+// set_column_names returns the column of the base table for each <set clause>.
+// The only permitted value for a generated column, or a GENERATED ALWAYS
+// identity column, is DEFAULT.
+//
+// ISO/IEC 9075-2:2023, 14.15, <set clause list>, Syntax Rules, 5
+fn set_column_names(set []SetClause, table Table, target UpdatableView, is_view bool) ![]string {
+	mut column_names := []string{cap: set.len}
+	for clause in set {
+		column_name := if is_view {
+			target.base_column(clause.column_name)!
+		} else {
+			clause.column_name
+		}
+		is_default := if clause.source is ContextuallyTypedValueSpecification {
+			clause.source is DefaultSpecification
+		} else {
+			false
+		}
+		if table.column(column_name)!.is_generated_always() && !is_default {
+			return sqlstate_428c9(column_name)
+		}
+		column_names << column_name
+	}
+
+	return column_names
+}
+
+// change returns the old row and the new row of the table. base is the row of the
+// base table that row came from. The new row is a copy of the old row,
+// with the value of each <set clause>. The result is false if no value changed.
+//
+// ISO/IEC 9075-2:2023, 15.5, Evaluating a <set clause list>, General Rules, 3.b.ii
+fn (mut s UpdateSet) change(mut conn Connection, row Row, base Row, generated_columns GeneratedColumns, check_constraints CheckConstraints) !(RowChange, bool) {
+	mut did_modify := false
+
+	// The new row gets the internal id of the old row. Thus, the storage
+	// knows that it is a different version of the same row. It also gets
+	// the tid of the old row, so that the storage knows which version to
+	// expire.
+	mut row2 := Row{
+		data: base.data.clone()
+	}
+	row2.id = base.id
+	row2.tid = base.tid
+
+	for i, clause in s.set {
+		column_name := s.column_names[i]
+		table_column := s.table.column(column_name)!
+
+		// vsql sets a generated column when it knows the other columns
+		// (see GeneratedColumns.apply).
+		if table_column.generated != none {
+			continue
+		}
+
+		if i !in s.compiled {
+			s.compiled[i] = s.compile(table_column, clause)!
+		}
+		set_value := s.compiled[i] or { return error('not compiled') }.eval(mut conn, row,
+			s.c.params)!
+		raw_value := assignable_value(mut conn, set_value, table_column.typ)!
+
+		if table_column.not_null && raw_value.is_null {
+			return sqlstate_23502(s.table, column_name)
+		}
+
+		// Here, NULL is like a known value (but not in most comparisons).
+		// A change from a value that is not NULL to NULL is a change, and a
+		// NULL that stays NULL is not a change.
+		column_id := if s.is_view {
+			table_column.name.id()
+		} else {
+			'${s.row_table_id}.${column_name}'
+		}
+		old_value := base.data.value(column_id)
+		if old_value.is_null && raw_value.is_null {
+			continue
+		}
+		// Two JSON values can be equal and still be different, such as 1.5
+		// and 1.50, or two objects with their members in a different
+		// order. Thus, the UPDATE compares the encodings of JSON values, so
+		// that it writes the new value.
+		changed := if table_column.typ.typ == .is_json {
+			old_value.is_null || raw_value.is_null
+				|| old_value.string_value() != raw_value.string_value()
+		} else {
+			compare(conn, old_value, raw_value)! != .is_equal
+		}
+		if changed {
+			did_modify = true
+			row2.data.set(column_id, cast(mut conn, 'for column ${column_name}', raw_value,
+				table_column.typ)!)
+		}
+	}
+
+	if !did_modify {
+		return RowChange{}, false
+	}
+
+	// Remove the table names from the column names, so that the storage can
+	// write the row.
+	mut after := row2.for_storage()
+	generated_columns.apply(mut conn, mut after)!
+	check_constraints.verify(mut conn, after)!
+
+	return RowChange{
+		old: base.for_storage()
+		new: after
+	}, true
+}
+
+// replace_rows replaces each row of the table with its new row, or deletes it.
+//
+// vsql checks the PRIMARY KEY after all of the rows change, not after each row.
+// If not, "SET id = id + 1" fails on the old key of the next row. Thus, vsql
+// first deletes a row that gets a new key, and adds it again after the update
+// of all of the rows. vsql checks UNIQUE and FOREIGN KEY constraints after
+// that, and after the referential actions (see apply_referential_actions).
+//
+// ISO/IEC 9075-2:2023, 4.25.2, Checking of constraints
+fn (mut f Storage) replace_rows(table Table, changes []RowChange) ! {
+	mut moved := []Row{}
+	for change in changes {
+		mut before := change.old
+		if change.is_delete {
+			f.delete_row(table.name.storage_id(), mut before)!
+			continue
+		}
+
+		mut after := change.new
+		if before.object_key(table)! != after.object_key(table)! {
+			f.delete_row(table.name.storage_id(), mut before)!
+			moved << after
+		} else {
+			f.update_row(before, mut after, table)!
+		}
+	}
+
+	for mut row in moved {
+		f.write_row(mut row, table)!
 	}
 }
 
@@ -388,7 +420,7 @@ fn (mut s UpdateSet) compile(column Column, clause SetClause) !BoundExpr {
 // the types of their values. usage gets the objects that the UPDATE uses, unless it is nil
 // (see ViewUsage).
 fn (stmt UpdateStatementSearched) check_update(mut conn Connection, usage &ViewUsage) ! {
-	stmt.check_set_columns()!
+	check_set_columns(stmt.set)!
 	params := map[string]Value{}
 	target, is_view := conn.view_target(stmt.table_name, params)!
 	conn.check_search_condition(stmt.table_name, stmt.correlation_name, stmt.where, usage)!

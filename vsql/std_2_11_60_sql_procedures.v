@@ -13,7 +13,7 @@ import time
 // CALL executes its body with the arguments of the call (see CallStatement).
 //
 // The body of a procedure is an <SQL procedure statement>. vsql supports an
-// INSERT, a searched UPDATE or DELETE, a SELECT ... INTO and a CALL (see
+// INSERT, a searched UPDATE or DELETE, a MERGE, a SELECT ... INTO and a CALL (see
 // SqlProcedureBody). None of them returns a result set. SELECT ... INTO and CALL
 // can set the OUT and INOUT parameters, which CALL returns to its caller.
 //
@@ -59,6 +59,7 @@ struct SqlProcedure {
 type SqlProcedureBody = CallStatement
 	| DeleteStatementSearched
 	| InsertStatement
+	| MergeStatement
 	| SelectStatementSingleRow
 	| UpdateStatementSearched
 
@@ -69,6 +70,7 @@ fn (body SqlProcedureBody) check(mut conn Connection, procedure SqlProcedure, us
 		CallStatement { body.check_call(mut conn, procedure, usage)! }
 		DeleteStatementSearched { body.check_delete(mut conn, usage)! }
 		InsertStatement { body.check_insert(mut conn, usage)! }
+		MergeStatement { body.check_merge(mut conn, usage)! }
 		SelectStatementSingleRow { body.check_select(mut conn, procedure, usage)! }
 		UpdateStatementSearched { body.check_update(mut conn, usage)! }
 	}
@@ -84,6 +86,7 @@ fn (body SqlProcedureBody) run(mut conn Connection, procedure SqlProcedure, args
 		CallStatement { return body.call_from(mut conn, procedure, args)! }
 		DeleteStatementSearched { body.delete(mut conn, params)! }
 		InsertStatement { body.insert(mut conn, params)! }
+		MergeStatement { body.merge(mut conn, params)! }
 		SelectStatementSingleRow { return body.select_into(mut conn, procedure, args)! }
 		UpdateStatementSearched { body.update(mut conn, params)! }
 	}
@@ -375,6 +378,7 @@ fn body_with_article(body SqlProcedureBody) string {
 		CallStatement { 'a CALL' }
 		DeleteStatementSearched { 'a DELETE' }
 		InsertStatement { 'an INSERT' }
+		MergeStatement { 'a MERGE' }
 		SelectStatementSingleRow { 'a SELECT' }
 		UpdateStatementSearched { 'an UPDATE' }
 	}
@@ -571,7 +575,8 @@ fn (mut p Parser) schema_procedure() !Stmt {
 		p.expect(token_operator_right_paren)!
 	}
 	mut characteristics := []RoutineCharacteristic{}
-	for p.peek() !in [token_insert, token_update, token_delete, token_call, token_select, token_sql] {
+	for p.peek() !in [token_insert, token_update, token_delete, token_merge, token_call, token_select,
+		token_sql] {
 		characteristics << p.routine_characteristic()!
 	}
 	rights := if p.peek() == token_sql { p.rights_clause()! } else { '' }
@@ -594,6 +599,7 @@ fn (mut p Parser) sql_procedure_body() !SqlProcedureBody {
 	stmt := match p.peek() {
 		token_call { p.call_statement()! }
 		token_delete { p.delete_statement_searched()! }
+		token_merge { p.merge_statement()! }
 		token_select { return p.select_statement_single_row()! }
 		token_update { p.update_statement_searched()! }
 		else { p.insert_statement()! }
@@ -602,6 +608,7 @@ fn (mut p Parser) sql_procedure_body() !SqlProcedureBody {
 		CallStatement { return stmt }
 		DeleteStatementSearched { return stmt }
 		InsertStatement { return stmt }
+		MergeStatement { return stmt }
 		UpdateStatementSearched { return stmt }
 		else { return sqlstate_0a000('WHERE CURRENT OF is not supported in a procedure') }
 	}

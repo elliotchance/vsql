@@ -18,7 +18,7 @@ module vsql
 // only in them:
 //
 // - Queries (also a DECLARE CURSOR).
-// - INSERT, UPDATE and DELETE.
+// - INSERT, UPDATE, DELETE and MERGE.
 // - SET CATALOG, SET SCHEMA, SET NAMES and SET TIME ZONE.
 //
 // A dynamic parameter of a different statement has the type of its value. This
@@ -120,6 +120,10 @@ fn (mut conn Connection) describe_statement(stmt Stmt, params map[string]Value) 
 		}
 		InsertStatement {
 			stmt.describe_values(mut conn, params)!
+		}
+		// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xx.1 and 5.a.xxvi
+		MergeStatement {
+			stmt.bind(mut conn, params, unsafe { nil })!
 		}
 		SetCatalogStatement {
 			describe_session_name(mut conn, params, stmt.catalog_name)!

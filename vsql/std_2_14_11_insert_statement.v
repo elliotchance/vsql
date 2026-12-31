@@ -31,16 +31,7 @@ struct InsertStatement {
 fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, elapsed_parse time.Duration) !Result {
 	t := start_timer()
 
-	// A column can be in the list only one time.
-	//
-	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 8
-	mut insert_columns := map[string]bool{}
-	for column in stmt.columns {
-		if column.sub_entity_name in insert_columns {
-			return sqlstate_42601('column ${column.sub_entity_name} is specified more than once')
-		}
-		insert_columns[column.sub_entity_name] = true
-	}
+	check_insert_columns(stmt.columns)!
 
 	conn.open_write_connection()!
 	defer {
@@ -50,6 +41,20 @@ fn (stmt InsertStatement) execute(mut conn Connection, params map[string]Value, 
 	count := stmt.insert(mut conn, params)!
 
 	return new_result_msg('INSERT ${count}', elapsed_parse, t.elapsed())
+}
+
+// check_insert_columns returns an error if a column is in the <insert column
+// list> more than one time.
+//
+// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 8
+fn check_insert_columns(columns []Identifier) ! {
+	mut insert_columns := map[string]bool{}
+	for column in columns {
+		if column.sub_entity_name in insert_columns {
+			return sqlstate_42601('column ${column.sub_entity_name} is specified more than once')
+		}
+		insert_columns[column.sub_entity_name] = true
+	}
 }
 
 // insert inserts the rows and returns the number of rows. The write connection
@@ -274,36 +279,11 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 	for i, column in columns {
 		table_column := table.column(column.sub_entity_name)!
 
-		// The value of a generated column must be DEFAULT in VALUES. In a
-		// query, it can be any value that vsql can assign to the column, but
-		// vsql does not use the value. In the two cases, vsql sets the column
-		// when it knows the other columns (see GeneratedColumns.apply).
-		//
-		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 11.b.ii
-		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.c
-		// ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.a
+		value := stmt.column_element(table_column, values[i])!
+		// vsql sets a generated column when it knows the other columns (see
+		// GeneratedColumns.apply).
 		if table_column.generated != none {
-			if stmt.query == none && !is_default_specification(values[i]) {
-				return sqlstate_428c9(column.sub_entity_name)
-			}
 			continue
-		}
-
-		// The value of a GENERATED ALWAYS identity column must be DEFAULT if
-		// there is no <override clause>. OVERRIDING USER VALUE ignores the
-		// value, so the column gets the next value (4.15.12).
-		//
-		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b
-		// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.e
-		// ISO/IEC 9075-2:2023, 15.11, Effect of inserting tables into base tables, General Rules, 3.a
-		mut value := values[i]
-		if identity := table_column.identity {
-			if identity.always && stmt.overriding == '' && !is_default_specification(value) {
-				return sqlstate_428c9(column.sub_entity_name)
-			}
-			if stmt.overriding == 'USER' {
-				value = ContextuallyTypedValueSpecification(DefaultSpecification{})
-			}
 		}
 
 		row[column.sub_entity_name] = insert_value(mut conn, params, table, table_column,
@@ -321,6 +301,39 @@ fn (stmt InsertStatement) insert_row(mut conn Connection, params map[string]Valu
 	}
 
 	return row
+}
+
+// column_element returns the element that gives the value of a column. It is
+// element, or DEFAULT if the <override clause> ignores the value.
+fn (stmt InsertStatement) column_element(column Column, element ContextuallyTypedRowValueConstructorElement) !ContextuallyTypedRowValueConstructorElement {
+	// The value of a generated column must be DEFAULT in VALUES. In a query, it
+	// can be any value that vsql can assign to the column, but vsql does not
+	// use the value.
+	//
+	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 11.b.ii
+	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.c
+	// ISO/IEC 9075-2:2023, 11.5, <default clause>, General Rules, 3.a
+	if column.generated != none && stmt.query == none && !is_default_specification(element) {
+		return sqlstate_428c9(column.name.sub_entity_name)
+	}
+
+	// The value of a GENERATED ALWAYS identity column must be DEFAULT if there
+	// is no <override clause>. OVERRIDING USER VALUE ignores the value, so the
+	// column gets the next value (4.15.12).
+	//
+	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 13.b
+	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.e
+	// ISO/IEC 9075-2:2023, 15.11, Effect of inserting tables into base tables, General Rules, 3.a
+	if identity := column.identity {
+		if identity.always && stmt.overriding == '' && !is_default_specification(element) {
+			return sqlstate_428c9(column.name.sub_entity_name)
+		}
+		if stmt.overriding == 'USER' {
+			return ContextuallyTypedValueSpecification(DefaultSpecification{})
+		}
+	}
+
+	return element
 }
 
 // check_override_clause returns an error if the <override clause> is not
@@ -356,16 +369,7 @@ fn (stmt InsertStatement) check_override_clause(table Table, columns []Identifie
 // SqlProcedure.check_body). usage gets the objects that the INSERT uses, unless
 // it is nil (see ViewUsage).
 fn (stmt InsertStatement) check_insert(mut conn Connection, usage &ViewUsage) ! {
-	// A column can be in the list only one time.
-	//
-	// ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 8
-	mut insert_columns := map[string]bool{}
-	for column in stmt.columns {
-		if column.sub_entity_name in insert_columns {
-			return sqlstate_42601('column ${column.sub_entity_name} is specified more than once')
-		}
-		insert_columns[column.sub_entity_name] = true
-	}
+	check_insert_columns(stmt.columns)!
 
 	view_usage := conn.view_usage
 	conn.view_usage = usage
@@ -438,23 +442,15 @@ fn (stmt InsertStatement) check_insert_values(mut conn Connection, table Table, 
 	check_insert_degree(columns.len, values.len)!
 	for i, column in columns {
 		table_column := table.column(column.sub_entity_name)!
+		value := stmt.column_element(table_column, values[i])!
 		if table_column.generated != none {
-			if !is_default_specification(values[i]) {
-				return sqlstate_428c9(column.sub_entity_name)
-			}
 			continue
 		}
-		mut value := values[i]
-		if identity := table_column.identity {
-			if identity.always && stmt.overriding == '' && !is_default_specification(value) {
-				return sqlstate_428c9(column.sub_entity_name)
-			}
-			if stmt.overriding == 'USER' {
-				value = ContextuallyTypedValueSpecification(DefaultSpecification{})
-			}
+		mut c := Compiler{
+			conn:   conn
+			params: map[string]Value{}
 		}
-		compiled := compile_insert_value(mut conn, map[string]Value{}, table, table_column,
-			value)!
+		compiled := compile_insert_value(mut c, table, table_column, value)!
 		conn.check_body_assignment(compiled.typ, table_column.typ)!
 	}
 }
@@ -479,34 +475,41 @@ fn (mut conn Connection) check_body_assignment(from Type, to Type) ! {
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, Syntax Rules, 14 and 16
 // ISO/IEC 9075-2:2023, 14.11, <insert statement>, General Rules, 7.c
 fn insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement) !Value {
-	column_name := column.name.sub_entity_name
-	compiled := compile_insert_value(mut conn, params, table, column, element)!
-	raw_value := assignable_value(mut conn, compiled.eval(mut conn, Row{}, params)!, column.typ)!
-	value := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
+	mut c := Compiler{
+		conn:   conn
+		params: params
+	}
+	compiled := compile_insert_value(mut c, table, column, element)!
 
-	if value.is_null && column.not_null {
+	return stored_value(mut conn, table, column, compiled.eval(mut conn, Row{}, params)!)!
+}
+
+// stored_value converts value to the type of a column of the table. It returns
+// an error if the column cannot have the value.
+fn stored_value(mut conn Connection, table Table, column Column, value Value) !Value {
+	column_name := column.name.sub_entity_name
+	raw_value := assignable_value(mut conn, value, column.typ)!
+	stored := cast(mut conn, 'for column ${column_name}', raw_value, column.typ)!
+
+	if stored.is_null && column.not_null {
 		return sqlstate_23502(table, column_name)
 	}
 
-	return value
+	return stored
 }
 
 // compile_insert_value compiles an element of the VALUES for a column of the
-// table.
-fn compile_insert_value(mut conn Connection, params map[string]Value, table Table, column Column, element ContextuallyTypedRowValueConstructorElement) !BoundExpr {
-	mut c := Compiler{
-		conn:          conn
-		params:        params
-		null_type:     column.typ
-		default_value: column.default_value
-		identity:      identity_of(table, column)
-	}
+// table. A dynamic parameter gets the type of the column.
+fn compile_insert_value(mut c Compiler, table Table, column Column, element ContextuallyTypedRowValueConstructorElement) !BoundExpr {
+	c.null_type = column.typ
+	c.default_value = column.default_value
+	c.identity = identity_of(table, column)
 
 	// There is no query for an aggregate function, so an aggregate function
 	// is not permitted.
 	//
 	// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
-	compiled := element.compile(mut c)!
+	compiled := c.with_type(element.compile(mut c)!, column.typ)
 	check_no_aggregate(compiled.contains_agg, 'VALUES')!
 
 	return compiled

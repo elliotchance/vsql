@@ -24,7 +24,7 @@ SELECT COUNT(*) AS c FROM EXPLAIN('SELECT * FROM t ORDER BY x') AS p WHERE p.blo
 SELECT * FROM EXPLAIN(CAST(NULL AS VARCHAR(10)));
 
 SELECT * FROM EXPLAIN('CREATE TABLE z (a INT)');
--- error 42601: syntax error: EXPLAIN can only plan a query, UPDATE or DELETE
+-- error 42601: syntax error: EXPLAIN can only plan a query, UPDATE, DELETE or MERGE
 
 -- # The EXPLAIN statement is the same as the step and description of the
 -- # EXPLAIN() table function, in the order of the steps.

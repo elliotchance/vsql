@@ -1789,7 +1789,7 @@ PreparedStmt
    .. vfunc:: pub fn (mut p PreparedStmt) resolve_names() !
 
       :vfunc:`resolve_names <PreparedStmt.resolve_names>` raises an error for a table or column that does not exist, but
-      that a query, DECLARE CURSOR, INSERT, UPDATE or DELETE uses. Such a statement
+      that a query, DECLARE CURSOR, INSERT, UPDATE, DELETE or MERGE uses. Such a statement
       does not conform to the Syntax Rules. :vfunc:`resolve_names <PreparedStmt.resolve_names>` does not execute the
       statement, and it keeps nothing that it finds. Each execution resolves the
       names again, so the statement is still valid if a table is dropped and

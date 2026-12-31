@@ -263,7 +263,7 @@
 7.6/SR/19.b              definition   - -
 7.6/SR/20                implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_10_inner_join.sql
 7.6/SR/20.a              implemented  vsql/std_2_7_6_table_reference.v,vsql/planner.v tests/std_2_7_10_inner_join.sql,tests/std_2_7_11_json_table.sql
-7.6/SR/20.b              n/a          - - MERGE (F312)
+7.6/SR/20.b              implemented  vsql/std_2_14_12_merge_statement.v tests/std_2_14_12_merge.sql
 7.6/SR/21                container    - -
 7.6/SR/21.a              partial      vsql/std_2_11_32_updatable_views.v tests/std_2_7_11_json_table.sql only JSON_TABLE; table functions (T326), collection derived tables (S301), data change delta tables (T495) and row pattern recognition (R010) are not supported
 7.6/SR/21.b              container    - -

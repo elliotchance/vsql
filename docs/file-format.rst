@@ -300,9 +300,9 @@ decreases the two versions, also if the file does not use the feature now.
       versions ignore the new objects.
 
   * - 14
-    - Domains. The first ``CREATE DOMAIN`` raises the *Read Version* and the
-      *Write Version* to 14. An older version cannot read a table that uses a
-      domain as the type of a column.
+    - Domains (see `Domain Object`_). The first ``CREATE DOMAIN`` raises the
+      *Read Version* and the *Write Version* to 14. An older version cannot
+      read a table that uses a domain as the type of a column.
 
   * - 15
     - User-defined casts (see `Cast Object`_). The first ``CREATE CAST``
@@ -610,6 +610,9 @@ objects (see `Compatibility`_):
 
   * - ``C``
     - `Cost Object`_
+
+  * - ``D``
+    - `Domain Object`_
 
   * - ``E``
     - `Property Object`_
@@ -1149,8 +1152,8 @@ Schema Objects
 
 vsql keeps the definition of each schema object as the SQL statement that
 creates it, the same as SQLite. The schema objects are schemas, collations,
-character sets, translations, sequences, tables, views, functions, casts and
-indexes. When vsql opens the file, it parses the
+character sets, translations, sequences, domains, distinct types, tables, views,
+functions, procedures, casts and indexes. When vsql opens the file, it parses the
 statements to make the schema in memory again.
 
 vsql writes the SQL so that it has the same meaning in all versions of vsql:
@@ -1392,6 +1395,21 @@ and older versions of vsql can still read a table that has only default names:
     CHECK (ID > 0)
   )
 
+A column that uses a domain has the name of the domain, not its data type. The
+data type is only in the `Domain Object`_. The table has its own copy of the
+default and the constraints of the domain. In the copy of a ``CHECK``, the name of
+the column replaces ``VALUE``. For example, this is a table with two columns that
+use the domain ``AGE``:
+
+.. code-block:: sql
+
+  CREATE TABLE "PUBLIC"."PEOPLE" (
+    "AGE" "PUBLIC"."AGE" DEFAULT 1 NOT NULL,
+    "OTHER" "PUBLIC"."AGE" DEFAULT 5 NOT NULL,
+    CHECK (AGE > 0),
+    CHECK (OTHER > 0)
+  )
+
 ``ALTER TABLE ... ADD CONSTRAINT`` and ``DROP CONSTRAINT`` replace the
 definition. vsql writes the rows again only when you add or drop the
 ``PRIMARY KEY``, because it changes the row ID of each row.
@@ -1550,6 +1568,27 @@ It always has the names and types of the parameters and ``MODIFIES SQL DATA``. I
 has ``SPECIFIC``, ``DETERMINISTIC`` and ``SQL SECURITY`` only if the statement had
 them. The body is the same as it was written, like the query of a `View Object`_. Thus, vsql finds its names in
 the schema of the procedure each time that it uses the procedure.
+
+Domain Object
+-------------
+
+A Domain Object (with the prefix ``D``, followed by the name of the domain as it
+is in a key, such as ``PUBLIC.AGE``) contains a domain (see :doc:`domains`), as a
+``CREATE DOMAIN`` statement:
+
+.. code-block:: sql
+
+  CREATE DOMAIN "PUBLIC"."AGE" AS INTEGER DEFAULT 1 NOT NULL CONSTRAINT "POSITIVE" CHECK ("VALUE" > 0)
+
+The ``DEFAULT``, the ``NOT NULL`` and each ``CHECK`` are there only if the domain
+has them, in this order. A constraint has a ``CONSTRAINT "<name>"`` only when the
+definition gave it a name.
+
+A column that uses the domain has its name (see `Table Object`_). Thus, vsql
+reads the domains before the tables. ``ALTER DOMAIN`` replaces the definition of
+the domain. It also replaces the definition of each table that has a copy of what
+changed. ``ALTER DOMAIN ... DROP DEFAULT`` does not change the tables, because
+their columns keep the default.
 
 Distinct Type Object
 --------------------

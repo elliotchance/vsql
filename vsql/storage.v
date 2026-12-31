@@ -43,7 +43,7 @@ mut:
 	tables map[string]Table
 	// lazy has the views and indexes, which vsql reads only when it needs them
 	// (see LazySchema).
-	lazy &LazySchema = &LazySchema{}
+	lazy LazySchema
 	// The schemas are in memory, like the tables.
 	schemas map[string]Schema
 	// collations are the collations of the schemas, by their storage_id (see
@@ -124,11 +124,10 @@ mut:
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
 	read_only bool
-	// btree uses the same undo. See UndoLog.
-	undo &UndoLog = unsafe { nil }
-	// file_pager is the pager of btree when the database is a file. It keeps
-	// the pages that the current statement changed until the commit.
-	file_pager &FilePager = unsafe { nil }
+	// file_pager is the pager of btree when the database is a file (btree
+	// borrows it). It keeps the pages that the current statement changed until
+	// the commit. Its page_size is 0 before the first statement.
+	file_pager FilePager
 	// pager_wal is the position of the write-ahead log (its salt and tail) at
 	// the last time that the cache of file_pager was the same as the file (see
 	// open). It is none when vsql does not know this.
@@ -271,14 +270,14 @@ fn (mut f Storage) begin_statement() {
 		snapshot_isolation:   f.snapshot_isolation
 		transaction_snapshot: f.transaction_snapshot
 		in_statement:         true
-		undo_length:          f.undo.entries.len
-		undo_recording:       f.undo.recording
+		undo_length:          f.btree.undo.entries.len
+		undo_recording:       f.btree.undo.recording
 	}
 	f.btree.forget_written()
 	if f.sequence_values.len > 0 {
 		f.sequence_values = map[string]PageObject{}
 	}
-	if f.file_pager != unsafe { nil } {
+	if f.file_pager.page_size > 0 {
 		f.file_pager.begin()
 	}
 }
@@ -380,15 +379,15 @@ fn (mut f Storage) keep_undo_log() {
 	f.snapshot = StatementSnapshot{
 		...f.snapshot
 		undo_kept:    true
-		undo_entries: f.undo.entries.clone()
+		undo_entries: f.btree.undo.entries.clone()
 	}
 }
 
 // end_savepoints forgets the undo log at the end of a transaction.
 fn (mut f Storage) end_savepoints() {
 	f.keep_undo_log()
-	f.undo.recording = false
-	f.undo.entries = []UndoEntry{}
+	f.btree.undo.recording = false
+	f.btree.undo.entries = []UndoEntry{}
 }
 
 // commit_statement keeps the changes of the current statement. For a file,
@@ -487,7 +486,7 @@ fn (mut f Storage) drop_kept_pages() ! {
 
 // is_only_transaction is true if no transaction other than the current one is
 // active.
-fn (f Storage) is_only_transaction() bool {
+fn (f &Storage) is_only_transaction() bool {
 	for tid in f.header.active_transaction_ids.tids {
 		if tid != 0 && tid != f.transaction_id {
 			return false
@@ -579,11 +578,11 @@ fn (mut f Storage) discard_statement(path string) ! {
 		f.transaction_keys.delete(key)
 	}
 	f.snapshot.in_statement = false
-	f.undo.recording = f.snapshot.undo_recording
+	f.btree.undo.recording = f.snapshot.undo_recording
 	if f.snapshot.undo_kept {
-		f.undo.entries = f.snapshot.undo_entries
+		f.btree.undo.entries = f.snapshot.undo_entries
 	} else {
-		f.undo.entries.trim(f.snapshot.undo_length)
+		f.btree.undo.entries.trim(f.snapshot.undo_length)
 	}
 	f.btree.pager.discard()
 	f.btree.forget_written()
@@ -600,13 +599,6 @@ fn (mut f Storage) discard_statement(path string) ! {
 	}
 }
 
-fn new_storage(btree Btree) Storage {
-	return Storage{
-		btree: btree
-		undo:  btree.undo
-	}
-}
-
 // io_wait_ns is the total time that the connection waited for the database
 // file and its log, in nanoseconds (see Connection.io_wait_ns). That is:
 //
@@ -615,8 +607,7 @@ fn new_storage(btree Btree) Storage {
 // - the writes and syncs of a commit.
 // - a recovery.
 fn (f &Storage) io_wait_ns() u64 {
-	pager_ns := if f.file_pager != unsafe { nil } { f.file_pager.io_ns } else { 0 }
-	return f.io_ns + f.log.io_ns + pager_ns
+	return f.io_ns + f.log.io_ns + f.file_pager.io_ns
 }
 
 // open_file opens the database file. Call it before vsql locks the file,
@@ -637,7 +628,7 @@ fn (mut f Storage) open_file(path string) ! {
 // reset_btree prepares btree for a statement that uses file_pager. It does not
 // change undo, because the undo log is for all of the transaction.
 fn (mut f Storage) reset_btree(page_size int) {
-	f.btree.pager = f.file_pager
+	f.btree.pager = &f.file_pager
 	f.btree.page_size = page_size
 	f.btree.forget_written()
 }
@@ -674,13 +665,13 @@ fn (mut f Storage) open(catalog_name string, exclusive bool) ! {
 	} else {
 		f.pager_wal == wal
 	}
-	if f.file_pager != unsafe { nil } && same_log && f.file_pager.page_size == header.page_size {
+	if same_log && f.file_pager.page_size == header.page_size {
 		f.file_pager.root_page = header.root_page
 	} else {
 		// The count of the pages that were read, and the time of the reads, go
 		// on (see StepWork and io_wait_ns).
-		pages_read := if f.file_pager != unsafe { nil } { f.file_pager.pages_read } else { 0 }
-		io_ns := if f.file_pager != unsafe { nil } { f.file_pager.io_ns } else { 0 }
+		pages_read := f.file_pager.pages_read
+		io_ns := f.file_pager.io_ns
 		f.file_pager = new_file_pager(mut f.file, header.page_size, header.root_page,
 			f.cache_size)!
 		f.file_pager.pages_read = pages_read
@@ -895,7 +886,7 @@ fn (mut f Storage) close_files() {
 // as with Connection.resolve_table_identifier). A Table has pointers (in the
 // search condition of a CHECK constraint). Thus, without this function, V
 // needs an "or" block that vsql never uses.
-fn (f Storage) table(storage_id string) Table {
+fn (f &Storage) table(storage_id string) Table {
 	// With "or", vsql makes an empty Table only when there is no table, not
 	// for each lookup.
 	return f.tables[storage_id] or { Table{} }
@@ -1026,7 +1017,7 @@ fn (mut f Storage) create_table(definition Table) ! {
 }
 
 // schema_index_names are the names of the indexes in the schema of the table.
-fn (f Storage) schema_index_names(table_name Identifier) ![]string {
+fn (f &Storage) schema_index_names(table_name Identifier) ![]string {
 	mut names := []string{}
 	for _, index in f.all_indexes()! {
 		if index.name.schema_name == table_name.schema_name {
@@ -1039,7 +1030,7 @@ fn (f Storage) schema_index_names(table_name Identifier) ![]string {
 
 // schema_constraint_names are the names of the constraints of the other tables
 // in the schema of the table.
-fn (f Storage) schema_constraint_names(table_name Identifier) []string {
+fn (f &Storage) schema_constraint_names(table_name Identifier) []string {
 	mut names := []string{}
 	for _, table in f.tables {
 		if table.name.schema_name == table_name.schema_name
@@ -1399,15 +1390,16 @@ fn (mut f Storage) delete_table(table_name string, tid u64) ! {
 		f.end_isolation()
 	}
 
-	f.check_concurrent_rows(f.table(table_name))!
-	f.check_concurrent_references(f.table(table_name))!
+	table := f.table(table_name)
+	f.check_concurrent_rows(table)!
+	f.check_concurrent_references(table)!
 
-	table_id := f.table(table_name).id
+	table_id := table.id
 	for index in f.table_indexes(table_id)! {
 		f.delete_index(index)!
 	}
 	f.btree.expire(table_object_key(table_id), tid, f.transaction_id)!
-	if _ := f.table(table_name).identity_column() {
+	if table.identity_column() != none {
 		f.delete_identity(table_id)!
 	}
 	f.delete_statistics(table_id)!
@@ -1461,10 +1453,11 @@ fn (mut f Storage) delete_row(table_name string, mut row Row) ! {
 		f.end_isolation()
 	}
 
-	f.check_concurrent_definition(f.table(table_name))!
-	f.check_concurrent_references(f.table(table_name))!
-	page_number := f.btree.expire(row.object_key(f.table(table_name))!, row.tid, f.transaction_id)!
-	f.delete_index_entries(f.table(table_name), row)!
+	table := f.table(table_name)
+	f.check_concurrent_definition(table)!
+	f.check_concurrent_references(table)!
+	page_number := f.btree.expire(row.object_key(table)!, row.tid, f.transaction_id)!
+	f.delete_index_entries(table, row)!
 	f.expire_large_values(row, map[u64]bool{})!
 
 	// A negative page_number shows that the object does not exist. This is not
@@ -1803,7 +1796,9 @@ fn (f &Storage) may_have_concurrent_writes() bool {
 }
 
 fn (mut f Storage) read_objects(start []u8, end []u8) ![]PageObject {
-	return f.read_objects_with(mut f.btree.new_range_iterator(start, end))
+	mut iter := f.btree.new_range_iterator(start, end)
+
+	return f.read_objects_with(mut iter)
 }
 
 // read_objects_with is read_objects with an iterator. With a peek iterator

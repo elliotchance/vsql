@@ -168,7 +168,7 @@ fn (i Index) entry_row_id(t Table, key []u8) ![]u8 {
 		}
 	}
 
-	return key[pos..]
+	return key[pos..].clone()
 }
 
 // key_value_length is the number of bytes at the start of key that
@@ -638,7 +638,7 @@ fn (mut f Storage) build_constraint_indexes(old Table, t Table) ! {
 // wrote or deleted a row of t, it is an error. This is because the index
 // cannot have the entry of that row.
 fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []string, unique bool) !Index {
-	if name.storage_id() in f.all_indexes()! {
+	if f.has_index(name.storage_id())! {
 		return sqlstate_42p07('index', name.str()) // duplicate index
 	}
 
@@ -662,7 +662,7 @@ fn (mut f Storage) create_constraint_index(t Table, name Identifier, columns []s
 // constraint of t, because a DROP INDEX cannot drop it (see
 // build_constraint_indexes). A DROP INDEX can drop an index that a FOREIGN KEY
 // uses (see foreign_key_index).
-fn (f Storage) check_drop_index(t Table, index Index) ! {
+fn (f &Storage) check_drop_index(t Table, index Index) ! {
 	if t.is_constraint_index(index) {
 		return sqlstate_2bp01('constraint ${requote_identifier(index.name.entity_name)} on ${t.name}')
 	}
@@ -830,7 +830,7 @@ fn (stmt CreateIndexStatement) explain(mut _ Connection, _ map[string]Value, _ t
 fn (mut conn Connection) resolve_index_identifier(name Identifier) !Identifier {
 	resolved := conn.resolve_schema_identifier(name)!
 	if temporary := conn.temporary_catalog(resolved) {
-		if resolved.storage_id() in temporary.storage.all_indexes()! {
+		if temporary.storage.has_index(resolved.storage_id())! {
 			return resolved.as_temporary()
 		}
 	}
@@ -861,7 +861,8 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 		return err
 	}
 	mut catalog := conn.catalog_for(name)
-	index := catalog.storage.all_indexes()![name.storage_id()] or {
+	catalog.storage.load_indexes()!
+	index := catalog.storage.lazy.indexes[name.storage_id()] or {
 		if stmt.if_exists {
 			return new_result_msg('DROP INDEX 0', elapsed_parse, t.elapsed())
 		}

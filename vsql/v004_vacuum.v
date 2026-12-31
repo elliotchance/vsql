@@ -717,7 +717,7 @@ fn (mut run VacuumRun) order_batch(mut conn Connection, mut target VacuumTarget,
 // remove. A large value is in objects of half a page, and VACUUM cannot pack
 // them closer.
 fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
-	mut pager := new_memory_pager()
+	mut pager := &MemoryPager{}
 	mut btree := new_btree(pager, f.btree.page_size)
 	mut iter := f.btree.new_range_iterator([u8(0)], [u8(255)])
 	for {

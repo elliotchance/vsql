@@ -46,7 +46,7 @@ fn test_btree_test() ! {
 				run_btree_test(mut file_pager, size, blob_size, page_size, true, true)!
 				db_file.close()
 
-				mut memory_pager := new_memory_pager()
+				mut memory_pager := MemoryPager{}
 				run_btree_test(mut memory_pager, size, blob_size, page_size, true, true)!
 			}
 		}
@@ -256,7 +256,7 @@ fn test_btree_expire_test() ! {
 
 	mut db_file := os.open_file('btree.vsql', 'r+') or { return err }
 	mut file_pager := new_file_pager(mut db_file, page_size, 0, 3)!
-	mut btree := new_btree(file_pager, page_size)
+	mut btree := new_btree(&file_pager, page_size)
 
 	// 1. Insert the keys. The add test already tests this part.
 	mut objs := []PageObject{len: size}
@@ -337,7 +337,7 @@ fn test_big_btree_test() ! {
 
 	db_file.close()
 
-	mut memory_pager := new_memory_pager()
+	mut memory_pager := MemoryPager{}
 	run_btree_test(mut memory_pager, 100000, 48, page_size, false, false)!
 
 	total_found_objects = validate(mut memory_pager)!
@@ -350,8 +350,8 @@ fn test_big_btree_test() ! {
 fn test_btree_variable_length_keys() ! {
 	for tt in 0 .. times * 20 {
 		rand.seed([u32(tt), 564])
-		mut pager := new_memory_pager()
-		mut btree := new_btree(pager, 256)
+		mut pager := MemoryPager{}
+		mut btree := new_btree(&pager, 256)
 		mut keys := map[string]bool{}
 		for _ in 0 .. 300 {
 			key := 'R' + rand.string_from_set('ab', rand.intn(40)!)
@@ -385,8 +385,8 @@ fn test_btree_page_usage() ! {
 	rand.shuffle(mut ids)!
 
 	for is_random in [false, true] {
-		mut pager := new_memory_pager()
-		mut btree := new_btree(pager, page_size)
+		mut pager := MemoryPager{}
+		mut btree := new_btree(&pager, page_size)
 		btree.add(new_page_object('T'.bytes(), 1, 0, []u8{}))!
 		mut size := 0
 		for i in 0 .. n {
@@ -429,7 +429,7 @@ fn (p Page) keys() [][]u8 {
 // version exactly fills the page (#825).
 fn test_btree_versions_exactly_fill_page() ! {
 	page_size := 256
-	mut btree := new_btree(new_memory_pager(), page_size)
+	mut btree := new_memory_btree(page_size)
 	key := 'z'.bytes()
 	mut remaining := page_size - page_header_size
 	for name in ['a', 'b', 'c'] {
@@ -454,7 +454,7 @@ fn test_btree_versions_exactly_fill_page() ! {
 // full and must split (a split can put the versions on different pages).
 fn test_btree_third_version_in_full_page() ! {
 	page_size := 256
-	mut btree := new_btree(new_memory_pager(), page_size)
+	mut btree := new_memory_btree(page_size)
 	key := 'z'.bytes()
 	mut remaining := page_size - page_header_size
 	for object in [

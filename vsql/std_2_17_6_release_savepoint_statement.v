@@ -20,8 +20,8 @@ fn (stmt ReleaseSavepointStatement) execute(mut conn Connection, _ map[string]Va
 	// the undo log.
 	if conn.savepoints.len == 0 {
 		for _, mut catalog in conn.catalogs {
-			catalog.storage.undo.recording = false
-			catalog.storage.undo.entries = []UndoEntry{}
+			catalog.storage.btree.undo.recording = false
+			catalog.storage.btree.undo.entries = []UndoEntry{}
 		}
 	}
 

@@ -8,9 +8,8 @@ module vsql
 // views and indexes. These are in different parts of the B-tree. On a cold
 // cache, each part is a random read.
 //
-// A LazySchema is on the heap, so that a function that cannot change Storage
-// (such as table_indexes) can read a view or index and keep it.
-@[heap]
+// A function that cannot change Storage (such as table_indexes) can still read
+// a view or index and keep it in the LazySchema.
 struct LazySchema {
 mut:
 	// views has the views that vsql read. A key of view_ids is the storage_id
@@ -35,8 +34,8 @@ mut:
 
 // clone copies the LazySchema, so vsql can put it back if a statement fails
 // (see save_schema).
-fn (l &LazySchema) clone() &LazySchema {
-	return &LazySchema{
+fn (l &LazySchema) clone() LazySchema {
+	return LazySchema{
 		views:             l.views.clone()
 		view_ids:          l.view_ids.clone()
 		all_views:         l.all_views
@@ -51,7 +50,7 @@ fn (l &LazySchema) clone() &LazySchema {
 // find_view returns the view with the storage_id (and true), or false if there
 // is no such view. It reads the view from the file if necessary.
 fn (f &Storage) find_view(storage_id string) !(View, bool) {
-	mut lazy := f.lazy
+	mut lazy := unsafe { &f.lazy }
 	if !lazy.all_views && storage_id !in lazy.view_ids {
 		key := 'W${storage_id}'.bytes()
 		for object in f.read_visible_objects(key, key)! {
@@ -77,7 +76,7 @@ fn (f &Storage) is_view(storage_id string) !bool {
 // all_views returns all of the views. It reads them from the file if
 // necessary.
 fn (f &Storage) all_views() !map[string]View {
-	mut lazy := f.lazy
+	mut lazy := unsafe { &f.lazy }
 	if !lazy.all_views {
 		lazy.views = map[string]View{}
 		for object in f.read_visible_objects('W'.bytes(), 'X'.bytes())! {
@@ -93,7 +92,7 @@ fn (f &Storage) all_views() !map[string]View {
 // table_indexes are the indexes of a table, sorted by name. It reads them from
 // the file if necessary.
 fn (f &Storage) table_indexes(table_id u64) ![]Index {
-	mut lazy := f.lazy
+	mut lazy := unsafe { &f.lazy }
 	if !lazy.all_indexes && table_id !in lazy.index_tables {
 		f.read_indexes(index_object_key(table_id, 0), index_object_key(table_id + 1, 0))!
 		lazy.index_tables[table_id] = true
@@ -113,14 +112,26 @@ fn (f &Storage) table_indexes(table_id u64) ![]Index {
 // all_indexes returns all of the indexes. The keys are the storage_id of their
 // names. It reads them from the file if necessary.
 fn (f &Storage) all_indexes() !map[string]Index {
-	mut lazy := f.lazy
+	f.load_indexes()!
+
+	return f.lazy.indexes
+}
+
+// load_indexes reads all of the indexes into the LazySchema.
+fn (f &Storage) load_indexes() ! {
+	mut lazy := unsafe { &f.lazy }
 	if !lazy.all_indexes {
 		lazy.indexes = map[string]Index{}
 		f.read_indexes('N'.bytes(), 'O'.bytes())!
 		lazy.all_indexes = true
 	}
+}
 
-	return lazy.indexes
+// has_index is true if there is an index with the storage_id id.
+fn (f &Storage) has_index(id string) !bool {
+	f.load_indexes()!
+
+	return id in f.lazy.indexes
 }
 
 // read_indexes reads the indexes in the range of keys from start to end, which
@@ -132,7 +143,7 @@ fn (f &Storage) read_indexes(start []u8, end []u8) ! {
 		tables[table.id] = table
 	}
 
-	mut lazy := f.lazy
+	mut lazy := unsafe { &f.lazy }
 	for object in f.read_visible_objects(start, end)! {
 		mut buf := new_bytes(object.key[1..])
 		table := tables[buf.read_u64()] or { continue }

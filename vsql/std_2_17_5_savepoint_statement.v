@@ -45,10 +45,10 @@ struct SavepointState {
 // savepoint_state returns the state of the catalog, and starts the undo log.
 // Call it after the transaction starts.
 fn (mut f Storage) savepoint_state() SavepointState {
-	f.undo.recording = true
+	f.btree.undo.recording = true
 
 	return SavepointState{
-		undo_length:     f.undo.entries.len
+		undo_length:     f.btree.undo.entries.len
 		deferred_checks: f.deferred_checks.clone()
 	}
 }
@@ -136,13 +136,11 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
 	// If a table (T), schema (S), index (N), view (W) or function (K) changed,
 	// vsql must load the schema again.
-	schema_changed := catalog.storage.undo.entries[state.undo_length..].any(it.obj.key[0] in [
-		`T`,
-		`S`,
-		`N`,
-		`W`,
-		`K`,
-	])
+	mut schema_changed := false
+	for i in state.undo_length .. catalog.storage.btree.undo.entries.len {
+		schema_changed = schema_changed
+			|| catalog.storage.btree.undo.entries[i].obj.key[0] in [`T`, `S`, `N`, `W`, `K`]
+	}
 
 	catalog.storage.isolation_start()!
 	catalog.storage.keep_undo_log()

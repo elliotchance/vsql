@@ -278,7 +278,7 @@ fn new_table_statistics_from_bytes(data []u8) TableStatistics {
 // VACUUM ANALYZE did not collect them. It reads them from the file if
 // necessary (see LazySchema).
 fn (f &Storage) table_statistics(table_id u64) !(TableStatistics, bool) {
-	mut lazy := f.lazy
+	mut lazy := unsafe { &f.lazy }
 	if table_id !in lazy.statistics_tables {
 		key := statistics_key(table_id)
 		for object in f.read_visible_objects(key, key)! {

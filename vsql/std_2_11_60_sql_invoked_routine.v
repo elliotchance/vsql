@@ -516,6 +516,7 @@ fn (stmt SchemaFunction) explain(mut _ Connection, _ map[string]Value, _ time.Du
 
 // An ExternalFunction is a function that Connection.create_function registers
 // from a CREATE FUNCTION.
+@[heap]
 pub struct ExternalFunction {
 pub:
 	// name is the name of the function, such as NO_PENNIES.
@@ -593,7 +594,7 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		}
 	}
 
-	external := ExternalFunction{
+	external := &ExternalFunction{
 		name:                 f.name.entity_name
 		parameter_names:      f.parameters.map(it.name)
 		parameter_types:      f.parameters.map(it.typ)
@@ -605,27 +606,10 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 		security:             f.body.security
 	}
 
-	// vsql always calls the function, like all other functions that it
-	// registers (each of them is a routine of the VSQL schema). For RETURNS
-	// NULL ON NULL INPUT, this wrapper returns NULL, and does not call func.
-	mut body := func
-	if f.returns_locator || f.parameters.any(it.locator) {
-		body = locator_function(func, external)
-	}
-	if !f.called_on_null_input {
-		null_result := new_null_value(f.return_type.typ)
-		body = fn [func, null_result] (ctx FunctionContext, args []Value) !Value {
-			if args.any(it.is_null) {
-				return null_result
-			}
-			return func(ctx, args)
-		}
-	}
-
 	conn.register_func(Func{
 		name:                 external.name
 		arg_types:            external.parameter_types
-		func:                 body
+		func:                 func
 		return_type:          external.return_type
 		called_on_null_input: true
 		is_deterministic:     f.is_deterministic
@@ -637,34 +621,36 @@ pub fn (mut conn Connection) create_function(statement string, func fn (Function
 	})!
 	conn.external_functions << external
 
-	return external
+	return *external
 }
 
-// locator_function is the body of an external function that has a locator
-// parameter or result. vsql generates a locator for the value of each locator
-// parameter, and func gets it (an INTEGER) as the argument. If the result is a
-// locator, func returns an INTEGER, and the result is the value that the
-// locator identifies. A locator that is not valid is a 0F001 error. A NULL
-// stays NULL.
+// call_external calls func, the function that create_function registered with
+// the definition external. It does what the definition promises:
+//
+// - For RETURNS NULL ON NULL INPUT, the result is NULL if any argument is NULL,
+//   and vsql does not call func.
+// - vsql generates a locator for the value of each locator parameter, and func
+//   gets it (an INTEGER) as the argument. A NULL stays NULL.
+// - If the result is a locator, func returns an INTEGER, and the result is the
+//   value that the locator identifies. A locator that is not valid is a 0F001
+//   error.
 //
 // ISO/IEC 9075-2:2023, 9.18, Invoking an SQL-invoked routine, General Rules, 5.b.i.1 and 9.i.i.4.B.I
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 3.t
-fn locator_function(func fn (FunctionContext, []Value) !Value, external ExternalFunction) fn (FunctionContext, []Value) !Value {
-	return fn [func, external] (ctx FunctionContext, args []Value) !Value {
-		mut conn := unsafe { ctx.conn }
-		mut locators := args.clone()
-		for i, is_locator in external.parameter_locators {
-			if is_locator {
-				locators[i] = conn.new_locator(args[i])
-			}
-		}
-		result := func(ctx, locators)!
-		if !external.returns_locator {
-			return result
-		}
-
-		return conn.locator_value(result, external.return_type)
+fn (mut conn Connection) call_external(external &ExternalFunction, func &Func, args []Value) !Value {
+	if !external.called_on_null_input && args.any(it.is_null) {
+		return new_null_value(external.return_type.typ)
 	}
+	mut func_args := []Value{cap: args.len}
+	for i, arg in args {
+		func_args << if external.parameter_locators[i] { conn.new_locator(arg) } else { arg }
+	}
+	result := func.func(FunctionContext{ conn: conn }, func_args)!
+	if !external.returns_locator {
+		return result
+	}
+
+	return conn.locator_value(result, external.return_type)
 }
 
 // new_locator generates a locator that identifies the value, and returns it
@@ -702,7 +688,7 @@ fn (mut conn Connection) locator_value(locator Value, typ Type) !Value {
 
 // external_function returns the definition of a function, if create_function
 // registered it.
-fn (conn &Connection) external_function(f &Func) ?ExternalFunction {
+fn (conn &Connection) external_function(f &Func) ?&ExternalFunction {
 	for e in conn.external_functions {
 		if e.name == f.name && same_function_arg_types(e.parameter_types, f.arg_types) {
 			return e

@@ -16,7 +16,7 @@ fn virtual_table_not_a_statement() IError {
 // USING and a module instead of columns.
 fn parse_virtual_table(create_table string) !TableDefinition {
 	tokens := tokenize(create_table)!
-	stmt, _ := parse_statement(tokens, create_table, create_table) or {
+	parsed := parse_statement(tokens, create_table, create_table) or {
 		if tokens.len > 4 && tokens[0].token == token_create && tokens[1].token == token_virtual
 			&& tokens[2].token == token_table && tokens.any(it.token == token_using) {
 			return sqlstate_42601('CREATE VIRTUAL TABLE has columns rather than USING, such as CREATE VIRTUAL TABLE t (x INTEGER)')
@@ -24,6 +24,7 @@ fn parse_virtual_table(create_table string) !TableDefinition {
 
 		return err
 	}
+	stmt := parsed.stmt
 	if stmt is TableDefinition {
 		if stmt.is_virtual {
 			return stmt

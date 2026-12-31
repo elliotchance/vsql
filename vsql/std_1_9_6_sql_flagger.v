@@ -1341,10 +1341,10 @@ fn distinct_count(tokens []Token, start int) int {
 // <dynamic parameter specification> (B031). A cursor in a module is standard
 // SQL, so the features of a cursor outside of a module are removed.
 fn parse_module_sql(text_sql string) !(Stmt, []string) {
-	stmt, _, _, features := parse_sql(text_sql)!
+	parsed := parse_sql(text_sql)!
 
-	return stmt, features.filter(it !in ['B031', vsql_declare_cursor, vsql_delete_positioned,
-		vsql_update_positioned])
+	return parsed.stmt, parsed.features.filter(it !in ['B031', vsql_declare_cursor,
+		vsql_delete_positioned, vsql_update_positioned])
 }
 
 // module_statement_features returns the features of the

@@ -252,11 +252,11 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	}
 
 	// The columns of the tables of the subquery that it collects are not
-	// columns of the queries that contain it. They are in subquery_columns
+	// columns of the queries that contain it. They are in CollectedColumns.subquery
 	// (see used_columns). Its outer references are columns of a query that
 	// contains it (see collect_column), so that query reads them.
-	collect_columns := c.conn.collect_columns
-	collected_columns := c.conn.collected_columns.clone()
+	collect_columns := c.conn.collected.active
+	collected_columns := c.conn.collected.columns.clone()
 
 	scope := SubqueryScope{
 		tables:            c.tables
@@ -294,9 +294,9 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 		}
 	}
 	if collect_columns {
-		for id, _ in c.conn.collected_columns {
-			if id !in collected_columns && id !in c.conn.outer_columns {
-				c.conn.subquery_columns[id] = true
+		for id, _ in c.conn.collected.columns {
+			if id !in collected_columns && id !in c.conn.collected.outer {
+				c.conn.collected.subquery[id] = true
 			}
 		}
 	}

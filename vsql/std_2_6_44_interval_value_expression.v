@@ -474,5 +474,5 @@ fn (mut p Parser) interval_qualified_primary(e ValueExpressionPrimary) !NumericP
 	qualifier := p.interval_qualifier()!
 	p.flag('F052')
 
-	return NumericPrimary(new_interval_qualified_primary(new_ref[ValueExpressionPrimary](e), qualifier))
+	return NumericPrimary(new_interval_qualified_primary(p.box[ValueExpressionPrimary](e), qualifier))
 }

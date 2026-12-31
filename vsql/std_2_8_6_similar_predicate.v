@@ -748,7 +748,7 @@ fn (mut p Parser) similar_predicate_part_2(left RowValueConstructorPredicand) !S
 	pattern := p.character_value_expression()!
 	mut escape := ?&CharacterValueExpression(none)
 	if p.accept(token_escape) {
-		escape = new_ref[CharacterValueExpression](p.character_value_expression()!)
+		escape = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	}
 
 	return SimilarPredicate{left, pattern, escape, not}

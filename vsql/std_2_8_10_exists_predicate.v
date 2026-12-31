@@ -49,5 +49,5 @@ fn (mut p Parser) exists_predicate() !ExistsPredicate {
 	query := subquery.body as QueryExpression
 	p.flag_exists(query)
 
-	return ExistsPredicate{new_subquery(query)}
+	return ExistsPredicate{p.new_subquery(query)}
 }

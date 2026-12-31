@@ -43,14 +43,14 @@ struct QuerySpecification {
 	without_from bool
 }
 
-fn new_query_specification_without_from(exprs []SelectSublist, distinct bool) QuerySpecification {
+fn (mut p Parser) new_query_specification_without_from(exprs []SelectSublist, distinct bool) QuerySpecification {
 	return QuerySpecification{
 		exprs:            SelectList(exprs)
-		table_expression: &TableExpression{
+		table_expression: p.box(TableExpression{
 			from_clause: TablePrimary{
 				body: Identifier{}
 			}
-		}
+		})
 		distinct:         distinct
 		without_from:     true
 	}
@@ -453,7 +453,7 @@ fn (mut p Parser) query_specification_into(has_into bool) !(QuerySpecification, 
 			}
 			return QuerySpecification{
 				exprs:            select_list
-				table_expression: new_ref(p.table_expression()!)
+				table_expression: p.box_result(p.table_expression()!)
 				distinct:         distinct
 			}, targets
 		}
@@ -461,12 +461,12 @@ fn (mut p Parser) query_specification_into(has_into bool) !(QuerySpecification, 
 
 	if p.peek() != token_from {
 		p.flag(vsql_select_without_from)
-		return new_query_specification_without_from(exprs, distinct), targets
+		return p.new_query_specification_without_from(exprs, distinct), targets
 	}
 
 	return QuerySpecification{
 		exprs:            select_list
-		table_expression: new_ref(p.table_expression()!)
+		table_expression: p.box_result(p.table_expression()!)
 		distinct:         distinct
 	}, targets
 }

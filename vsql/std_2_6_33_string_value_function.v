@@ -1314,10 +1314,10 @@ fn is_string_value_function(token int) bool {
 // string and the comma after it. The result is the same as SUBSTRING with FROM
 // and FOR, but without USING.
 fn (mut p Parser) substring_arguments(value &CharacterValueExpression) !CharacterValueFunction {
-	from := new_ref(p.numeric_value_expression()!)
+	from := p.box_result(p.numeric_value_expression()!)
 	mut length := ?&NumericValueExpression(none)
 	if p.accept(token_operator_comma) {
-		length = new_ref(p.numeric_value_expression()!)
+		length = p.box_result(p.numeric_value_expression()!)
 	}
 	p.expect(token_operator_right_paren)!
 	return CharacterValueFunction(new_character_substring_function(value, from, length,
@@ -1333,11 +1333,11 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 	p.expect(token_operator_left_paren)!
 	match token {
 		token_substring {
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			if p.accept(token_similar) {
-				pattern := new_ref[CharacterValueExpression](p.character_value_expression()!)
+				pattern := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 				p.expect(token_escape)!
-				escape := new_ref[CharacterValueExpression](p.character_value_expression()!)
+				escape := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 				p.expect(token_operator_right_paren)!
 				p.flag('T581')
 				return CharacterValueFunction(new_regular_expression_substring_function(value,
@@ -1348,10 +1348,10 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 				return p.substring_arguments(value)!
 			}
 			p.expect(token_from)!
-			from := new_ref(p.numeric_value_expression()!)
+			from := p.box_result(p.numeric_value_expression()!)
 			mut length := ?&NumericValueExpression(none)
 			if p.accept(token_for) {
-				length = new_ref(p.numeric_value_expression()!)
+				length = p.box_result(p.numeric_value_expression()!)
 			}
 			units := if p.accept(token_using) { p.char_length_units()! } else { '' }
 			p.expect(token_operator_right_paren)!
@@ -1367,14 +1367,14 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 			})
 		}
 		token_overlay {
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			p.expect(token_placing)!
-			placing := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			placing := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			p.expect(token_from)!
-			from := new_ref(p.numeric_value_expression()!)
+			from := p.box_result(p.numeric_value_expression()!)
 			mut length := ?&NumericValueExpression(none)
 			if p.accept(token_for) {
-				length = new_ref(p.numeric_value_expression()!)
+				length = p.box_result(p.numeric_value_expression()!)
 			}
 			units := if p.accept(token_using) { p.char_length_units()! } else { '' }
 			p.expect(token_operator_right_paren)!
@@ -1388,7 +1388,7 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 		token_normalize {
 			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 18
 			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 8 and 10
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			mut form := ?NormalForm(none)
 			mut length := ?NormalizeLength(none)
 			if p.accept(token_operator_comma) {
@@ -1413,10 +1413,10 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 			return CharacterValueFunction(p.regex_function(name)!)
 		}
 		token_btrim, token_ltrim, token_rtrim {
-			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			source := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			mut character := ?&CharacterValueExpression(none)
 			if p.accept(token_operator_comma) {
-				character = new_ref[CharacterValueExpression](p.character_value_expression()!)
+				character = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			}
 			p.expect(token_operator_right_paren)!
 			p.flag('T056')
@@ -1424,12 +1424,12 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 				character))
 		}
 		token_lpad, token_rpad {
-			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			source := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			p.expect(token_operator_comma)!
-			length := new_ref(p.numeric_value_expression()!)
+			length := p.box_result(p.numeric_value_expression()!)
 			mut padding := ?&CharacterValueExpression(none)
 			if p.accept(token_operator_comma) {
-				padding = new_ref[CharacterValueExpression](p.character_value_expression()!)
+				padding = p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			}
 			p.expect(token_operator_right_paren)!
 			p.flag('T055')
@@ -1439,7 +1439,7 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 			// transcoding_name flags F695.
 			//
 			// ISO/IEC 9075-2:2023, 6.33, <string value function>, Conformance Rules, 7
-			value := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			value := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			p.expect(token_using)!
 			transcoding := p.transcoding_name()!
 			p.expect(token_operator_right_paren)!
@@ -1455,7 +1455,7 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 			if p.accept(token_using) {
 				transliteration := p.transliteration_name(false)!
 				p.expect(token_operator_right_paren)!
-				return CharacterValueFunction(CharacterTransliteration{new_ref[CharacterValueExpression](first), transliteration})
+				return CharacterValueFunction(CharacterTransliteration{p.box[CharacterValueExpression](first), transliteration})
 			}
 			args << ValueExpression(CommonValueExpression(first))
 			for _ in 0 .. 2 {
@@ -1477,7 +1477,7 @@ fn (mut p Parser) string_value_function() !CharacterValueFunction {
 fn (mut p Parser) trim_operands() !TrimFunction {
 	if p.accept(token_from) {
 		p.flag(vsql_trim_only_from)
-		source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+		source := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 		p.expect(token_operator_right_paren)!
 		return new_trim_function('BOTH', none, source)
 	}
@@ -1488,13 +1488,13 @@ fn (mut p Parser) trim_operands() !TrimFunction {
 		specification = p.keyword()
 		p.pos++
 		if p.accept(token_from) {
-			source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+			source := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 			p.expect(token_operator_right_paren)!
 			return new_trim_function(specification, none, source)
 		}
 	}
 
-	e := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	e := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	if !p.accept(token_from) {
 		if has_specification {
 			return unhandled()
@@ -1502,7 +1502,7 @@ fn (mut p Parser) trim_operands() !TrimFunction {
 		p.expect(token_operator_right_paren)!
 		return new_trim_function('BOTH', none, e)
 	}
-	source := new_ref[CharacterValueExpression](p.character_value_expression()!)
+	source := p.box_result[CharacterValueExpression](p.character_value_expression()!)
 	p.expect(token_operator_right_paren)!
 
 	return new_trim_function(specification, e, source)

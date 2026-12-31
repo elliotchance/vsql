@@ -19,8 +19,10 @@ struct Subquery {
 	query &QueryExpression
 }
 
-fn new_subquery(query QueryExpression) Subquery {
-	return Subquery{&query}
+// new_subquery is a subquery of the statement that the parser reads. The
+// statement owns the query (see Parser.box).
+fn (mut p Parser) new_subquery(query QueryExpression) Subquery {
+	return Subquery{p.box(query)}
 }
 
 fn (e Subquery) pstr(params map[string]Value) string {

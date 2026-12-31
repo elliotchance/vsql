@@ -366,15 +366,15 @@ fn decfloat_precision(types []Type) int {
 fn (mut p Parser) term(first NumericPrimary) !Term {
 	mut left := ?&Term(none)
 	mut op := ''
-	mut factor := new_ref(first)
+	mut factor := first
 	for p.peek() in [token_operator_asterisk, token_operator_solidus] {
-		left = new_ref(Term{left, op, *factor})
+		left = p.box(Term{left, op, factor})
 		op = if p.peek() == token_operator_asterisk { '*' } else { '/' }
 		p.pos++
-		factor = new_ref(p.factor()!)
+		factor = p.factor()!
 	}
 
-	return Term{left, op, *factor}
+	return Term{left, op, factor}
 }
 
 // factor is a <factor>: a numeric_primary, with a sign before it or not.
@@ -382,7 +382,7 @@ fn (mut p Parser) factor() !NumericPrimary {
 	if p.peek() in [token_operator_plus, token_operator_minus] {
 		sign := if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		return parse_factor_2(sign, new_ref[NumericPrimary](p.numeric_primary()!))!
+		return parse_factor_2(sign, p.box_result[NumericPrimary](p.numeric_primary()!))!
 	}
 
 	return p.numeric_primary()!
@@ -399,15 +399,15 @@ fn (mut p Parser) numeric_value_expression() !NumericValueExpression {
 fn (mut p Parser) numeric_value_expression_from(first NumericPrimary) !NumericValueExpression {
 	mut left := ?&NumericValueExpression(none)
 	mut op := ''
-	mut term := new_ref(p.term(first)!)
+	mut term := p.term(first)!
 	for p.peek() in [token_operator_plus, token_operator_minus] {
-		left = new_ref(NumericValueExpression{left, op, *term})
+		left = p.box(NumericValueExpression{left, op, term})
 		op = if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
-		term = new_ref(p.term(p.factor()!)!)
+		term = p.term(p.factor()!)!
 	}
 
-	return NumericValueExpression{left, op, *term}
+	return NumericValueExpression{left, op, term}
 }
 
 // numeric_primary is a <numeric primary>: a value_expression_primary, a

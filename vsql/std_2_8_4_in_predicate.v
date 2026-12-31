@@ -214,7 +214,7 @@ fn (mut p Parser) in_predicate_part_2(left RowValueConstructorPredicand) !InPred
 			return InPredicate{
 				expr:     left
 				not:      not
-				subquery: new_subquery(subquery.body as QueryExpression)
+				subquery: p.new_subquery(subquery.body as QueryExpression)
 			}
 		} else {
 			if err !is ParseUnhandled {

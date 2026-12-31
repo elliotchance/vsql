@@ -138,7 +138,7 @@ fn (e JsonInputExpression) pstr(params map[string]Value) string {
 fn (mut p Parser) json_input_expression() !JsonInputExpression {
 	value := p.value_expression()!
 
-	return JsonInputExpression{new_ref[ValueExpression](value), p.json_input_clause()!}
+	return JsonInputExpression{p.box[ValueExpression](value), p.json_input_clause()!}
 }
 
 // CompiledJsonInput is a compiled <JSON input expression>. format is true if

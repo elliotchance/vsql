@@ -563,7 +563,7 @@ fn (mut p Parser) case_expression() !CaseExpression {
 			p.expect(token_operator_comma)!
 			b := p.value_expression()!
 			p.expect(token_operator_right_paren)!
-			return CaseExpression(new_case_expression_null_if(new_ref[ValueExpression](a), new_ref[ValueExpression](b)))
+			return CaseExpression(new_case_expression_null_if(p.box[ValueExpression](a), p.box[ValueExpression](b)))
 		}
 		token_coalesce {
 			p.pos++
@@ -586,7 +586,7 @@ fn (mut p Parser) case_expression() !CaseExpression {
 			p.flag(vsql_if)
 			return CaseExpression(new_case_expression_searched([
 				CaseExpressionSearchedWhen{condition, then},
-			], new_ref[CaseResult](otherwise)))
+			], p.box[CaseResult](otherwise)))
 		}
 		else {}
 	}
@@ -613,7 +613,7 @@ fn (mut p Parser) case_expression() !CaseExpression {
 	else_result := p.else_clause()!
 	p.flag_simple_case(operand, whens)
 
-	return CaseExpression(new_case_expression_simple(new_ref[RowValueConstructorPredicand](operand), whens, else_result))
+	return CaseExpression(new_case_expression_simple(p.box[RowValueConstructorPredicand](operand), whens, else_result))
 }
 
 // else_clause is the optional <else clause> of a CASE, and its END. Without
@@ -625,7 +625,7 @@ fn (mut p Parser) else_clause() !&CaseResult {
 	}
 	p.expect(token_end)!
 
-	return new_ref[CaseResult](result)
+	return p.box[CaseResult](result)
 }
 
 // simple_when_clause is a <simple when clause>, after its WHEN. More than one

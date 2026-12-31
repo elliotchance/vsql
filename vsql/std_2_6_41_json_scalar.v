@@ -65,5 +65,5 @@ fn (mut p Parser) json_scalar() !JsonScalar {
 	e := p.value_expression()!
 	p.expect(token_operator_right_paren)!
 
-	return JsonScalar{new_ref[ValueExpression](e)}
+	return JsonScalar{p.box[ValueExpression](e)}
 }

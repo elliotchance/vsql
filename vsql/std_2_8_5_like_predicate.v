@@ -449,7 +449,7 @@ fn (mut p Parser) character_like_predicate_part_2(left RowValueConstructorPredic
 		if !is_character_value_specification(e) {
 			p.flag('F281')
 		}
-		escape = new_ref[CharacterValueExpression](e)
+		escape = p.box[CharacterValueExpression](e)
 	}
 
 	return CharacterLikePredicate{left, pattern, escape, not, insensitive}

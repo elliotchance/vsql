@@ -595,6 +595,53 @@ struct CommaJoinTable {
 	names []string
 }
 
+// An ExtraPlanState has what an extra plan changes in the connection (see
+// begin_extra_plan).
+struct ExtraPlanState {
+	recursive_reads int
+	warnings_muted  bool
+	warning_count   u64
+}
+
+// begin_extra_plan starts an extra plan, which is another plan of a query that
+// vsql plans one time anyway. It does not count the reads of a WITH RECURSIVE
+// query (see Connection.recursive_reads) or add warnings. Call end_extra_plan
+// with the result at the end.
+fn (mut conn Connection) begin_extra_plan() ExtraPlanState {
+	return ExtraPlanState{
+		recursive_reads: conn.recursive_reads
+		warnings_muted:  conn.mute_warnings()
+		warning_count:   conn.warning_count
+	}
+}
+
+// end_extra_plan puts back what the extra plan changed.
+fn (mut conn Connection) end_extra_plan(state ExtraPlanState) {
+	conn.recursive_reads = state.recursive_reads
+	conn.warnings_muted = state.warnings_muted
+	conn.warning_count = state.warning_count
+}
+
+// create_pushed_query_plan is the plan of a query that has the conditions of
+// the query that contains it (see pushed_down_query).
+fn create_pushed_query_plan(query QueryExpression, params map[string]Value, mut conn Connection, correlation Correlation) !PlanId {
+	state := conn.begin_extra_plan()
+	defer {
+		conn.end_extra_plan(state)
+	}
+	return create_query_expression_plan(query, params, mut conn, correlation)!
+}
+
+// create_pushed_view_plan is the plan of the query of a view that has the
+// conditions of the query that reads the view (see pushed_down_query).
+fn create_pushed_view_plan(mut conn Connection, name Identifier, query QueryExpression, params map[string]Value) !PlanId {
+	state := conn.begin_extra_plan()
+	defer {
+		conn.end_extra_plan(state)
+	}
+	return view_query_plan_without_usage(mut conn, name, query, params)!
+}
+
 // comma_join_order changes the order of the tables of a comma join (or CROSS
 // JOIN) of three or more tables (see Q305-03). It returns the new join and the
 // range variables of the tables in their order after FROM. It is none when
@@ -643,15 +690,9 @@ fn comma_join_order(body QuerySpecification, join QualifiedJoin, params map[stri
 	// The plans of the tables here are only to choose the order. Thus, they do
 	// not count the reads of a WITH RECURSIVE query (see
 	// Connection.recursive_reads) or add warnings.
-	recursive_reads := conn.recursive_reads
-	warning_count := conn.warning_count
-	warnings := conn.warnings.clone()
-	more_conditions := conn.more_conditions
+	state := conn.begin_extra_plan()
 	defer {
-		conn.recursive_reads = recursive_reads
-		conn.warning_count = warning_count
-		conn.warnings = warnings
-		conn.more_conditions = more_conditions
+		conn.end_extra_plan(state)
 	}
 
 	mut tables := map[string]&Table{}
@@ -1008,10 +1049,10 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 
 	// Compiling a factor must not change the connection. A warning comes again
 	// when vsql compiles the whole WHERE clause.
-	warnings := conn.warnings.clone()
+	muted := conn.mute_warnings()
 	scopes := conn.keep_scopes(0)
 	defer {
-		conn.warnings = warnings
+		conn.warnings_muted = muted
 		conn.subquery_scopes = scopes
 	}
 
@@ -1297,14 +1338,8 @@ fn create_derived_table_plan(body QuerySpecification, from_clause TablePrimary, 
 		if pushed, all_pushed, pushed_factors := pushed_down_query(query, subplan,
 			body, table, true, params, mut conn)
 		{
-			warnings := conn.warnings.clone()
-			warning_count := conn.warning_count
-			recursive_reads := conn.recursive_reads
-			mut pushed_subplan := conn.plan(create_query_expression_plan(pushed, params, mut
+			mut pushed_subplan := conn.plan(create_pushed_query_plan(pushed, params, mut
 				conn, from_clause.correlation)!)
-			conn.warnings = warnings
-			conn.warning_count = warning_count
-			conn.recursive_reads = recursive_reads
 			pushed_subplan.with_result = subplan.with_result
 
 			plan = conn.new_plan()

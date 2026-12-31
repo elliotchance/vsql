@@ -400,14 +400,7 @@ fn create_view_plan(body QuerySpecification, from_clause TablePrimary, view View
 		if pushed, all_pushed, pushed_factors := pushed_down_query(query, subplan, body, table, same_names,
 			params, mut conn)
 		{
-			warnings := conn.warnings.clone()
-			warning_count := conn.warning_count
-			recursive_reads := conn.recursive_reads
-			pushed_subplan := conn.plan(view_query_plan_without_usage(mut conn, name, pushed,
-				params)!)
-			conn.warnings = warnings
-			conn.warning_count = warning_count
-			conn.recursive_reads = recursive_reads
+			pushed_subplan := conn.plan(create_pushed_view_plan(mut conn, name, pushed, params)!)
 
 			plan = conn.new_plan()
 			plan.where_pushed = all_pushed

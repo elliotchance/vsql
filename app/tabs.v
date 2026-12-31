@@ -110,6 +110,11 @@ struct QueryPayload {
 	// schema is the schema that the user chose on the tab, see
 	// query_tab_schema.
 	schema string @[omitempty]
+	// isolation_level and read_only are the characteristics of each transaction
+	// of the tab, see TabConnection. An empty isolation_level is the level of the
+	// app.
+	isolation_level string @[omitempty]
+	read_only       bool   @[omitempty]
 }
 
 // Tab is a row of VSQL_APP.TABS in the file catalog. Its SQL runs in that
@@ -131,6 +136,9 @@ struct Tab {
 	// of the files), so closing the active tab can go back to the tab that was
 	// viewed before it. It is 0 for a tab that has not been viewed.
 	viewed int
+	// isolation_level and read_only are chosen on a QUERY tab, see QueryPayload.
+	isolation_level string
+	read_only       bool
 }
 
 // ref identifies a tab in a form. It has the catalog, because each file has
@@ -156,7 +164,7 @@ fn (a &App) tabs(mut conn vsql.Connection) ![]Tab {
 			} else {
 				QueryPayload{}
 			}
-			tabs << Tab{row.get_int('ID')!, tab_type, row.get_string('TITLE')!, query.query_text, row.get_bool('ACTIVE')! == .is_true, Params{query.params, query.param_types}, payload, catalog, query.schema, row.get_int('VIEWED')!}
+			tabs << Tab{row.get_int('ID')!, tab_type, row.get_string('TITLE')!, query.query_text, row.get_bool('ACTIVE')! == .is_true, Params{query.params, query.param_types}, payload, catalog, query.schema, row.get_int('VIEWED')!, query.isolation_level, query.read_only}
 		}
 	}
 
@@ -233,9 +241,11 @@ fn title_tab(mut conn vsql.Connection, tab Tab, query_text string) ! {
 	})!
 }
 
-fn save_tab(mut conn vsql.Connection, tab Tab, query_text string, params Params, schema string) ! {
+// save_tab saves the SQL of a QUERY tab, and the options that the user chose
+// on it.
+fn save_tab(mut conn vsql.Connection, tab Tab, query_text string, params Params, schema string, isolation_level string, read_only bool) ! {
 	saved_schema := if schema == default_query_schema { '' } else { schema }
-	save_payload(mut conn, tab, json2.encode(QueryPayload{query_text, params.values, params.types, saved_schema}))!
+	save_payload(mut conn, tab, json2.encode(QueryPayload{query_text, params.values, params.types, saved_schema, isolation_level, read_only}))!
 }
 
 fn save_payload(mut conn vsql.Connection, tab Tab, payload string) ! {
@@ -262,6 +272,8 @@ fn remove_tab(mut conn vsql.Connection, tab Tab) ! {
 fn (a &App) close_tab(mut conn vsql.Connection, tab Tab, active Tab) ! {
 	remove_tab(mut conn, tab)!
 	a.cancel_import(tab.ref(), true)
+	// Roll back a transaction that is open on the tab.
+	a.end_transaction(tab.ref(), 'ROLLBACK') or {}
 	lock a.results {
 		a.results.delete(tab.ref())
 	}

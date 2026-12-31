@@ -1662,11 +1662,9 @@ fn (o &WorkingTableOperation) columns() Columns {
 }
 
 fn (mut o WorkingTableOperation) execute(_ []Row) ![]Row {
-	if state := o.conn.recursive_queries[o.key] {
-		return state.rows
-	}
+	state := o.conn.recursive_queries[o.key] or { RecursiveQueryState{} }
 
-	return []Row{}
+	return state.rows
 }
 
 // A RecursiveUnionOperation is the result of a RecursiveQuery that reads

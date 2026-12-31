@@ -18,8 +18,8 @@ Syntax
     [ [ NOT ] DETERMINISTIC ]
     { READS SQL DATA | MODIFIES SQL DATA }
     [ SQL SECURITY { INVOKER | DEFINER } ]
-    { <insert statement> | <update statement> | <delete statement> | <call statement>
-      | <select into statement> }
+    { <insert statement> | <update statement> | <delete statement>
+      | <merge statement> | <call statement> | <select into statement> }
 
   <select into statement> ::=
     SELECT [ DISTINCT ] <select_list> INTO <parameter_name> , ...
@@ -46,7 +46,7 @@ There is no overloading. Thus, a schema cannot have two procedures, or a
 procedure and a function, with the same name.
 
 The body of the procedure is one :doc:`insert`, :doc:`update`, :doc:`delete`,
-:doc:`call` or ``SELECT ... INTO``. These items are not supported:
+:doc:`merge`, :doc:`call` or ``SELECT ... INTO``. These items are not supported:
 
 - A different statement, or more than one statement.
 - ``WHERE CURRENT OF`` in an ``UPDATE`` or ``DELETE``.

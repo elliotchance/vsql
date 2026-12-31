@@ -120,11 +120,7 @@ fn (mut conn Connection) check_search_condition(table_name Identifier, correlati
 	}
 
 	create_select_plan(QuerySpecification{
-		exprs:            SelectList([
-			SelectSublist(DerivedColumn{
-				expr: ValueExpression(CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_integer_value(1)))))))
-			}),
-		])
+		exprs:            one_expression()
 		table_expression: &TableExpression{
 			from_clause:  TablePrimary{
 				body:        table_name
@@ -135,6 +131,15 @@ fn (mut conn Connection) check_search_condition(table_name Identifier, correlati
 			where_clause: where
 		}
 	}, map[string]Value{}, mut conn, false)!
+}
+
+// one_expression is the select list of "SELECT 1", which reads no column.
+fn one_expression() SelectList {
+	return SelectList([
+		SelectSublist(DerivedColumn{
+			expr: ValueExpression(CommonValueExpression(DatetimePrimary(ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(ValueSpecification(new_integer_value(1)))))))
+		}),
+	])
 }
 
 // delete_statement_searched is a <delete statement: searched>, or a

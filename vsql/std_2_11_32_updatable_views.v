@@ -2,7 +2,7 @@ module vsql
 
 // ISO/IEC 9075-2:2023, 11.32, <view definition>, Syntax Rules, 10 to 13
 //
-// INSERT, UPDATE and DELETE can change a view when its query is simply
+// INSERT, UPDATE, DELETE and MERGE can change a view when its query is simply
 // updatable (see updatable_view). The query must read the rows of one table (a
 // base table, or a different view that is updatable). Each column of the view
 // must be a different column of that table. Without Feature T111, a view that
@@ -197,7 +197,7 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 	}, true
 }
 
-// view_target is the view that an INSERT, UPDATE or DELETE changes, or none
+// view_target is the view that a data change statement changes, or none
 // when name is a table.
 fn (mut conn Connection) view_target(name Identifier, params map[string]Value) !(UpdatableView, bool) {
 	view, catalog_name := conn.find_view(name) or { return UpdatableView{}, false }

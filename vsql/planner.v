@@ -31,6 +31,10 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !PlanId 
 		DeleteStatementSearched {
 			return create_delete_plan(stmt, params, mut conn)
 		}
+		MergeStatement {
+			plan_id, _ := create_merge_plan(stmt, AsteriskExpr(true), params, mut conn)!
+			return plan_id
+		}
 		QueryExpression {
 			return create_query_expression_plan(stmt, params, mut conn, Correlation{})
 		}

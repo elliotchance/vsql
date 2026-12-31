@@ -116,7 +116,8 @@ query:
 vsql makes the change to the base table that the view reads (through all of
 the other views). ``INSERT`` adds the rows to the table. The columns of the
 table that are not in the view get their default. ``UPDATE`` and ``DELETE``
-change only the rows that you can see through the view:
+change only the rows that you can see through the view. A :doc:`merge` can make all
+of these changes. For example:
 
 .. code-block:: sql
 
@@ -141,8 +142,8 @@ unless the view has a ``WITH CHECK OPTION``.
 WITH CHECK OPTION
 ^^^^^^^^^^^^^^^^^
 
-With ``WITH CHECK OPTION``, an ``INSERT`` or ``UPDATE`` on the view can make
-only rows that are visible through the view. If not, the statement fails with a
+With ``WITH CHECK OPTION``, an ``INSERT``, ``UPDATE`` or ``MERGE`` on the view can
+make only rows that are visible through the view. If not, the statement fails with a
 with check option violation (``44000``), and nothing changes. vsql does not
 check a ``DELETE``, or the changes that you make to the table directly.
 
@@ -232,7 +233,7 @@ Errors
     - A table or view with the same name is in the schema.
 
   * - ``44000``
-    - An ``INSERT`` or ``UPDATE`` makes a row that is not visible through a view
+    - An ``INSERT``, ``UPDATE`` or ``MERGE`` makes a row that is not visible through a view
       ``WITH CHECK OPTION``.
 
 Examples

@@ -16,10 +16,10 @@
 23.1/GR/2.e              implemented  vsql/prepare.v libvsql/module/test_main.c
 23.1/GR/2.f              implemented  vsql/std_2_13_1_sql_client_module_definition.c libvsql/module/test_main.c
 23.1/GR/2.f.i            implemented  vsql/std_2_13_1_sql_client_module_definition.c libvsql/module/test_main.c
-23.1/GR/2.f.ii           n/a          - - MERGE (F312)
-23.1/GR/2.f.ii.1         n/a          - - MERGE (F312)
-23.1/GR/2.f.ii.2         n/a          - - MERGE (F312)
-23.1/GR/2.f.ii.3         n/a          - - MERGE (F312)
+23.1/GR/2.f.ii           implemented  vsql/std_2_14_12_merge_statement.v tests/std_2_14_12_merge_when_conditions.sql
+23.1/GR/2.f.ii.1         implemented  vsql/std_2_14_12_merge_statement.v tests/std_2_14_12_merge_when_conditions.sql
+23.1/GR/2.f.ii.2         implemented  vsql/std_2_14_12_merge_statement.v tests/std_2_14_12_merge_when_conditions.sql
+23.1/GR/2.f.ii.3         implemented  vsql/std_2_14_12_merge_statement.v tests/std_2_14_12_merge_when_conditions.sql
 23.1/GR/2.f.iii          implemented  vsql/std_2_13_1_sql_client_module_definition.c libvsql/embed/example.sqc
 23.1/GR/2.f.iii.1        implemented  vsql/std_2_13_1_sql_client_module_definition.c libvsql/embed/example.sqc
 23.1/GR/2.f.iii.2        implemented  vsql/std_2_13_1_sql_client_module_definition.c libvsql/embed/example.sqc

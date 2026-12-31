@@ -759,13 +759,13 @@ Optional Features
    * - ✅ **F305**
      - **INTERSECT ALL table operator**
 
-   * - ❌ **F312**
+   * - ✅ **F312**
      - **MERGE statement**
 
-   * - ❌ **F313**
+   * - ✅ **F313**
      - **Enhanced MERGE statement**
 
-   * - ❌ **F314**
+   * - ✅ **F314**
      - **MERGE statement with DELETE branch**
 
    * - ❌ **F321**

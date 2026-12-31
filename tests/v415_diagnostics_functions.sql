@@ -2,7 +2,7 @@
 -- # read the diagnostics area of the previous statement of the connection.
 
 -- # ROW_COUNT is the number of rows that the previous statement inserted,
--- # updated or deleted. It's the same value as SQLRowCount in libvsql.
+-- # updated, deleted or merged. It's the same value as SQLRowCount in libvsql.
 
 -- # It's 0 before the first statement.
 /* types */
@@ -22,6 +22,17 @@ VALUES ROW_COUNT();
 -- msg: UPDATE 3
 -- COL1: 3
 -- msg: DELETE 3
+-- COL1: 3
+
+CREATE TABLE t (x INT, y INT);
+INSERT INTO t VALUES (1, 1);
+MERGE INTO t USING (VALUES 1, 2, 3) AS s (x) ON t.x = s.x
+WHEN MATCHED THEN UPDATE SET y = 2
+WHEN NOT MATCHED THEN INSERT VALUES (s.x, 0);
+VALUES ROW_COUNT();
+-- msg: CREATE TABLE 1
+-- msg: INSERT 1
+-- msg: MERGE 3
 -- COL1: 3
 
 -- # A statement that doesn't change any rows is 0.

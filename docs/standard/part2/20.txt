@@ -306,9 +306,9 @@
 20.7/GR/5.a.xix.2        container    - -
 20.7/GR/5.a.xix.2.A      implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql
 20.7/GR/5.a.xix.2.B      implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql
-20.7/GR/5.a.xx           n/a          - - MERGE (F312)
-20.7/GR/5.a.xx.1         n/a          - - MERGE (F312)
-20.7/GR/5.a.xx.2         n/a          - - MERGE (F312)
+20.7/GR/5.a.xx           implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_14_12_merge.sql
+20.7/GR/5.a.xx.1         implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_14_12_merge.sql
+20.7/GR/5.a.xx.2         n/a          - - row types (T051)
 20.7/GR/5.a.xxi          implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql
 20.7/GR/5.a.xxi.1        implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql
 20.7/GR/5.a.xxi.2        implemented  vsql/std_2_20_7_dynamic_parameter_types.v tests/std_2_20_7_dynamic_parameter_types.sql

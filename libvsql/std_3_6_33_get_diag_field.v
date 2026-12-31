@@ -17,8 +17,7 @@ module libvsql
 //
 // There are no routines, triggers, privileges or user-defined exceptions
 // (General Rules, 12.d.i, 12.i.vi to 12.i.ix and 12.k.i), so those fields are
-// always zero-length strings. There is no <merge statement> (General Rules,
-// 11.e.ii). The NATIVE_CODE is always 0 (zero), the MESSAGE_TEXT is the message
+// always zero-length strings. The NATIVE_CODE is always 0 (zero), the MESSAGE_TEXT is the message
 // of the error, and the CONNECTION_NAME is the SERVER_NAME (General Rules,
 // 12.c, 12.d.ii and 12.j). These values are implementation-defined. There are
 // no implementation-defined diagnostics fields (General Rules, 11.j and 12.n).

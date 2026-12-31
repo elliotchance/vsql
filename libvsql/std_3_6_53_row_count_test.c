@@ -19,6 +19,14 @@ UTEST_F(db, 6_53_row_count) {
   VSQL_ASSERT_SUCCESS(SQLRowCount(utest_fixture->stmt, &rows));
   EXPECT_EQ(rows, 2);
 
+  /* One row matches, and one is new. */
+  VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000",
+                   "MERGE INTO t USING (VALUES 1, 5) AS s (x) ON t.x = s.x "
+                   "WHEN MATCHED THEN DELETE "
+                   "WHEN NOT MATCHED THEN INSERT VALUES (s.x)");
+  VSQL_ASSERT_SUCCESS(SQLRowCount(utest_fixture->stmt, &rows));
+  EXPECT_EQ(rows, 2);
+
   VSQL_ASSERT_EXEC(utest_fixture->stmt, "00000", "DELETE FROM t");
   VSQL_ASSERT_SUCCESS(SQLRowCount(utest_fixture->stmt, &rows));
   EXPECT_EQ(rows, 3);

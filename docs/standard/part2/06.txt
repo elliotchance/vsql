@@ -836,7 +836,7 @@
 6.14/SR/1.a.iv           implemented  vsql/std_2_6_14_next_value_expression.v libvsql/module/test.mod
 6.14/SR/1.b              untested     vsql/std_2_6_14_next_value_expression.v -
 6.14/SR/1.c              implemented  vsql/std_2_7_3_table_value_constructor.v tests/std_2_6_14_next_value_for.sql
-6.14/SR/1.d              n/a          - - MERGE (F312)
+6.14/SR/1.d              implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_14_12_merge.sql
 6.14/SR/1.e              implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_6_14_next_value_for.sql
 6.14/SR/2                implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_6_14_next_value_for.sql
 6.14/SR/3                implemented  vsql/std_2_6_14_next_value_expression.v tests/std_2_11_72_sequence_data_type.sql

@@ -499,3 +499,69 @@ SELECT CAST(x AS INTEGER) AS x, y FROM t ORDER BY y;
 -- X: 2 Y: 2
 -- msg: CALL
 -- X: 2 Y: 2
+
+-- # The body of a procedure can be a MERGE. A parameter can be in the source, the
+-- # conditions and the values.
+CREATE TABLE stock (id INTEGER, qty INTEGER);
+CREATE TABLE delivery (id INTEGER, qty INTEGER, note INTEGER);
+INSERT INTO stock VALUES (1, 10), (2, 20);
+/* flags */
+CREATE PROCEDURE add_stock(item INTEGER, extra INTEGER) MODIFIES SQL DATA
+  MERGE INTO stock USING (VALUES (item)) AS v (id) ON stock.id = v.id
+  WHEN MATCHED AND extra = 0 THEN DELETE
+  WHEN MATCHED THEN UPDATE SET qty = qty + extra
+  WHEN NOT MATCHED THEN INSERT VALUES (item, extra);
+CALL add_stock(1, 5);
+CALL add_stock(2, 0);
+CALL add_stock(3, 30);
+SELECT * FROM stock;
+-- #flags
+-- msg: CREATE TABLE 1
+-- #flags
+-- msg: CREATE TABLE 1
+-- #flags F641
+-- msg: INSERT 2
+-- #flags F312, F313, F314, F591, F641, F661, T321
+-- msg: CREATE PROCEDURE 1
+-- #flags T321
+-- msg: CALL
+-- #flags T321
+-- msg: CALL
+-- #flags T321
+-- msg: CALL
+-- #flags
+-- ID: 1 QTY: 15
+-- ID: 3 QTY: 30
+
+-- # CREATE PROCEDURE checks a MERGE, but does not run it. The tables and columns
+-- # that it uses are dependencies of the procedure.
+CREATE TABLE stock (id INTEGER, qty INTEGER, other INTEGER);
+CREATE TABLE delivery (id INTEGER, qty INTEGER, other INTEGER);
+CREATE VIEW v AS SELECT id AS k, qty AS q FROM stock;
+CREATE PROCEDURE p1() MODIFIES SQL DATA MERGE INTO stock USING missing ON TRUE WHEN MATCHED THEN DELETE;
+CREATE PROCEDURE p2() MODIFIES SQL DATA MERGE INTO stock USING delivery AS d ON stock.id = d.id WHEN MATCHED THEN UPDATE SET qty = 'x';
+CREATE PROCEDURE p3() READS SQL DATA MERGE INTO stock USING delivery AS d ON stock.id = d.id WHEN MATCHED THEN DELETE;
+CREATE PROCEDURE p4() MODIFIES SQL DATA MERGE INTO v USING delivery AS d ON v.k = d.id
+  WHEN MATCHED THEN UPDATE SET q = d.qty
+  WHEN NOT MATCHED THEN INSERT VALUES (d.id, 1 / 0);
+ALTER TABLE stock DROP COLUMN other RESTRICT;
+ALTER TABLE delivery DROP COLUMN other RESTRICT;
+ALTER TABLE stock DROP COLUMN qty RESTRICT;
+ALTER TABLE delivery DROP COLUMN id RESTRICT;
+ALTER TABLE delivery DROP COLUMN qty RESTRICT;
+DROP TABLE delivery RESTRICT;
+DROP VIEW v RESTRICT;
+-- msg: CREATE TABLE 1
+-- msg: CREATE TABLE 1
+-- msg: CREATE VIEW 1
+-- error 42P01: no such table: ":memory:".PUBLIC.MISSING
+-- error 42846: cannot coerce CHARACTER(1) to INTEGER
+-- error 42601: syntax error: a procedure with a MERGE must be MODIFIES SQL DATA, not READS SQL DATA
+-- msg: CREATE PROCEDURE 1
+-- msg: ALTER TABLE 1
+-- msg: ALTER TABLE 1
+-- error 2BP01: dependent objects still exist on view ":memory:".PUBLIC.V
+-- error 2BP01: dependent objects still exist on procedure ":memory:".PUBLIC.P4
+-- error 2BP01: dependent objects still exist on procedure ":memory:".PUBLIC.P4
+-- error 2BP01: dependent objects still exist on ":memory:".PUBLIC.DELIVERY
+-- error 2BP01: dependent objects still exist on ":memory:".PUBLIC.V

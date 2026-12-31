@@ -751,8 +751,8 @@ fn (mut o ExplainOperation) execute(_ []Row) ![]Row {
 	}
 	stmt, _, _, _ := parse_sql(sql.string_value())!
 	if stmt !is QueryExpression && stmt !is DeleteStatementSearched
-		&& stmt !is UpdateStatementSearched {
-		return sqlstate_42601('EXPLAIN can only plan a query, UPDATE or DELETE')
+		&& stmt !is UpdateStatementSearched && stmt !is MergeStatement {
+		return sqlstate_42601('EXPLAIN can only plan a query, UPDATE, DELETE or MERGE')
 	}
 	plan := o.conn.plan(create_plan(stmt, map[string]Value{}, mut o.conn)!)
 	o.conn.set_last_explain(plan)

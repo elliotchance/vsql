@@ -5906,7 +5906,7 @@ Returns INSERT, UPDATE or DELETE for the action of a MERGE that made a row of it
 
 No equivalent.
 
-vsql has no ``MERGE``.
+vsql has ``MERGE``, but not its ``RETURNING`` list (see :doc:`merge`).
 
 Set Returning Functions
 -----------------------

@@ -231,7 +231,8 @@ used.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A subquery used as a value (a scalar subquery) returned more than one row. A
-scalar subquery that returns no rows is ``NULL``.
+scalar subquery that returns no rows is ``NULL``. Also, more than one row of the
+source of a :doc:`merge` matched the same row of its target.
 
 **Examples**
 
@@ -1655,7 +1656,7 @@ Class ``44``: With Check Option Violation
 ``44000`` with check option violation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An ``INSERT`` or ``UPDATE`` through a view ``WITH CHECK OPTION`` made a row that
+An ``INSERT``, ``UPDATE`` or ``MERGE`` through a view ``WITH CHECK OPTION`` made a row that
 cannot be seen through the view (see :doc:`create-view`). The view is the table
 of the condition (for ``GET DIAGNOSTICS``).
 

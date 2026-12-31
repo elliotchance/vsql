@@ -141,14 +141,28 @@ fn (conn &Connection) temporary_object(kind u8, name Identifier) ?Identifier {
 // reference. The table can be one that the statement creates, such as for a
 // CHECK. Thus, it must be in tables, but not in the catalog.
 fn (conn &Connection) resolve_qualifier(e Identifier, tables map[string]&Table) Identifier {
-	qualifier := conn.resolve_identifier(Identifier{
+	qualifier := conn.resolve_table_name(e)
+	temporary := qualifier.as_temporary()
+
+	return if temporary.id() in tables { temporary } else { qualifier }
+}
+
+// resolve_qualifier_of is resolve_qualifier when table is the only table.
+fn (conn &Connection) resolve_qualifier_of(e Identifier, table Identifier) Identifier {
+	qualifier := conn.resolve_table_name(e)
+	temporary := qualifier.as_temporary()
+
+	return if temporary.id() == table.id() { temporary } else { qualifier }
+}
+
+// resolve_table_name is the full name of the table that qualifies the column
+// reference, without the name of the column.
+fn (conn &Connection) resolve_table_name(e Identifier) Identifier {
+	return conn.resolve_identifier(Identifier{
 		catalog_name: e.catalog_name
 		schema_name:  e.schema_name
 		entity_name:  e.entity_name
 	})
-	temporary := qualifier.as_temporary()
-
-	return if temporary.id() in tables { temporary } else { qualifier }
 }
 
 // new_object_name is the full name of an object that a CREATE makes. The schema

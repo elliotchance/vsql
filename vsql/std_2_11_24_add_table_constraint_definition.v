@@ -116,8 +116,9 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 	// vsql writes the rows before the definition, because update_table creates
 	// a missing index of a constraint again from the rows.
 	if is_rewritten {
-		for mut row in rows {
-			catalog.storage.update_row(row, mut row, new_table)!
+		for row in rows {
+			mut new_row := row
+			catalog.storage.update_row(row, mut new_row, new_table)!
 		}
 	}
 	catalog.storage.update_table(new_table)!

@@ -320,7 +320,9 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 		// vsql must also sync the directory of a new file. If not, the file
 		// possibly does not exist after a crash.
 		if is_new {
-			fsync_dir(os.dir(os.real_path(log_path)))!
+			real_path := os.real_path(log_path)
+			log_dir := os.dir(real_path)
+			fsync_dir(log_dir)!
 		}
 		wal.io_ns += io_ns_since(start)
 	}
@@ -675,13 +677,18 @@ fn wal_frame(kind u8, number int, data []u8, previous_checksum u32) ([]u8, u32) 
 // returns its checksum.
 fn wal_put_frame(mut frame []u8, kind u8, number int, data []u8, previous_checksum u32) u32 {
 	frame.clear()
-	for _ in 0 .. wal_frame_header_size {
+	for _ in 0 .. 12 {
 		frame << 0
 	}
 	frame[0] = kind
 	binary.big_endian_put_u32_at(mut frame, u32(number), 4)
 	binary.big_endian_put_u32_at(mut frame, u32(data.len), 8)
-	checksum := wal_checksum(previous_checksum, frame[..12], data)
+	// frame has only the bytes of the checksum here, because clear does not keep
+	// the memory of an array that has a slice.
+	checksum := wal_checksum(previous_checksum, frame, data)
+	for _ in 12 .. wal_frame_header_size {
+		frame << 0
+	}
 	binary.big_endian_put_u32_at(mut frame, checksum, 12)
 	frame << data
 

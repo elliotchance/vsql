@@ -480,7 +480,7 @@ fn (mut p Parser) json_table_columns_clause() ![]JsonTableColumn {
 //
 // ISO/IEC 9075-2:2023, 7.11, <JSON table>, Syntax Rules, 1.e.vi, 1.f.xiii and 1.g.v
 fn (mut p Parser) json_table_path_specification() !JsonPath {
-	return parse_json_path(p.character_string_literal()!.string_value(), [])!
+	return parse_json_path(p.character_string()!, [])!
 }
 
 // JsonTableBehavior is the behavior of a column, before vsql knows if the

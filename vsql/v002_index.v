@@ -411,7 +411,8 @@ fn (mut f Storage) delete_index(index Index) ! {
 
 // expire_objects expires each visible object from start to end (inclusive).
 fn (mut f Storage) expire_objects(start []u8, end []u8) ! {
-	for object in f.read_objects_with(mut f.btree.new_peek_iterator(start, end))! {
+	mut iter := f.btree.new_peek_iterator(start, end)
+	for object in f.read_objects_with(mut iter)! {
 		f.btree.expire(object.key, object.tid, f.transaction_id)!
 	}
 }
@@ -440,11 +441,17 @@ fn (mut f Storage) delete_index_entries(t Table, row Row) ! {
 // where the two entries are different. If they are the same, it does not change
 // the entry.
 fn (mut f Storage) update_index_entries(t Table, old Row, new Row) ! {
-	for index in f.table_indexes(t.id)! {
-		old_key := index.entry_key(t, Row{
-			...old
-			id: new.id
-		})!
+	indexes := f.table_indexes(t.id)!
+	if indexes.len == 0 {
+		return
+	}
+
+	old_row := Row{
+		...old
+		id: new.id
+	}
+	for index in indexes {
+		old_key := index.entry_key(t, old_row)!
 		new_key := index.entry_key(t, new)!
 		if old_key != new_key {
 			f.expire_objects(old_key, old_key)!
@@ -456,7 +463,14 @@ fn (mut f Storage) update_index_entries(t Table, old Row, new Row) ! {
 // has_null is true when a column of the index is NULL in row. A UNIQUE index
 // can have many rows like that.
 fn (i Index) has_null(row Row) bool {
-	return i.columns.any(row.data.value(it.name).is_null)
+	for column in i.columns {
+		value := row.data.value(column.name)
+		if value.is_null {
+			return true
+		}
+	}
+
+	return false
 }
 
 // unique_violation is the error for a row that has the same values as another
@@ -854,8 +868,8 @@ fn (stmt DropIndexStatement) execute(mut conn Connection, _ map[string]Value, el
 
 		return sqlstate_42704('index', name.str())
 	}
-	catalog.storage.check_drop_index(catalog.storage.table(index.table_name.storage_id()),
-		index)!
+	table := catalog.storage.table(index.table_name.storage_id())
+	catalog.storage.check_drop_index(table, index)!
 	catalog.storage.delete_index(index)!
 
 	return new_result_msg('DROP INDEX 1', elapsed_parse, t.elapsed())

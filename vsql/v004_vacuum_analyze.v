@@ -375,7 +375,7 @@ fn (a VacuumAnalysis) save_statistics(mut conn Connection, catalog_name string) 
 
 	mut catalog := conn.catalog_for(Identifier{ catalog_name: catalog_name })
 	// Each leaf page of the B-tree has the same depth.
-	path, _ := catalog.storage.btree.search_page([]u8{})!
+	path := catalog.storage.btree.search_path([]u8{})!
 	for table_id, collector in a.collectors {
 		// A different connection can drop the table while VACUUM ANALYZE reads
 		// it.

@@ -398,7 +398,11 @@ fn routine_data_type(catalog_name string, t Type) []Value {
 // columns are NULL.
 fn variadic_data_type(catalog_name string) []Value {
 	mut values := [new_varchar_value('ARRAY')]
-	for v in routine_data_type(catalog_name, Type{ typ: SQLType.is_varchar })[1..] {
+	element := Type{
+		typ: .is_varchar
+	}
+	columns := routine_data_type(catalog_name, element)
+	for v in columns[1..] {
 		values << new_null_value(v.typ.typ)
 	}
 

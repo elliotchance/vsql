@@ -69,13 +69,13 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 
 	l := left.typ
 	r := right.typ
-	not_exist := sqlstate_42883('operator does not exist: ${l} ${op} ${r}')
+	not_exist := 'operator does not exist: ${l} ${op} ${r}'
 	typ := match op {
 		'+', '-' {
 			if l.typ.is_datetime() && r.typ.is_interval() {
-				datetime_plus_interval_type(l, r) or { return not_exist }
+				datetime_plus_interval_type(l, r) or { return sqlstate_42883(not_exist) }
 			} else if op == '+' && l.typ.is_interval() && r.typ.is_datetime() {
-				datetime_plus_interval_type(r, l) or { return not_exist }
+				datetime_plus_interval_type(r, l) or { return sqlstate_42883(not_exist) }
 			} else if l.typ.is_interval() && l.typ == r.typ {
 				combine_interval_types(l, r, max_interval_leading_precision)
 			} else if op == '-' && l.typ.is_datetime() && r.typ.is_datetime()
@@ -88,7 +88,7 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 				}
 				return c.compile_datetime_difference(left, right, typ)!, true
 			} else {
-				return not_exist
+				return sqlstate_42883(not_exist)
 			}
 		}
 		else {
@@ -98,7 +98,7 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 			} else if op == '*' && l.typ.is_number() && r.typ.is_interval() {
 				with_leading_precision(r, max_interval_leading_precision)
 			} else {
-				return not_exist
+				return sqlstate_42883(not_exist)
 			}
 		}
 	}
@@ -106,11 +106,13 @@ fn (mut c Compiler) compile_datetime_arithmetic(x BoundExpr, op string, y BoundE
 	// A datetime without a time zone is never added to a datetime with a time
 	// zone (the other operand is always an interval). Thus, the result depends
 	// only on the operands.
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr('DATETIME ${op}', typ, [left, right], DatetimeArithmeticData{op, typ},
 			eval_datetime_operator)
 		constant: left.constant && right.constant
-	}.fold(mut c), true
+	}
+
+	return expr.fold(mut c), true
 }
 
 struct DatetimeArithmeticData {
@@ -150,17 +152,14 @@ fn eval_datetime_operator(mut conn Connection, e &BoundExpr, data Row, params ma
 // is never implied, because it counts calendar months.
 fn implied_difference_type(a Type, b Type) (Type, string) {
 	precision := int_max(a.size, b.size)
-	return match a.typ {
-		.is_date {
-			new_interval_type(IntervalQualifier{.day, .day, max_interval_leading_precision, 0}), vsql_date_subtraction
-		}
-		.is_time_with_time_zone, .is_time_without_time_zone {
-			new_interval_type(IntervalQualifier{.hour, .second, 2, precision}), vsql_time_subtraction
-		}
-		else {
-			new_interval_type(IntervalQualifier{.day, .second, max_interval_leading_precision, precision}), vsql_timestamp_subtraction
-		}
+	if a.typ == .is_date {
+		return new_interval_type(IntervalQualifier{.day, .day, max_interval_leading_precision, 0}), vsql_date_subtraction
 	}
+	if a.typ in [.is_time_with_time_zone, .is_time_without_time_zone] {
+		return new_interval_type(IntervalQualifier{.hour, .second, 2, precision}), vsql_time_subtraction
+	}
+
+	return new_interval_type(IntervalQualifier{.day, .second, max_interval_leading_precision, precision}), vsql_timestamp_subtraction
 }
 
 // datetime_parameter_type returns the type of a dynamic parameter that is an
@@ -437,14 +436,16 @@ fn (mut c Compiler) compile_datetime_difference(x BoundExpr, y BoundExpr, typ Ty
 		'DATETIME DIFFERENCE'
 	}
 
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr(op, typ, [left, right], DatetimeDifferenceData{typ},
 			eval_datetime_difference)
 		// A datetime with a time zone is in the time zone of the session first,
 		// which can change.
 		constant: left.constant && right.constant && !left.typ.has_time_zone()
 			&& !right.typ.has_time_zone()
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 struct DatetimeDifferenceData {

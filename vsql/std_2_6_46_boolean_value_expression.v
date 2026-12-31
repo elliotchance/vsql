@@ -362,16 +362,13 @@ fn (mut p Parser) boolean_term(first ?Operand) !BooleanTerm {
 // boolean_predicand is a <boolean predicand>: a boolean_value_expression in
 // parentheses, or a nonparenthesized_value_expression_primary.
 fn boolean_predicand(operand Operand) !BooleanPredicand {
-	if primary := operand.primary {
-		match primary {
-			NonparenthesizedValueExpressionPrimary {
-				return BooleanPredicand(primary)
-			}
-			ParenthesizedValueExpression {
-				if primary.e is BooleanValueExpression {
-					return BooleanPredicand(primary.e)
-				}
-			}
+	primary := operand.primary or { return unhandled() }
+	if primary is NonparenthesizedValueExpressionPrimary {
+		return BooleanPredicand(primary)
+	}
+	if primary is ParenthesizedValueExpression {
+		if primary.e is BooleanValueExpression {
+			return BooleanPredicand(primary.e)
 		}
 	}
 

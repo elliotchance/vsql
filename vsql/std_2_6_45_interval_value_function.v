@@ -17,10 +17,12 @@ fn (mut c Compiler) compile_interval_abs(x BoundExpr) BoundExpr {
 		c.conn.flag('F052')
 	}
 
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr('ABS INTERVAL', x.typ, [x], NoData{}, eval_interval_abs)
 		constant: x.constant
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 fn eval_interval_abs(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

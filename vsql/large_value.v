@@ -292,7 +292,8 @@ fn (mut f Storage) resolve_row(mut r Row) !Row {
 // a column where unloaded is true (see unloaded_columns). If vsql uses the
 // value after all, string_value reads it then.
 fn (mut f Storage) resolve_row_unloaded(mut r Row, unloaded []bool) !Row {
-	for i, v in r.data.values {
+	for i in 0 .. r.data.values.len {
+		v := &r.data.values[i]
 		if v.is_large && !v.is_null {
 			mut lv := v.large_value()
 			lv.storage = unsafe { &f }

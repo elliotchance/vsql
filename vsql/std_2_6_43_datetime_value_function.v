@@ -99,7 +99,7 @@ struct DatetimeFunctionData {
 }
 
 fn eval_current_date(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
-	return new_date_value(local_now(conn).strftime('%Y-%m-%d'))!
+	return new_date_value(date_text(local_now(conn)))!
 }
 
 fn eval_current_time(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {
@@ -143,7 +143,7 @@ struct LocalTimestamp {
 fn time_value(conn &Connection, prec int, include_offset bool) string {
 	now := local_now(conn)
 
-	mut s := now.strftime('%H:%M:%S')
+	mut s := time_text(now)
 
 	if prec > 0 {
 		microseconds := left_pad(int(now.nanosecond / 1000).str(), '0', 6)

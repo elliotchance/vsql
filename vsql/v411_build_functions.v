@@ -59,7 +59,8 @@ fn func_build_date(_ FunctionContext, _ []Value) !Value {
 
 // BUILD_V_VERSION() CHARACTER VARYING
 fn func_build_v_version(_ FunctionContext, _ []Value) !Value {
-	return build_value(build_v_version())
+	version := build_v_version()
+	return build_value(version)
 }
 
 // BUILD_V_COMMIT() CHARACTER VARYING

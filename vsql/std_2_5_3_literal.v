@@ -153,12 +153,17 @@ fn (mut p Parser) literal() !Value {
 
 // character_string_literal is a <character string literal>.
 fn (mut p Parser) character_string_literal() !Value {
+	return new_character_value(p.character_string()!)
+}
+
+// character_string is the text of a <character string literal>.
+fn (mut p Parser) character_string() !string {
 	if p.peek() != token_literal_string {
 		return unhandled()
 	}
 	p.pos++
 
-	return new_character_value(p.tokens[p.pos - 1].str.clone())
+	return p.tokens[p.pos - 1].str.clone()
 }
 
 // datetime_literal is a <datetime literal>. The time of a <time literal> or a
@@ -166,7 +171,7 @@ fn (mut p Parser) character_string_literal() !Value {
 fn (mut p Parser) datetime_literal() !Value {
 	token := p.peek()
 	p.pos++
-	value := p.character_string_literal()!.string_value()
+	value := p.character_string()!
 	match token {
 		token_date {
 			return new_date_value(value)!
@@ -190,7 +195,7 @@ fn (mut p Parser) interval_literal() !Value {
 		sign = if p.peek() == token_operator_plus { '+' } else { '-' }
 		p.pos++
 	}
-	value := p.character_string_literal()!.string_value()
+	value := p.character_string()!
 	qualifier := p.interval_qualifier()!
 	p.flag('F052')
 

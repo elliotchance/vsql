@@ -59,7 +59,8 @@ fn (stmt ConnectStatement) execute(mut a Agent, elapsed_parse time.Duration) !Re
 	}
 
 	// ISO/IEC 9075-2:2023, 18.1, <connect statement>, General Rules, 6 and 7
-	cn := connection_name(target.connection_name or { target.server_name })!
+	name := target.connection_name or { target.server_name }
+	cn := connection_name(name)!
 	if cn in a.connections {
 		return sqlstate_08002(cn)
 	}

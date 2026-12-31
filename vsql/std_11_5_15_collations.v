@@ -70,13 +70,17 @@ fn (mut catalog CatalogConnection) register_collations_views() ! {
 // all_collations is the collations of INFORMATION_SCHEMA, and then the other
 // collations of the catalog, sorted by their schema and name.
 fn (c &CatalogConnection) all_collations() []CollationObject {
-	mut collations := builtin_collations.map(CollationObject{
-		name:      Identifier{
+	mut collations := []CollationObject{}
+	for builtin in builtin_collations {
+		name := Identifier{
 			schema_name: information_schema_name
-			entity_name: it.name
+			entity_name: builtin.name
 		}
-		collation: it.collation
-	})
+		collations << CollationObject{
+			name:      name
+			collation: builtin.collation
+		}
+	}
 	mut created := c.storage.collations.values()
 	created.sort_with_compare(fn (a &CollationObject, b &CollationObject) int {
 		return a.name.storage_id().compare(b.name.storage_id())

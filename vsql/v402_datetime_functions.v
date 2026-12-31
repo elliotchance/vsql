@@ -115,7 +115,8 @@ fn func_to_timestamp(_ FunctionContext, args []Value) !Value {
 		scaled := n.numerator * big.integer_from_int(1000000)
 		micros = scaled / n.denominator
 		if (scaled - micros * n.denominator).signum < 0 {
-			micros -= big.integer_from_int(1)
+			one := big.integer_from_int(1)
+			micros = micros - one
 		}
 	}
 
@@ -149,7 +150,8 @@ fn func_age(ctx FunctionContext, args []Value) !Value {
 	_, session_time_zone := ctx.statement_timestamp()
 	mut times := []time.Time{}
 	if args.len == 1 {
-		today := ctx.current_timestamp()!.time_value().t
+		now := ctx.current_timestamp()!
+		today := now.time_value().t
 		times << new_lenient_time(today.year, today.month, today.day, 0, 0, 0, 0)
 	}
 	for arg in args {
@@ -203,12 +205,12 @@ fn func_make_date(_ FunctionContext, args []Value) !Value {
 
 fn func_make_time(_ FunctionContext, args []Value) !Value {
 	return make_datetime(Type{ typ: SQLType.is_time_without_time_zone, size: 6 }, new_bigint_value(1970),
-		new_bigint_value(1), new_bigint_value(1), [args[0], args[1], args[2]], 0)
+		new_bigint_value(1), new_bigint_value(1), args[..3], 0)
 }
 
 fn func_make_timestamp(_ FunctionContext, args []Value) !Value {
 	return make_datetime(Type{ typ: SQLType.is_timestamp_without_time_zone, size: 6 }, args[0],
-		args[1], args[2], [args[3], args[4], args[5]], 0)
+		args[1], args[2], args[3..6], 0)
 }
 
 // func_make_timestamptz has the time zone of the session, if there is no time
@@ -225,7 +227,7 @@ fn func_make_timestamptz(ctx FunctionContext, args []Value) !Value {
 	}
 
 	return make_datetime(Type{ typ: SQLType.is_timestamp_with_time_zone, size: 6 }, args[0],
-		args[1], args[2], [args[3], args[4], args[5]], time_zone)
+		args[1], args[2], args[3..6], time_zone)
 }
 
 // make_datetime is the datetime of type typ with the date fields, and the time

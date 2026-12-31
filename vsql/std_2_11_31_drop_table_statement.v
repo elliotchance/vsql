@@ -59,8 +59,8 @@ fn (stmt DropTableStatement) execute(mut conn Connection, _ map[string]Value, el
 	}
 
 	// ISO/IEC 9075-2:2023, 11.31, <drop table statement>, General Rules, 6
-	catalog.storage.delete_table(table_name.storage_id(),
-		catalog.storage.table(table_name.storage_id()).tid)!
+	id := table_name.storage_id()
+	catalog.storage.delete_table(id, table.tid)!
 
 	return new_result_msg('DROP TABLE 1', elapsed_parse, t.elapsed())
 }

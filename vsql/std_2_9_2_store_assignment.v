@@ -270,7 +270,9 @@ fn cast_varchar(v Value, t Type) !Value {
 	if chars[l..].all(is_truncating_whitespace(it)) {
 		// - GR 3.b.v.1. If the extra characters are all
 		// <truncating whitespace>, remove them.
-		return new_varchar_value(chars[..l].string())
+		text := chars[..l].string()
+
+		return new_varchar_value(text)
 	}
 
 	// - GR 3.b.v.2. If not, the error is 22001 (string data, right
@@ -322,7 +324,8 @@ fn cast_clob(v Value, t Type) !Value {
 	l := t.size
 	s := cast_character_source(v, l)
 	if t.octets {
-		return new_clob_value(store_octets(s, t)!.string_value())
+		stored := store_octets(s, t)!
+		return new_clob_value(stored.string_value())
 	}
 	if l == 0 || s.len <= l || char_count(s) <= l {
 		return new_clob_value(s)
@@ -772,7 +775,7 @@ fn cast_time_without_to_time_with(conn &Connection, v Value, to Type) !Value {
 fn current_date_str(conn &Connection) string {
 	now := local_now(conn)
 
-	return now.strftime('%Y-%m-%d')
+	return date_text(now)
 }
 
 // '12:34:56.999999+0500' => '2022-06-30 12:34:56.999999+0500'

@@ -69,39 +69,49 @@ fn (c ConstraintCharacteristics) str() string {
 // add_column_constraint). The last element must be a constraint, not a column
 // or a LIKE clause.
 fn with_constraint_characteristic(elements []TableElement, clause string) ![]TableElement {
-	mut new_elements := elements.clone()
-	element := elements.last()
-	new_elements[elements.len - 1] = match element {
+	mut new_elements := elements[..elements.len - 1].clone()
+	last := elements.last()
+	new_elements << add_constraint_characteristic(last, clause)!
+
+	return new_elements
+}
+
+// add_constraint_characteristic returns element with the characteristic of
+// clause.
+fn add_constraint_characteristic(element TableElement, clause string) !TableElement {
+	match element {
 		Column, LikeClause {
 			return sqlstate_42601('${clause} must follow a constraint')
 		}
 		CheckConstraintDefinition {
-			TableElement(CheckConstraintDefinition{
+			characteristics := element.characteristics.add(clause)!
+			return TableElement(CheckConstraintDefinition{
 				...element
-				characteristics: element.characteristics.add(clause)!
+				characteristics: characteristics
 			})
 		}
 		NotNullConstraint {
-			TableElement(NotNullConstraint{
+			characteristics := element.characteristics.add(clause)!
+			return TableElement(NotNullConstraint{
 				...element
-				characteristics: element.characteristics.add(clause)!
+				characteristics: characteristics
 			})
 		}
 		UniqueConstraintDefinition {
-			TableElement(UniqueConstraintDefinition{
+			characteristics := element.characteristics.add(clause)!
+			return TableElement(UniqueConstraintDefinition{
 				...element
-				characteristics: element.characteristics.add(clause)!
+				characteristics: characteristics
 			})
 		}
 		ReferentialConstraintDefinition {
-			TableElement(ReferentialConstraintDefinition{
+			characteristics := element.characteristics.add(clause)!
+			return TableElement(ReferentialConstraintDefinition{
 				...element
-				characteristics: element.characteristics.add(clause)!
+				characteristics: characteristics
 			})
 		}
 	}
-
-	return new_elements
 }
 
 // constraint_key identifies a constraint in a catalog, because its name is
@@ -162,7 +172,7 @@ fn (mut f Storage) end_constraint_modes() {
 // is_deferred is true if the constraint mode of a constraint of t is deferred.
 // Outside of a transaction, the constraint mode is always immediate, because a
 // statement on its own is in a transaction that ends with the statement.
-fn (f Storage) is_deferred(t Table, name string, characteristics ConstraintCharacteristics) bool {
+fn (f &Storage) is_deferred(t Table, name string, characteristics ConstraintCharacteristics) bool {
 	if f.transaction_state != .active || !characteristics.is_deferrable() {
 		return false
 	}

@@ -29,7 +29,8 @@ fn (mut t ModuleTokens) module_name_clause() ![]string {
 	mut features := []string{}
 	if t.accept('NAMES') {
 		t.expect('ARE')!
-		character_set := t.character_set_specification()!.type_name()
+		specification := t.character_set_specification()!
+		character_set := specification.type_name()
 		t.character_set = if character_set == utf8_character_set_name {
 			''
 		} else {

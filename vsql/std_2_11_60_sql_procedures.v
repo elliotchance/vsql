@@ -12,9 +12,10 @@ import time
 // is a part of the schema like a view, and the file has it (see SqlProcedure).
 // CALL executes its body with the arguments of the call (see CallStatement).
 //
-// The body of a procedure is an <SQL procedure statement>. vsql supports one
-// INSERT (see schema_procedure), which changes SQL-data. Thus, the procedure
-// must be MODIFIES SQL DATA, and CALL returns no result set.
+// The body of a procedure is an <SQL procedure statement>. vsql supports an
+// INSERT, a searched UPDATE or DELETE, and a CALL (see SqlProcedureBody), which
+// all change SQL-data. Thus, the procedure must be MODIFIES SQL DATA, and CALL
+// returns no result set.
 //
 // A parameter of the body is a column of the table of the parameters of the
 // procedure (see enter_parameters). The table is in a scope around the body,
@@ -42,17 +43,54 @@ struct SqlProcedure {
 	// rights is INVOKER or DEFINER for an <SQL routine spec> with a <rights
 	// clause>, and empty without one (which is DEFINER).
 	rights string
-	tid    u64
+	// specific is the explicit <specific name>, and empty without one (see
+	// specific_name).
+	specific         string
+	is_deterministic bool
+	tid              u64
+}
+
+// SqlProcedureBody is a statement that can be the body of a procedure.
+//
+// ISO/IEC 9075-2:2023, 13.4, <SQL procedure statement>
+type SqlProcedureBody = CallStatement
+	| DeleteStatementSearched
+	| InsertStatement
+	| UpdateStatementSearched
+
+// check checks the statement without running it. usage gets the objects that it
+// uses, unless it is nil (see ViewUsage).
+fn (body SqlProcedureBody) check(mut conn Connection, usage &ViewUsage) ! {
+	match body {
+		CallStatement { body.check_call(mut conn, usage)! }
+		DeleteStatementSearched { body.check_delete(mut conn, usage)! }
+		InsertStatement { body.check_insert(mut conn, usage)! }
+		UpdateStatementSearched { body.check_update(mut conn, usage)! }
+	}
+}
+
+// run runs the statement. The caller must have the write connection open.
+fn (body SqlProcedureBody) run(mut conn Connection) ! {
+	params := map[string]Value{}
+	match body {
+		CallStatement { body.call(mut conn, params)! }
+		DeleteStatementSearched { body.delete(mut conn, params)! }
+		InsertStatement { body.insert(mut conn, params)! }
+		UpdateStatementSearched { body.update(mut conn, params)! }
+	}
 }
 
 // bytes is the SQL of the procedure, which the file has. It is always
 // MODIFIES SQL DATA, because that is the only SQL-data access that a procedure
-// with an INSERT can have (see new_sql_procedure).
+// can have (see new_sql_procedure).
 fn (f SqlProcedure) bytes() []u8 {
 	parameters := f.parameters.map('${delimit_identifier(it.name)} ${it.typ}').join(', ')
 	rights := if f.rights == '' { '' } else { ' SQL SECURITY ${f.rights}' }
 
-	return 'CREATE PROCEDURE ${f.name.storage_sql()}(${parameters}) MODIFIES SQL DATA${rights} ${escape_definition_strings(f.body)}'.bytes()
+	specific := if f.specific == '' { '' } else { ' SPECIFIC ${delimit_identifier(f.specific)}' }
+	deterministic := if f.is_deterministic { ' DETERMINISTIC' } else { '' }
+
+	return 'CREATE PROCEDURE ${f.name.storage_sql()}(${parameters})${specific}${deterministic} MODIFIES SQL DATA${rights} ${escape_definition_strings(f.body)}'.bytes()
 }
 
 // new_sql_procedure_from_bytes reads a Procedure Object, which is only ever a
@@ -68,21 +106,30 @@ fn (f &Storage) new_sql_procedure_from_bytes(data []u8, tid u64, catalog_name st
 	}
 
 	return SqlProcedure{
-		name:       Identifier{
+		name:             Identifier{
 			catalog_name: catalog_name
 			schema_name:  stmt.name.schema_name
 			entity_name:  stmt.name.entity_name
 		}
-		parameters: parameters
-		body:       stmt.text
-		rights:     stmt.rights
-		tid:        tid
+		parameters:       parameters
+		body:             stmt.text
+		rights:           stmt.rights
+		specific:         stmt.specific.entity_name
+		is_deterministic: stmt.is_deterministic
+		tid:              tid
 	}
 }
 
-// specific_name is the specific name of the procedure. It is the name and the
-// number of the overload, like an SQL function (see SqlFunction.specific_name).
+// specific_name is the specific name of the procedure. Without an explicit
+// <specific name>, it is the name and the number of the overload, like an SQL
+// function (see SqlFunction.specific_name).
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.s
 fn (f SqlProcedure) specific_name() string {
+	if f.specific != '' {
+		return f.specific
+	}
+
 	return '${f.name.entity_name}_1'
 }
 
@@ -113,8 +160,8 @@ fn (f SqlProcedure) parameter_row(args []Value) Row {
 	return sql_routine_parameter_row(f.name, f.parameters, args)
 }
 
-// insert_statement parses the body of the procedure again.
-fn (f SqlProcedure) insert_statement() !InsertStatement {
+// statement parses the body of the procedure again.
+fn (f SqlProcedure) statement() !SqlProcedureBody {
 	stmt := parse_definition(f.bytes())!
 
 	return (stmt as SchemaProcedure).body
@@ -153,20 +200,33 @@ fn (mut conn Connection) leave_parameters(scope ViewScope) {
 }
 
 // check_body checks the body of the procedure without running it (see
-// InsertStatement.check_insert). Each parameter is a null value of its type.
+// SqlProcedureBody.check). Each parameter is a null value of its type.
 // usage gets the objects that the body uses, unless it is nil (see ViewUsage).
+// The body of a DETERMINISTIC procedure cannot have a potential source of
+// non-determinism.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 23.e
 fn (f SqlProcedure) check_body(mut conn Connection, usage &ViewUsage) ! {
 	scope := conn.enter_parameters(f, f.parameters.map(Value{ typ: it.typ, is_null: true }))
 	defer {
 		conn.leave_parameters(scope)
 	}
+	nondeterministic_not_allowed := conn.nondeterministic_not_allowed
+	conn.nondeterministic_not_allowed = if f.is_deterministic {
+		'a DETERMINISTIC procedure'
+	} else {
+		''
+	}
+	defer {
+		conn.nondeterministic_not_allowed = nondeterministic_not_allowed
+	}
 
-	f.insert_statement()!.check_insert(mut conn, usage)!
+	f.statement()!.check(mut conn, usage)!
 }
 
-// insert_body runs the body of the procedure with args, which are in scope
+// run_body runs the body of the procedure with args, which are in scope
 // (see enter_parameters). The caller must have the write connection open.
-fn (f SqlProcedure) insert_body(mut conn Connection, args []Value) ! {
+fn (f SqlProcedure) run_body(mut conn Connection, args []Value) ! {
 	// The parameters are constants in the plan of the body, so the body is
 	// planned and run with the values of this call.
 	scope := conn.enter_parameters(f, args)
@@ -174,7 +234,7 @@ fn (f SqlProcedure) insert_body(mut conn Connection, args []Value) ! {
 		conn.leave_parameters(scope)
 	}
 
-	f.insert_statement()!.insert(mut conn, map[string]Value{})!
+	f.statement()!.run(mut conn)!
 }
 
 // A SchemaProcedure is a CREATE PROCEDURE. new_sql_procedure checks its
@@ -186,9 +246,13 @@ struct SchemaProcedure {
 	// rights is INVOKER or DEFINER for an <SQL routine spec> with a <rights
 	// clause>, and empty without one.
 	rights string
-	body   InsertStatement
+	body   SqlProcedureBody
 	// text is the body as it was written, which the file has.
 	text string
+	// specific is the <specific name>, which can have the schema. It is empty
+	// without one.
+	specific         Identifier
+	is_deterministic bool
 }
 
 // new_sql_procedure checks the Syntax Rules of a CREATE PROCEDURE, and returns
@@ -211,27 +275,15 @@ fn new_sql_procedure(spec SchemaProcedure) !SchemaProcedure {
 		return sqlstate_42601('CREATE PROCEDURE cannot have a <parameter style clause>')
 	}
 
-	// The body is an INSERT, which changes SQL-data, so the SQL-data access
-	// indication must be MODIFIES SQL DATA.
+	// The body changes SQL-data, so the SQL-data access indication must be
+	// MODIFIES SQL DATA.
 	//
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.g, 9.m.ii, 23.c and 23.d
 	access := characteristics[.sql_data_access] or {
 		return sqlstate_42601('CREATE PROCEDURE must have an <SQL-data access indication>, such as MODIFIES SQL DATA')
 	}
 	if access != 'MODIFIES SQL DATA' {
-		return sqlstate_42601('a procedure with an INSERT must be MODIFIES SQL DATA, not ${access}')
-	}
-
-	if _ := characteristics[.specific] {
-		return sqlstate_0a000('SPECIFIC is not supported for CREATE PROCEDURE')
-	}
-
-	// vsql does not support DETERMINISTIC, so a procedure is NOT
-	// DETERMINISTIC, which is implicit.
-	//
-	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
-	if characteristics[.deterministic] or { '' } == 'DETERMINISTIC' {
-		return sqlstate_0a000('DETERMINISTIC is not supported for CREATE PROCEDURE')
+		return sqlstate_42601('a procedure with ${body_with_article(spec.body)} must be MODIFIES SQL DATA, not ${access}')
 	}
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.f.i.1
@@ -248,7 +300,26 @@ fn new_sql_procedure(spec SchemaProcedure) !SchemaProcedure {
 		}
 	}
 
-	return spec
+	return SchemaProcedure{
+		...spec
+		specific:         if specific := characteristics[.specific] {
+			new_function_identifier(specific)!
+		} else {
+			Identifier{}
+		}
+		// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.e
+		is_deterministic: characteristics[.deterministic] or { '' } == 'DETERMINISTIC'
+	}
+}
+
+// body_with_article is the kind of the body, for an error.
+fn body_with_article(body SqlProcedureBody) string {
+	return match body {
+		CallStatement { 'a CALL' }
+		DeleteStatementSearched { 'a DELETE' }
+		InsertStatement { 'an INSERT' }
+		UpdateStatementSearched { 'an UPDATE' }
+	}
 }
 
 fn (stmt SchemaProcedure) execute(mut conn Connection, _ map[string]Value, elapsed_parse time.Duration) !Result {
@@ -289,14 +360,32 @@ fn (stmt SchemaProcedure) create(mut conn Connection) ! {
 	}
 
 	procedure := SqlProcedure{
-		name:       name
-		parameters: conn.with_parameter_types('procedure', stmt.name, stmt.parameters)!
-		body:       stmt.text
-		rights:     stmt.rights
+		name:             name
+		parameters:       conn.with_parameter_types('procedure', stmt.name, stmt.parameters)!
+		body:             stmt.text
+		rights:           stmt.rights
+		specific:         stmt.specific.entity_name
+		is_deterministic: stmt.is_deterministic
 	}
 
+	// The specific name is in the schema of the procedure.
+	//
+	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.t and 9.u
+	if stmt.specific.schema_name != '' {
+		specific := conn.resolve_schema_identifier(stmt.specific)!
+		if specific.schema_name != name.schema_name || specific.catalog_name != name.catalog_name {
+			return sqlstate_42601('the specific name ${specific} must be in schema ${name.schema_name}')
+		}
+	}
+	for function in catalog.storage.all_sql_functions(name.catalog_name)! {
+		if function.routine_id() == procedure.routine_id() {
+			return sqlstate_42723_routine('specific name ${procedure.specific_name()}')
+		}
+	}
+	catalog.storage.check_specific_name(name.catalog_name, procedure.routine_id(), procedure.specific_name())!
+
 	// The body is checked now, in the schema of the procedure, without
-	// inserting anything.
+	// changing anything.
 	procedure.check_body(mut conn, unsafe { nil })!
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, General Rules, 3
@@ -318,6 +407,32 @@ fn (f &Storage) find_sql_procedure(name Identifier) !(SqlProcedure, bool) {
 	for object in f.read_visible_objects(key, key)! {
 		procedure := f.new_sql_procedure_from_bytes(object.value, object.tid, name.catalog_name)!
 		return procedure, true
+	}
+
+	return SqlProcedure{}, false
+}
+
+// check_specific_name returns an error if a procedure of the catalog has the
+// specific name. id is the routine_id of the new routine.
+//
+// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 9.u
+fn (f &Storage) check_specific_name(catalog_name string, id string, specific_name string) ! {
+	for procedure in f.all_sql_procedures(catalog_name)! {
+		if procedure.routine_id() == id {
+			return sqlstate_42723_routine('specific name ${specific_name}')
+		}
+	}
+}
+
+// find_specific_procedure returns the procedure with the specific name (and
+// true), or false if the schema of the name does not have one.
+//
+// ISO/IEC 9075-2:2023, 10.6, <specific routine designator>, Syntax Rules, 1
+fn (f &Storage) find_specific_procedure(name Identifier) !(SqlProcedure, bool) {
+	for procedure in f.all_sql_procedures(name.catalog_name)! {
+		if procedure.routine_id() == name.storage_id() {
+			return procedure, true
+		}
 	}
 
 	return SqlProcedure{}, false
@@ -379,7 +494,7 @@ fn (mut f Storage) delete_sql_procedure(procedure SqlProcedure) ! {
 //     INSERT INTO raised (x) VALUES (x)
 //
 // The parameters are IN parameters (the mode can be omitted). The body is an
-// <insert statement>, which is an <SQL procedure statement> (13.4).
+// <SQL procedure statement> (13.4), see sql_procedure_body.
 //
 // ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>
 fn (mut p Parser) schema_procedure() !Stmt {
@@ -398,12 +513,12 @@ fn (mut p Parser) schema_procedure() !Stmt {
 		p.expect(token_operator_right_paren)!
 	}
 	mut characteristics := []RoutineCharacteristic{}
-	for p.peek() !in [token_insert, token_sql] {
+	for p.peek() !in [token_insert, token_update, token_delete, token_call, token_sql] {
 		characteristics << p.routine_characteristic()!
 	}
 	rights := if p.peek() == token_sql { p.rights_clause()! } else { '' }
 	first := p.pos
-	body := p.insert_statement()! as InsertStatement
+	body := p.sql_procedure_body()!
 
 	return Stmt(new_sql_procedure(SchemaProcedure{
 		name:            name
@@ -413,6 +528,24 @@ fn (mut p Parser) schema_procedure() !Stmt {
 		body:            body
 		text:            p.written_text(first, p.pos - 1)
 	})!)
+}
+
+// sql_procedure_body is the body of a procedure. A positioned UPDATE or DELETE
+// is not possible, because a procedure cannot have a cursor.
+fn (mut p Parser) sql_procedure_body() !SqlProcedureBody {
+	stmt := match p.peek() {
+		token_call { p.call_statement()! }
+		token_delete { p.delete_statement_searched()! }
+		token_update { p.update_statement_searched()! }
+		else { p.insert_statement()! }
+	}
+	match stmt {
+		CallStatement { return stmt }
+		DeleteStatementSearched { return stmt }
+		InsertStatement { return stmt }
+		UpdateStatementSearched { return stmt }
+		else { return sqlstate_0a000('WHERE CURRENT OF is not supported in a procedure') }
+	}
 }
 
 // procedure_parameter_declaration is an <SQL parameter declaration> of a

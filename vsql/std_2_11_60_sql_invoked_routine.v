@@ -428,6 +428,8 @@ fn (stmt SchemaFunction) create(mut conn Connection, body ReturnStatement) ! {
 	if conn.has_object(`J`, name)! {
 		return sqlstate_42723_routine(name.str())
 	}
+	routine := stmt.sql_function(name, body)
+	catalog.storage.check_specific_name(name.catalog_name, routine.routine_id(), routine.specific_name())!
 
 	// ISO/IEC 9075-2:2023, 11.60, <SQL-invoked routine>, Syntax Rules, 19
 	for token in tokenize(body.text)! {

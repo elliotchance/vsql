@@ -131,17 +131,18 @@ fn sql_function_routines_row(catalog_name string, function SqlFunction, casts []
 // - ROUTINE_DEFINITION is the body (Description, 11.a).
 // - EXTERNAL_NAME, EXTERNAL_LANGUAGE, PARAMETER_STYLE and IS_NULL_CALL are NULL.
 // - SQL_DATA_ACCESS is MODIFIES SQL DATA, the only SQL-data access that a
-//   procedure with an INSERT can have (see new_sql_procedure).
+//   procedure can have (see new_sql_procedure).
 // - MAX_DYNAMIC_RESULT_SETS is 0, because vsql does not support cursors in a
 //   procedure (11.60 SR 9.d).
 // - CREATED and LAST_ALTERED are NULL, because vsql does not keep the
 //   properties of a procedure (see object_properties).
 fn sql_procedure_routines_row(catalog_name string, procedure SqlProcedure) []Value {
 	func := Func{
-		name:        procedure.name.entity_name
-		arg_types:   procedure.parameters.map(it.typ)
-		arg_names:   procedure.parameters.map(it.name)
-		return_type: Type{ typ: SQLType.is_varchar }
+		name:             procedure.name.entity_name
+		arg_types:        procedure.parameters.map(it.typ)
+		arg_names:        procedure.parameters.map(it.name)
+		return_type:      Type{ typ: SQLType.is_varchar }
+		is_deterministic: procedure.is_deterministic
 	}
 	mut row := routines_view_row(catalog_name, procedure.specific_name(), procedure.name.schema_name,
 		func, none, [])

@@ -862,8 +862,8 @@ fn selected_views(objects []DumpSchema, selection DumpFilter) []View {
 }
 
 // selected_procedures are the SQL procedures of the output, by schema and then
-// by name. A procedure cannot use a different procedure. The output has no
-// procedures if it has only the data.
+// by name, but each procedure comes after the procedures that its body calls. The
+// output has no procedures if it has only the data.
 fn selected_procedures(objects []DumpSchema, selection DumpFilter, data_only bool) []SqlProcedure {
 	if data_only {
 		return []
@@ -872,8 +872,9 @@ fn selected_procedures(objects []DumpSchema, selection DumpFilter, data_only boo
 	for object in objects {
 		procedures << object.procedures.filter(selection.selected(object.schema.name, it.name.entity_name))
 	}
+	order := dump_order_by_names(procedures.map(it.name.entity_name), procedures.map(it.body))
 
-	return procedures
+	return order.map(procedures[it])
 }
 
 // view_dump_order puts views in an order where each view comes after the views

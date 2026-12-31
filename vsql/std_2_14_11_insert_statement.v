@@ -424,7 +424,7 @@ fn (stmt InsertStatement) check_insert(mut conn Connection, usage &ViewUsage) ! 
 					return sqlstate_428c9(column.sub_entity_name)
 				}
 			}
-			conn.check_insert_type(query_columns[i].typ, table_column.typ)!
+			conn.check_body_assignment(query_columns[i].typ, table_column.typ)!
 		}
 	} else if !stmt.from_default {
 		for values in stmt.values {
@@ -455,14 +455,15 @@ fn (stmt InsertStatement) check_insert_values(mut conn Connection, table Table, 
 		}
 		compiled := compile_insert_value(mut conn, map[string]Value{}, table, table_column,
 			value)!
-		conn.check_insert_type(compiled.typ, table_column.typ)!
+		conn.check_body_assignment(compiled.typ, table_column.typ)!
 	}
 }
 
-// check_insert_type returns an error if an INSERT cannot assign a value of type
-// from to a column of type to (see assignable_value). A user-defined cast that
-// it uses is a dependency of the body.
-fn (mut conn Connection) check_insert_type(from Type, to Type) ! {
+// check_body_assignment checks an assignment in the body of a procedure. It
+// returns an error if vsql cannot assign a value of type from to type to (see
+// assignable_value). A user-defined cast that it uses is a dependency of the
+// body.
+fn (mut conn Connection) check_body_assignment(from Type, to Type) ! {
 	if cast := conn.assignment_cast(from, to) {
 		if !isnil(conn.view_usage) {
 			conn.view_usage.add_cast(cast_name(cast))

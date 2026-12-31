@@ -106,6 +106,7 @@ fn (mut conn Connection) drop_distinct_type(mut catalog CatalogConnection, typ D
 
 	// vsql cannot find the dependents after it drops a column.
 	mut routines := functions.map(it.routine_id())
+	routines << procedures.map(it.routine_id())
 	dependents := conn.dependents(catalog, views.map(it.name.storage_id()), [], routines, casts.map(cast_name(it)))!
 	views << dependents.views
 	functions << dependents.functions

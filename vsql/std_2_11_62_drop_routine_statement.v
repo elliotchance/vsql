@@ -30,6 +30,9 @@ struct DropRoutineStatement {
 	behavior   string // CASCADE or RESTRICT
 	// kind is FUNCTION or PROCEDURE, which decides the object that it drops.
 	kind DropRoutineKind
+	// is_specific is true for DROP SPECIFIC PROCEDURE, where name is the
+	// specific name of the procedure.
+	is_specific bool
 }
 
 // DropRoutineKind is the kind of routine of a DROP FUNCTION or DROP PROCEDURE.
@@ -56,11 +59,27 @@ fn (stmt DropRoutineStatement) execute(mut conn Connection, _ map[string]Value, 
 	mut catalog := conn.catalog_for(name)
 
 	if stmt.kind == .procedure {
-		procedure, found := catalog.storage.find_sql_procedure(name)!
+		procedure, found := if stmt.is_specific {
+			catalog.storage.find_specific_procedure(name)!
+		} else {
+			catalog.storage.find_sql_procedure(name)!
+		}
 		if !found {
 			return sqlstate_42883('procedure does not exist: ${name}')
 		}
 		stmt.check_parameters(mut conn, 'procedure', name, procedure.parameters)!
+
+		// Only a procedure can depend on a procedure, because only the body of a
+		// procedure can have a CALL.
+		//
+		// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Syntax Rules, 4.c.i
+		callers := conn.dependents(catalog, [], [], [procedure.routine_id()], [])!.procedures
+		if callers.len > 0 && stmt.behavior == 'RESTRICT' {
+			return sqlstate_2bp01(procedure.name.str())
+		}
+		for caller in callers {
+			catalog.storage.delete_sql_procedure(caller)!
+		}
 
 		// ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, General Rules, 6
 		catalog.storage.delete_sql_procedure(procedure)!
@@ -342,16 +361,19 @@ fn (mut conn Connection) sql_function_usage(catalog_name string, function SqlFun
 
 // drop_routine_statement is a <drop routine statement>: DROP FUNCTION or DROP
 // PROCEDURE, the name, an optional <data type list>, and a <drop behavior>.
-// CASCADE is flagged with F032.
+// DROP SPECIFIC PROCEDURE has the specific name, and no <data type list>. CASCADE
+// is flagged with F032.
 //
+// ISO/IEC 9075-2:2023, 10.6, <specific routine designator>
 // ISO/IEC 9075-2:2023, 11.62, <drop routine statement>, Conformance Rules, 1
 fn (mut p Parser) drop_routine_statement(kind DropRoutineKind) !Stmt {
 	p.expect(token_drop)!
+	is_specific := p.accept(token_specific)
 	// FUNCTION or PROCEDURE decided the kind.
 	p.pos++
 	name := new_function_identifier(p.local_or_schema_qualified_name()!.identifier)!
 	mut parameters := ?[]SqlParameterDeclaration(none)
-	if p.accept(token_operator_left_paren) {
+	if !is_specific && p.accept(token_operator_left_paren) {
 		mut types := []SqlParameterDeclaration{}
 		if !p.accept(token_operator_right_paren) {
 			types << p.sql_parameter_type()!
@@ -368,10 +390,11 @@ fn (mut p Parser) drop_routine_statement(kind DropRoutineKind) !Stmt {
 	}
 
 	return Stmt(DropRoutineStatement{
-		name:       name
-		parameters: parameters
-		behavior:   behavior
-		kind:       kind
+		name:        name
+		parameters:  parameters
+		behavior:    behavior
+		kind:        kind
+		is_specific: is_specific
 	})
 }
 

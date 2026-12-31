@@ -935,7 +935,8 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	}
 	mut offset := i64(0)
 	if off := o.offset {
-		offset = row_count('OFFSET', off.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
+		count := off.compile(mut c)!
+		offset = row_count('OFFSET', count.eval(mut o.conn, Row{}, o.params)!)!
 
 		// General Rule 6b: The offset must not be negative.
 		if offset < 0 {
@@ -951,7 +952,8 @@ fn (mut o LimitOperation) execute(rows []Row) ![]Row {
 	// (General Rules, 7.b.ii).
 	mut fetch := i64(rows.len)
 	if f := o.fetch {
-		value := f.count.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+		count := f.count.compile(mut c)!
+		value := count.eval(mut o.conn, Row{}, o.params)!
 		fetch = if f.percent {
 			fetch_percentage(value, rows.len)!
 		} else {
@@ -998,9 +1000,11 @@ fn (mut o LimitOperation) max_rows() !int {
 	}
 	mut offset := i64(0)
 	if off := o.offset {
-		offset = row_count('OFFSET', off.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
+		count := off.compile(mut c)!
+		offset = row_count('OFFSET', count.eval(mut o.conn, Row{}, o.params)!)!
 	}
-	fetch := row_count('FETCH FIRST', f.count.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!)!
+	count := f.count.compile(mut c)!
+	fetch := row_count('FETCH FIRST', count.eval(mut o.conn, Row{}, o.params)!)!
 	if offset < 0 || fetch < 1 || fetch >= i64(max_int) - offset {
 		return max_int
 	}
@@ -1658,9 +1662,11 @@ fn (o &WorkingTableOperation) columns() Columns {
 }
 
 fn (mut o WorkingTableOperation) execute(_ []Row) ![]Row {
-	state := o.conn.recursive_queries[o.key] or { return []Row{} }
+	if state := o.conn.recursive_queries[o.key] {
+		return state.rows
+	}
 
-	return state.rows
+	return []Row{}
 }
 
 // A RecursiveUnionOperation is the result of a RecursiveQuery that reads

@@ -39,6 +39,17 @@ struct StepEstimate {
 	conditions      []AppliedCondition
 }
 
+// column_index is the index of the column with the name, or -1.
+fn (e StepEstimate) column_index(name string) int {
+	for i, column in e.columns {
+		if column.name == name {
+			return i
+		}
+	}
+
+	return -1
+}
+
 // An AppliedCondition is "column op value" that a step already applied to its
 // rows. column is the name of a column of the step.
 struct AppliedCondition {
@@ -215,19 +226,21 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 						}
 					}
 				}
-				c := input.columns.filter(it.name == source)[0] or {
-					input.columns.filter(it.name == name)[0] or {
-						columns << ColumnEstimate{
-							name: name
-						}
-						continue
+				mut index := input.column_index(source)
+				if index < 0 {
+					index = input.column_index(name)
+				}
+				if index < 0 {
+					columns << ColumnEstimate{
+						name: name
 					}
+					continue
 				}
 				columns << ColumnEstimate{
-					...c
+					...input.columns[index]
 					name: name
 				}
-				new_names[c.name] = name
+				new_names[input.columns[index].name] = name
 			}
 			return StepEstimate{
 				rows:       input.rows
@@ -374,8 +387,11 @@ fn factor_texts(condition BooleanValueExpression, params map[string]Value) []str
 }
 
 // input is the estimate of a step before (none for step 0).
-fn (e Estimator) input(step int) StepEstimate {
-	return if step == 0 { StepEstimate{} } else { e.steps[step - 1].estimate }
+fn (e &Estimator) input(step int) StepEstimate {
+	if step == 0 {
+		return StepEstimate{}
+	}
+	return e.steps[step - 1].estimate
 }
 
 // table_statistics are the statistics of a stored table (not a derived table
@@ -865,7 +881,9 @@ fn (mut e Estimator) value_specification_number(spec ValueSpecification, params 
 		conn:   e.conn
 		params: params
 	}
-	return spec.compile(mut c)!.eval(mut e.conn, Row{}, params)!.as_f64()
+	compiled := spec.compile(mut c)!
+	value := compiled.eval(mut e.conn, Row{}, params)!
+	return value.as_f64()
 }
 
 // join_estimate is the rows of a join of outer rows to inner rows. An outer
@@ -925,7 +943,10 @@ fn estimate_work(operation PlanOperation, step PlanStep, steps []PlanStep, hash_
 		conn:  operation.connection()
 		steps: steps
 	}
-	input := e.input(step.input_1).rows
+	input_step := e.input(step.input_1)
+	input := input_step.rows
+	input_step_2 := e.input(step.input_2)
+	input_2 := input_step_2.rows
 	match step.operator {
 		'SCAN' {
 			if operation is TableOperation {
@@ -999,7 +1020,7 @@ fn estimate_work(operation PlanOperation, step PlanStep, steps []PlanStep, hash_
 		'NL_JOIN' {
 			// The condition is evaluated for each pair of rows.
 			return EstimatedWork{
-				evaluations: input? * e.input(step.input_2).rows?
+				evaluations: input? * input_2?
 			}
 		}
 		'INDEX_NL_JOIN' {
@@ -1035,7 +1056,7 @@ fn estimate_work(operation PlanOperation, step PlanStep, steps []PlanStep, hash_
 			// value.
 			if operation is JoinOperation {
 				outer := input?
-				if outer < e.input(step.input_2).rows? {
+				if outer < input_2? {
 					return EstimatedWork{
 						evaluations: rows
 					}

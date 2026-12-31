@@ -168,7 +168,8 @@ fn resolve_foreign_keys(mut conn Connection, mut table Table) ! {
 		//
 		// ISO/IEC 9075-2:2023, 11.8, <referential constraint definition>, Syntax Rules, 14
 		for column in key.columns {
-			if table.column(column)!.generated == none {
+			changed := table.column(column)!
+			if changed.generated == none {
 				continue
 			}
 			action := if key.update_rule !in ['', 'RESTRICT'] {
@@ -386,7 +387,9 @@ fn search_row(mut conn Connection, row Row, from_columns []string, to_table Tabl
 	mut data := RowData{}
 	for i, column in to_columns {
 		typ := (to_table.column(column) or { return none }).typ
-		data.set(column, exact_cast(mut conn, row.data.value(from_columns[i]), typ) or { return none })
+		value := row.data.value(from_columns[i])
+		stored := exact_cast(mut conn, value, typ) or { return none }
+		data.set(column, stored)
 	}
 
 	return Row{
@@ -404,7 +407,7 @@ fn (mut f Storage) referenced_range(key ForeignKey, referenced Table, search Row
 	if is_same_columns(referenced.primary_key, key.referenced_columns) {
 		mut r := search
 		row_key := r.object_key(referenced)!
-		return row_key, row_key
+		return row_key, row_key.clone()
 	}
 
 	constraint := referenced.unique_constraints.filter(is_same_columns(it.columns, key.referenced_columns))[0]
@@ -691,7 +694,10 @@ fn (mut s ChangedSites) add(conn &Connection, table Table, changes []RowChange, 
 	for change in changes {
 		before := changed_site_key(table, change.old)!
 		before_keys << before
-		mut sites := (s.updated[before] or { map[string]Value{} }).clone()
+		mut sites := map[string]Value{}
+		if updated_sites := s.updated[before] {
+			sites = updated_sites.clone()
+		}
 		if change.is_delete {
 			if sites.len > 0 {
 				return sqlstate_27000('a row of ${table.name} that was updated is deleted')
@@ -1245,13 +1251,7 @@ fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencin
 	}
 
 	index := f.foreign_key_index(referencing, key) or {
-		rows, concurrent := f.scan_referencing_rows(key, referencing, types, keys,
-			time_zone)!
-		if concurrent {
-			return sqlstate_40001('avoiding concurrent write on individual row')
-		}
-
-		return rows
+		return f.scan_matching_rows(key, referencing, types, keys, time_zone)
 	}
 	mut matching := map[string]Row{}
 	for _, referenced_row in keys {
@@ -1278,6 +1278,17 @@ fn (mut f Storage) matching_rows(mut conn Connection, key ForeignKey, referencin
 	return row_keys.map(matching[it] or { Row{} })
 }
 
+// scan_matching_rows is matching_rows for a table without an index of the
+// foreign key.
+fn (mut f Storage) scan_matching_rows(key ForeignKey, referencing Table, types []Type, keys map[string]Row, time_zone i16) ![]Row {
+	rows, concurrent := f.scan_referencing_rows(key, referencing, types, keys, time_zone)!
+	if concurrent {
+		return sqlstate_40001('avoiding concurrent write on individual row')
+	}
+
+	return rows
+}
+
 // read_existing_objects returns the objects (index entries or rows) from start
 // to end (inclusive) that exist. (This transaction or a committed transaction
 // did not delete them.) It is an error if a different active transaction
@@ -1302,7 +1313,7 @@ fn (mut f Storage) read_existing_objects(start []u8, end []u8) ![]PageObject {
 }
 
 // referencing_tables are the names of the other tables that reference t.
-fn (f Storage) referencing_tables(t Table) []Identifier {
+fn (f &Storage) referencing_tables(t Table) []Identifier {
 	mut names := []Identifier{}
 	for _, table in f.tables {
 		if table.name.storage_id() == t.name.storage_id() {

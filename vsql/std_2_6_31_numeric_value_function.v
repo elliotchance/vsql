@@ -759,11 +759,13 @@ fn (e ExtractExpression) compile(mut c Compiler) !BoundExpr {
 		new_type('INTEGER', 0, 0)
 	}
 
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr('EXTRACT ${e.field}', return_type, [compiled], ExtractData{e.field, return_type},
 			eval_extract)
 		constant: compiled.constant
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 struct ExtractData {
@@ -854,12 +856,7 @@ fn eval_extract(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 			new_integer_value((t.t.year + 999) / 1000)
 		}
 		'MILLISECONDS' {
-			micros := t.str_fractional_seconds(6)
-			mut ms := '${t.t.second * 1000 + micros[1..4].int()}'
-			if d.return_type.scale > 0 {
-				ms += '.' + micros[4..4 + d.return_type.scale]
-			}
-			with_numeric_type(new_numeric_value(ms), d.return_type)
+			milliseconds_value(t, d.return_type)
 		}
 		'MICROSECONDS' {
 			new_integer_value(t.t.second * 1000000 + t.t.nanosecond / 1000)
@@ -900,17 +897,38 @@ fn (e ExtractExpression) compile_interval(mut c Compiler, compiled BoundExpr) !B
 		new_type('INTEGER', 0, 0)
 	}
 
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr('EXTRACT INTERVAL ${e.field}', return_type, [compiled], ExtractIntervalData{q, field, return_type},
 			eval_extract_interval)
 		constant: compiled.constant
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 struct ExtractIntervalData {
 	q           IntervalQualifier
 	field       IntervalField
 	return_type Type
+}
+
+// milliseconds_value is the seconds of the time in milliseconds, as typ.
+fn milliseconds_value(t Time, typ Type) Value {
+	text := milliseconds_text(t, typ.scale)
+	return with_numeric_type(new_numeric_value(text), typ)
+}
+
+// milliseconds_text is the seconds of the time in milliseconds, with scale
+// digits after the decimal point.
+fn milliseconds_text(t Time, scale int) string {
+	micros := t.str_fractional_seconds(6)
+	milliseconds := t.t.second * 1000 + micros[1..4].int()
+	if scale == 0 {
+		return milliseconds.str()
+	}
+	fraction := micros[4..4 + scale]
+
+	return '${milliseconds}.${fraction}'
 }
 
 fn eval_extract_interval(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

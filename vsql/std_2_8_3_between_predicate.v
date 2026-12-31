@@ -64,7 +64,7 @@ fn (e BetweenPredicate) compile_between(mut c Compiler, retrospective bool) !Bou
 	mut z := []BoundExpr{}
 	for fields in rows {
 		for f in fields {
-			lets << new_let(f)
+			lets << c.new_let(f)
 		}
 	}
 	n := rows[0].len

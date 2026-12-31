@@ -249,9 +249,9 @@ fn (f SqlFunction) compile(mut conn Connection, catalog_name string, usage &View
 		conn:      conn
 		params:    map[string]Value{}
 		tables:    {
-			table.name.id(): &Table{
+			table.name.id(): conn.own(&Table{
 				...table
-			}
+			})
 		}
 		context:   table.name
 		clause:    .routine_body
@@ -454,12 +454,12 @@ fn (mut c Compiler) compile_sql_function_call(e RoutineInvocation, found_func Fu
 			arg_types:     arg_types
 			is_external:   true
 			return_type:   function.return_type
-			body:          &BoundExpr{
+			body:          c.conn.own(&BoundExpr{
 				...body
-			}
-			sql_function:  &SqlFunction{
+			})
+			sql_function:  c.conn.own(&SqlFunction{
 				...function
-			}
+			})
 			// See FunctionResults.
 			keeps_results: is_deterministic
 				&& c.conn.optimization_enabled(optimization_function_results)

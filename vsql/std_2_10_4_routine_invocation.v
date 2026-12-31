@@ -522,7 +522,7 @@ fn eval_routine(mut conn Connection, e &BoundExpr, data Row, params map[string]V
 	// A result that added a warning is not kept, because each row must add the
 	// warning again.
 	mut results := conn.function_results[e.op] or {
-		created := &FunctionResults{}
+		created := conn.own(&FunctionResults{})
 		conn.function_results[e.op] = created
 		created
 	}

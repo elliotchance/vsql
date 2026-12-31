@@ -51,9 +51,9 @@ fn (e CheckConstraintDefinition) compile(mut conn Connection, table Table, store
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
+			table.name.id(): conn.own(&Table{
 				...table
-			}
+			})
 		}
 		context:           table.name
 		clause:            .check_condition
@@ -69,9 +69,9 @@ fn (e CheckConstraintDefinition) columns(mut conn Connection, table Table) ![]st
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
+			table.name.id(): conn.own(&Table{
 				...table
-			}
+			})
 		}
 		context:           table.name
 		clause:            .check_constraint

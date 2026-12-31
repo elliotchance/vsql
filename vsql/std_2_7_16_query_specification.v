@@ -189,7 +189,7 @@ fn new_distinct_operation(mut conn Connection, params map[string]Value, select_l
 		check_grouping_operand(mut conn, compiled.typ, 'column ${i + 1} of SELECT DISTINCT')!
 	}
 
-	return conn.own_operation(&DistinctOperation{params, columns, tables, conn, expr_operation.exprs, StepStats{}})
+	return conn.own(&DistinctOperation{params, columns, tables, conn, expr_operation.exprs, StepStats{}})
 }
 
 fn (o &DistinctOperation) str() string {

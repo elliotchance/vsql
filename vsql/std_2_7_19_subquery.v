@@ -228,13 +228,11 @@ struct SubqueryPlan {
 }
 
 // box_subquery_plan is a copy of plan on the heap, for the BoundData of a
-// compiled expression. The statement owns the copy (see PlanMemory).
+// compiled expression. The statement owns the copy (see own).
 fn (mut conn Connection) box_subquery_plan(plan SubqueryPlan) &SubqueryPlan {
-	box := &SubqueryPlan{
+	return conn.own(&SubqueryPlan{
 		...plan
-	}
-	conn.memory.subqueries << box
-	return box
+	})
 }
 
 // plan creates the plan for the subquery. run_subquery evaluates it.
@@ -324,7 +322,7 @@ fn (e Subquery) plan(mut c Compiler) !SubqueryPlan {
 	if varies && !planned.nondeterministic && aggregates.len == 0 && !outer_aggregate
 		&& planned.outer_keys.len > 0
 		&& c.conn.optimization_enabled(optimization_subquery_outer_cache) {
-		outer = &OuterCache{planned.outer_keys}
+		outer = c.conn.own(&OuterCache{planned.outer_keys})
 	}
 
 	return SubqueryPlan{plan, scope, aggregates.len > 0, query, outer}

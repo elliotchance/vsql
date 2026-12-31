@@ -245,9 +245,9 @@ fn (g GenerationClause) compile(mut conn Connection, table Table, column Column,
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
+			table.name.id(): conn.own(&Table{
 				...table
-			}
+			})
 		}
 		context:           table.name
 		clause:            .generation_expression
@@ -271,9 +271,9 @@ fn (g GenerationClause) columns(mut conn Connection, table Table, column Column)
 		conn:              conn
 		params:            map[string]Value{}
 		tables:            {
-			table.name.id(): &Table{
+			table.name.id(): conn.own(&Table{
 				...table
-			}
+			})
 		}
 		context:           table.name
 		clause:            .generation_expression

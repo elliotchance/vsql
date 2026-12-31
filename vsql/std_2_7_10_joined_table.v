@@ -125,7 +125,7 @@ fn new_join_operation(left_columns Columns, join_type JoinType, right_columns Co
 		join_hash_keys(specification, outer_columns, inner_columns, params)
 	}
 
-	return conn.own_operation(&JoinOperation{
+	return conn.own(&JoinOperation{
 		left_columns:   left_columns
 		join_type:      join_type
 		right_columns:  right_columns

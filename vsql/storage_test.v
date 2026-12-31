@@ -812,7 +812,7 @@ fn test_commit_catalogs_faults() ! {
 
 // expire returns -1 when there is no object with the key and tid.
 fn test_btree_expire_missing_object() ! {
-	mut btree := new_btree(new_memory_pager(), 256)
+	mut btree := new_memory_btree(256)
 	btree.add(new_page_object('a'.bytes(), 1, 0, 'x'.bytes()))!
 
 	assert btree.expire('b'.bytes(), 1, 2)! == -1

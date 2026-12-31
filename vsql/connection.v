@@ -760,16 +760,14 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 		check_page_size(options.page_size)!
 	}
 
-	// vsql uses this pager only when path == ':memory:', but V must have a
-	// value here. For a file, Storage.open_file replaces the B-tree and its
-	// pager.
-	mut pager := new_memory_pager()
-	btree := new_btree(pager, options.page_size)
-
 	mut catalog := &CatalogConnection{
 		catalog_name: catalog_name
 		path:         path
-		storage:      new_storage(btree)
+		// The B-tree uses this pager only when path == ':memory:'. For a file,
+		// Storage.open replaces it.
+		storage:      Storage{
+			btree: new_memory_btree(options.page_size)
+		}
 		options:      options
 		cancel_state: conn.cancel_state
 	}

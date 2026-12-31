@@ -36,8 +36,7 @@ mut:
 	// uses written_keys to find the objects again at the end of a
 	// transaction.
 	written_keys map[string]bool
-	// undo is the same UndoLog as in Storage.
-	undo &UndoLog = unsafe { nil }
+	undo         UndoLog
 }
 
 // forget_written empties written_pages and written_keys, at the end of a
@@ -77,11 +76,19 @@ struct UndoEntry {
 	obj  PageObject
 }
 
-fn new_btree(pager Pager, page_size int) &Btree {
-	return &Btree{
+// new_memory_btree returns an empty B-tree in memory, which owns its pager.
+fn new_memory_btree(page_size int) Btree {
+	return Btree{
+		pager:     MemoryPager{}
+		page_size: page_size
+	}
+}
+
+// new_btree returns a B-tree that borrows pager.
+fn new_btree(pager Pager, page_size int) Btree {
+	return Btree{
 		pager:     pager
 		page_size: page_size
-		undo:      &UndoLog{}
 	}
 }
 
@@ -466,7 +473,7 @@ fn (p Btree) max_allowed_in_page() int {
 	return p.page_size - page_header_size
 }
 
-fn (mut p Btree) split_page(path []int, page Page, obj PageObject, kind u8) ! {
+fn (mut p Btree) split_page(path []int, page &Page, obj PageObject, kind u8) ! {
 	// It is not sufficient to put half of the objects into each page. The new
 	// object can be larger than the remaining space in the left or right
 	// page. Thus put the object in the sorted objects, and divide the

@@ -88,7 +88,7 @@ fn test_page_reuse() ! {
 // The next page that vsql adds is the page that it put on the free list last
 // (the newest first). This is the same for a file and for memory.
 fn test_free_page_list() ! {
-	mut pager := new_memory_pager()
+	mut pager := MemoryPager{}
 	for _ in 0 .. 3 {
 		pager.append_page(new_page(kind_leaf, 256))!
 	}

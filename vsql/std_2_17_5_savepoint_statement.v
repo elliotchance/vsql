@@ -45,10 +45,10 @@ struct SavepointState {
 // savepoint_state returns the state of the catalog, and starts the undo log.
 // Call it after the transaction starts.
 fn (mut f Storage) savepoint_state() SavepointState {
-	f.undo.recording = true
+	f.btree.undo.recording = true
 
 	return SavepointState{
-		undo_length:     f.undo.entries.len
+		undo_length:     f.btree.undo.entries.len
 		deferred_checks: f.deferred_checks.clone()
 	}
 }
@@ -134,9 +134,13 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 }
 
 fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
-	undone := catalog.storage.undo.entries[state.undo_length..]
-	schema_changed := undone.any(it.obj.key[0] in schema_object_kinds)
-	names_changed := undone.any(it.obj.key[0] in unloaded_name_kinds)
+	mut schema_changed := false
+	mut names_changed := false
+	for i in state.undo_length .. catalog.storage.btree.undo.entries.len {
+		kind := catalog.storage.btree.undo.entries[i].obj.key[0]
+		schema_changed = schema_changed || kind in schema_object_kinds
+		names_changed = names_changed || kind in unloaded_name_kinds
+	}
 
 	catalog.storage.isolation_start()!
 	catalog.storage.keep_undo_log()

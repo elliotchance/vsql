@@ -85,10 +85,6 @@ mut:
 	pages_read u64
 }
 
-fn new_memory_pager() &MemoryPager {
-	return &MemoryPager{}
-}
-
 // fetch_page copies the page, because the B-tree changes the data of a page in
 // place before it stores it. But it does not copy a page that it copied before
 // in the statement, if nothing read it after that (see owned). store_page and
@@ -291,12 +287,12 @@ mut:
 // new_file_pager needs a file that already has a database (see
 // init_database_file). cache_size is the number of pages to keep in memory
 // (see ConnectionOptions.cache_size), or 0 to keep no pages.
-fn new_file_pager(mut file os.File, page_size int, root_page int, cache_size int) !&FilePager {
+fn new_file_pager(mut file os.File, page_size int, root_page int, cache_size int) !FilePager {
 	file.seek(0, .end) or { return sqlstate_58030('unable seek end: ${err}') }
 
 	file_len := file.tell() or { return sqlstate_58030('unable to get file length: ${err}') }
 
-	return &FilePager{
+	return FilePager{
 		file:             file
 		page_size:        page_size
 		root_page:        root_page

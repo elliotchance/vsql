@@ -331,7 +331,7 @@ fn (p Page) has_object_of(transaction_id u64) bool {
 // again (see load_schema).
 //
 // - T is a table, S is a schema, N is an index and W is a view.
-// - A is a character set or a translation, and O is a collation.
+// - A is the statistics of a table, and O is a collation.
 // - K is a function, D is a domain, M is a distinct type and Y is a cast.
 const schema_object_kinds = [u8(`T`), `S`, `N`, `W`, `A`, `O`, `K`, `D`, `M`, `Y`]
 

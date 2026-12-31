@@ -793,3 +793,68 @@ COMMIT;
 -- COL1: 1
 -- error 42704: no such data type: B
 -- msg: COMMIT
+
+-- # A collation that's created after the savepoint doesn't exist after it's
+-- # rolled back to.
+START TRANSACTION;
+SAVEPOINT s;
+CREATE COLLATION co2 FOR utf8 FROM ucs_basic_ci NO PAD;
+ROLLBACK TO SAVEPOINT s;
+COMMIT;
+SELECT collation_name FROM information_schema.collations WHERE collation_name = 'CO2';
+-- msg: START TRANSACTION
+-- msg: SAVEPOINT
+-- msg: CREATE COLLATION 1
+-- msg: ROLLBACK
+-- msg: COMMIT
+
+-- # Statistics that are collected after the savepoint are gone after it's
+-- # rolled back to.
+CREATE TABLE stat (x INT);
+INSERT INTO stat VALUES 1, 2, 3, 4;
+START TRANSACTION;
+SAVEPOINT s;
+/* extensions V004-01 */
+VACUUM ANALYZE;
+SELECT step, estimated_rows FROM EXPLAIN('SELECT * FROM stat');
+ROLLBACK TO SAVEPOINT s;
+SELECT step, estimated_rows FROM EXPLAIN('SELECT * FROM stat');
+COMMIT;
+-- msg: CREATE TABLE 1
+-- msg: INSERT 4
+-- msg: START TRANSACTION
+-- msg: SAVEPOINT
+-- msg: VACUUM ANALYZE 4
+-- STEP: 1 ESTIMATED_ROWS: 4
+-- STEP: 2 ESTIMATED_ROWS: 4
+-- msg: ROLLBACK
+-- STEP: 1 ESTIMATED_ROWS: NULL
+-- STEP: 2 ESTIMATED_ROWS: NULL
+-- msg: COMMIT
+
+-- # ROLLBACK TO SAVEPOINT removes the procedures that the transaction created
+-- # after the savepoint, and restores the procedures that it dropped.
+CREATE TABLE t1 (x INT);
+CREATE PROCEDURE a() MODIFIES SQL DATA INSERT INTO t1 VALUES 1;
+START TRANSACTION;
+SAVEPOINT p;
+DROP PROCEDURE a RESTRICT;
+CREATE PROCEDURE b() MODIFIES SQL DATA INSERT INTO t1 VALUES 2;
+CALL b();
+ROLLBACK TO SAVEPOINT p;
+CALL a();
+CALL b();
+COMMIT;
+SELECT x FROM t1;
+-- msg: CREATE TABLE 1
+-- msg: CREATE PROCEDURE 1
+-- msg: START TRANSACTION
+-- msg: SAVEPOINT
+-- msg: DROP PROCEDURE 1
+-- msg: CREATE PROCEDURE 1
+-- msg: CALL
+-- msg: ROLLBACK
+-- msg: CALL
+-- error 42883: procedure does not exist: ":memory:".PUBLIC.B
+-- msg: COMMIT
+-- X: 1

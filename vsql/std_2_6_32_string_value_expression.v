@@ -76,8 +76,9 @@ fn (e Concatenation) pstr(params map[string]Value) string {
 
 fn (e Concatenation) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.ix
-	compiled_left, compiled_right := c.with_pair_types(e.left.compile(mut c)!, e.right.compile(mut c)!,
-		character_type)
+	mut compiled_left := e.left.compile(mut c)!
+	mut compiled_right := e.right.compile(mut c)!
+	c.set_pair_types(mut compiled_left, mut compiled_right, character_type)
 	compiled := c.compile_operator('CONCATENATION', '||', [compiled_left, compiled_right], [
 		compiled_left.typ,
 		compiled_right.typ,

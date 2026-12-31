@@ -1388,18 +1388,18 @@ fn (mut p Parser) regex_function(name string) !RegexFunction {
 // ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xxxvi and 5.a.xxxvii
 fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	varchar := Type{ typ: .is_varchar }
-	pattern := c.with_type(e.pattern.compile(mut c)!, varchar)
+	pattern := c.compile_typed(e.pattern, varchar)!
 	mut flag := ValueSpecification(new_varchar_value('')).compile(mut c)!
 	mut signature := '${e.name}(${pattern.typ}'
 	if f := e.flag {
-		flag = c.with_type(f.compile(mut c)!, varchar)
+		flag = c.compile_typed(f, varchar)!
 		signature += ' FLAG ${flag.typ}'
 	}
-	subject := c.with_type(e.subject.compile(mut c)!, varchar)
+	subject := c.compile_typed(e.subject, varchar)!
 	signature += ' IN ${subject.typ}'
 	mut replacement := ValueSpecification(new_varchar_value('')).compile(mut c)!
 	if r := e.replacement {
-		replacement = c.with_type(r.compile(mut c)!, varchar)
+		replacement = c.compile_typed(r, varchar)!
 		signature += ' WITH ${replacement.typ}'
 	}
 	signature += ')'
@@ -1411,8 +1411,7 @@ fn (e RegexFunction) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 3.c
 	mut from := ValueSpecification(new_integer_value(1)).compile(mut c)!
 	if f := e.from {
-		check_substring_argument(e.name, 'start position', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		check_substring_argument(e.name, 'start position', f, c.compile_typed(f, position_parameter_type)!.typ)!
 		from = f.compile(mut c)!
 	}
 	strings << from
@@ -1505,8 +1504,7 @@ fn is_zero_length_literal(e CharacterValueExpression) bool {
 // must be an exact numeric with scale 0. Without it, it is value.
 fn (mut c Compiler) regex_number(function_name string, name string, e ?&NumericValueExpression, value int) !BoundExpr {
 	if n := e {
-		check_substring_argument(function_name, name, n, c.with_type(n.compile(mut c)!,
-			position_parameter_type).typ)!
+		check_substring_argument(function_name, name, n, c.compile_typed(n, position_parameter_type)!.typ)!
 		return n.compile(mut c)!
 	}
 

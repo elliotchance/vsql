@@ -98,8 +98,7 @@ fn (e CharacterSubstringFunction) pstr(params map[string]Value) string {
 fn (e CharacterSubstringFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_value := e.value.compile(mut c)!
 	compiled_from := if f := e.from {
-		check_substring_argument('SUBSTRING', 'start position', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		check_substring_argument('SUBSTRING', 'start position', f, c.compile_typed(f, position_parameter_type)!.typ)!
 		f.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -108,8 +107,7 @@ fn (e CharacterSubstringFunction) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	compiled_for := if f := e.@for {
-		check_substring_argument('SUBSTRING', 'string length', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		check_substring_argument('SUBSTRING', 'string length', f, c.compile_typed(f, position_parameter_type)!.typ)!
 		f.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -407,13 +405,13 @@ fn (e OverlayFunction) pstr(params map[string]Value) string {
 
 fn (e OverlayFunction) compile(mut c Compiler) !BoundExpr {
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.viii
-	compiled_value, compiled_placing := c.with_pair_types(e.value.compile(mut c)!, e.placing.compile(mut c)!,
-		character_type)
-	compiled_from := c.with_type(e.from.compile(mut c)!, position_parameter_type)
+	mut compiled_value := e.value.compile(mut c)!
+	mut compiled_placing := e.placing.compile(mut c)!
+	c.set_pair_types(mut compiled_value, mut compiled_placing, character_type)
+	compiled_from := c.compile_typed(e.from, position_parameter_type)!
 	check_substring_argument('OVERLAY', 'start position', e.from, compiled_from.typ)!
 	compiled_for := if f := e.@for {
-		check_substring_argument('OVERLAY', 'string length', f, c.with_type(f.compile(mut c)!,
-			position_parameter_type).typ)!
+		check_substring_argument('OVERLAY', 'string length', f, c.compile_typed(f, position_parameter_type)!.typ)!
 		f.compile(mut c)!
 	} else {
 		BoundExpr{
@@ -605,8 +603,10 @@ fn (e RegularExpressionSubstringFunction) pstr(params map[string]Value) string {
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Syntax Rules, 7
 fn (e RegularExpressionSubstringFunction) compile(mut c Compiler) !BoundExpr {
-	compiled_value, compiled_pattern, compiled_escape := c.with_similar_substring_types(e.value.compile(mut c)!,
-		e.pattern.compile(mut c)!, e.escape.compile(mut c)!)
+	mut compiled_value := e.value.compile(mut c)!
+	mut compiled_pattern := e.pattern.compile(mut c)!
+	mut compiled_escape := e.escape.compile(mut c)!
+	c.set_similar_substring_types(mut compiled_value, mut compiled_pattern, mut compiled_escape)
 
 	if !compiled_value.typ.typ.is_string() || !compiled_pattern.typ.typ.is_string()
 		|| !compiled_escape.typ.typ.is_string() {

@@ -405,7 +405,7 @@ fn create_join_plan(body QuerySpecification, join QualifiedJoin, params map[stri
 		tables: join_tables
 		clause: .join_condition
 	}
-	check_no_aggregate(c.with_boolean_type(specification.compile(mut c)!).contains_agg,
+	check_no_aggregate(c.compile_boolean(specification)!.contains_agg,
 		'a join condition')!
 
 	left_names := before_right.filter(it !in before_left)
@@ -1042,7 +1042,7 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 				factor: factor
 			}
 		}
-		compiled := c.with_boolean_type(condition.compile(mut c) or { continue })
+		compiled := c.compile_boolean(condition) or { continue }
 		if compiled.contains_agg || c.check_columns.len == 0 {
 			continue
 		}
@@ -1061,7 +1061,7 @@ fn add_table_where_plan(mut plan Plan, body QuerySpecification, params map[strin
 		params: params
 		tables: tables
 	}
-	compiled := c.with_boolean_type(condition.compile(mut c) or { return })
+	compiled := c.compile_boolean(condition) or { return }
 	last_columns := plan.operations[plan.operations.len - 1].columns()
 	mut operation := new_where_operation(condition, params, conn, last_columns, tables, [
 		compiled,
@@ -1515,7 +1515,7 @@ fn add_where_plan(mut plan Plan, body QuerySpecification, params map[string]Valu
 		//
 		// ISO/IEC 9075-2:2023, 7.12, <where clause>, Syntax Rules, 1
 		// ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 7
-		compiled := c.with_boolean_type(where.compile(mut c)!)
+		compiled := c.compile_boolean(where)!
 		check_no_aggregate(compiled.contains_agg, 'WHERE')!
 
 		// The filter uses the condition that vsql compiled above, and does not
@@ -1595,7 +1595,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	// ISO/IEC 9075-2:2023, 7.14, <having clause>, Syntax Rules, 3
 	if having := having_clause {
 		c.clause = .having
-		compiled_having := c.with_boolean_type(having.compile(mut c)!)
+		compiled_having := c.compile_boolean(having)!
 		has_set_function = has_set_function || compiled_having.contains_agg
 		if compiled_having.typ.typ != .is_boolean {
 			return sqlstate_42804('in HAVING', 'BOOLEAN', compiled_having.typ.str())

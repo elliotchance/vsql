@@ -89,7 +89,7 @@ struct CompiledJsonBehavior {
 fn compile_json_behavior(mut c Compiler, b ?JsonBehavior, to Type) !CompiledJsonBehavior {
 	behavior := b or { return CompiledJsonBehavior{} }
 	value := behavior.value or { return CompiledJsonBehavior{behavior.kind, none} }
-	compiled := c.with_type(value.compile(mut c)!, to)
+	compiled := c.compile_typed(value, to)!
 	if !compiled.null_parameter {
 		check_cast(compiled.typ, to)!
 	}

@@ -82,8 +82,8 @@ fn check_boolean_operand(op string, operand BoundExpr) ! {
 
 fn (e BooleanValueExpression) compile(mut c Compiler) !BoundExpr {
 	if expr := e.expr {
-		compiled_a := c.with_boolean_type(expr.compile(mut c)!)
-		compiled_b := c.with_boolean_type(e.term.compile(mut c)!)
+		compiled_a := c.compile_boolean(expr)!
+		compiled_b := c.compile_boolean(e.term)!
 		check_boolean_operand('OR', compiled_a)!
 		check_boolean_operand('OR', compiled_b)!
 
@@ -137,8 +137,8 @@ fn (e BooleanTerm) pstr(params map[string]Value) string {
 
 fn (e BooleanTerm) compile(mut c Compiler) !BoundExpr {
 	if term := e.term {
-		compiled_a := c.with_boolean_type(term.compile(mut c)!)
-		compiled_b := c.with_boolean_type(e.factor.compile(mut c)!)
+		compiled_a := c.compile_boolean(term)!
+		compiled_b := c.compile_boolean(e.factor)!
 		check_boolean_operand('AND', compiled_a)!
 		check_boolean_operand('AND', compiled_b)!
 
@@ -242,7 +242,7 @@ fn (e BooleanTest) compile(mut c Compiler) !BoundExpr {
 	mut compiled := e.expr.compile(mut c)!
 	c.clause = clause
 	if e.value != none || e.inverse {
-		compiled = c.with_boolean_type(compiled)
+		c.set_type(mut compiled, Type{ typ: .is_boolean })
 	}
 
 	if v := e.value {

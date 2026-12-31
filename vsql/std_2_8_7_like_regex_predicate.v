@@ -55,8 +55,7 @@ fn (e RegexLikePredicate) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	has_flag := e.flag != none
-	compiled_l, compiled_right, compiled_flag = c.with_pattern_types(compiled_l, compiled_right,
-		compiled_flag, has_flag)
+	c.set_pattern_types(mut compiled_l, mut compiled_right, mut compiled_flag, has_flag)
 	check_string_operands('LIKE_REGEX', compiled_l, compiled_right)!
 	if has_flag {
 		check_string_operands('LIKE_REGEX', compiled_l, compiled_flag)!

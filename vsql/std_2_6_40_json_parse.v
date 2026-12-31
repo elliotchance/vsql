@@ -65,10 +65,10 @@ fn (mut p Parser) json_key_uniqueness_constraint(feature string) !JsonUniqueness
 // ISO/IEC 9075-2:2023, 10.12, <JSON input expression>, Syntax Rules, 8
 fn (e JsonParse) compile(mut c Compiler) !BoundExpr {
 	unique := e.uniqueness == .with_unique
-	compiled := c.with_type(e.e.compile(mut c)!, Type{
+	compiled := c.compile_typed(e.e, Type{
 		typ:  .is_varchar
 		size: max_character_length
-	})
+	})!
 	if !compiled.null_parameter {
 		if !compiled.typ.typ.is_string() && !compiled.typ.typ.is_binary_string() {
 			return sqlstate_42804('in JSON', 'character string or binary string', compiled.typ.str())

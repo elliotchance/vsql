@@ -112,7 +112,7 @@ fn (e CastSpecification) compile(mut c Compiler) !BoundExpr {
 	}
 
 	// ISO/IEC 9075-2:2023, 20.7, <prepare statement>, General Rules, 5.a.xv
-	compiled_expr := c.with_type(e.expr.compile(mut c)!, e.target)
+	compiled_expr := c.compile_typed(e.expr, e.target)!
 
 	// A user-defined cast replaces the value (S211), so it can cast between
 	// types that CAST cannot. It is used before the check of the types.

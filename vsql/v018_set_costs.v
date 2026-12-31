@@ -161,7 +161,7 @@ fn cost_weight_value(mut conn Connection, params map[string]Value, value ValueSp
 		conn:   conn
 		params: params
 	}
-	compiled := c.with_type(value.compile(mut c)!, new_type('DOUBLE PRECISION', 0, 0))
+	compiled := c.compile_typed(value, new_type('DOUBLE PRECISION', 0, 0))!
 	if !compiled.typ.typ.is_number() {
 		return sqlstate_42804('for SET COSTS', 'number', compiled.typ.str())
 	}

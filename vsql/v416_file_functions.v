@@ -284,51 +284,47 @@ fn register_file_funcs(mut conn Connection) ! {
 	], ['PATH'], false})!
 }
 
-// The functions that vsql registers run the file functions with file_io, so
+// The functions that vsql registers run the file functions with io_error, so
 // that an error from the operating system is a 58030 io error.
 
 fn file_func_read_file(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_read_file)
+	return func_read_file(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_read_file_range(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_read_file_range)
+	return func_read_file_range(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_write_file(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_write_file)
+	return func_write_file(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_append_file(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_append_file)
+	return func_append_file(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_file_exists(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_file_exists)
+	return func_file_exists(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_dir_exists(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_dir_exists)
+	return func_dir_exists(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_file_size(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_file_size)
+	return func_file_size(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_delete_file(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_delete_file)
+	return func_delete_file(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_make_dir(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_make_dir)
+	return func_make_dir(ctx, args) or { return io_error(err) }
 }
 
 fn file_func_remove_dir(ctx FunctionContext, args []Value) !Value {
-	return file_io(ctx, args, func_remove_dir)
-}
-
-fn file_io(ctx FunctionContext, args []Value, f fn (FunctionContext, []Value) !Value) !Value {
-	return f(ctx, args) or { return io_error(err) }
+	return func_remove_dir(ctx, args) or { return io_error(err) }
 }
 
 // read_text is the text of a file, which must be UTF-8.
@@ -348,13 +344,16 @@ fn read_text(f ResolvedFile) !string {
 fn func_read_file(ctx FunctionContext, args []Value) !Value {
 	f := resolve_file(ctx.conn, args[0].string_value())!
 	f.file_must_exist()!
-	too_long := sqlstate_22001(Type{ typ: .is_varchar, size: max_character_length })
+	longest := Type{
+		typ:  .is_varchar
+		size: max_character_length
+	}
 	if os.file_size(f.path) > u64(max_character_length) * 4 {
-		return too_long
+		return sqlstate_22001(longest)
 	}
 	text := read_text(f)!
 	if text.len_utf8() > max_character_length {
-		return too_long
+		return sqlstate_22001(longest)
 	}
 
 	return new_varchar_value(text)
@@ -528,7 +527,8 @@ fn new_read_dir_operation(args []ValueExpression, params map[string]Value, mut c
 }
 
 fn (o &ReadDirOperation) str() string {
-	return 'READ DIR (${o.columns()}) = ${o.arg.pstr(o.params)}'
+	columns := o.columns()
+	return 'READ DIR (${columns}) = ${o.arg.pstr(o.params)}'
 }
 
 fn (o &ReadDirOperation) columns() Columns {
@@ -560,7 +560,8 @@ fn (o &ReadDirOperation) columns() Columns {
 fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 	o.conn.begin_row()
 	mut c := table_function_compiler(o.conn, o.params, .read_dir)
-	v := o.arg.compile(mut c)!.eval(mut o.conn, Row{}, o.params)!
+	arg := o.arg.compile(mut c)!
+	v := arg.eval(mut o.conn, Row{}, o.params)!
 	if v.is_null {
 		return []Row{}
 	}
@@ -606,15 +607,14 @@ fn (mut o ReadDirOperation) execute(_ []Row) ![]Row {
 			modified = file_modified(o.conn, f.path)!
 		}
 
-		rows << Row{
-			data: new_row_data_from_map({
-				'NAME':     new_varchar_value(name)
-				'PATH':     new_varchar_value(f.name)
-				'TYPE':     new_varchar_value(if f.kind == .file { 'FILE' } else { 'DIRECTORY' })
-				'SIZE':     size
-				'MODIFIED': modified
-			})
+		values := {
+			'NAME':     new_varchar_value(name)
+			'PATH':     new_varchar_value(f.name)
+			'TYPE':     new_varchar_value(if f.kind == .file { 'FILE' } else { 'DIRECTORY' })
+			'SIZE':     size
+			'MODIFIED': modified
 		}
+		rows << new_row(values)
 	}
 
 	return rows

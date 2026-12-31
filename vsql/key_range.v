@@ -681,7 +681,11 @@ fn key_or_condition(e BooleanValueExpression, base_table Table, table Table, key
 		if side.column != sides[0].column {
 			return none
 		}
-		values << if side.values.len > 0 { side.values } else { [side.value] }
+		if side.values.len > 0 {
+			values << side.values
+		} else {
+			values << side.value
+		}
 	}
 
 	return KeyCondition{

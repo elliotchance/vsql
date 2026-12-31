@@ -105,7 +105,8 @@ fn (e JoinSpecification) pstr(params map[string]Value) string {
 			''
 		}
 		[]Identifier {
-			'USING (${e.map(it.str()).join(', ')})'
+			columns := e.map(it.str())
+			'USING (${columns.join(', ')})'
 		}
 	}
 }

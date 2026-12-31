@@ -299,7 +299,7 @@ fn (e RoutineInvocation) compile(mut c Compiler) !BoundExpr {
 
 	return operand_collation(BoundExpr{
 		...bound_expr(op, return_type, compiled_args, RoutineData{
-			func:          &Func{ ...found_func }
+			func:          found_func
 			func_name:     func_name
 			arg_types:     arg_types
 			is_fold:       is_fold
@@ -336,7 +336,7 @@ fn (mut c Compiler) routine_schema(e RoutineInvocation) !string {
 
 // find_function finds the function that a call uses, see
 // Connection.find_function_in and enter_definition_schema.
-fn (mut c Compiler) find_function(schema_name string, func_name string, arg_types []Type) !(Func, SqlFunction, bool) {
+fn (mut c Compiler) find_function(schema_name string, func_name string, arg_types []Type) !(&Func, SqlFunction, bool) {
 	scope := c.enter_definition_schema()
 	defer {
 		c.leave_definition_schema(scope)
@@ -609,17 +609,17 @@ fn fold_result(mut conn Connection, result Value, typ Type) Value {
 //
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, Syntax Rules, 5.b
 // ISO/IEC 9075-2:2023, 6.31, <numeric value function>, General Rules, 2.b
-fn using_function(f Func, using string, arg_types []Type) !Func {
+fn using_function(f &Func, using string, arg_types []Type) !&Func {
 	if arg_types.any(it.typ.is_binary_string()) {
 		return sqlstate_42601('${f.name} of ${arg_types.map(it.str()).join(' IN ')} cannot have USING ${using}')
 	}
 
 	if using != 'OCTETS' {
-		return f
+		return unsafe { f }
 	}
 
-	return Func{
-		...f
+	return &Func{
+		...*f
 		func: if f.name == 'POSITION' { func_octet_position } else { func_octet_length }
 	}
 }
@@ -627,6 +627,7 @@ fn using_function(f Func, using string, arg_types []Type) !Func {
 // A Func is a built-in function, or a function that create_function registers.
 // It has some of the characteristics of an SQL-invoked routine (ISO/IEC
 // 9075-2:2023, 4.35, SQL-invoked routines).
+@[heap]
 struct Func {
 	name      string
 	arg_types []Type

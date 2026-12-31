@@ -1100,36 +1100,47 @@ fn (mut conn Connection) finish_write(success bool) ! {
 	}
 	catalogs << memory_catalogs
 
-	mut first_err := ?IError(none)
-	if success {
-		// The other connections must know the names before this connection
-		// unlocks the files.
-		if catalogs.len > 0 {
-			conn.publish_temporary_names() or { first_err = err }
-		}
-		if first_err == none {
-			commit_catalogs(mut catalogs) or { first_err = err }
-		} else {
-			for mut catalog in catalogs {
-				catalog.storage.discard_statement(catalog.path) or {}
-			}
-		}
-	} else {
-		for mut catalog in catalogs {
-			catalog.storage.discard_statement(catalog.path) or {
-				if first_err == none {
-					first_err = err
-				}
-			}
-		}
+	conn.save_catalogs(mut catalogs, success) or {
+		conn.unlock_catalogs(mut catalogs)
+		return err
 	}
+	conn.unlock_catalogs(mut catalogs)
+}
 
+// unlock_catalogs ends the write lock of each catalog.
+fn (conn &Connection) unlock_catalogs(mut catalogs []&CatalogConnection) {
 	for mut catalog in catalogs {
 		catalog.unlock_write()
 	}
+}
 
-	if err := first_err {
-		return err
+// save_catalogs saves the changes of a statement in catalogs, or discards them
+// if the statement failed.
+fn (mut conn Connection) save_catalogs(mut catalogs []&CatalogConnection, success bool) ! {
+	if !success {
+		return discard_catalogs(mut catalogs)
+	}
+
+	// The other connections must know the names before this connection
+	// unlocks the files.
+	if catalogs.len > 0 {
+		conn.publish_temporary_names() or {
+			discard_catalogs(mut catalogs) or {}
+			return err
+		}
+	}
+	commit_catalogs(mut catalogs)!
+}
+
+// discard_catalogs discards the changes of the current statement in each
+// catalog. An error does not stop it: it returns the first error at the end.
+fn discard_catalogs(mut catalogs []&CatalogConnection) ! {
+	for i, mut catalog in catalogs {
+		catalog.storage.discard_statement(catalog.path) or {
+			mut others := catalogs[i + 1..]
+			discard_catalogs(mut others) or {}
+			return err
+		}
 	}
 }
 
@@ -1162,48 +1173,31 @@ fn (mut conn CatalogConnection) unlock_write() {
 // That catalog then keeps its changes. vsql discards the changes of the other
 // catalogs (or the next connection rolls them back, if the process stopped).
 fn commit_catalogs(mut catalogs []&CatalogConnection) ! {
-	mut commit_err := ?IError(none)
 	for mut catalog in catalogs {
 		catalog.storage.prepare_commit(catalog.path) or {
-			commit_err = err
-			break
+			discard_catalogs(mut catalogs) or {}
+			return err
 		}
 	}
-
-	mut committed := 0
-	if commit_err == none {
-		for mut catalog in catalogs {
-			catalog.storage.finish_commit(catalog.path) or {
-				commit_err = err
-				break
-			}
-			committed++
+	for i, mut catalog in catalogs {
+		catalog.storage.finish_commit(catalog.path) or {
+			mut others := catalogs[i..]
+			discard_catalogs(mut others) or {}
+			return err
 		}
-	}
-
-	if err := commit_err {
-		for mut catalog in catalogs[committed..] {
-			catalog.storage.discard_statement(catalog.path) or {}
-		}
-
-		return err
 	}
 }
 
 // take_isolation_error returns the first error from the end of an isolation
 // block in any catalog, see Storage.end_isolation.
 fn (mut conn Connection) take_isolation_error() ! {
-	mut first_err := ?IError(none)
 	for _, mut catalog in conn.catalogs {
 		catalog.storage.take_isolation_error() or {
-			if first_err == none {
-				first_err = err
+			for _, mut other in conn.catalogs {
+				other.storage.take_isolation_error() or {}
 			}
+			return err
 		}
-	}
-
-	if err := first_err {
-		return err
 	}
 }
 

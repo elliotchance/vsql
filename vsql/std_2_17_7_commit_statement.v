@@ -76,22 +76,27 @@ fn (mut conn Connection) commit_transaction() !map[string]map[string]bool {
 }
 
 // commit_error is the error when a COMMIT cannot complete. This error is always
-// a transaction rollback (see PreparedStmt.fail). A serialization failure (such
-// as when a different connection has a SERIALIZABLE transaction, see
-// isolation.v) is already a transaction rollback, so it stays as it is.
+// a transaction rollback (see PreparedStmt.fail_statement). It is none for a
+// serialization failure (such as when a different connection has a SERIALIZABLE
+// transaction, see isolation.v), which is already a transaction rollback.
 //
 // ISO/IEC 9075-2:2023, 17.7, <commit statement>, General Rules, 6.a and 6.b
 // ISO/IEC 9075-3:2003, 6.17, EndTran, General Rules, 12.d.i and 12.d.iii
-fn commit_error(err IError) IError {
+fn commit_error(err IError) ?IError {
 	sqlstate := sqlstate_from_int(err.code())
-	return if sqlstate.starts_with('23') {
-		sqlstate_40002(err.msg(), violated_constraint(err) or { Identifier{} },
-			condition_table(err) or { Identifier{} })
-	} else if sqlstate.starts_with('40') {
-		err
-	} else {
-		sqlstate_40v01(err.msg())
+	if sqlstate.starts_with('40') {
+		return none
 	}
+
+	message := err.msg()
+	if sqlstate.starts_with('23') {
+		constraint := violated_constraint(err) or { Identifier{} }
+		table := condition_table(err) or { Identifier{} }
+
+		return sqlstate_40002(message, constraint, table)
+	}
+
+	return sqlstate_40v01(message)
 }
 
 // commit_transaction commits the SQL-transaction in the catalog. Call it while

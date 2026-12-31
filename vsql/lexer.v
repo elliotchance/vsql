@@ -333,16 +333,8 @@ fn tokenize_all(sql_stmt string, literal_character_set string) !([]Token, []stri
 		//
 		// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 32
 		if radix := non_decimal_radix_at(s, last, i) {
-			word, end := read_non_decimal_integer_at(s, last, i, radix)!
-			if word.contains('_') {
-				features << 'T662'
-			}
-			features << 'T661'
-			i = end
-			if (i < last && s[i] == `.`) || is_exponent_at(s, last, i) {
-				return sqlstate_42601('a non-decimal integer cannot have a period or exponent: ${s[first_position..i + 1]}')
-			}
-			tokens << Token{token_literal_number, 0, 0, non_decimal_integer_value(word, radix)!}
+			i = tokenize_non_decimal_integer_at(s, last, i, radix, first_position, mut tokens, mut
+				features)!
 			unsafe {
 				goto next
 			}
@@ -381,20 +373,7 @@ fn tokenize_all(sql_stmt string, literal_character_set string) !([]Token, []stri
 		// but there must not be a space before the quote. Each octet is two
 		// hexadecimal digits.
 		if i + 1 < last && (s[i] == `X` || s[i] == `x`) && s[i + 1] == `'` {
-			parts, end, literal_features := read_string_literal_parts_at(s, last, i + 1)!
-			i = end
-			// A compound binary literal is T023, rather than F271 like a
-			// compound character literal (5.3 Syntax Rule 5).
-			features << literal_features.map(if it == 'F271' { 'T023' } else { it })
-			// Spaces between the hexits are ignored, even between the two hexits
-			// of an octet, such as X'0A 1B' or X'0 A1B'.
-			//
-			// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 4
-			// ISO/IEC 9075-2:2023, 5.3, <literal>, Conformance Rules, 10
-			if parts.any(it.contains(' ')) {
-				features << 'T024'
-			}
-			tokens << Token{token_literal_binary, 0, 0, binary_string_literal_octets(parts)!}
+			i = tokenize_binary_string_at(s, last, i + 1, mut tokens, mut features)!
 			unsafe {
 				goto next
 			}
@@ -404,12 +383,7 @@ fn tokenize_all(sql_stmt string, literal_character_set string) !([]Token, []stri
 		// needs F421. The national character set is the same as the character
 		// set (UTF8), so it is the same as a character string literal.
 		if i + 1 < last && (s[i] == `N` || s[i] == `n`) && s[i + 1] == `'` {
-			word, end, literal_features := read_string_literal_at(s, last, i + 1)!
-			i = end
-			features << literal_features
-			features << 'F421'
-			check_noncharacters(word)!
-			tokens << Token{token_literal_string, 0, 0, normalize_nfc(word)}
+			i = tokenize_national_string_at(s, last, i + 1, mut tokens, mut features)!
 			unsafe {
 				goto next
 			}
@@ -421,114 +395,21 @@ fn tokenize_all(sql_stmt string, literal_character_set string) !([]Token, []stri
 		is_unicode := i + 2 < last && (s[i] == `U` || s[i] == `u`) && s[i + 1] == `&`
 			&& s[i + 2] == `'`
 		if s[i] == `'` || is_unicode {
-			if is_unicode {
-				i += 2
-			}
-			mut word, end, literal_features := read_string_literal_at(s, last, i)!
-			i = end
-			features << literal_features
-			if is_unicode {
-				features << 'F393'
-				escape, escape_end := read_unicode_escape_specifier_at(s, last, i)!
-				i = escape_end
-				word = unescape_unicode(word, escape)!
-			}
-			check_noncharacters(word)!
-			if character_set := introducer_character_set {
-				check_character_set_characters(character_set.type_name(), word)!
-				introducer_character_set = none
-			} else {
-				check_character_set_characters(literal_character_set, word)!
-			}
-			// The character repertoire is always UCS, so the value is normalized
-			// (5.3 General Rule 2), after a compound literal is put together.
-			tokens << Token{token_literal_string, 0, 0, normalize_nfc(word)}
+			i = tokenize_introduced_string_at(s, last, i, is_unicode, literal_character_set,
+				introducer_character_set, mut tokens, mut features)!
+			introducer_character_set = none
 			unsafe {
 				goto next
 			}
 		}
 
-		// Delimited identifiers. The body must have one or more characters
-		// (5.2), and each character must be a source language character (see
-		// is_source_language_character). A doubled quote ("") is a quote
-		// character in the name. The lexer keeps it doubled, so that
-		// split_identifier_parts can find the end of each part of the chain.
-		// The name is the text of the token, with its quotes (see
-		// Token.identifier).
-		//
-		// A Unicode delimited identifier, such as U&"d\0061t\+000061", has
-		// escapes like a Unicode character string literal (see
-		// unescape_unicode).
-		//
-		// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 15,
-		// 16, 21 and 31 to 33
-		// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 4
 		is_unicode_identifier := i + 2 < last && (s[i] == `U` || s[i] == `u`)
 			&& s[i + 1] == `&` && s[i + 2] == `"`
 		if s[i] == `"` || is_unicode_identifier {
+			name, after := read_delimited_identifier_at(s, last, i)!
+			i = after
 			if is_unicode_identifier {
-				i += 2
-			}
-			start := i
-			mut ascii := true
-			i++
-			for {
-				if i >= last {
-					return sqlstate_42601('unterminated delimited identifier: ${replace_invalid_utf8(s[start..last])}')
-				}
-				if s[i] == `"` {
-					if i + 1 < last && s[i + 1] == `"` {
-						i += 2
-						continue
-					}
-					break
-				}
-				c, size := decode_rune_at(s, i)
-				if !is_source_language_character(c) {
-					return sqlstate_42601('invalid character in delimited identifier: U+${u32(c):04X}')
-				}
-				ascii = ascii && size == 1 && c < 0x80
-				i += size
-			}
-			if i == start + 1 {
-				return sqlstate_42601('a delimited identifier cannot be empty')
-			}
-			i++
-			mut text := s[start..i]
-			if is_unicode_identifier {
-				escape, escape_end := read_unicode_escape_specifier_at(s, last, i)!
-				i = escape_end
-				// A doubled quote is one quote character, and an escape can
-				// make another one. They are doubled again for
-				// split_identifier_parts.
-				body := unescape_unicode(text[1..text.len - 1].replace('""', '"'), escape)!
-				for c in body.runes() {
-					if !is_source_language_character(c) {
-						return sqlstate_42601('invalid character in delimited identifier: U+${u32(c):04X}')
-					}
-				}
-				text = '"${body.replace('"', '""')}"'
 				features << 'F392'
-			}
-			// A byte that is not a part of a valid UTF-8 character is U+FFFD,
-			// the same as in all other parts of the statement. The body is
-			// compared as a character string literal (Syntax Rules, 30), thus
-			// it is normalized to NFC (5.3, General Rules, 2). If one of these
-			// changes the name, the name is not the text of the token. A quote
-			// does not combine with a mark, thus the quotes stay the same. A
-			// Unicode identifier always sets the name, because the text of its
-			// token also has U& and UESCAPE.
-			mut name := ''
-			if !ascii {
-				fixed := normalize_nfc(replace_invalid_utf8(text))
-				// A Unicode identifier sets the name even when NFC does not
-				// change it, because the text of its token also has U& and
-				// UESCAPE.
-				if fixed != text || is_unicode_identifier {
-					name = fixed
-				}
-			} else if is_unicode_identifier {
-				name = normalize_nfc(text)
 			}
 			tokens << Token{token_literal_identifier, 0, 0, name}
 			unsafe {
@@ -1076,6 +957,162 @@ fn skip_separators_at(s string, end int, start int) !int {
 	return i
 }
 
+// read_delimited_identifier_at reads the delimited identifier at start_at. It
+// returns the name for the token (see Token.str) and the position after the
+// identifier. The name is empty when it is the text of the token.
+//
+// The body must have one or more characters (5.2), and each character must be a
+// source language character (see is_source_language_character). A doubled quote
+// ("") is a quote character in the name. The lexer keeps it doubled, so that
+// split_identifier_parts can find the end of each part of the chain. The name
+// is the text of the token, with its quotes (see Token.identifier).
+//
+// A Unicode delimited identifier, such as U&"d\0061t\+000061", has escapes like
+// a Unicode character string literal (see unescape_unicode).
+//
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Syntax Rules, 15,
+// 16, 21 and 31 to 33
+// ISO/IEC 9075-2:2023, 5.2, <token> and <separator>, Conformance Rules, 4
+fn read_delimited_identifier_at(s string, end int, start_at int) !(string, int) {
+	is_unicode_identifier := s[start_at] != `"`
+	mut i := start_at
+	if is_unicode_identifier {
+		i += 2
+	}
+	start := i
+	mut ascii := true
+	i++
+	for {
+		if i >= end {
+			return sqlstate_42601('unterminated delimited identifier: ${replace_invalid_utf8(s[start..end])}')
+		}
+		if s[i] == `"` {
+			if i + 1 < end && s[i + 1] == `"` {
+				i += 2
+				continue
+			}
+			break
+		}
+		c, size := decode_rune_at(s, i)
+		if !is_source_language_character(c) {
+			return sqlstate_42601('invalid character in delimited identifier: U+${u32(c):04X}')
+		}
+		ascii = ascii && size == 1 && c < 0x80
+		i += size
+	}
+	if i == start + 1 {
+		return sqlstate_42601('a delimited identifier cannot be empty')
+	}
+	i++
+	mut text := s[start..i]
+	if is_unicode_identifier {
+		escape, escape_end := read_unicode_escape_specifier_at(s, end, i)!
+		i = escape_end
+		// A doubled quote is one quote character, and an escape can
+		// make another one. They are doubled again for
+		// split_identifier_parts.
+		body := unescape_unicode(text[1..text.len - 1].replace('""', '"'), escape)!
+		for c in body.runes() {
+			if !is_source_language_character(c) {
+				return sqlstate_42601('invalid character in delimited identifier: U+${u32(c):04X}')
+			}
+		}
+		text = '"${body.replace('"', '""')}"'
+	}
+	// A byte that is not a part of a valid UTF-8 character is U+FFFD,
+	// the same as in all other parts of the statement. The body is
+	// compared as a character string literal (Syntax Rules, 30), thus
+	// it is normalized to NFC (5.3, General Rules, 2). If one of these
+	// changes the name, the name is not the text of the token. A quote
+	// does not combine with a mark, thus the quotes stay the same. A
+	// Unicode identifier always sets the name, because the text of its
+	// token also has U& and UESCAPE.
+	mut name := ''
+	if !ascii {
+		fixed := normalize_nfc(replace_invalid_utf8(text))
+		// A Unicode identifier sets the name even when NFC does not
+		// change it, because the text of its token also has U& and
+		// UESCAPE.
+		if fixed != text || is_unicode_identifier {
+			name = fixed
+		}
+	} else if is_unicode_identifier {
+		name = normalize_nfc(text)
+	}
+
+	return name, i
+}
+
+// tokenize_binary_string_at appends the token of the binary string literal whose
+// quote is at i. The result is the position after the literal.
+fn tokenize_binary_string_at(s string, last int, i int, mut tokens []Token, mut features []string) !int {
+	parts, end, literal_features := read_string_literal_parts_at(s, last, i)!
+	// A compound binary literal is T023, rather than F271 like a
+	// compound character literal (5.3 Syntax Rule 5).
+	features << literal_features.map(if it == 'F271' { 'T023' } else { it })
+	// Spaces between the hexits are ignored, even between the two hexits
+	// of an octet, such as X'0A 1B' or X'0 A1B'.
+	//
+	// ISO/IEC 9075-2:2023, 5.3, <literal>, Syntax Rules, 4
+	// ISO/IEC 9075-2:2023, 5.3, <literal>, Conformance Rules, 10
+	if parts.any(it.contains(' ')) {
+		features << 'T024'
+	}
+	tokens << Token{token_literal_binary, 0, 0, binary_string_literal_octets(parts)!}
+
+	return end
+}
+
+// tokenize_national_string_at adds the token of the national character string
+// literal with the quote at s[start]. It returns the position after it.
+fn tokenize_national_string_at(s string, end int, start int, mut tokens []Token, mut features []string) !int {
+	word, after, literal_features := read_string_literal_at(s, end, start)!
+	features << literal_features
+	features << 'F421'
+	check_noncharacters(word)!
+	tokens << Token{token_literal_string, 0, 0, normalize_nfc(word)}
+
+	return after
+}
+
+// tokenize_introduced_string_at is tokenize_character_string_at for a literal
+// that can have an introducer, which is the name of its character set.
+fn tokenize_introduced_string_at(s string, end int, start int, is_unicode bool, literal_character_set string, introducer ?CharacterSetName, mut tokens []Token, mut features []string) !int {
+	if name := introducer {
+		character_set := name.type_name()
+		return tokenize_character_string_at(s, end, start, is_unicode, character_set, mut tokens, mut
+			features)
+	}
+
+	return tokenize_character_string_at(s, end, start, is_unicode, literal_character_set, mut
+		tokens, mut features)
+}
+
+// tokenize_character_string_at adds the token of the character string literal at
+// s[start], or of the Unicode string (from its U). The characters must be in
+// the character set, unless its name is empty. It returns the position after
+// the literal.
+fn tokenize_character_string_at(s string, end int, start int, is_unicode bool, character_set string, mut tokens []Token, mut features []string) !int {
+	quote := if is_unicode { start + 2 } else { start }
+	text, mut after, literal_features := read_string_literal_at(s, end, quote)!
+	features << literal_features
+	mut word := text
+	if is_unicode {
+		features << 'F393'
+		escape, escape_end := read_unicode_escape_specifier_at(s, end, after)!
+		after = escape_end
+		word = unescape_unicode(text, escape)!
+	}
+	check_noncharacters(word)!
+	check_character_set_characters(character_set, word)!
+
+	// The character repertoire is always UCS, so the value is normalized
+	// (5.3 General Rule 2), after a compound literal is put together.
+	tokens << Token{token_literal_string, 0, 0, normalize_nfc(word)}
+
+	return after
+}
+
 // read_string_literal_at is read_string_literal for the bytes of s.
 fn read_string_literal_at(s string, end int, start int) !(string, int, []string) {
 	parts, after, features := read_string_literal_parts_at(s, end, start)!
@@ -1238,6 +1275,23 @@ fn is_radix_digit(c u8, radix u32) bool {
 		8 { c >= `0` && c <= `7` }
 		else { c == `0` || c == `1` }
 	}
+}
+
+// tokenize_non_decimal_integer_at adds the token of a hexadecimal, octal or
+// binary integer at start, and returns the position after it. first_position is
+// the start of the text for an error.
+fn tokenize_non_decimal_integer_at(s string, last int, start int, radix u32, first_position int, mut tokens []Token, mut features []string) !int {
+	word, end := read_non_decimal_integer_at(s, last, start, radix)!
+	if word.contains('_') {
+		features << 'T662'
+	}
+	features << 'T661'
+	if (end < last && s[end] == `.`) || is_exponent_at(s, last, end) {
+		return sqlstate_42601('a non-decimal integer cannot have a period or exponent: ${s[first_position..end + 1]}')
+	}
+	tokens << Token{token_literal_number, 0, 0, non_decimal_integer_value(word, radix)!}
+
+	return end
 }
 
 // read_non_decimal_integer_at reads the digits of an integer after its radix

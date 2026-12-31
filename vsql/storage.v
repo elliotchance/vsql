@@ -32,7 +32,49 @@ enum TransactionState {
 	active
 }
 
+// Definitions are the definitions of the schema objects that are in memory. The
+// Storage that contains them owns them, and all other code only borrows them.
+// The snapshot of a statement has its own copy (see save_schema).
+struct Definitions {
+mut:
+	// The table definitions are in memory, because most operations need them
+	// (for example, to read and write rows). vsql loads all of the tables when
+	// it opens the database.
+	tables map[string]Table
+	// lazy has the views and indexes, which vsql reads only when it needs them
+	// (see LazySchema).
+	lazy &LazySchema = &LazySchema{}
+	// The schemas are in memory, like the tables.
+	schemas map[string]Schema
+	// collations are the collations of the schemas, by their storage_id (see
+	// CollationObject).
+	collations map[string]CollationObject
+	// domains are the domains of the schemas, by their storage_id (see
+	// Domain).
+	domains map[string]Domain
+	// casts are the user-defined casts of the catalog, by cast_key.
+	casts map[string]UserDefinedCast
+	// distinct_types are the distinct types of the schemas, by their storage_id
+	// (see DistinctType).
+	distinct_types map[string]DistinctType
+}
+
+// clone copies the definitions, so vsql can put them back if a statement fails
+// (see save_schema).
+fn (d &Definitions) clone() Definitions {
+	return Definitions{
+		tables:         d.tables.clone()
+		lazy:           d.lazy.clone()
+		schemas:        d.schemas.clone()
+		collations:     d.collations.clone()
+		domains:        d.domains.clone()
+		casts:          d.casts.clone()
+		distinct_types: d.distinct_types.clone()
+	}
+}
+
 struct Storage {
+	Definitions
 mut:
 	header Header
 	// schema_loads increases each time that the schema in memory changes, see
@@ -52,13 +94,6 @@ mut:
 	// rows_read is the number of rows that vsql read from the tables and
 	// indexes (see StepWork).
 	rows_read u64
-	// The table definitions are in memory, because most operations need them
-	// (for example, to read and write rows). vsql loads all of the tables when
-	// it opens the database.
-	tables map[string]Table
-	// lazy has the views and indexes, which vsql reads only when it needs them
-	// (see LazySchema).
-	lazy &LazySchema = &LazySchema{}
 	// The first statement opens file. It stays open until the connection
 	// closes, because to open and close it takes more time than the
 	// statement. vsql locks it only during each statement. It is unbuffered,
@@ -92,19 +127,6 @@ mut:
 	// different connection can split a page. This moves objects to a page that
 	// is not in transaction_pages (see transaction_page_numbers).
 	transaction_keys map[string]bool
-	// The schemas are in memory, like the tables.
-	schemas map[string]Schema
-	// collations are the collations of the schemas, by their storage_id (see
-	// CollationObject).
-	collations map[string]CollationObject
-	// domains are the domains of the schemas, by their storage_id (see
-	// Domain).
-	domains map[string]Domain
-	// casts are the user-defined casts of the catalog, by cast_key.
-	casts map[string]UserDefinedCast
-	// distinct_types are the distinct types of the schemas, by their storage_id
-	// (see DistinctType).
-	distinct_types map[string]DistinctType
 	// read_only is true when the file has only a shared lock. A read only
 	// statement (outside of an explicit transaction) uses the transaction ID 0,
 	// because it must not change the header (see isolation_start).
@@ -205,15 +227,9 @@ mut:
 // 9075-2:2023, 4.41.5). Thus vsql puts this state back, and never writes the
 // pages that the statement changed.
 struct StatementSnapshot {
+	Definitions
 mut:
 	header            Header
-	tables            map[string]Table
-	lazy              &LazySchema = &LazySchema{}
-	schemas           map[string]Schema
-	collations        map[string]CollationObject
-	domains           map[string]Domain
-	casts             map[string]UserDefinedCast
-	distinct_types    map[string]DistinctType
 	transaction_state TransactionState
 	transaction_id    u64
 	transaction_pages map[int]bool
@@ -226,7 +242,7 @@ mut:
 	// in_statement is true between begin_statement and the end of the
 	// statement.
 	in_statement bool
-	// schema_saved is true after vsql copies tables, schemas and indexes (see
+	// schema_saved is true after vsql copies the Definitions (see
 	// save_schema). pages_saved is true after vsql copies transaction_pages
 	// (see save_transaction_pages). begin_statement does not copy them,
 	// because most statements do not change them.
@@ -275,17 +291,11 @@ fn (mut f Storage) begin_statement() {
 	}
 }
 
-// save_schema copies tables, schemas and indexes, so vsql can put them back if
-// the statement fails. Call it before a change to them.
+// save_schema copies the Definitions, so vsql can put them back if the
+// statement fails. Call it before a change to them.
 fn (mut f Storage) save_schema() {
 	if f.snapshot.in_statement && !f.snapshot.schema_saved {
-		f.snapshot.tables = f.tables.clone()
-		f.snapshot.lazy = f.lazy.clone()
-		f.snapshot.schemas = f.schemas.clone()
-		f.snapshot.collations = f.collations.clone()
-		f.snapshot.domains = f.domains.clone()
-		f.snapshot.casts = f.casts.clone()
-		f.snapshot.distinct_types = f.distinct_types.clone()
+		f.snapshot.Definitions = f.Definitions.clone()
 		f.snapshot.schema_saved = true
 	}
 }
@@ -552,13 +562,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 
 	f.header = f.snapshot.header
 	if f.snapshot.schema_saved {
-		f.tables = f.snapshot.tables.clone()
-		f.lazy = f.snapshot.lazy.clone()
-		f.schemas = f.snapshot.schemas.clone()
-		f.collations = f.snapshot.collations.clone()
-		f.domains = f.snapshot.domains.clone()
-		f.casts = f.snapshot.casts.clone()
-		f.distinct_types = f.snapshot.distinct_types.clone()
+		f.Definitions = f.snapshot.Definitions.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
 	f.transaction_id = f.snapshot.transaction_id
@@ -727,9 +731,11 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		f.end_isolation()
 	}
 
+	// The views and indexes are read when a statement needs them (see
+	// LazySchema).
 	f.save_schema()
+	f.Definitions = Definitions{}
 	// The types of the columns of a table need the collations.
-	f.collations = map[string]CollationObject{}
 	mut iter := f.btree.new_range_iterator('O'.bytes(), 'P'.bytes())
 	for {
 		object := iter.next() or { break }
@@ -743,7 +749,6 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 	}
 
 	// The domains are read first, because a table definition can use one.
-	f.domains = map[string]Domain{}
 	iter = f.btree.new_range_iterator('D'.bytes(), 'E'.bytes())
 	for {
 		object := iter.next() or { break }
@@ -757,7 +762,6 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 	}
 
 	// A table definition and a cast can also use a distinct type.
-	f.distinct_types = map[string]DistinctType{}
 	iter = f.btree.new_range_iterator('M'.bytes(), 'N'.bytes())
 	for {
 		object := iter.next() or { break }
@@ -770,7 +774,6 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
-	f.casts = map[string]UserDefinedCast{}
 	iter = f.btree.new_range_iterator('Y'.bytes(), 'Z'.bytes())
 	for {
 		object := iter.next() or { break }
@@ -784,7 +787,6 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
-	f.tables = map[string]Table{}
 	iter = f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
 	for {
 		object := iter.next() or { break }
@@ -798,7 +800,6 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		return err
 	}
 
-	f.schemas = map[string]Schema{}
 	iter = f.btree.new_range_iterator('S'.bytes(), 'T'.bytes())
 	for {
 		object := iter.next() or { break }
@@ -810,10 +811,6 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 	if err := iter.err {
 		return err
 	}
-
-	// The views and indexes are read when a statement needs them (see
-	// LazySchema).
-	f.lazy = &LazySchema{}
 }
 
 // parse_definition parses the definition of a schema object (such as a table).

@@ -170,6 +170,64 @@ VALUES _public.latin'a';
 -- 2: msg: CREATE CHARACTER SET 1
 -- 2: COL1: a
 
+-- # A different connection can use the name after a ROLLBACK or a ROLLBACK TO
+-- # SAVEPOINT removes the temporary character set.
+/* extensions V126-01 */
+/* connection 1 */
+START TRANSACTION;
+CREATE TEMPORARY CHARACTER SET a GET utf8;
+ROLLBACK;
+/* connection 2 */
+CREATE CHARACTER SET a GET utf8;
+/* connection 1 */
+START TRANSACTION;
+SAVEPOINT p;
+CREATE TEMPORARY CHARACTER SET b GET utf8;
+ROLLBACK TO SAVEPOINT p;
+COMMIT;
+/* connection 2 */
+CREATE CHARACTER SET b GET utf8;
+-- 1: msg: START TRANSACTION
+-- 1: msg: CREATE CHARACTER SET 1
+-- 1: msg: ROLLBACK
+-- 2: msg: CREATE CHARACTER SET 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: SAVEPOINT
+-- 1: msg: CREATE CHARACTER SET 1
+-- 1: msg: ROLLBACK
+-- 1: msg: COMMIT
+-- 2: msg: CREATE CHARACTER SET 1
+
+-- # A different connection cannot use the name after a ROLLBACK or a ROLLBACK TO
+-- # SAVEPOINT restores the temporary character set.
+/* extensions V126-01 */
+/* connection 1 */
+CREATE TEMPORARY CHARACTER SET a GET utf8;
+START TRANSACTION;
+DROP CHARACTER SET a;
+ROLLBACK;
+/* connection 2 */
+CREATE CHARACTER SET a GET utf8;
+/* connection 1 */
+START TRANSACTION;
+SAVEPOINT p;
+DROP CHARACTER SET a;
+ROLLBACK TO SAVEPOINT p;
+COMMIT;
+/* connection 2 */
+CREATE CHARACTER SET a GET utf8;
+-- 1: msg: CREATE CHARACTER SET 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: DROP CHARACTER SET 1
+-- 1: msg: ROLLBACK
+-- 2: error 42710: duplicate character set: "test".PUBLIC.A is a temporary object of another connection
+-- 1: msg: START TRANSACTION
+-- 1: msg: SAVEPOINT
+-- 1: msg: DROP CHARACTER SET 1
+-- 1: msg: ROLLBACK
+-- 1: msg: COMMIT
+-- 2: error 42710: duplicate character set: "test".PUBLIC.A is a temporary object of another connection
+
 -- # The flagger.
 /* extensions V126-01 */
 /* flags */

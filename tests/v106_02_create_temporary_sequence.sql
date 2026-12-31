@@ -124,6 +124,67 @@ CREATE SEQUENCE s;
 -- 2: msg: DROP SEQUENCE 1
 -- 2: msg: CREATE SEQUENCE 1
 
+-- # A different connection can use the name after a ROLLBACK or a ROLLBACK TO
+-- # SAVEPOINT removes the temporary sequence.
+/* extensions V106-02 */
+/* connection 1 */
+START TRANSACTION;
+CREATE TEMPORARY SEQUENCE s;
+ROLLBACK;
+/* connection 2 */
+CREATE SEQUENCE s;
+/* connection 1 */
+START TRANSACTION;
+SAVEPOINT a;
+CREATE TEMPORARY SEQUENCE s2;
+ROLLBACK TO SAVEPOINT a;
+COMMIT;
+/* connection 2 */
+CREATE SEQUENCE s2;
+-- 1: msg: START TRANSACTION
+-- 1: msg: CREATE SEQUENCE 1
+-- 1: msg: ROLLBACK
+-- 2: msg: CREATE SEQUENCE 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: SAVEPOINT
+-- 1: msg: CREATE SEQUENCE 1
+-- 1: msg: ROLLBACK
+-- 1: msg: COMMIT
+-- 2: msg: CREATE SEQUENCE 1
+
+-- # A different connection cannot use the name after a ROLLBACK or a ROLLBACK TO
+-- # SAVEPOINT restores the temporary sequence.
+/* extensions V106-02 V107-01 V201-01 */
+/* connection 1 */
+CREATE TEMPORARY SEQUENCE s START WITH 5;
+START TRANSACTION;
+DROP SEQUENCE s;
+ROLLBACK;
+/* connection 2 */
+CREATE SEQUENCE s;
+/* connection 1 */
+START TRANSACTION;
+SAVEPOINT a;
+DROP SEQUENCE s;
+ROLLBACK TO SAVEPOINT a;
+COMMIT;
+/* connection 2 */
+CREATE SEQUENCE s;
+/* connection 1 */
+SELECT NEXT VALUE FOR s;
+-- 1: msg: CREATE SEQUENCE 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: DROP SEQUENCE 1
+-- 1: msg: ROLLBACK
+-- 2: error 42P07: duplicate sequence: "test".PUBLIC.S is a temporary object of another connection
+-- 1: msg: START TRANSACTION
+-- 1: msg: SAVEPOINT
+-- 1: msg: DROP SEQUENCE 1
+-- 1: msg: ROLLBACK
+-- 1: msg: COMMIT
+-- 2: error 42P07: duplicate sequence: "test".PUBLIC.S is a temporary object of another connection
+-- 1: COL1: 5
+
 -- # A transaction cannot create a temporary sequence while a different transaction
 -- # creates a permanent sequence with the name.
 /* extensions V106-02 */

@@ -335,6 +335,14 @@ fn (p Page) has_object_of(transaction_id u64) bool {
 // - K is a function, D is a domain, M is a distinct type and Y is a cast.
 const schema_object_kinds = [u8(`T`), `S`, `N`, `W`, `A`, `O`, `K`, `D`, `M`, `Y`]
 
+// unloaded_name_kinds are the kinds of the objects that can be temporary, but
+// that Storage does not have in memory. A rollback that removes or restores one
+// does not load the schema again. But it must increase Storage.schema_loads, so
+// that publish_temporary_names finds the change.
+//
+// - Q is a sequence, H is a character set and U is a translation.
+const unloaded_name_kinds = [u8(`Q`), `H`, `U`]
+
 // has_schema_object_of is true if the page has an object of the schema (a
 // table, view, index, name, collation, function, cast or the statistics of a table, see
 // Storage.load_schema) that was created or expired by the transaction.

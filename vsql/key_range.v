@@ -384,7 +384,7 @@ struct KeySide {
 	column_type Type
 	value       BoundExpr
 	// params are the parameters for the text of the condition in EXPLAIN (see
-	// Compiler.fold_params).
+	// Compiler.text_params).
 	params map[string]Value
 }
 
@@ -459,7 +459,7 @@ fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstru
 		return none
 	}
 
-	return KeySide{key_column, column_type, value, c.fold_params()}
+	return KeySide{key_column, column_type, value, c.text_params()}
 }
 
 // has_known_value is true for a constant that vsql already has the value of,

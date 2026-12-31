@@ -229,8 +229,7 @@ fn round_numeric(n Numeric, places i64, truncate bool) Numeric {
 	// Round the absolute value, so that the half is away from zero. Then put
 	// the sign back.
 	numerator := n.numerator.abs()
-	ten := big.integer_from_int(10)
-	factor := ten.pow(u32(math.abs(places)))
+	factor := pow10(int(math.abs(places)))
 	mut divisor := n.denominator
 	mut dividend := numerator
 	if places >= 0 {

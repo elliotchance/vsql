@@ -243,8 +243,27 @@ fn int_max(a int, b int) int {
 	return if a > b { a } else { b }
 }
 
-// pow10 is 10^n.
+// powers_of_10 are the powers that pow10 does not calculate each time. A
+// NUMERIC uses 10^scale each time that vsql reads, casts or shows it.
+const powers_of_10 = new_powers_of_10(38)
+
+// new_powers_of_10 is 10^0 to 10^max.
+fn new_powers_of_10(max int) []big.Integer {
+	ten := big.integer_from_int(10)
+	mut powers := [big.one_int]
+	for i in 0 .. max {
+		powers << powers[i] * ten
+	}
+
+	return powers
+}
+
+// pow10 is 10^n. n is not negative.
 fn pow10(n int) big.Integer {
+	if n < powers_of_10.len {
+		return powers_of_10[n]
+	}
+
 	return big.integer_from_int(10).pow(u32(n))
 }
 

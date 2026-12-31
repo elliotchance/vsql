@@ -195,6 +195,9 @@ VALUES MAKE_TIMESTAMPTZ(2024, 6, 30, 12, 34, 56, '+14:00'), MAKE_TIMESTAMPTZ(202
 VALUES MAKE_TIMESTAMPTZ(2024, 6, 30, 12, 34, 56, '+14:01');
 -- error 22007: invalid datetime format
 
+VALUES MAKE_TIMESTAMPTZ(2024, 6, 30, 12, 34, 56, '-14:01');
+-- error 22007: invalid datetime format
+
 VALUES MAKE_TIMESTAMPTZ(2024, 6, 30, 12, 34, 56, '+05:60');
 -- error 22007: invalid datetime format
 

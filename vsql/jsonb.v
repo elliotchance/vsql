@@ -297,19 +297,18 @@ fn jsonb_is_number(node []u8) bool {
 // jsonb_elements is the elements of the array node, in order. Each element is
 // a part of the node, not a copy.
 fn jsonb_elements(node []u8) [][]u8 {
+	return jsonb_element_offsets(node).map(node[it..it + jsonb_node_size(node, it)])
+}
+
+// jsonb_element_offsets is the position in the array node of each element.
+fn jsonb_element_offsets(node []u8) []int {
 	if node[0] == jsonb_empty_array {
 		return []
 	}
 
 	count := jsonb_u32(node, 5)
 	start := 9 + 4 * count
-	mut elements := [][]u8{cap: count}
-	for i in 0 .. count {
-		at := start + jsonb_u32(node, 9 + 4 * i)
-		elements << node[at..at + jsonb_node_size(node, at)]
-	}
-
-	return elements
+	return []int{len: count, init: start + jsonb_u32(node, 9 + 4 * index)}
 }
 
 // jsonb_is_object is true if the node is an object.
@@ -336,6 +335,25 @@ fn jsonb_text_members(node []u8) []JsonbMember {
 	}
 
 	return members
+}
+
+// jsonb_text_member_offsets is the position in the object node of the value of
+// each member, in the order of the text.
+fn jsonb_text_member_offsets(node []u8) []int {
+	if node[0] == jsonb_empty_object {
+		return []
+	}
+
+	count := jsonb_u32(node, 5)
+	mut at := 9 + 4 * count
+	mut offsets := []int{cap: count}
+	for _ in 0 .. count {
+		value := at + 4 + jsonb_u32(node, at)
+		at = value + jsonb_node_size(node, value)
+		offsets << value
+	}
+
+	return offsets
 }
 
 // jsonb_datetime_node is the node of the SQL/JSON datetime with the value of
@@ -370,10 +388,11 @@ fn jsonb_has_datetime(node []u8) bool {
 	return values.any(jsonb_has_datetime(it))
 }
 
-// jsonb_member is the value of the member of the object node with the key. If
-// more than one member has the key, it is the last one, as in JavaScript.
-// A node that is not an object, or has no member with the key, has none.
-fn jsonb_member(node []u8, key string) ?[]u8 {
+// jsonb_member_at is the position in the object node of the value of the member
+// with the key. If more than one member has the key, it is the last one, as in
+// JavaScript. A node that is not an object, or has no member with the key, has
+// none.
+fn jsonb_member_at(node []u8, key string) ?int {
 	if node[0] != jsonb_object {
 		return none
 	}
@@ -401,8 +420,7 @@ fn jsonb_member(node []u8, key string) ?[]u8 {
 		return none
 	}
 
-	value := at + 4 + jsonb_u32(node, at)
-	return node[value..value + jsonb_node_size(node, value)]
+	return at + 4 + jsonb_u32(node, at)
 }
 
 // jsonb_members is the members of the object node, sorted by key (octet by

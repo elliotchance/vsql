@@ -16,9 +16,11 @@ mut:
 	// out holds the messages that the server did not send yet. flush() sends
 	// them together, not with a write for each field.
 	out []u8
-	// in holds the bytes that the server received but did not read yet. Thus,
-	// each field does not need its own read from the connection.
-	in []u8
+	// in holds the bytes that the server received. The bytes from in_at are the
+	// bytes that the server did not read yet. Thus, each field does not need
+	// its own read from the connection, or a copy of the bytes after it.
+	in    []u8
+	in_at int
 	// lower_case_names sends column names in lower case, see
 	// ServerOptions.lower_case_names.
 	lower_case_names bool
@@ -172,25 +174,40 @@ fn (mut c PGConn) write_command_complete(tag string) ! {
 }
 
 fn (mut c PGConn) read_byte() !u8 {
-	return c.read_bytes(1)![0]
+	c.receive(1)!
+	c.in_at++
+
+	return c.in[c.in_at - 1]
 }
 
-// read_bytes returns the next n bytes. If the server did not receive them
-// yet, it waits for them.
-fn (mut c PGConn) read_bytes(n int) ![]u8 {
+// receive waits until the server received at least n bytes that it did not
+// read yet.
+fn (mut c PGConn) receive(n int) ! {
+	if c.in.len - c.in_at >= n {
+		return
+	}
+
+	// Remove the bytes that the server read, so that the buffer does not
+	// continue to grow.
+	c.in = c.in[c.in_at..].clone()
+	c.in_at = 0
+	mut buf := []u8{len: 4096}
 	for c.in.len < n {
-		mut buf := []u8{len: 4096}
 		read := c.conn.read(mut buf)!
 		if read == 0 {
 			return error('connection closed')
 		}
 		c.in << buf[..read]
 	}
+}
 
-	bytes := c.in[..n].clone()
-	c.in = c.in[n..].clone()
+// read_bytes returns the next n bytes. If the server did not receive them
+// yet, it waits for them.
+fn (mut c PGConn) read_bytes(n int) ![]u8 {
+	c.receive(n)!
+	c.in_at += n
 
-	return bytes
+	return c.in[c.in_at - n..c.in_at].clone()
 }
 
 fn (mut c PGConn) read_startup_message() !string {

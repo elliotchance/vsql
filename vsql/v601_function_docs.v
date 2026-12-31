@@ -1992,6 +1992,15 @@ disagree on its base.'
 greater than 0, otherwise it is a ``22003`` error (numeric value out of range).'
 	},
 	FunctionDoc{
+		name:              'LOG2'
+		category:          'Exponent and Logarithm'
+		short_description: 'Logarithm in base 2'
+		long_description:  "Logarithm in base 2, the same as ``LOG(2, NUMBER)``. The argument must be
+greater than 0, otherwise it's a ``22003`` error (numeric value out of range).
+
+``LOG2`` is a vsql extension flagged by ``V403-30`` (see :doc:`sql-flagging`)."
+	},
+	FunctionDoc{
 		name:              'LOWER'
 		category:          'String'
 		short_description: 'Convert a string to lower case'

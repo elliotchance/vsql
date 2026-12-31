@@ -167,6 +167,9 @@ mut:
 	// view_usage records what the query of a view uses while vsql plans it
 	// (see Connection.view_usage_of), when it is not nil.
 	view_usage &ViewUsage = unsafe { nil }
+	// json_path_objects is the number of objects that keyvalue() made in the
+	// SQL/JSON path that vsql evaluates now (see JsonPathEnv.object_id).
+	json_path_objects i64
 	// flagging is true while PreparedStmt.features resolves the names of a
 	// statement, see Connection.resolved_features.
 	flagging bool

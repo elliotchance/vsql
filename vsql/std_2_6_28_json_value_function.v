@@ -59,8 +59,8 @@ fn (e JsonValueFunction) compile(mut c Compiler) !BoundExpr {
 	on_empty_arg := json_behavior_arg(mut args, on_empty)
 	on_error_arg := json_behavior_arg(mut args, on_error)
 	d := JsonValueData{
-		path:         &JsonPath{ ...e.common.path }
-		vars:         &JsonApiVars{ ...common.vars() }
+		path:         e.common.path
+		vars:         common.vars()
 		on_empty:     on_empty.kind
 		on_empty_arg: on_empty_arg
 		on_error:     on_error.kind
@@ -78,8 +78,8 @@ fn (e JsonValueFunction) compile(mut c Compiler) !BoundExpr {
 // item, the variables, and then the DEFAULT of each behavior that has one.
 // on_empty_arg and on_error_arg are the index of that DEFAULT, or -1.
 struct JsonValueData {
-	path         &JsonPath
-	vars         &JsonApiVars
+	path         JsonPath
+	vars         JsonApiVars
 	on_empty     JsonBehaviorKind
 	on_empty_arg int
 	on_error     JsonBehaviorKind
@@ -101,17 +101,29 @@ fn eval_json_value(mut conn Connection, e &BoundExpr, data Row, params map[strin
 
 	// - GR 3 to 6. An error of the path or of the cast is the result of the ON
 	// ERROR behavior.
-	on_error := json_behavior_of(e, d.on_error, d.on_error_arg)
-	seq := eval_json_path(mut conn, d.path, input) or {
-		return on_error.result(mut conn, data, params, to, err)!
+	return eval_json_value_item(mut conn, e, input, data, params) or {
+		on_error := json_behavior_of(e, d.on_error, d.on_error_arg)
+		if on_error.kind == .is_error {
+			return err
+		}
+		return on_error.result(mut conn, data, params, to)!
 	}
+}
+
+// eval_json_value_item is the value of the JSON_VALUE before the ON ERROR
+// behavior, for an input that is not NULL.
+fn eval_json_value_item(mut conn Connection, e &BoundExpr, input JsonApiInput, data Row, params map[string]Value) !Value {
+	d := &(e.data as JsonValueData)
+	seq := eval_json_path(mut conn, d.path, input)!
 	if seq.len == 0 {
-		return json_behavior_of(e, d.on_empty, d.on_empty_arg).result(mut conn, data,
-			params, to, sqlstate_22035()) or { return on_error.result(mut conn, data, params, to, err)! }
+		on_empty := json_behavior_of(e, d.on_empty, d.on_empty_arg)
+		if on_empty.kind == .is_error {
+			return sqlstate_22035()
+		}
+		return on_empty.result(mut conn, data, params, e.typ)!
 	}
-	return cast_json_sequence(mut conn, seq, to) or {
-		return on_error.result(mut conn, data, params, to, err)!
-	}
+
+	return cast_json_sequence(mut conn, seq, e.typ)!
 }
 
 // json_behavior_arg adds the DEFAULT of the behavior b to args. It is the index

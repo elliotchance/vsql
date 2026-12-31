@@ -5,7 +5,6 @@
 module vsql
 
 import math
-import math.big
 
 // A Row is a row of a Result, with a value for each column, see Result.next.
 struct Row {
@@ -20,12 +19,11 @@ mut:
 }
 
 // RowData is the value of each column of a Row, by the id of the column. Rows
-// with the same columns (such as the rows of a scan) use the same keys. vsql
-// copies the keys only when a row gets a new key (see set). This is much
-// smaller than a map for each row, and faster to make.
+// with the same columns (such as the rows of a scan) share their keys (see
+// RowKeys). This is much smaller than a map for each row, and faster to make.
 struct RowData {
 mut:
-	keys   []string
+	keys   RowKeys
 	values []Value
 }
 
@@ -36,22 +34,18 @@ fn new_row(data map[string]Value) Row {
 }
 
 fn new_row_data_from_map(data map[string]Value) RowData {
-	mut d := RowData{
-		keys:   []string{cap: data.len}
-		values: []Value{cap: data.len}
-	}
-	for k, v in data {
-		d.keys << k
-		d.values << v
+	mut values := []Value{cap: data.len}
+	for _, v in data {
+		values << v
 	}
 
-	return d
+	return RowData{row_keys(data.keys()), values}
 }
 
 // index is the position of key, or -1 if the row does not have key.
 fn (d RowData) index(key string) int {
-	for i in 0 .. d.keys.len {
-		if d.keys[i] == key {
+	for i in 0 .. d.keys.names.len {
+		if d.keys.names[i] == key {
 			return i
 		}
 	}
@@ -82,13 +76,13 @@ fn (mut d RowData) set(key string, value Value) {
 		return
 	}
 
-	mut keys := []string{cap: d.keys.len + 1}
-	keys << d.keys
+	mut keys := []string{cap: d.keys.names.len + 1}
+	keys << d.keys.names
 	keys << key
 	mut values := []Value{cap: d.values.len + 1}
 	values << d.values
 	values << value
-	d.keys = keys
+	d.keys = row_keys(keys)
 	d.values = values
 }
 
@@ -104,27 +98,25 @@ fn (d RowData) clone() RowData {
 // merged is the keys and values of d, then those of other. A value of other
 // replaces the value of d with the same key.
 fn (d RowData) merged(other RowData) RowData {
-	if d.keys.len == 0 {
+	if d.keys.names.len == 0 {
 		return other.clone()
 	}
 
-	mut r := RowData{
-		keys:   []string{cap: d.keys.len + other.keys.len}
-		values: []Value{cap: d.keys.len + other.keys.len}
-	}
-	r.keys << d.keys
-	r.values << d.values
-	for i, k in other.keys {
-		j := r.index(k)
+	mut keys := []string{cap: d.keys.names.len + other.keys.names.len}
+	mut values := []Value{cap: d.keys.names.len + other.keys.names.len}
+	keys << d.keys.names
+	values << d.values
+	for i, k in other.keys.names {
+		j := d.index(k)
 		if j >= 0 {
-			r.values[j] = other.values[i]
+			values[j] = other.values[i]
 		} else {
-			r.keys << k
-			r.values << other.values[i]
+			keys << k
+			values << other.values[i]
 		}
 	}
 
-	return r
+	return RowData{row_keys(keys), values}
 }
 
 // A RowMerger makes the rows of a join. A row of a join has the keys of the
@@ -133,25 +125,38 @@ fn (d RowData) merged(other RowData) RowData {
 // cannot have the same correlation name (42712). Thus, the RowMerger
 // does not look for each key, as merged does.
 //
-// The rows of one step usually share one array of keys. Thus, the RowMerger
+// The rows of one step usually share their keys. Thus, the RowMerger
 // makes the merged keys one time for each pair of keys, and the merged rows
 // share them. Then each row only copies its values.
 struct RowMerger {
 mut:
 	ready      bool
-	left_keys  []string
-	right_keys []string
-	keys       []string
+	left_keys  RowKeys
+	right_keys RowKeys
+	keys       RowKeys
+}
+
+// RowKeys is the keys of rows with the same columns. A copy of a row shares the
+// keys, and vsql does not change them after it makes them (see row_keys).
+struct RowKeys {
+	names []string
+}
+
+// row_keys is the RowKeys for names.
+fn row_keys(names []string) RowKeys {
+	return RowKeys{
+		names: names
+	}
 }
 
 // same_keys is true when a and b are the same keys. When they are one array,
 // it does not compare the strings.
-fn same_keys(a []string, b []string) bool {
-	if unsafe { a.data == b.data } && a.len == b.len {
+fn same_keys(a RowKeys, b RowKeys) bool {
+	if unsafe { a.names.data == b.names.data } && a.names.len == b.names.len {
 		return true
 	}
 
-	return a == b
+	return a.names == b.names
 }
 
 // merge is the keys and values of left, then those of right.
@@ -160,12 +165,13 @@ fn (mut m RowMerger) merge(left RowData, right RowData) RowData {
 		m.ready = true
 		m.left_keys = left.keys
 		m.right_keys = right.keys
-		m.keys = []string{cap: left.keys.len + right.keys.len}
-		m.keys << left.keys
-		m.keys << right.keys
+		mut keys := []string{cap: left.keys.names.len + right.keys.names.len}
+		keys << left.keys.names
+		keys << right.keys.names
+		m.keys = row_keys(keys)
 	}
 
-	mut values := []Value{cap: m.keys.len}
+	mut values := []Value{cap: m.keys.names.len}
 	values << left.values
 	values << right.values
 
@@ -176,7 +182,7 @@ fn (mut m RowMerger) merge(left RowData, right RowData) RowData {
 }
 
 fn (d RowData) len() int {
-	return d.keys.len
+	return d.keys.names.len
 }
 
 // get_null returns true if the column name is NULL. It returns an error if the
@@ -272,7 +278,7 @@ pub fn (r Row) get_column(column Column) !Value {
 pub fn (r Row) get(name string) !Value {
 	return r.data.get(name) or {
 		// Be helpful and look for silly mistakes.
-		for n in r.data.keys {
+		for n in r.data.keys.names {
 			if n.to_upper() == name.to_upper() {
 				return error('no such column ${name}, did you mean ${n}?')
 			}
@@ -284,7 +290,7 @@ pub fn (r Row) get(name string) !Value {
 
 fn (r Row) for_storage() Row {
 	mut new_data := RowData{}
-	for i, k in r.data.keys {
+	for i, k in r.data.keys.names {
 		parts := k.split('.')
 		new_data.set(parts[parts.len - 1], r.data.values[i])
 	}
@@ -474,7 +480,8 @@ fn (r Row) bytes_with_limit(t Table, limit i64) ![]u8 {
 					buf.write_u8s(v.time_value().bytes())
 				}
 				.is_numeric, .is_decimal {
-					bytes := v.numeric_value().bytes()
+					number := v.numeric_value()
+					bytes := number.bytes()
 					buf.write_i16(i16(bytes.len))
 					buf.write_u8s(bytes)
 				}
@@ -496,14 +503,14 @@ fn new_row_from_bytes(t Table, data []u8, tid u64) Row {
 }
 
 // column_ids is the id of each column of the table, in sequence.
-fn (t Table) column_ids() []string {
-	return t.columns.map(it.name.id())
+fn (t Table) column_ids() RowKeys {
+	return row_keys(t.columns.map(it.name.id()))
 }
 
 // new_row_from_bytes_with_ids is new_row_from_bytes with the ids of the columns
 // of the table (see column_ids), so vsql does not make them again for each
 // row.
-fn new_row_from_bytes_with_ids(t Table, ids []string, data []u8, tid u64) Row {
+fn new_row_from_bytes_with_ids(t Table, ids RowKeys, data []u8, tid u64) Row {
 	return new_row_from_bytes_needed(t, ids, [], data, tid)
 }
 
@@ -535,7 +542,7 @@ fn skip_value(mut buf Bytes, typ SQLType) {
 
 // new_row_from_bytes_needed is new_row_from_bytes_with_ids, but if needed is
 // not empty, it reads only the columns that needed has.
-fn new_row_from_bytes_needed(t Table, ids []string, needed []bool, data []u8, tid u64) Row {
+fn new_row_from_bytes_needed(t Table, ids RowKeys, needed []bool, data []u8, tid u64) Row {
 	// The values are copies, so data does not need a copy first (see
 	// new_bytes).
 	mut buf := Bytes{
@@ -904,7 +911,8 @@ fn write_key_json(mut buf Bytes, node []u8) {
 		}
 		jsonb_empty_string, jsonb_string {
 			buf.write_u8(2)
-			write_key_binary(mut buf, jsonb_scalar_value(node).string_value())
+			text := jsonb_scalar_value(node)
+			write_key_binary(mut buf, text.string_value())
 		}
 		jsonb_false, jsonb_true {
 			buf.write_u8(node[0] - jsonb_false + 4)
@@ -933,10 +941,12 @@ fn write_key_json(mut buf Bytes, node []u8) {
 		}
 		jsonb_approximate {
 			buf.write_u8(3)
-			write_key_numeric(mut buf, new_numeric_from_f64(jsonb_scalar_value(node).f64_value()))
+			number := jsonb_scalar_value(node)
+			write_key_numeric(mut buf, new_numeric_from_f64(number.f64_value()))
 		}
 		jsonb_datetime {
-			t := jsonb_scalar_value(node).time_value()
+			datetime := jsonb_scalar_value(node)
+			t := datetime.time_value()
 			is_time := t.typ.typ in [.is_time_with_time_zone, .is_time_without_time_zone]
 			has_time_zone := t.typ.typ in [.is_time_with_time_zone, .is_timestamp_with_time_zone]
 			buf.write_u8(3)
@@ -947,7 +957,8 @@ fn write_key_json(mut buf Bytes, node []u8) {
 		}
 		else {
 			buf.write_u8(3)
-			write_key_numeric(mut buf, jsonb_scalar_value(node).numeric_value())
+			number := jsonb_scalar_value(node)
+			write_key_numeric(mut buf, number.numeric_value())
 		}
 	}
 }
@@ -978,7 +989,7 @@ fn key_prefix_bytes(prefix Value, typ Type) []u8 {
 	write_key_value(mut buf, prefix, typ)
 	key := buf.bytes()
 
-	return key[..key.len - 2]
+	return key[..key.len - 2].clone()
 }
 
 // write_key_value writes one value of a PRIMARY KEY column of type typ. See
@@ -1036,23 +1047,28 @@ fn write_key_value(mut buf Bytes, value Value, typ Type) {
 }
 
 fn (mut r Row) object_key(t Table) ![]u8 {
-	// If there is a PRIMARY KEY, make the id from the key values.
-	if t.key_columns().len > 0 {
-		mut pk := new_empty_bytes()
-
-		for col_name in t.key_columns() {
-			write_key_value(mut pk, r.data.value(col_name), t.column(col_name)!.typ)
-		}
-
-		r.id = pk.bytes()
-	} else {
-		if r.id.len == 0 {
-			return sqlstate_xx000('row in ${t.name} has no row ID')
-		}
-	}
-
+	r.id = r.key_id(t)!
 	mut key := row_key_prefix(t.id)
 	key << r.id
 
 	return key
+}
+
+// key_id is the id of the row in table t. If there is a PRIMARY KEY, the key
+// values make the id.
+fn (r Row) key_id(t Table) ![]u8 {
+	if t.key_columns().len == 0 {
+		if r.id.len == 0 {
+			return sqlstate_xx000('row in ${t.name} has no row ID')
+		}
+
+		return r.id
+	}
+
+	mut pk := new_empty_bytes()
+	for col_name in t.key_columns() {
+		write_key_value(mut pk, r.data.value(col_name), t.column(col_name)!.typ)
+	}
+
+	return pk.bytes()
 }

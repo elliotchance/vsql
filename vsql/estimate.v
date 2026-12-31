@@ -510,7 +510,7 @@ fn key_reads_more_than_scan(operation &KeyOperation) bool {
 	mut e := Estimator{
 		conn: operation.conn
 	}
-	estimate, table_rows := e.key_estimate_with_table_rows(*operation, operation.table.column_ids())
+	estimate, table_rows := e.key_estimate_with_table_rows(*operation, operation.table.column_ids().names)
 	// The estimate has no rows only when the table has no statistics (see
 	// key_estimate_with_table_rows), so there is nothing to compare.
 	rows := estimate.rows or { return false }
@@ -948,7 +948,7 @@ fn estimate_work(operation PlanOperation, step PlanStep, steps []PlanStep, hash_
 				mut rows_read := 0.0
 				mut pages_read := 0.0
 				for key in operation.keys {
-					key_rows := e.key_estimate(*key, key.table.column_ids()).rows?
+					key_rows := e.key_estimate(*key, key.table.column_ids().names).rows?
 					work := e.key_work(*key, key_rows)?
 					rows_read += work.rows_read
 					pages_read += work.pages_read

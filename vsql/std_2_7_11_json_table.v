@@ -973,7 +973,7 @@ fn (mut o JsonTableOperation) execute(_ []Row) ![]Row {
 		return []Row{}
 	}
 
-	keys := o.result.map(it.name.id())
+	keys := row_keys(o.result.map(it.name.id()))
 	mut rows := []Row{}
 	for values in o.node_rows(o.root, items, data)! {
 		rows << Row{

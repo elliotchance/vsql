@@ -147,7 +147,7 @@ fn key_union_reads_more_than_scan(operations []&KeyOperation) bool {
 		mut e := Estimator{
 			conn: operation.conn
 		}
-		estimate, rows := e.key_estimate_with_table_rows(*operation, operation.table.column_ids())
+		estimate, rows := e.key_estimate_with_table_rows(*operation, operation.table.column_ids().names)
 		table_rows = rows
 		// The PRIMARY KEY is the row, so it reads each row one time.
 		cost := if operation.index == none { scan_read_cost } else { key_read_cost }

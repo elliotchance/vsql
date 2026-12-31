@@ -1726,7 +1726,7 @@ fn (mut f Storage) count_rows(table_name Identifier) !int {
 // is in an isolation block until vsql calls finish.
 struct RowScanner {
 	table Table
-	ids   []string
+	ids   RowKeys
 	// needed tells if vsql reads each column. If it is empty, vsql reads all of
 	// them (see new_row_from_bytes_needed).
 	needed []bool

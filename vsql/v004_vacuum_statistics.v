@@ -120,7 +120,7 @@ fn (s DistinctSketch) population_estimate(scale f64) i64 {
 // ANALYZE reads its rows (see VacuumAnalysis.leaf).
 struct StatisticsCollector {
 	table Table
-	ids   []string
+	ids   RowKeys
 mut:
 	rows int
 	// decoded is the number of rows that the collector read the values of. A

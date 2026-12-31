@@ -765,28 +765,28 @@ fn (mut o TableOperation) execute(_ []Row) ![]Row {
 
 		// vsql makes the new keys again only when the keys of a row are
 		// different from the keys of the row before it.
-		mut from_keys := []string{}
+		mut from_keys := RowKeys{}
 		mut keys := []string{}
+		mut new_keys := RowKeys{}
 		for row in subplan.execute_nested(mut o.stats)! {
-			if keys.len == 0 || row.data.keys != from_keys {
+			if keys.len == 0 || !same_keys(row.data.keys, from_keys) {
 				from_keys = row.data.keys
-				keys = row.data.keys.map(names[it] or { '${o.table_name.id()}.${it}' })
+				keys = row.data.keys.names.map(names[it] or { '${o.table_name.id()}.${it}' })
+				new_keys = row_keys(keys.filter(it != ''))
 			}
 
 			// A cursor needs the id, so vsql keeps it (see
 			// ExprOperation.execute).
 			if subplan_columns.len > o.table.columns.len {
-				mut kept_keys := []string{}
 				mut kept_values := []Value{}
 				for i, key in keys {
 					if key != '' {
-						kept_keys << key
 						kept_values << row.data.values[i]
 					}
 				}
-				rows << Row{row.id, row.tid, RowData{kept_keys, kept_values}}
+				rows << Row{row.id, row.tid, RowData{new_keys, kept_values}}
 			} else {
-				rows << Row{row.id, row.tid, RowData{keys, row.data.values}}
+				rows << Row{row.id, row.tid, RowData{new_keys, row.data.values}}
 			}
 		}
 	} else {

@@ -60,7 +60,7 @@ fn (e RowValueConstructorPredicand) compile_fields(mut c Compiler) ![]BoundExpr 
 		CommonValueExpression, BooleanPredicand {
 			if e.is_case_operand() {
 				// Each use gets its own copy of the fields (see Let).
-				return c.case_operands.last().clone()
+				return c.case_operands[c.case_operands.len - 1].clone()
 			}
 			if subquery := subquery_of(e) {
 				return subquery.compile_fields(mut c)!
@@ -150,7 +150,8 @@ fn (r RowValueConstructor) compile_elements(mut c Compiler) ![]BoundExpr {
 				return subquery.compile_fields(mut c)!
 			}
 
-			return [r.compile(mut c)!]
+			compiled := r.compile(mut c)!
+			return [compiled]
 		}
 		BooleanValueExpression {
 			if predicand := boolean_predicand_of(r) {
@@ -159,7 +160,8 @@ fn (r RowValueConstructor) compile_elements(mut c Compiler) ![]BoundExpr {
 				}
 			}
 
-			return [r.compile(mut c)!]
+			compiled := r.compile(mut c)!
+			return [compiled]
 		}
 	}
 }
@@ -172,7 +174,8 @@ fn (r RowValueConstructor) eval_row(mut conn Connection, data Row, params map[st
 	}
 	mut row := map[string]Value{}
 	for i, element in r.compile_elements(mut c)! {
-		row['COL${i + 1}'] = element.eval(mut conn, data, params)!
+		name := 'COL${i + 1}'
+		row[name] = element.eval(mut conn, data, params)!
 	}
 
 	return Row{

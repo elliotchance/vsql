@@ -223,7 +223,8 @@ fn (mut o SchemaObjects) drop(mut conn Connection) ! {
 	}
 
 	for table_name in table_names {
-		catalog.storage.delete_table(table_name, catalog.storage.table(table_name).tid)!
+		table := catalog.storage.table(table_name)
+		catalog.storage.delete_table(table_name, table.tid)!
 	}
 
 	for view in views {

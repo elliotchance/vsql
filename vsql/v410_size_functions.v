@@ -23,18 +23,21 @@ fn register_size_funcs(mut conn Connection) ! {
 	// A NULL significant figures, unit or base is the default. Thus, vsql calls
 	// the functions that have them also for a NULL argument. These functions
 	// get the names of their parameters (see register_func).
+	format_names := size_arg_names['FORMAT_SIZE']
+	two_names := format_names[..2].clone()
+	three_names := format_names[..3].clone()
 	conn.register_func(Func{'FORMAT_SIZE', [numeric], false, func_format_size, varchar, false, true, [
 		vsql_format_size,
 	], [], false})!
 	conn.register_func(Func{'FORMAT_SIZE', [numeric, bigint], false, func_format_size, varchar, true, true, [
 		vsql_format_size,
-	], size_arg_names['FORMAT_SIZE'][..2], false})!
+	], two_names, false})!
 	conn.register_func(Func{'FORMAT_SIZE', [numeric, bigint, varchar], false, func_format_size, varchar, true, true, [
 		vsql_format_size,
-	], size_arg_names['FORMAT_SIZE'][..3], false})!
+	], three_names, false})!
 	conn.register_func(Func{'FORMAT_SIZE', [numeric, bigint, varchar, bigint], false, func_format_size, varchar, true, true, [
 		vsql_format_size,
-	], size_arg_names['FORMAT_SIZE'], false})!
+	], format_names, false})!
 	conn.register_func(Func{'PARSE_SIZE', [varchar], false, func_parse_size, bigint, false, true, [
 		vsql_parse_size,
 	], [], false})!
@@ -119,7 +122,9 @@ fn (u SizeUnit) step(base int) int {
 // bytes is the number of bytes in one of the unit, which is the step to the
 // power of the exponent (so it is always 1 for bytes).
 fn (u SizeUnit) bytes(base int) big.Integer {
-	return big.integer_from_int(u.step(base)).pow(u32(u.exponent))
+	step := big.integer_from_int(u.step(base))
+
+	return step.pow(u32(u.exponent))
 }
 
 // size_base is the base argument of FORMAT_SIZE or PARSE_SIZE: 0 (also for a

@@ -103,10 +103,9 @@ fn (mut p Parser) set_session_collation_statement() !Stmt {
 	no := p.accept(token_no)
 	p.expect(token_collation)!
 	p.flag('F693')
-	value := if no {
-		?ValueSpecification(none)
-	} else {
-		?ValueSpecification(p.value_specification()!)
+	mut value := ?ValueSpecification(none)
+	if !no {
+		value = p.value_specification()!
 	}
 
 	// ISO/IEC 9075-2:2023, 19.10, <set session collation statement>, General Rules, 1.b.i

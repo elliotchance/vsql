@@ -108,14 +108,14 @@ fn (mut p Parser) greatest_or_least_function() !GreatestOrLeastFunction {
 	greatest := p.peek() == token_greatest
 	p.pos++
 	p.expect(token_operator_left_paren)!
-	first := p.value_expression()!
+	mut exprs := [p.value_expression()!]
 	p.expect(token_operator_comma)!
-	rest := p.value_expression_list()!
+	exprs << p.value_expression_list()!
 	p.expect(token_operator_right_paren)!
 	p.flag('T054')
 
 	return GreatestOrLeastFunction{
 		greatest: greatest
-		exprs:    prepend_list(first, rest)
+		exprs:    exprs
 	}
 }

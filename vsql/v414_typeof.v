@@ -45,13 +45,15 @@ fn compile_typeof(mut c Compiler, e RoutineInvocation) !BoundExpr {
 	// The type is known now, so the result is a constant, also if the argument
 	// is not. fold calculates it one time, and the argument is kept as an
 	// operand only for its aggregates and columns (which the planner uses).
-	return BoundExpr{
+	expr := BoundExpr{
 		...bound_expr('TYPEOF ${text}', Type{
 			typ:  SQLType.is_varchar
 			size: text.len
 		}, [arg], TypeofData{arg.typ}, eval_typeof)
 		constant: true
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 // register_typeof_funcs registers TYPEOF, so that VSQL.FUNCTIONS shows it as a

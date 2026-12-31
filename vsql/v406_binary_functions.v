@@ -71,7 +71,8 @@ fn register_binary_funcs(mut conn Connection) ! {
 		return new_varchar_value(text)
 	}, varchar, false, true, [vsql_binary_to_base64], [], false})!
 	conn.register_func(Func{'BINARY_TO_BASE64', [blob], false, fn (_ FunctionContext, args []Value) !Value {
-		return new_clob_value(base64.encode(args[0].string_value().bytes()))
+		text := base64.encode(args[0].string_value().bytes())
+		return new_clob_value(text)
 	}, clob, false, true, [vsql_binary_to_base64], [], false})!
 	conn.register_func(Func{'BASE64_TO_BINARY', [varchar], false, fn (_ FunctionContext, args []Value) !Value {
 		return new_binary_string_value(.is_varbinary, base64_octets(args[0].string_value())!)

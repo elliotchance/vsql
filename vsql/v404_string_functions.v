@@ -111,28 +111,7 @@ fn register_string_funcs(mut conn Connection) ! {
 	// CHARACTER LARGE OBJECT.
 	$for typ in SQLType.values {
 		if typ.value !in [.is_character, .is_binary] {
-			conn.register_func(Func{
-				name:                 'QUOTE'
-				arg_types:            [
-					match typ.value {
-						// The size of an interval is its qualifier, so 0 is not
-						// valid.
-						.is_interval_year_month { make_interval_year_month }
-						.is_interval_day_time { make_interval_day_time }
-						else { Type{ typ: typ.value } }
-					},
-				]
-				func:                 func_quote
-				return_type:          if typ.value in [.is_clob, .is_blob] {
-					Type{ typ: .is_clob }
-				} else {
-					varchar
-				}
-				called_on_null_input: true
-				is_deterministic:     true
-				features:             [vsql_quote]
-				arg_names:            ['VALUE']
-			})!
+			register_quote(mut conn, typ.value)!
 		}
 	}
 	conn.register_func(Func{'QUOTE_IDENT', [varchar], false, func_quote_ident, varchar, false, true, [
@@ -182,6 +161,30 @@ fn register_string_funcs(mut conn Connection) ! {
 	], [], false})!
 }
 
+// register_quote registers the QUOTE function that accepts a value of the type.
+fn register_quote(mut conn Connection, typ SQLType) ! {
+	arg := match typ {
+		// The size of an interval is its qualifier, so 0 is not valid.
+		.is_interval_year_month { make_interval_year_month }
+		.is_interval_day_time { make_interval_day_time }
+		else { Type{ typ: typ } }
+	}
+	conn.register_func(Func{
+		name:                 'QUOTE'
+		arg_types:            [arg]
+		func:                 func_quote
+		return_type:          if typ in [.is_clob, .is_blob] {
+			Type{ typ: .is_clob }
+		} else {
+			Type{ typ: .is_varchar }
+		}
+		called_on_null_input: true
+		is_deterministic:     true
+		features:             [vsql_quote]
+		arg_names:            ['VALUE']
+	})!
+}
+
 // QUOTE(any) CHARACTER VARYING
 //
 // The value as an SQL literal that results in the same value, such as 'it''s',
@@ -205,7 +208,8 @@ fn func_quote(_ FunctionContext, args []Value) !Value {
 // An empty name is a 22023 error, because a <delimited identifier> cannot be
 // empty.
 fn func_quote_ident(_ FunctionContext, args []Value) !Value {
-	return new_varchar_value(quote_identifier_text('QUOTE_IDENT', args[0].string_value())!)
+	text := quote_identifier_text('QUOTE_IDENT', args[0].string_value())!
+	return new_varchar_value(text)
 }
 
 // quote_identifier_text is QUOTE_IDENT for a name. It is also %I of FORMAT.
@@ -731,7 +735,12 @@ fn func_split_part(_ FunctionContext, args []Value) !Value {
 
 	// The delimiter is valid UTF-8, so a split of the bytes cannot split a
 	// character.
-	fields := if delimiter == '' { [s] } else { s.split(delimiter) }
+	mut fields := []string{}
+	if delimiter == '' {
+		fields << s
+	} else {
+		fields = s.split(delimiter)
+	}
 	index := if n > 0 { n - 1 } else { fields.len + n }
 	if index < 0 || index >= fields.len {
 		return new_varchar_value('')

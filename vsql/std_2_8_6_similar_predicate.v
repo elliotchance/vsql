@@ -62,9 +62,10 @@ fn (e SimilarPredicate) compile(mut c Compiler) !BoundExpr {
 	}
 	c.flag_lob_pattern(compiled_l, compiled_right)
 
-	op := if e.not { 'NOT SIMILAR TO' } else { 'SIMILAR TO' }
+	not := if e.not { 'NOT ' } else { '' }
+	escape := if has_escape { ' ESCAPE' } else { '' }
 
-	return bound_expr(if has_escape { op + ' ESCAPE' } else { op }, new_type('BOOLEAN', 0, 0),
+	return bound_expr('${not}SIMILAR TO${escape}', new_type('BOOLEAN', 0, 0),
 		like_args(compiled_l, compiled_right, compiled_escape, has_escape), e.not, eval_similar)
 }
 

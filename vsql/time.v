@@ -453,18 +453,27 @@ fn (t Time) str_literal() string {
 	}
 }
 
-// str_date returns the date part, such as '2022-06-30'. It does not use
-// strftime, because on Linux, the C library does not add zeros to the years
-// before 1000.
+// str_date returns the date part, such as '2022-06-30'.
 fn (t Time) str_date() string {
-	return '${t.t.year:04}-${t.t.month:02}-${t.t.day:02}'
+	return date_text(t.t)
+}
+
+// date_text is the date, such as '2022-06-30'. It does not use strftime,
+// because on Linux, the C library does not add zeros to the years before 1000.
+fn date_text(t time.Time) string {
+	return '${t.year:04}-${t.month:02}-${t.day:02}'
 }
 
 // str_time returns the time part, such as '12:34:56', without the fraction of
-// the seconds or the time zone. It does not use strftime, because on Windows,
-// the C library returns an empty string for years before 1900.
+// the seconds or the time zone.
 fn (t Time) str_time() string {
-	return '${t.t.hour:02}:${t.t.minute:02}:${t.t.second:02}'
+	return time_text(t.t)
+}
+
+// time_text is the time, such as '12:34:56'. It does not use strftime, because
+// on Windows, the C library returns an empty string for years before 1900.
+fn time_text(t time.Time) string {
+	return '${t.hour:02}:${t.minute:02}:${t.second:02}'
 }
 
 // str_full_time returns the time, the fraction of the seconds (rounded to prec)
@@ -629,7 +638,7 @@ fn local_now(conn &Connection) time.Time {
 // "2022-07-04 14:05:03.120056+05:00".
 fn timestamp_with_time_zone_str(utc time.Time, time_zone i16, prec int) string {
 	local := utc.add_seconds(int(time_zone) * 60)
-	mut s := local.strftime('%Y-%m-%d %H:%M:%S')
+	mut s := date_text(local) + ' ' + time_text(local)
 	if prec > 0 {
 		s += '.' + left_pad(int(local.nanosecond / 1000).str(), '0', 6).substr(0, prec)
 	}

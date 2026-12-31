@@ -348,11 +348,13 @@ fn (conn &Connection) created_properties(old map[string]Value) map[string]Value 
 	zone := conn.statement_time_zone
 	now := timestamp_value(conn.statement_timestamp.add_seconds(int(zone) * 60), 6, zone)
 
-	return {
-		...old
-		property_created:      old[property_created] or { now }
-		property_last_altered: now
+	mut properties := old.clone()
+	if property_created !in properties {
+		properties[property_created] = now
 	}
+	properties[property_last_altered] = now
+
+	return properties
 }
 
 // routine_time_value is the property (property_created or

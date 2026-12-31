@@ -161,7 +161,10 @@ fn show_storage_column(name string, typ Type) Column {
 // there one time.
 fn (mut p Parser) show_storage_statement() !Stmt {
 	p.pos++ // STORAGE
-	mut stmt := ShowStorageStatement{}
+	mut kinds := []ShowStorageKind{}
+	mut schema := Identifier{}
+	mut pattern := ?string(none)
+	mut order := []ShowStorageSortKey{}
 	mut has_for := false
 	mut has_in := false
 	mut has_order := false
@@ -169,52 +172,38 @@ fn (mut p Parser) show_storage_statement() !Stmt {
 		if !has_for && p.accept(token_for) {
 			has_for = true
 			if !p.accept(token_all) {
-				stmt = ShowStorageStatement{
-					...stmt
-					kinds: p.show_storage_kinds()!
-				}
+				kinds = p.show_storage_kinds()!
 			}
 		} else if !has_in && p.accept(token_in) {
 			has_in = true
 			p.flag(vsql_show_storage_in)
 			if !p.accept(token_current_schema) {
-				stmt = ShowStorageStatement{
-					...stmt
-					schema: p.schema_name()!
-				}
+				schema = p.schema_name()!
 			}
-		} else if stmt.pattern == none && p.accept(token_like) {
+		} else if pattern == none && p.accept(token_like) {
 			p.flag(vsql_show_storage_like)
-			stmt = ShowStorageStatement{
-				...stmt
-				pattern: p.character_string_literal()!.string_value()
-			}
+			pattern = p.character_string()!
 		} else if !has_order && p.accept(token_order) {
 			p.expect(token_by)!
 			has_order = true
 			p.flag(vsql_show_storage_order_by)
-			stmt = ShowStorageStatement{
-				...stmt
-				order: p.show_storage_sort_keys()!
-			}
+			order = p.show_storage_sort_keys()!
 		} else {
 			break
 		}
 	}
-	if ShowStorageKind.catalog in stmt.kinds
-		&& (stmt.kinds.len > 1 || has_in || stmt.pattern != none || has_order) {
+	if ShowStorageKind.catalog in kinds && (kinds.len > 1 || has_in || pattern != none || has_order) {
 		return sqlstate_42601('SHOW STORAGE FOR CATALOG cannot have other options')
 	}
-	kinds := if stmt.kinds.len == 0 {
-		[ShowStorageKind.tables, .indexes, .large_objects]
-	} else {
-		stmt.kinds
+	mut flagged := [ShowStorageKind.tables, .indexes, .large_objects]
+	if kinds.len > 0 {
+		flagged = kinds.clone()
 	}
-	for kind in kinds {
+	for kind in flagged {
 		p.flag(kind.feature())
 	}
 
-	return stmt
+	return Stmt(ShowStorageStatement{kinds, schema, pattern, order})
 }
 
 // show_storage_kinds is the list of kinds after FOR (but not ALL). Each kind
@@ -400,14 +389,14 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 	}
 	mut objects := []ShowStorageObject{}
 	for row in conn.last_vacuum_analyze {
-		if row[3].string_value() !in types {
+		typ := row[3].string_value()
+		if typ !in types {
 			continue
 		}
 		if stmt.pattern != none && !like_matches(ilike_value(row[2].string_value()), pattern) {
 			continue
 		}
 		total := row[6].int_value()
-		typ := row[3].string_value()
 		estimated_rows := if !is_catalog && typ in ['TABLE', 'INDEX'] {
 			?i64(row[8].int_value() - row[9].int_value())
 		} else {
@@ -436,14 +425,15 @@ fn (stmt ShowStorageStatement) execute(mut conn Connection, _ map[string]Value, 
 		} else {
 			new_null_value(.is_bigint)
 		}
-		rows << new_row({
+		values := {
 			'OBJECT_NAME':    object.name
 			'OBJECT_TYPE':    object.typ
 			'ESTIMATED_ROWS': estimated_rows
 			'TOTAL_SIZE':     show_storage_size(object.total_bytes)!
 			'UTILIZATION':    utilization
 			'RECLAIMABLE':    show_storage_size(object.reclaimable)!
-		})
+		}
+		rows << new_row(values)
 	}
 
 	return new_result(show_storage_columns(), rows, elapsed_parse, t.elapsed())

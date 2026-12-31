@@ -191,9 +191,9 @@ fn binary_concatenation_result_type(left Type, right Type, _ string) !Type {
 // find_operator returns the first entry of operators for the symbol and the
 // declared types of the operands. A unary operator has one type.
 fn find_operator(symbol string, types []Type) ?Operator {
+	last := types.last()
 	for op in operators {
-		if op.symbol == symbol && op.unary == (types.len == 1)
-			&& op.accepts(types[0], types.last()) {
+		if op.symbol == symbol && op.unary == (types.len == 1) && op.accepts(types[0], last) {
 			return op
 		}
 	}
@@ -217,11 +217,14 @@ fn (mut c Compiler) compile_operator(name string, symbol string, args []BoundExp
 		return bound_expr(name, missing_type, args, MissingOperator{symbol}, eval_missing_operator)
 	}
 
-	return BoundExpr{
-		...bound_expr(op.name, op.result_type(types[0], types.last(), symbol)!, args,
-			op, eval_operator)
+	last := types.last()
+	result_type := op.result_type(types[0], last, symbol)!
+	expr := BoundExpr{
+		...bound_expr(op.name, result_type, args, op, eval_operator)
 		constant: op.deterministic && args.all(it.constant)
-	}.fold(mut c)
+	}
+
+	return expr.fold(mut c)
 }
 
 fn eval_operator(mut conn Connection, e &BoundExpr, data Row, params map[string]Value) !Value {

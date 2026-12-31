@@ -61,9 +61,12 @@ fn (e RegexLikePredicate) compile(mut c Compiler) !BoundExpr {
 		check_string_operands('LIKE_REGEX', compiled_l, compiled_flag)!
 	}
 
-	op := if e.not { 'NOT LIKE_REGEX' } else { 'LIKE_REGEX' }
+	mut op := if e.not { 'NOT LIKE_REGEX' } else { 'LIKE_REGEX' }
+	if has_flag {
+		op += ' FLAG'
+	}
 
-	return bound_expr(if has_flag { op + ' FLAG' } else { op }, new_type('BOOLEAN', 0, 0),
+	return bound_expr(op, new_type('BOOLEAN', 0, 0),
 		like_args(compiled_l, compiled_right, compiled_flag, has_flag), e.not, eval_like_regex)
 }
 

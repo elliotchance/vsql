@@ -219,9 +219,9 @@ locations to change. In addition to the checklist for a statement:
       table of `docs/file-format.rst`, with a section for the object. See "The
       file format" below.
 - [ ] `ROLLBACK` and `ROLLBACK TO SAVEPOINT` remove it, in `:memory:` *and* in a
-      file. If a connection keeps the object in memory, add its prefix to the
-      lists in `vsql/page.v`, `vsql/std_2_17_8_rollback_statement.v` and
-      `vsql/std_2_17_5_savepoint_statement.v`. Use the name after the rollback,
+      file. If a connection keeps the object in memory, add its prefix to
+      `schema_object_kinds` in `vsql/page.v`. If not, and the object can be
+      temporary, add it to `unloaded_name_kinds`. Use the name after the rollback,
       and read its `INFORMATION_SCHEMA` view.
 - [ ] A different connection sees a change. A cache must use the `schema_version`
       of the header, or it stays old after a rollback too.

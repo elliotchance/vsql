@@ -83,13 +83,15 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 	}
 
 	mut schema_changed := false
+	mut names_changed := false
 	page_numbers := if dropped { []int{} } else { catalog.storage.transaction_page_numbers()! }
 	for page_number in page_numbers {
 		mut page := catalog.storage.btree.pager.fetch_page(page_number)!
 		for obj in page.objects() {
-			if (obj.tid == catalog.storage.transaction_id
-				|| obj.xid == catalog.storage.transaction_id) && obj.key[0] in schema_object_kinds {
-				schema_changed = true
+			if obj.tid == catalog.storage.transaction_id
+				|| obj.xid == catalog.storage.transaction_id {
+				schema_changed = schema_changed || obj.key[0] in schema_object_kinds
+				names_changed = names_changed || obj.key[0] in unloaded_name_kinds
 			}
 
 			// Only remove the objects created in this transaction.
@@ -129,6 +131,8 @@ fn (mut catalog CatalogConnection) rollback_transaction() ! {
 	}
 	if schema_changed || reload || dropped {
 		catalog.storage.load_schema(catalog.catalog_name)!
+	} else if names_changed {
+		catalog.storage.schema_loads++
 	}
 }
 

@@ -182,6 +182,64 @@ VALUES TRANSLATE('Ab' USING public.up);
 -- 2: COL1: ab
 -- 1: COL1: AB
 
+-- # A different connection can use the name after a ROLLBACK or a ROLLBACK TO
+-- # SAVEPOINT removes the temporary translation.
+/* extensions V128-01 */
+/* connection 1 */
+START TRANSACTION;
+CREATE TEMPORARY TRANSLATION a FOR utf8 TO utf8 FROM uppercase;
+ROLLBACK;
+/* connection 2 */
+CREATE TRANSLATION a FOR utf8 TO utf8 FROM uppercase;
+/* connection 1 */
+START TRANSACTION;
+SAVEPOINT p;
+CREATE TEMPORARY TRANSLATION b FOR utf8 TO utf8 FROM uppercase;
+ROLLBACK TO SAVEPOINT p;
+COMMIT;
+/* connection 2 */
+CREATE TRANSLATION b FOR utf8 TO utf8 FROM uppercase;
+-- 1: msg: START TRANSACTION
+-- 1: msg: CREATE TRANSLATION 1
+-- 1: msg: ROLLBACK
+-- 2: msg: CREATE TRANSLATION 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: SAVEPOINT
+-- 1: msg: CREATE TRANSLATION 1
+-- 1: msg: ROLLBACK
+-- 1: msg: COMMIT
+-- 2: msg: CREATE TRANSLATION 1
+
+-- # A different connection cannot use the name after a ROLLBACK or a ROLLBACK TO
+-- # SAVEPOINT restores the temporary translation.
+/* extensions V128-01 */
+/* connection 1 */
+CREATE TEMPORARY TRANSLATION a FOR utf8 TO utf8 FROM uppercase;
+START TRANSACTION;
+DROP TRANSLATION a;
+ROLLBACK;
+/* connection 2 */
+CREATE TRANSLATION a FOR utf8 TO utf8 FROM uppercase;
+/* connection 1 */
+START TRANSACTION;
+SAVEPOINT p;
+DROP TRANSLATION a;
+ROLLBACK TO SAVEPOINT p;
+COMMIT;
+/* connection 2 */
+CREATE TRANSLATION a FOR utf8 TO utf8 FROM uppercase;
+-- 1: msg: CREATE TRANSLATION 1
+-- 1: msg: START TRANSACTION
+-- 1: msg: DROP TRANSLATION 1
+-- 1: msg: ROLLBACK
+-- 2: error 42710: duplicate translation: "test".PUBLIC.A is a temporary object of another connection
+-- 1: msg: START TRANSACTION
+-- 1: msg: SAVEPOINT
+-- 1: msg: DROP TRANSLATION 1
+-- 1: msg: ROLLBACK
+-- 1: msg: COMMIT
+-- 2: error 42710: duplicate translation: "test".PUBLIC.A is a temporary object of another connection
+
 -- # The flagger.
 /* extensions V128-01 */
 /* flags */

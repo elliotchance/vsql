@@ -134,7 +134,9 @@ fn (mut conn Connection) rollback_to_savepoint(name string) ! {
 }
 
 fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
-	schema_changed := catalog.storage.undo.entries[state.undo_length..].any(it.obj.key[0] in schema_object_kinds)
+	undone := catalog.storage.undo.entries[state.undo_length..]
+	schema_changed := undone.any(it.obj.key[0] in schema_object_kinds)
+	names_changed := undone.any(it.obj.key[0] in unloaded_name_kinds)
 
 	catalog.storage.isolation_start()!
 	catalog.storage.keep_undo_log()
@@ -144,6 +146,8 @@ fn (mut catalog CatalogConnection) rollback_to(state SavepointState) ! {
 
 	if schema_changed {
 		catalog.storage.load_schema(catalog.catalog_name)!
+	} else if names_changed {
+		catalog.storage.schema_loads++
 	}
 }
 

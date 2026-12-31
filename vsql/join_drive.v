@@ -101,7 +101,7 @@ fn (mut o JoinOperation) execute_drive(mut drive JoinDrive) !([]Row, bool) {
 		if drive.names.len > 0 {
 			for mut row in driven_rows {
 				row.data = RowData{
-					keys:   row.data.keys.map(drive.names[it] or { it })
+					keys:   row_keys(row.data.keys.names.map(drive.names[it] or { it }))
 					values: row.data.values
 				}
 			}
@@ -296,7 +296,7 @@ fn is_key_sort_key(spec SortSpecification, order OrderOperation, driven TableOpe
 		}
 	}
 	key_column := base.column(base.primary_key[i]) or { return false }
-	position := base.column_ids().index(key_column.name.id())
+	position := base.column_ids().names.index(key_column.name.id())
 
 	return spec.is_asc && reference.custom_id == '' && reference.is_column_of_table(conn, driven.table)
 		&& driven.table.columns[position].name.sub_entity_name == reference.sub_entity_name

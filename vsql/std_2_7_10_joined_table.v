@@ -68,16 +68,10 @@ mut:
 
 // null_row_data has a NULL value for each column.
 fn null_row_data(columns Columns) RowData {
-	mut data := RowData{
-		keys:   []string{cap: columns.len}
-		values: []Value{cap: columns.len}
+	return RowData{
+		keys:   row_keys(columns.map(it.name.id()))
+		values: columns.map(new_null_value(it.typ.typ))
 	}
-	for column in columns {
-		data.keys << column.name.id()
-		data.values << new_null_value(column.typ.typ)
-	}
-
-	return data
 }
 
 fn (o &JoinOperation) step_stats() &StepStats {
@@ -476,7 +470,7 @@ fn (mut o JoinOperation) inner_rows(outer_row Row, all_inner_rows []Row) ![]Row 
 
 	for mut row in rows {
 		row.data = RowData{
-			keys:   row.data.keys.map(o.names[it] or { it })
+			keys:   row_keys(row.data.keys.names.map(o.names[it] or { it }))
 			values: row.data.values
 		}
 	}

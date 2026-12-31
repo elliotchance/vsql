@@ -826,7 +826,7 @@ mut:
 	needed []bool
 	// ids are the ids of the columns of the table (see Table.column_ids). vsql
 	// makes them one time, not for each row.
-	ids []string
+	ids RowKeys
 	// stats are counted when the step runs, see StepStats.
 	stats StepStats
 	// ends is true when vsql reads only the first and the last rows of the

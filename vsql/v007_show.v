@@ -217,7 +217,8 @@ fn (mut p Parser) show_statement() !Stmt {
 		text += ' WHERE ' + conditions.join(' AND ')
 	}
 	text += ' ORDER BY ${show.column}'
-	query := parse_tokens(tokenize(text)!, text)! as QueryExpression
+	prepared := parse_statement_boxes(tokenize(text)!, text, '', p.ast_boxes)!
+	query := prepared.stmt as QueryExpression
 
 	return QueryExpression{
 		...query
@@ -232,7 +233,7 @@ const show_explain_query = 'SELECT step, description, optimizations, actual_rows
 
 fn (mut p Parser) show_explain() !Stmt {
 	p.flag(vsql_show_explain)
-	return show_fixed_query(show_explain_query)
+	return show_fixed_query(show_explain_query, p.ast_boxes)
 }
 
 // show_optimizations_query is the query of SHOW OPTIMIZATIONS (V016-01). It has
@@ -243,12 +244,14 @@ const show_optimizations_query = 'SELECT code, description, is_enabled FROM vsql
 
 fn (mut p Parser) show_optimizations() !Stmt {
 	p.flag(vsql_show_optimizations)
-	return show_fixed_query(show_optimizations_query)
+	return show_fixed_query(show_optimizations_query, p.ast_boxes)
 }
 
 // show_fixed_query is the statement of a SHOW that is always the same query.
-fn show_fixed_query(text string) !Stmt {
-	query := parse_tokens(tokenize(text)!, text)! as QueryExpression
+// The nodes of the query go into boxes.
+fn show_fixed_query(text string, boxes &AstBoxes) !Stmt {
+	prepared := parse_statement_boxes(tokenize(text)!, text, '', boxes)!
+	query := prepared.stmt as QueryExpression
 
 	return QueryExpression{
 		...query
@@ -262,10 +265,5 @@ const show_costs_query = 'SELECT name, weight, source FROM vsql.costs ORDER BY n
 
 fn (mut p Parser) show_costs() !Stmt {
 	p.flag(vsql_show_costs)
-	query := parse_tokens(tokenize(show_costs_query)!, show_costs_query)! as QueryExpression
-
-	return QueryExpression{
-		...query
-		show: true
-	}
+	return show_fixed_query(show_costs_query, p.ast_boxes)
 }

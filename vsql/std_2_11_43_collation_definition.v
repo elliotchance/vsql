@@ -48,7 +48,8 @@ fn (c CollationObject) bytes() []u8 {
 }
 
 fn new_collation_from_bytes(data []u8, tid u64) !CollationObject {
-	stmt := parse_definition(data)! as CollationDefinition
+	parsed := parse_definition(data)!
+	stmt := parsed.stmt as CollationDefinition
 
 	return CollationObject{
 		tid:       tid

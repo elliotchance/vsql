@@ -134,10 +134,10 @@ fn (mut conn Connection) character_set(name CharacterSetName) !CharacterSet {
 //
 // ISO/IEC 9075-2:2023, 10.5, <character set specification>, Syntax Rules, 1
 fn (mut conn Connection) check_character_sets(names []CharacterSetName, saved_definition bool) ! {
-	before := conn.enter_names(NameScope{
+	before := conn.enter_names(conn.own(&NameScope{
 		...*conn.name_scope
 		in_saved_definition: saved_definition
-	})
+	}))
 	defer {
 		conn.leave_names(before)
 	}

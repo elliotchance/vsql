@@ -112,7 +112,7 @@ fn (mut conn Connection) calibrate_costs() !CostCalibration {
 	}
 	samples = samples.filter(it.time_ms > settings.min_time_ms)
 	if fault_reached('calibration_time') {
-		samples.clear()
+		samples = []
 	}
 
 	// Each sample is divided by its time, so the fit is of the relative error.
@@ -342,7 +342,11 @@ fn least_squares(a [][]f64, b []f64, passive []bool) []f64 {
 				pivot = r
 			}
 		}
-		m[p], m[pivot] = m[pivot], m[p]
+		if pivot != p {
+			row := m[p]
+			m[p] = m[pivot]
+			m[pivot] = row
+		}
 		for r in 0 .. k {
 			if r != p {
 				f := m[r][p] / m[p][p]

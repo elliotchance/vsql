@@ -166,7 +166,7 @@ fn use_join_drive(mut plan Plan, mut conn Connection) {
 		if drive := join_drive(first, second, third, mut conn) {
 			mut join := first as JoinOperation
 			join.drive = drive
-			plan.operations[0] = conn.own(new_ref(join))
+			plan.operations[0] = conn.plan_ref(join)
 		}
 	}
 }
@@ -243,7 +243,7 @@ fn join_drive(join JoinOperation, order OrderOperation, limit LimitOperation, mu
 			order.columns, inner_tables, order.result_columns))
 		lookup: driven_lookup
 		names:  names
-		limit:  conn.own(new_ref(limit))
+		limit:  conn.plan_ref(limit)
 	}
 }
 
@@ -293,7 +293,8 @@ fn is_key_sort_key(spec SortSpecification, order OrderOperation, driven TableOpe
 		}
 	}
 	key_column := base.column(base.primary_key[i]) or { return false }
-	position := base.column_ids().names.index(key_column.name.id())
+	ids := base.column_ids()
+	position := ids.names.index(key_column.name.id())
 
 	return spec.is_asc && reference.custom_id == '' && reference.is_column_of_table(conn, driven.table)
 		&& driven.table.columns[position].name.sub_entity_name == reference.sub_entity_name

@@ -270,7 +270,10 @@ fn (c DumpCompat) is_kept_identity(table Table, col Column) bool {
 fn (c DumpCompat) is_kept_generated(table Table, col Column) bool {
 	generated := col.generated or { return false }
 
-	return c.expression_sql(generated.expr.pstr(map[string]Value{}), table.column_names()) != none
+	if _ := c.expression_sql(generated.expr.pstr(map[string]Value{}), table.column_names()) {
+		return true
+	}
+	return false
 }
 
 // compat_constraint_name is the CONSTRAINT clause (followed by a space) of a
@@ -328,7 +331,7 @@ fn (c DumpCompat) create_table_sql(table Table, foreign_keys []ForeignKey) []str
 				if col.typ.typ in [.is_decimal, .is_numeric] {
 					column_type = 'BIGINT'
 				}
-				clauses += ' ${*identity}'
+				clauses += ' ${identity}'
 			} else if c == .mysql {
 				clauses += ' AUTO_INCREMENT'
 			} else {
@@ -541,7 +544,7 @@ fn (mut conn Connection) dump_compat(mut w io.Writer, objects []DumpSchema, sele
 				identity_column := table.identity_column()
 				mut overriding := ''
 				if column := identity_column {
-					if c == .postgresql && (column.identity or { &IdentityColumn{} }).always {
+					if c == .postgresql && (column.identity or { IdentityColumn{} }).always {
 						overriding = ' OVERRIDING SYSTEM VALUE'
 					}
 				}

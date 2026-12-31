@@ -132,7 +132,7 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		for function in functions {
 			id := function.routine_id()
 			usage := function_usages[id] or { continue }
-			if id !in used_routines && usage.routines.any(it.storage_id() in used_routines) {
+			if id !in used_routines && usage.routines.any(used_routines.contains(it.storage_id())) {
 				used_routines << id
 				dependent_functions << function
 				found = true
@@ -141,9 +141,9 @@ fn (mut conn Connection) dependents(catalog &CatalogConnection, tables []string,
 		for view in views {
 			id := view.name.storage_id()
 			usage := view_usages[id] or { continue }
-			if id !in used && (usage.tables.any(it.catalog_name == catalog.catalog_name && it.storage_id() in used)
-				|| usage.columns.any(it.catalog_name == catalog.catalog_name && it.storage_id() in columns)
-				|| usage.routines.any(it.storage_id() in used_routines)) {
+			if id !in used && (usage.tables.any(it.catalog_name == catalog.catalog_name && used.contains(it.storage_id()))
+				|| usage.columns.any(it.catalog_name == catalog.catalog_name && columns.contains(it.storage_id()))
+				|| usage.routines.any(used_routines.contains(it.storage_id()))) {
 				used << id
 				dependent_views << view
 				found = true
@@ -189,8 +189,9 @@ fn (mut conn Connection) check_no_table_calls(catalog &CatalogConnection, name I
 // call anything.
 fn (mut conn Connection) table_routines(table Table) []string {
 	view_usage := conn.view_usage
-	mut usage := &ViewUsage{}
-	conn.view_usage = usage
+	conn.view_usage = ViewUsage{
+		active: true
+	}
 	defer {
 		conn.view_usage = view_usage
 	}
@@ -202,16 +203,13 @@ fn (mut conn Connection) table_routines(table Table) []string {
 		generated.compile(mut conn, table, column, true) or { continue }
 	}
 
-	return usage.routines.map(it.storage_id())
+	return conn.view_usage.routines.map(it.storage_id())
 }
 
 // sql_function_usage returns the routines that the body of a function calls
 // (see ViewUsage). It returns none if vsql cannot compile the body.
 fn (mut conn Connection) sql_function_usage(catalog_name string, function SqlFunction) ?ViewUsage {
-	mut usage := &ViewUsage{}
-	function.compile(mut conn, catalog_name, usage, false) or { return none }
-
-	return *usage
+	return function.routine_usage(mut conn, catalog_name, false) or { return none }
 }
 
 // drop_routine_statement is a <drop routine statement> for a function: DROP

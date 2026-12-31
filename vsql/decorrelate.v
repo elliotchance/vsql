@@ -93,7 +93,7 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 	}
 	from_only := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: c.conn.plan_ref(TableExpression{
+		table_expression: c.conn.own(&TableExpression{
 			from_clause: table_expression.from_clause
 		})
 	}
@@ -164,7 +164,7 @@ fn (e ExistsPredicate) decorrelate(mut c Compiler, subquery SubqueryPlan) !Bound
 	}
 	uncorrelated_body := QuerySpecification{
 		exprs:            AsteriskExpr(true)
-		table_expression: c.conn.plan_ref(TableExpression{
+		table_expression: c.conn.own(&TableExpression{
 			from_clause:  table_expression.from_clause
 			where_clause: where_clause
 		})

@@ -21,7 +21,12 @@ fn (e ValueExpressionPrimary) pstr_unfolded(params map[string]Value) string {
 }
 
 fn (e ValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e ValueExpressionPrimary) compile_unfolded(mut c Compiler) !BoundExpr {
@@ -44,40 +49,6 @@ fn (e ParenthesizedValueExpression) pstr(params map[string]Value) string {
 
 fn (e ParenthesizedValueExpression) compile(mut c Compiler) !BoundExpr {
 	return e.e.compile(mut c)!
-}
-
-// new_ref copies v to the heap. Put a new_ref of a sum type in a local variable
-// before you give it to a function. If you give it directly to a parameter that
-// is a reference, V gives the address of the reference instead
-// (https://github.com/vlang/v/issues/33103).
-fn new_ref[T](v T) &T {
-	mut ptr := unsafe { &T(voidptr(malloc(int(sizeof(T))))) }
-	unsafe {
-		*ptr = v
-	}
-	return ptr
-}
-
-// box puts v on the heap, for a node of the statement that the parser reads.
-// The statement owns the node, and each other node only borrows it. Thus, the
-// parser uses box for all of its nodes, and not new_ref or a reference to a
-// local. The note about sum types in new_ref also applies to box.
-fn (mut p Parser) box[T](v T) &T {
-	return new_ref(v)
-}
-
-// box_result is box for a call result. The node takes the memory of the result,
-// because nothing else has it. box is for a value that other code can also
-// have.
-fn (mut p Parser) box_result[T](v T) &T {
-	return new_ref(v)
-}
-
-// plan_ref puts v on the heap, for a node that the planner or the compiler
-// makes. An example is the select list item of a column of "t.*". The statement
-// owns the node (see Parser.box).
-fn (mut conn Connection) plan_ref[T](v T) &T {
-	return new_ref(v)
 }
 
 // The biggest types are references, so that this type (and each expression
@@ -122,7 +93,12 @@ fn (e NonparenthesizedValueExpressionPrimary) pstr_unfolded(params map[string]Va
 }
 
 fn (e NonparenthesizedValueExpressionPrimary) compile(mut c Compiler) !BoundExpr {
-	return c.keep_fold(e, e.compile_unfolded(mut c)!)
+	compiled := e.compile_unfolded(mut c)!
+	if value := c.start_fold(compiled) {
+		c.keep_fold(e.pstr(c.folds), value)
+	}
+
+	return compiled
 }
 
 fn (e NonparenthesizedValueExpressionPrimary) compile_unfolded(mut c Compiler) !BoundExpr {

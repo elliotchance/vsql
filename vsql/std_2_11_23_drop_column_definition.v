@@ -38,8 +38,7 @@ struct DropColumnDefinition {
 // vsql writes the rows again, because a row has its values in the order of the
 // columns (see Row.bytes). It also drops the current value of the sequence of
 // an identity column.
-fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConnection, original_table Table) ! {
-	mut table := original_table
+fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConnection, table Table) ! {
 	column := table.column(d.column_name.sub_entity_name)!
 	name := column.name.sub_entity_name
 	mut generated_columns := []Column{}
@@ -63,29 +62,33 @@ fn (d DropColumnDefinition) execute(mut conn Connection, mut catalog CatalogConn
 	}.storage_id()
 	dependents := conn.dependent_views(catalog, [], [column_id])!
 	if dependents.len > 0 && d.behavior == 'RESTRICT' {
-		return sqlstate_2bp01('view ${Identifier{
+		view_name := Identifier{
 			...dependents[0].name
 			catalog_name: catalog.catalog_name
-		}}')
+		}
+		return sqlstate_2bp01('view ${view_name}')
 	}
 	for dependent in dependents {
 		catalog.storage.delete_view(dependent)!
 	}
 	for generated_column in generated_columns {
-		DropColumnDefinition{generated_column.name, 'CASCADE'}.execute(mut conn, mut catalog,
-			table)!
-		table = catalog.storage.table(table.name.storage_id())
+		drop := DropColumnDefinition{generated_column.name, 'CASCADE'}
+		drop.execute(mut conn, mut catalog, catalog.storage.table(table.name.storage_id()))!
+	}
+	if generated_columns.len > 0 {
+		// The table is different now.
+		return d.execute(mut conn, mut catalog, catalog.storage.table(table.name.storage_id()))
 	}
 
 	// A constraint that also uses other columns needs CASCADE. With RESTRICT,
 	// the error is about the first one.
 	is_restrict := d.behavior == 'RESTRICT'
-	mut new_table := table.clone()
+	mut new_table := table.copy()
 	if name in table.primary_key {
 		if table.primary_key.len > 1 && is_restrict {
 			return drop_column_restrict_error(table.name, table.primary_key_name)
 		}
-		new_table.primary_key.clear()
+		new_table.primary_key = []string{}
 		new_table.primary_key_name = ''
 	}
 

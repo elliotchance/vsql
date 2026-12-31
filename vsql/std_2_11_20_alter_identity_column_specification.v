@@ -40,14 +40,16 @@ fn (s AlterIdentityColumnSpecification) execute(mut conn Connection, table Table
 	}
 	check_identity_sequence(column.typ, sequence)!
 
+	new_identity := IdentityColumn{
+		...identity
+		always:   s.always or { identity.always }
+		options:  sequence.identity_options()
+		sequence: sequence
+	}
+
 	return Column{
 		...column
-		identity: &IdentityColumn{
-			...identity
-			always:   s.always or { identity.always }
-			options:  sequence.identity_options()
-			sequence: sequence
-		}
+		identity: new_identity
 	}, sequence
 }
 

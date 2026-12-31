@@ -100,8 +100,7 @@ fn (e CharacterSubstringFunction) pstr(params map[string]Value) string {
 fn (e CharacterSubstringFunction) compile(mut c Compiler) !BoundExpr {
 	compiled_value := e.value.compile(mut c)!
 	compiled_from := if f := e.from {
-		check_substring_argument('SUBSTRING', 'start position', f, c.compile_typed(f, position_parameter_type)!.typ)!
-		f.compile(mut c)!
+		c.compile_substring_argument('SUBSTRING', 'start position', f)!
 	} else {
 		BoundExpr{
 			typ:          Type{}
@@ -109,8 +108,7 @@ fn (e CharacterSubstringFunction) compile(mut c Compiler) !BoundExpr {
 		}
 	}
 	compiled_for := if f := e.@for {
-		check_substring_argument('SUBSTRING', 'string length', f, c.compile_typed(f, position_parameter_type)!.typ)!
-		f.compile(mut c)!
+		c.compile_substring_argument('SUBSTRING', 'string length', f)!
 	} else {
 		BoundExpr{
 			typ:          Type{}
@@ -304,6 +302,15 @@ fn check_substring_argument(function_name string, name string, e NumericValueExp
 	return sqlstate_42601('${function_name} ${name} must be an exact numeric with scale 0, got ${typ}')
 }
 
+// compile_substring_argument compiles the start position or string length of a
+// SUBSTRING (or a similar function), and checks its type (see
+// check_substring_argument).
+fn (mut c Compiler) compile_substring_argument(function_name string, name string, e NumericValueExpression) !BoundExpr {
+	compiled := c.compile_typed(e, position_parameter_type)!
+	check_substring_argument(function_name, name, e, compiled.typ)!
+	return compiled
+}
+
 // is_numeric_dynamic_parameter is true if the expression is only a dynamic
 // parameter ("?").
 fn is_numeric_dynamic_parameter(e NumericValueExpression) bool {
@@ -410,11 +417,9 @@ fn (e OverlayFunction) compile(mut c Compiler) !BoundExpr {
 	mut compiled_value := e.value.compile(mut c)!
 	mut compiled_placing := e.placing.compile(mut c)!
 	c.set_pair_types(mut compiled_value, mut compiled_placing, character_type)
-	compiled_from := c.compile_typed(e.from, position_parameter_type)!
-	check_substring_argument('OVERLAY', 'start position', e.from, compiled_from.typ)!
+	compiled_from := c.compile_substring_argument('OVERLAY', 'start position', e.from)!
 	compiled_for := if f := e.@for {
-		check_substring_argument('OVERLAY', 'string length', f, c.compile_typed(f, position_parameter_type)!.typ)!
-		f.compile(mut c)!
+		c.compile_substring_argument('OVERLAY', 'string length', f)!
 	} else {
 		BoundExpr{
 			typ:          Type{}
@@ -1004,7 +1009,8 @@ struct PadFunction {
 
 fn new_pad_function(name string, source &CharacterValueExpression, length &NumericValueExpression, padding ?&CharacterValueExpression) PadFunction {
 	// length is a new_ref, so it is on the heap.
-	return unsafe { PadFunction{name.to_upper(), source, length, padding} }
+	upper_name := name.to_upper()
+	return unsafe { PadFunction{upper_name, source, length, padding} }
 }
 
 fn (e PadFunction) pstr(params map[string]Value) string {
@@ -1532,7 +1538,7 @@ fn (mut p Parser) normal_form() !NormalForm {
 //
 // ISO/IEC 9075-2:2023, 6.33, <string value function>, Format
 fn (mut p Parser) normalize_result_length() !NormalizeLength {
-	mut length := p.unsigned_integer()!
+	digits := p.unsigned_integer()!
 	multiplier := match p.peek() {
 		token_k { u64(1024) }
 		token_m { u64(1048576) }
@@ -1542,9 +1548,10 @@ fn (mut p Parser) normalize_result_length() !NormalizeLength {
 		else { u64(0) }
 	}
 	large_object := multiplier > 0
+	mut length := digits
 	if large_object {
 		p.pos++
-		length = large_object_length(length, multiplier)
+		length = large_object_length(digits, multiplier)
 	}
 	mut octets := false
 	if p.peek() in [token_characters, token_octets] {
@@ -1679,9 +1686,7 @@ fn (e CharacterTransliteration) compile(mut c Compiler) !BoundExpr {
 		eval_fn:      eval_transliteration
 		op:           if is_external { '' } else { 'TRANSLATE USING ${translation.function_name}' }
 		args:         [compiled]
-		data:         TransliterationData{&Func{
-			...func
-		}, is_external, typ}
+		data:         TransliterationData{func, is_external, typ}
 		typ:          typ
 		contains_agg: compiled.contains_agg
 	}
@@ -1690,7 +1695,7 @@ fn (e CharacterTransliteration) compile(mut c Compiler) !BoundExpr {
 // TransliterationData is the function of a TRANSLATE, see
 // CharacterTransliteration.compile.
 struct TransliterationData {
-	func        &Func
+	func        Func
 	is_external bool
 	typ         Type
 }
@@ -1709,13 +1714,14 @@ fn eval_transliteration(mut conn Connection, e &BoundExpr, data Row, params map[
 			is_null: true
 		}
 	}
-	arg := if d.is_external {
-		cast(mut conn, value, d.func.arg_types[0])!
+	mut args := []Value{cap: 1}
+	if d.is_external {
+		args << cast(mut conn, value, d.func.arg_types[0])!
 	} else {
-		value
+		args << value
 	}
 
-	result := d.func.func(FunctionContext{ conn: conn }, [arg])!
+	result := d.func.func(FunctionContext{ conn: conn }, args)!
 
 	return result.with_type(d.typ)
 }

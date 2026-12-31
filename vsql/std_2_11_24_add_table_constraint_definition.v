@@ -121,7 +121,7 @@ fn replace_table_definition(mut conn Connection, mut catalog CatalogConnection, 
 	}
 	rows << moved
 	for index in indexes {
-		if index.name.storage_id() !in catalog.storage.all_indexes()! {
+		if !catalog.storage.has_index(index.name.storage_id())! {
 			catalog.storage.create_index(index, new_table, true)!
 		}
 	}

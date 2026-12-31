@@ -38,7 +38,8 @@ fn (stmt SetSchemaStatement) execute(mut conn Connection, params map[string]Valu
 	if parts.len > 2 {
 		return sqlstate_3f000(value)
 	}
-	new_schema := normalize_identifier(parts.last()) or { return sqlstate_3f000(value) }
+	schema_name := parts.last()
+	new_schema := normalize_identifier(schema_name) or { return sqlstate_3f000(value) }
 	new_catalog := if parts.len == 2 {
 		conn.catalog_named(parts[0]) or { return sqlstate_3d000(parts[0]) }
 	} else {
@@ -58,11 +59,12 @@ fn (stmt SetSchemaStatement) execute(mut conn Connection, params map[string]Valu
 	}
 
 	// ISO/IEC 9075-2:2023, 19.6, <set schema statement>, General Rules, 3.b
-	conn.name_scope = &NameScope{
+	conn.session_names = NameScope{
 		...*conn.name_scope
 		catalog: new_catalog
 		schema:  new_schema
 	}
+	conn.name_scope = &conn.session_names
 
 	return new_result_msg('SET SCHEMA 1', elapsed_parse, t.elapsed())
 }

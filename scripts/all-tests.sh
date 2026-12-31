@@ -12,6 +12,9 @@
 # run itself in another process (such as the SQL tests do for each CPU). The
 # test files must not have the same names as each other at the top level.
 #
+# SKIP_TESTS are the names of the test files that it leaves out, separated by
+# spaces and without "_test.v" (see autofree-unit-test in the Makefile).
+#
 # vsql/all_test.v is only replaced when it's different, so that make doesn't
 # build it again.
 
@@ -20,7 +23,7 @@ set -euo pipefail
 out=vsql/all_test.v
 files=()
 for file in vsql/*_test.v; do
-  if [ "$file" != "$out" ]; then
+  if [ "$file" != "$out" ] && [[ " ${SKIP_TESTS-} " != *" $(basename "$file" _test.v) "* ]]; then
     files+=("$file")
   fi
 done

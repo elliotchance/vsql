@@ -174,10 +174,7 @@ fn (mut o SequenceValuesOperation) execute(rows []Row) ![]Row {
 		for sequence, value in o.conn.row_sequence_values {
 			data.set(sequence_value_key(sequence), new_bigint_value(value))
 		}
-		new_rows << Row{
-			...row
-			data: data
-		}
+		new_rows << row.with_data(data)
 	}
 
 	return new_rows

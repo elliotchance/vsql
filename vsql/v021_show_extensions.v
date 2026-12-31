@@ -65,5 +65,5 @@ const show_extensions_query = 'SELECT name, version, description, is_enabled, is
 
 fn (mut p Parser) show_extensions() !Stmt {
 	p.flag(vsql_show_extensions)
-	return show_fixed_query(show_extensions_query)
+	return show_fixed_query(show_extensions_query, p.ast_boxes)
 }

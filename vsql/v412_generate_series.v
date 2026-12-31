@@ -114,37 +114,37 @@ fn new_generate_series_operation(args []ValueExpression, params map[string]Value
 		types << compiled.typ
 	}
 
-	not_exist :=
-		sqlstate_42883('function does not exist: GENERATE_SERIES(${types.map(it.str()).join(', ')})')
+	not_exist := 'function does not exist: GENERATE_SERIES(${types.map(it.str()).join(', ')})'
 	if types.len < 2 || types.len > 3 {
-		return not_exist
+		return sqlstate_42883(not_exist)
 	}
 
-	mut typ := combine_types(types[0], types[1]) or { return not_exist }
+	mut typ := combine_types(types[0], types[1]) or { return sqlstate_42883(not_exist) }
 	mut step_typ := typ
 	if typ.typ.is_number() {
 		if types.len == 3 {
-			typ = combine_types(typ, types[2]) or { return not_exist }
+			typ = combine_types(typ, types[2]) or { return sqlstate_42883(not_exist) }
 			step_typ = typ
 		}
 		if typ.typ !in [.is_smallint, .is_integer, .is_bigint, .is_numeric, .is_decimal] {
-			return not_exist
+			return sqlstate_42883(not_exist)
 		}
 	} else if typ.typ in [.is_date, .is_timestamp_without_time_zone, .is_timestamp_with_time_zone] {
 		if types.len != 3 || !types[2].typ.is_interval() {
-			return not_exist
+			return sqlstate_42883(not_exist)
 		}
-		typ = datetime_plus_interval_type(typ, types[2]) or { return not_exist }
+		typ = datetime_plus_interval_type(typ, types[2]) or { return sqlstate_42883(not_exist) }
 		step_typ = types[2]
 	} else {
-		return not_exist
+		return sqlstate_42883(not_exist)
 	}
 
 	return conn.own(&GenerateSeriesOperation{args, params, Type{ typ: typ.typ, size: typ.size, scale: typ.scale }, step_typ, conn, StepStats{}})
 }
 
 fn (o &GenerateSeriesOperation) str() string {
-	return 'GENERATE SERIES (${o.columns()}) = ${o.args.map(it.pstr(o.params)).join(', ')}'
+	columns := o.columns()
+	return 'GENERATE SERIES (${columns}) = ${o.args.map(it.pstr(o.params)).join(', ')}'
 }
 
 fn (o &GenerateSeriesOperation) columns() Columns {

@@ -462,7 +462,7 @@ fn (mut p Parser) large_object_type(name string, is_character bool) !Type {
 	if !p.accept(token_operator_left_paren) {
 		return new_type(name, 0, 0)
 	}
-	mut length := p.unsigned_integer()!
+	digits := p.unsigned_integer()!
 	multiplier := match p.peek() {
 		token_k { u64(1024) }
 		token_m { u64(1048576) }
@@ -471,9 +471,10 @@ fn (mut p Parser) large_object_type(name string, is_character bool) !Type {
 		token_p { u64(1125899906842624) }
 		else { u64(0) }
 	}
+	mut length := digits
 	if multiplier > 0 {
 		p.pos++
-		length = large_object_length(length, multiplier)
+		length = large_object_length(digits, multiplier)
 	}
 	if is_character {
 		length = p.length_units(length)

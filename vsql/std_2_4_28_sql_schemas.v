@@ -44,7 +44,8 @@ fn (s Schema) sql() string {
 }
 
 fn new_schema_from_bytes(data []u8, tid u64) !Schema {
-	stmt := parse_definition(data)!
+	parsed := parse_definition(data)!
+	stmt := parsed.stmt
 	if stmt is SchemaDefinition {
 		return Schema{
 			tid:           tid

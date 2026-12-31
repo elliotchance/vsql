@@ -297,7 +297,8 @@ fn key_json_length(key []u8, flip u8) int {
 }
 
 fn new_index_from_bytes(key []u8, data []u8, tid u64, table Table) !Index {
-	stmt := parse_definition(data)!
+	parsed := parse_definition(data)!
+	stmt := parsed.stmt
 	if stmt is CreateIndexStatement {
 		mut buf := new_bytes(key[1..])
 		table_id := buf.read_u64()

@@ -18,6 +18,15 @@ mut:
 	data RowData
 }
 
+// with_data returns the same row with different values.
+fn (r Row) with_data(data RowData) Row {
+	return Row{
+		id:   r.id
+		tid:  r.tid
+		data: data
+	}
+}
+
 // RowData is the value of each column of a Row, by the id of the column. Rows
 // with the same columns (such as the rows of a scan) share their keys (see
 // RowKeys). This is much smaller than a map for each row, and faster to make.
@@ -137,16 +146,12 @@ mut:
 }
 
 // RowKeys is the keys of rows with the same columns. A copy of a row shares the
-// keys, and vsql does not change them after it makes them (see row_keys).
+// keys, and vsql does not change them after it makes them (see row_keys). With
+// -autofree, the last copy frees them.
 struct RowKeys {
 	names []string
-}
-
-// row_keys is the RowKeys for names.
-fn row_keys(names []string) RowKeys {
-	return RowKeys{
-		names: names
-	}
+	// refs is the number of copies. Only -autofree uses it.
+	refs &int = unsafe { nil }
 }
 
 // same_keys is true when a and b are the same keys. When they are one array,

@@ -50,10 +50,11 @@ fn (c AlterColumnDataTypeClause) execute(mut conn Connection, table Table, colum
 	}.storage_id()
 	views := conn.dependent_views(conn.catalog_for(table.name), [], [column_id])!
 	if views.len > 0 {
-		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)}, it is used by view ${Identifier{
+		view_name := Identifier{
 			...views[0].name
 			catalog_name: table.name.catalog_name
-		}}')
+		}
+		return sqlstate_42601('cannot change the data type of column ${requote_identifier(name)}, it is used by view ${view_name}')
 	}
 
 	// A character string type without a CHARACTER SET keeps the character set

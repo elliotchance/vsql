@@ -1,7 +1,5 @@
 module vsql
 
-import arrays
-
 // ISO/IEC 9075-2:2023, 6.36, <JSON simplified accessor>
 //
 // This file contains the simplified accessor, such as JSON('[1, 2]')[0]. It
@@ -129,7 +127,7 @@ fn (e JsonSimplifiedAccessor) compile(mut c Compiler) !BoundExpr {
 					c.conn.flag(feature)
 				}
 				context := c.conn.plan_ref[ValueExpression](json_accessor_context(reference))
-				return new_json_simplified_accessor(reference, e.column_chain, context, c.conn.plan_ref(JsonChainResolution{}))!.compile(mut c)!
+				return new_json_simplified_accessor(reference, e.column_chain, context, c.conn.own(&JsonChainResolution{}))!.compile(mut c)!
 			}
 		}
 		c.conn.flag('T860')
@@ -159,11 +157,7 @@ fn (mut p Parser) at_json_simplified_accessor_op() bool {
 			true
 		}
 		token_operator_period {
-			if _ := p.json_key_name(1) {
-				true
-			} else {
-				false
-			}
+			p.is_json_key_name(1)
 		}
 		else {
 			false
@@ -188,7 +182,10 @@ fn (p &Parser) json_key_name(i int) ?[]string {
 	token := p.tokens[p.pos + i]
 	text := p.text[token.start..token.end]
 	if text.starts_with('"') || text.starts_with("'") {
-		mut features := if text[0] == `'` { ['T863'] } else { []string{} }
+		mut features := []string{}
+		if text[0] == `'` {
+			features << 'T863'
+		}
 		key := text[1..text.len - 1]
 		if key.contains('\\') || key.contains(text[0].ascii_str()) {
 			features << 'T861'
@@ -200,6 +197,12 @@ fn (p &Parser) json_key_name(i int) ?[]string {
 	}
 
 	return none
+}
+
+// is_json_key_name reports whether json_key_name has a key.
+fn (p &Parser) is_json_key_name(i int) bool {
+	features := p.json_key_name(i) or { return false }
+	return features.len >= 0
 }
 
 // json_simplified_accessor is the <JSON simplified accessor> of primary. The
@@ -223,7 +226,9 @@ fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !Valu
 	mut features := []string{}
 	for p.at_json_simplified_accessor_op() {
 		if p.peek() == token_operator_period {
-			features << p.json_key_name(1) or { []string{} }
+			if key_features := p.json_key_name(1) {
+				features << key_features
+			}
 			end = p.tokens[p.pos + 1].end
 			p.pos += 2
 			continue
@@ -258,8 +263,10 @@ fn (mut p Parser) json_simplified_accessor(primary ValueExpressionPrimary) !Valu
 			accessor.in_chain = true
 			accessor.column_name = primary.column_name
 			accessor.column_chain = primary.column_chain + chain
-			accessor.key_features = arrays.append(primary.key_features, features)
-			accessor.column_key_features = arrays.append(primary.column_key_features, features)
+			accessor.key_features = primary.key_features.clone()
+			accessor.key_features << features
+			accessor.column_key_features = primary.column_key_features.clone()
+			accessor.column_key_features << features
 			return ValueExpressionPrimary(NonparenthesizedValueExpressionPrimary(p.box(accessor)))
 		}
 	}
@@ -285,7 +292,9 @@ fn (mut p Parser) at_json_column_accessor(n int) bool {
 		return false
 	}
 	for i := 4; i < n; i += 2 {
-		p.json_key_name(i) or { return false }
+		if !p.is_json_key_name(i) {
+			return false
+		}
 	}
 
 	return true
@@ -302,9 +311,11 @@ fn (mut p Parser) at_json_column_accessor(n int) bool {
 fn (mut p Parser) json_column_accessor(n int) !NonparenthesizedValueExpressionPrimary {
 	start := p.pos
 	chain := p.text[p.tokens[start + 3].start..p.tokens[start + n - 1].end]
-	table := p.identifier()!.identifier
+	table_name := p.identifier()!
+	table := table_name.identifier
 	p.pos++
-	column := new_column_identifier('${table}.${p.identifier()!.identifier}')!
+	column_text := p.identifier()!
+	column := new_column_identifier('${table}.${column_text.identifier}')!
 	p.pos = start
 
 	// A chain that is not a part of an SQL/JSON path, such as "a""b", can
@@ -317,7 +328,8 @@ fn (mut p Parser) json_column_accessor(n int) !NonparenthesizedValueExpressionPr
 		return NonparenthesizedValueExpressionPrimary(p.box_result(p.column_reference()!))
 	}
 	for i := 4; i < n; i += 2 {
-		accessor.key_features << p.json_key_name(i) or { []string{} }
+		key_features := p.json_key_name(i) or { []string{} }
+		accessor.key_features << key_features
 	}
 	// A reserved word can be a key, but not a name.
 	mut is_name := n <= 7

@@ -73,7 +73,11 @@ fn test_large_value_is_read_when_needed() ! {
 		assert lob.read_at(5000, mut buf)! == 0
 
 		assert row.get_string('B')! == data.hex().to_upper()
-		assert b.large_value().loaded
+		// With -autofree, b has its own copy of the value, which vsql did not
+		// read.
+		$if !autofree {
+			assert b.large_value().loaded
+		}
 		assert lob.read_at(0, mut buf)! == 10
 		assert buf == data[..10]
 

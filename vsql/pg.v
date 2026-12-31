@@ -25,8 +25,8 @@ mut:
 	lower_case_names bool
 }
 
-fn new_pg_conn(conn net.TcpConn) &PGConn {
-	return &PGConn{
+fn new_pg_conn(conn net.TcpConn) PGConn {
+	return PGConn{
 		conn: conn
 	}
 }

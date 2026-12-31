@@ -325,7 +325,8 @@ fn (s Sequence) value_bytes() []u8 {
 }
 
 fn new_sequence_from_bytes(definition_data []u8, value_data []u8, tid u64) !Sequence {
-	stmt := parse_definition(definition_data)!
+	parsed := parse_definition(definition_data)!
+	stmt := parsed.stmt
 	if stmt is SequenceGeneratorDefinition {
 		mut sequence := stmt.sequence(Identifier{
 			schema_name: stmt.name.schema_name
@@ -333,7 +334,8 @@ fn new_sequence_from_bytes(definition_data []u8, value_data []u8, tid u64) !Sequ
 		})
 		sequence.tid = tid
 
-		return sequence.with_value(value_data).with_old_implicit_limits()
+		current := sequence.with_value(value_data)
+		return current.with_old_implicit_limits()
 	}
 
 	return sqlstate_xx001('not a sequence definition: ${definition_data.bytestr()}')
@@ -365,7 +367,9 @@ fn (s Sequence) with_value(value_data []u8) Sequence {
 // them. Thus, when the START WITH or the current value is outside of the
 // implicit limit (see min and max), the sequence keeps the BIGINT limit.
 fn (s Sequence) with_old_implicit_limits() Sequence {
-	mut sequence := s.copy()
+	mut sequence := Sequence{
+		...s
+	}
 	mut values := [s.start_value]
 	if !s.unused {
 		values << s.current_value

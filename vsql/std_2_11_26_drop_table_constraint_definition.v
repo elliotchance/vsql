@@ -28,7 +28,7 @@ struct DropTableConstraintDefinition {
 fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog CatalogConnection, table Table) ! {
 	kind, i := table.find_constraint(d.name)!
 
-	mut new_table := table.clone()
+	mut new_table := table.copy()
 	match kind {
 		.not_null {
 			column := table.columns[i]
@@ -47,7 +47,7 @@ fn (d DropTableConstraintDefinition) execute(mut conn Connection, mut catalog Ca
 			new_table.deferrable_not_nulls.delete(column.name.sub_entity_name)
 		}
 		.primary_key {
-			new_table.primary_key.clear()
+			new_table.primary_key = []string{}
 			new_table.primary_key_name = ''
 			new_table.primary_key_characteristics = ConstraintCharacteristics{}
 			catalog.storage.drop_dependent_foreign_keys(table, mut new_table, table.primary_key,

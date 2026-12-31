@@ -25,19 +25,26 @@ struct SqlPart {
 	rst string
 }
 
-const sql_parts = [
-	SqlPart{'1', 'Framework (SQL/Framework)', ''},
-	SqlPart{'2', 'Foundation (SQL/Foundation)', $embed_file('../docs/sql-compliance-9075-2.rst').to_string()},
-	SqlPart{'3', 'Call-Level Interface (SQL/CLI)', $embed_file('../docs/sql-compliance-9075-3.rst').to_string()},
-	SqlPart{'4', 'Persistent Stored Modules (SQL/PSM)', ''},
-	SqlPart{'9', 'Management of External Data (SQL/MED)', ''},
-	SqlPart{'10', 'Object Language Bindings (SQL/OLB)', ''},
-	SqlPart{'11', 'Information and Definition Schemas (SQL/Schemata)', $embed_file('../docs/sql-compliance-9075-11.rst').to_string()},
-	SqlPart{'13', 'SQL Routines and Types Using the Java Programming Language (SQL/JRT)', ''},
-	SqlPart{'14', 'XML-Related Specifications (SQL/XML)', ''},
-	SqlPart{'15', 'Multidimensional Arrays (SQL/MDA)', ''},
-	SqlPart{'16', 'Property Graph Queries (SQL/PGQ)', ''},
-]
+// sql_parts returns the parts of the standard.
+fn sql_parts() []SqlPart {
+	foundation := $embed_file('../docs/sql-compliance-9075-2.rst')
+	cli := $embed_file('../docs/sql-compliance-9075-3.rst')
+	schemata := $embed_file('../docs/sql-compliance-9075-11.rst')
+
+	return [
+		SqlPart{'1', 'Framework (SQL/Framework)', ''},
+		SqlPart{'2', 'Foundation (SQL/Foundation)', foundation.to_string()},
+		SqlPart{'3', 'Call-Level Interface (SQL/CLI)', cli.to_string()},
+		SqlPart{'4', 'Persistent Stored Modules (SQL/PSM)', ''},
+		SqlPart{'9', 'Management of External Data (SQL/MED)', ''},
+		SqlPart{'10', 'Object Language Bindings (SQL/OLB)', ''},
+		SqlPart{'11', 'Information and Definition Schemas (SQL/Schemata)', schemata.to_string()},
+		SqlPart{'13', 'SQL Routines and Types Using the Java Programming Language (SQL/JRT)', ''},
+		SqlPart{'14', 'XML-Related Specifications (SQL/XML)', ''},
+		SqlPart{'15', 'Multidimensional Arrays (SQL/MDA)', ''},
+		SqlPart{'16', 'Property Graph Queries (SQL/PGQ)', ''},
+	]
+}
 
 // mandatory_features_supported returns the number of mandatory features that a
 // compliance page says vsql supports, and the number of mandatory features. It
@@ -64,7 +71,7 @@ fn all_mandatory_features_supported(rst string) bool {
 // Part 11 are supported, which are Core SQL (ISO/IEC 9075-1:2023, 9.2,
 // Minimum conformance).
 fn is_core_sql_supported() bool {
-	return sql_parts.filter(it.id in ['2', '11']).all(all_mandatory_features_supported(it.rst))
+	return sql_parts().filter(it.id in ['2', '11']).all(all_mandatory_features_supported(it.rst))
 }
 
 // sql_parts_view_row returns a row of the SQL_PARTS view. No conformance test

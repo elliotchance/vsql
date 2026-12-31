@@ -230,7 +230,10 @@ fn (n &TemporaryNames) check_new_schema(schema_name string) ! {
 // the schema.
 fn (n &TemporaryNames) check_schema(schema_name string) ! {
 	schema := escape_line(delimit_identifier(schema_name))
-	if n.others()!.any(it.all_after_first(' ').all_before(' ') == schema) {
-		return sqlstate_2bp01('${schema_name}: another connection has temporary objects in the schema')
+	for line in n.others()! {
+		after_catalog := line.all_after_first(' ')
+		if after_catalog.all_before(' ') == schema {
+			return sqlstate_2bp01('${schema_name}: another connection has temporary objects in the schema')
+		}
 	}
 }

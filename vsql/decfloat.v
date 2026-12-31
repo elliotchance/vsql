@@ -243,9 +243,28 @@ fn int_max(a int, b int) int {
 	return if a > b { a } else { b }
 }
 
+// powers_of_10 are the powers that pow10 does not calculate each time. A NUMERIC
+// uses 10^scale each time that vsql reads, casts or shows it.
+const powers_of_10 = new_powers_of_10(38)
+
+fn new_powers_of_10(max int) []big.Integer {
+	ten := big.integer_from_int(10)
+	mut powers := [big.one_int]
+	for i in 0 .. max {
+		powers << powers[i] * ten
+	}
+
+	return powers
+}
+
 // pow10 is 10^n.
 fn pow10(n int) big.Integer {
-	return big.integer_from_int(10).pow(u32(n))
+	if n < powers_of_10.len {
+		return powers_of_10[n]
+	}
+	ten := big.integer_from_int(10)
+
+	return ten.pow(u32(n))
 }
 
 fn (d DecFloat) is_zero() bool {
@@ -332,6 +351,11 @@ fn compare_decfloat(a DecFloat, b DecFloat) CompareResult {
 	}
 
 	return .is_equal
+}
+
+// plus is d + n, if the exponent of d is 0.
+fn (d DecFloat) plus(n big.Integer) DecFloat {
+	return DecFloat{d.coefficient + n, d.exponent}
 }
 
 // integer_part is d truncated towards zero, with an exponent of 0 or more.
@@ -507,10 +531,10 @@ fn func_floor_ceil_decfloat(floor bool) fn (FunctionContext, []Value) !Value {
 		}
 		if compare_decfloat(t, d) != .is_equal {
 			if floor && d.coefficient.signum < 0 {
-				t = DecFloat{t.coefficient - big.one_int, 0}
+				t = t.plus(big.integer_from_int(-1))
 			}
 			if !floor && d.coefficient.signum > 0 {
-				t = DecFloat{t.coefficient + big.one_int, 0}
+				t = t.plus(big.one_int)
 			}
 		}
 

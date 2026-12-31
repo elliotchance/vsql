@@ -52,6 +52,10 @@ mut:
 	// domains are the domains of the schemas, by their storage_id (see
 	// Domain).
 	domains map[string]Domain
+	// nodes are the nodes that vsql parsed for the definitions. A Table shares
+	// them (for example, in the search condition of a CHECK constraint), and so
+	// does each copy of the Table.
+	nodes AstRef = new_ast_ref()
 }
 
 // clone copies the definitions, so vsql can put them back if a statement fails
@@ -63,6 +67,7 @@ fn (d &Definitions) clone() Definitions {
 		schemas:    d.schemas.clone()
 		collations: d.collations.clone()
 		domains:    d.domains.clone()
+		nodes:      d.nodes
 	}
 }
 
@@ -78,6 +83,10 @@ mut:
 	// file_locks is the number of locks on the file now.
 	catalog    &CatalogConnection = unsafe { nil }
 	file_locks int
+	// retired_nodes are the nodes of the definitions that this Storage replaced
+	// (see Definitions.nodes). A plan of the current statement can still use
+	// them, thus Connection.end_plans gives them to the plans.
+	retired_nodes []AstRef
 	// cache_size is the number of pages that the pager of each operation keeps
 	// in memory (see ConnectionOptions.cache_size).
 	cache_size int
@@ -553,6 +562,7 @@ fn (mut f Storage) discard_statement(path string) ! {
 
 	f.header = f.snapshot.header
 	if f.snapshot.schema_saved {
+		f.retired_nodes << take(mut f.nodes)
 		f.Definitions = f.snapshot.Definitions.clone()
 	}
 	f.transaction_state = f.snapshot.transaction_state
@@ -723,6 +733,7 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 	// The views and indexes are read when a statement needs them (see
 	// LazySchema).
 	f.save_schema()
+	f.retired_nodes << take(mut f.nodes)
 	f.Definitions = Definitions{}
 	// The types of the columns of a table need the collations.
 	mut iter := f.btree.new_range_iterator('O'.bytes(), 'P'.bytes())
@@ -742,7 +753,7 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 	for {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {
-			domain := new_domain_from_bytes(object.value, object.tid)!
+			domain := new_domain_from_bytes(object.value, object.tid, f.nodes.boxes)!
 			f.domains[domain.name.storage_id()] = domain
 		}
 	}
@@ -755,7 +766,7 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 		object := iter.next() or { break }
 		if f.is_visible(object.tid, object.xid) {
 			table := f.resolve_column_types(new_table_from_bytes(object.key, object.value,
-				object.tid, catalog_name)!)!
+				object.tid, catalog_name, f.nodes.boxes)!)!
 			f.tables[table.name.storage_id()] = table
 		}
 	}
@@ -779,15 +790,23 @@ fn (mut f Storage) load_schema(catalog_name string) ! {
 // parse_definition parses the definition of a schema object (such as a table).
 // The file has the definition as SQL. See "Schema Objects" in the "File Format"
 // docs.
-fn parse_definition(data []u8) !Stmt {
+fn parse_definition(data []u8) !ParsedSQL {
 	text := data.bytestr()
 
 	return parse_tokens(tokenize(text)!, text)
 }
 
+// parse_definition_boxes is parse_definition. The nodes of the statement on the
+// heap go into boxes (see AstBoxes).
+fn parse_definition_boxes(data []u8, boxes &AstBoxes) !Stmt {
+	text := data.bytestr()
+
+	return parse_statement_boxes(tokenize(text)!, text, '', boxes)!.stmt
+}
+
 // other_transaction_ids returns the active transaction IDs that do not belong
 // to this connection.
-fn (f Storage) other_transaction_ids(header Header) []u64 {
+fn (f &Storage) other_transaction_ids(header Header) []u64 {
 	mut tids := []u64{}
 	for tid in header.active_transaction_ids.tids {
 		if tid != 0 && (f.transaction_state != .active || tid != f.transaction_id) {
@@ -1002,7 +1021,7 @@ fn (mut f Storage) create_table(definition Table) ! {
 	f.btree.add(obj)!
 
 	if column := table.identity_column() {
-		f.add_identity(table.id, (column.identity or { &IdentityColumn{} }).sequence)!
+		f.add_identity(table.id, (column.identity or { IdentityColumn{} }).sequence)!
 	}
 
 	f.save_schema()
@@ -1332,7 +1351,7 @@ fn (mut f Storage) identity_sequence(table Table) !Sequence {
 	}
 	value_object := f.identity_value_object(table.id)!
 
-	return (column.identity or { &IdentityColumn{} }).sequence.with_value(value_object.value)
+	return (column.identity or { IdentityColumn{} }).sequence.with_value(value_object.value)
 }
 
 // identity_next_value returns the next value of the identity column of a table,
@@ -1566,6 +1585,7 @@ fn (mut f Storage) check_concurrent_references(t Table) ! {
 		return
 	}
 
+	mut boxes := AstBoxes{}
 	mut iter := f.btree.new_range_iterator('T'.bytes(), 'U'.bytes())
 	for {
 		object := iter.next() or { break }
@@ -1573,7 +1593,8 @@ fn (mut f Storage) check_concurrent_references(t Table) ! {
 			continue
 		}
 
-		referencing := new_table_from_bytes(object.key, object.value, object.tid, t.name.catalog_name)!
+		referencing := new_table_from_bytes(object.key, object.value, object.tid, t.name.catalog_name,
+			&boxes)!
 		for key in referencing.foreign_keys {
 			if key.referenced_table.storage_id() == t.name.storage_id() {
 				return sqlstate_40001('avoiding concurrent write on referencing table definition')
@@ -1616,7 +1637,8 @@ fn (mut f Storage) check_concurrent_name(kind u8, name Identifier) ! {
 			continue
 		}
 
-		stmt := parse_definition(object.value)!
+		parsed := parse_definition(object.value)!
+		stmt := parsed.stmt
 		mut other := Identifier{}
 		if stmt is TableDefinition {
 			other = stmt.table_name

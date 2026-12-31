@@ -11,7 +11,7 @@ struct Compiler {
 mut:
 	// folds are the values of the constant expressions that it calculated
 	// (see fold), so that EXPLAIN can show a value instead of its expression
-	// (see keep_fold).
+	// (see keep_fold). When it is not empty, it also has the params.
 	folds map[string]Value
 	conn  &Connection @[required]
 	// clause is the part of the statement that it compiles now (see Clause).
@@ -250,7 +250,7 @@ struct AggregatedColumn {
 //
 // ISO/IEC 9075-2:2023, 6.9, <set function specification>, Syntax Rules, 6 and 8
 fn (c Compiler) aggregation_scope() !int {
-	columns := c.aggregated_columns[c.aggregated_start..]
+	columns := c.aggregated_columns_from(c.aggregated_start)
 	if columns.len == 0 {
 		return c.aggregation_query or { -1 }
 	}
@@ -271,6 +271,16 @@ fn (c Compiler) aggregation_scope() !int {
 	}
 
 	return scope
+}
+
+// aggregated_columns_from is a copy of the aggregated_columns from the index
+// start. It is not a slice, because then end_aggregate has to copy the list.
+fn (c &Compiler) aggregated_columns_from(start int) []AggregatedColumn {
+	mut columns := []AggregatedColumn{cap: c.aggregated_columns.len - start}
+	for i in start .. c.aggregated_columns.len {
+		columns << c.aggregated_columns[i]
+	}
+	return columns
 }
 
 // AggregateStart is what begin_aggregate changed, for end_aggregate.
@@ -428,7 +438,8 @@ fn (mut c Compiler) compile_retrospective(e RowValueConstructorPredicand) !Bound
 	// Z is compiled with the restrictions. Thus, if Z is not deterministic,
 	// this returns an error.
 	if term := z {
-		if !term.compile(mut c)!.typ.typ.is_interval() {
+		compiled := term.compile(mut c)!
+		if !compiled.typ.typ.is_interval() {
 			return e.compile(mut c)!
 		}
 	}
@@ -832,15 +843,15 @@ struct DeferredError {
 //   Each time that the expression runs, it adds the same warnings. Thus, a
 //   warning occurs once for each row, the same as for an expression that is
 //   not constant.
-fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
+fn (e &BoundExpr) fold(mut c Compiler) BoundExpr {
 	if !e.constant || !c.conn.optimization_enabled(constant_optimization(e)) {
-		return e
+		return *e
 	}
 
-	folded := BoundExpr{
+	mut folded := BoundExpr{
 		eval_fn:           eval_folded
 		op:                fold_op
-		args:              [e]
+		args:              [*e]
 		data:              FoldedValue{}
 		typ:               e.typ
 		contains_agg:      e.contains_agg
@@ -864,26 +875,20 @@ fn (e BoundExpr) fold(mut c Compiler) BoundExpr {
 	value := result.value
 	added := result.warnings
 	if err := deferred {
-		return BoundExpr{
-			...folded
-			eval_fn: eval_deferred_error
-			data:    DeferredError{err}
-		}
+		folded.eval_fn = eval_deferred_error
+		folded.data = DeferredError{err}
+		return folded
 	}
 
 	if added.len > 0 {
-		return BoundExpr{
-			...folded
-			eval_fn: eval_folded_warnings
-			data:    FoldedWarnings{value, added}
-		}
+		folded.eval_fn = eval_folded_warnings
+		folded.data = FoldedWarnings{value, added}
+		return folded
 	}
 
-	return BoundExpr{
-		...folded
-		eval_fn: eval_constant
-		data:    value
-	}
+	folded.eval_fn = eval_constant
+	folded.data = value
+	return folded
 }
 
 // eval_keeping_warnings returns the value of e, and the warnings that it adds.
@@ -927,35 +932,44 @@ fn (e BoundExpr) folded_value() ?Value {
 // (such as ":x" or "?1") is one token, so it never has a space.
 const fold_param = 'FOLD '
 
-// keep_fold adds the value of compiled to folds, when compiled is a constant
-// expression that vsql calculated (see fold). e is the syntax of the
-// expression. The key is the text of e, with the values of the constant
-// expressions in it. For example, "(1 + 2) * 10" adds "1 + 2" (3), then
-// "(3)" (3), then "3 * 10" (30). Thus, fold_text finds them in the same
-// order, from the inside out, and shows "30".
+// start_fold is the value of compiled, when it is a constant expression that
+// vsql calculated (see fold). Then it also makes sure that folds has the params,
+// for the text of the expression (see keep_fold).
+fn (mut c Compiler) start_fold(compiled &BoundExpr) ?Value {
+	value := compiled.folded_value()?
+	if c.folds.len == 0 {
+		c.folds = c.params.clone()
+	}
+	return value
+}
+
+// keep_fold adds the value of a constant expression that vsql calculated (see
+// fold) to folds. text is the text of the expression, with the values of the
+// constant expressions in it (its pstr with folds). For example, "(1 + 2) * 10"
+// adds "1 + 2" (3), then "(3)" (3), then "3 * 10" (30). Thus, fold_text finds
+// them in the same order, from the inside out, and shows "30".
 //
 // An expression that vsql calculates later (it reads a ParamBox), or that
 // fails, has no value yet, so EXPLAIN shows its expression.
-fn (mut c Compiler) keep_fold[T](e T, compiled BoundExpr) BoundExpr {
-	if value := compiled.folded_value() {
-		c.folds[fold_param + e.pstr(c.fold_params())] = value
-	}
-	return compiled
+fn (mut c Compiler) keep_fold(text string, value Value) {
+	c.folds[fold_param + text] = value
 }
 
-// fold_params are the params with the values of folds, for pstr (see
+// text_params are the params with the values of folds, for pstr (see
 // fold_text).
-fn (c &Compiler) fold_params() map[string]Value {
-	return with_folds(c.params, c.folds)
+fn (c &Compiler) text_params() map[string]Value {
+	return if c.folds.len == 0 { c.params } else { c.folds }
 }
 
-// with_folds is params with the values of folds (see keep_fold).
+// with_folds is params with the values of folds (see keep_fold). folds also
+// has the parameters of the run that compiled the plan. The current ones
+// replace them.
 fn with_folds(params map[string]Value, folds map[string]Value) map[string]Value {
 	if folds.len == 0 {
 		return params
 	}
-	mut all := params.clone()
-	for key, value in folds {
+	mut all := folds.clone()
+	for key, value in params {
 		all[key] = value
 	}
 	return all
@@ -1043,7 +1057,7 @@ struct Let {
 }
 
 // new_let returns a Let for value (see Let). The statement owns the slot (see
-// Connection.own).
+// PlanMemory).
 fn (mut c Compiler) new_let(value BoundExpr) Let {
 	if value.is_simple() {
 		return Let{

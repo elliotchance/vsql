@@ -93,6 +93,17 @@ mut:
 	large_value voidptr
 }
 
+// own_array is a copy of a with -autofree, and a without it. Use it for a slice
+// that must stay when its array is gone. The garbage collector keeps the array,
+// thus it does not need the copy.
+fn own_array[T](a []T) []T {
+	$if autofree {
+		return a.clone()
+	} $else {
+		return a
+	}
+}
+
 // box_time is t on the heap, for InternalValue.time_value.
 fn box_time(t Time) voidptr {
 	return voidptr(&Time{
@@ -723,6 +734,7 @@ pub fn (v Value) f64_value() f64 {
 // committed before the read. Row.get_string and Row.get_lob return that error
 // instead.
 pub fn (v Value) string_value() string {
+	// With -autofree, the caller owns the string that it gets (see free).
 	if v.is_large {
 		mut lv := v.large_value()
 		return lv.load() or { '' }
@@ -738,18 +750,33 @@ pub fn (v Value) string_value() string {
 pub fn (v Value) time_value() Time {
 	// A NULL does not set InternalValue, so p can be any address.
 	p := unsafe { v.v.time_value }
-	return if v.is_null { Time{} } else { unsafe { *(&Time(p)) } }
+	if v.is_null {
+		return Time{}
+	}
+	value := unsafe { &Time(p) }
+
+	return *value
 }
 
 fn (v Value) decfloat_value() DecFloat {
 	// A NULL does not set InternalValue, so p can be any address.
 	p := unsafe { v.v.decfloat_value }
-	return if v.is_null { DecFloat{} } else { unsafe { *(&DecFloat(p)) } }
+	if v.is_null {
+		return DecFloat{}
+	}
+	value := unsafe { &DecFloat(p) }
+
+	return *value
 }
 
 // numeric_value is the value of a NUMERIC or DECIMAL, or zero for NULL.
 pub fn (v Value) numeric_value() Numeric {
 	// A NULL does not set InternalValue, so p can be any address.
 	p := unsafe { v.v.numeric_value }
-	return if v.is_null { Numeric{} } else { unsafe { *(&Numeric(p)) } }
+	if v.is_null {
+		return Numeric{}
+	}
+	value := unsafe { &Numeric(p) }
+
+	return *value
 }

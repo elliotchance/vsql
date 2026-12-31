@@ -60,7 +60,7 @@ fn (mut conn Connection) updatable_view(view View, catalog_name string, params m
 		conn.leave_names(names)
 	}
 
-	updatable, ok := conn.updatable_query(view.query_expression()!, view.columns, params)!
+	updatable, ok := conn.updatable_query(view.query_expression(mut conn)!, view.columns, params)!
 	if !ok {
 		return sqlstate_42601('view ${name} is not updatable')
 	}
@@ -147,7 +147,9 @@ fn (mut conn Connection) updatable_query(query QueryExpression, column_names []s
 		}
 		QueryExpression {
 			derived := table_primary.body
-			from_columns = conn.plan(create_query_expression_plan(derived, params, mut conn, Correlation{})!).columns().map(it.name.sub_entity_name)
+			plan_id := create_query_expression_plan(derived, params, mut conn, Correlation{})!
+			columns := conn.plan(plan_id).columns()
+			from_columns = columns.map(it.name.sub_entity_name)
 			updatable, ok := conn.updatable_query(derived, from_columns, params)!
 			if !ok {
 				return UpdatableView{}, false

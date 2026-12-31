@@ -195,7 +195,10 @@ fn get_tests() ![]SQLTest {
 				} else {
 					// There is no new line before the first line, so the line
 					// numbers of a syntax error are the lines of the statement.
-					stmt += if stmt == '' { line } else { '\n${line}' }
+					if stmt != '' {
+						stmt += '\n'
+					}
+					stmt += line
 					if line.ends_with(';') {
 						// Each statement of a define starts with "include "
 						// (see SQLTest.stmts).
@@ -293,14 +296,6 @@ fn generate_table_sql(spec string) ![]string {
 			return error('generate needs a name and a kind for each column: ${spec}')
 		}
 		name := words[0]
-		// hash is a value from 0 to 2147483646 for each row. Each column and
-		// each use in a column has its own salt, so the values of different
-		// columns are not related.
-		hash := fn [column_index] (use int) string {
-			salt := 7919 * (column_index * 3 + use + 1)
-			x := 'MOD(CAST(n AS BIGINT) * 48271 + ${salt}, CAST(2147483647 AS BIGINT))'
-			return 'MOD(${x} * ${x}, CAST(2147483647 AS BIGINT))'
-		}
 		mut data_type := 'INTEGER'
 		mut value := ''
 		mut i := 2
@@ -325,14 +320,14 @@ fn generate_table_sql(spec string) ![]string {
 					|| words[3].int() < words[2].int() {
 					return error('generate needs "range A B" with A <= B: ${spec}')
 				}
-				value = 'CAST(${words[2]} + MOD(${hash(0)}, ${words[3].int() - words[2].int() + 1}) AS INTEGER)'
+				value = 'CAST(${words[2]} + MOD(${generated_hash(column_index, 0)}, ${words[3].int() - words[2].int() + 1}) AS INTEGER)'
 				i = 4
 			}
 			'skew' {
 				if words.len < 3 || !words[2].is_int() {
 					return error('generate needs "skew P": ${spec}')
 				}
-				value = 'CASE WHEN MOD(${hash(0)}, 100) < ${words[2]} THEN 1 ELSE CAST(2 + MOD(${hash(1)}, ${math.max(rows, 1)}) AS INTEGER) END'
+				value = 'CASE WHEN MOD(${generated_hash(column_index, 0)}, 100) < ${words[2]} THEN 1 ELSE CAST(2 + MOD(${generated_hash(column_index, 1)}, ${math.max(rows, 1)}) AS INTEGER) END'
 				i = 3
 			}
 			'text' {
@@ -350,7 +345,7 @@ fn generate_table_sql(spec string) ![]string {
 		mut definition := '${name} ${data_type}'
 		for i < words.len {
 			if words[i] == 'nulls' && i + 1 < words.len && words[i + 1].is_int() {
-				value = 'CASE WHEN MOD(${hash(2)}, 100) < ${words[i + 1]} THEN NULL ELSE ${value} END'
+				value = 'CASE WHEN MOD(${generated_hash(column_index, 2)}, 100) < ${words[i + 1]} THEN NULL ELSE ${value} END'
 				i += 2
 			} else if words[i] == 'primary' && i + 1 < words.len && words[i + 1] == 'key' {
 				definition += ' PRIMARY KEY'
@@ -430,7 +425,7 @@ fn next_param_word(s string, i int) (string, int) {
 		end++
 	}
 
-	return s[start..end], end
+	return s[start..end].clone(), end
 }
 
 // substitute_params returns the statement on one line, with the literal of its
@@ -481,39 +476,29 @@ fn substitute_params(stmt string, params map[string]Value) ?string {
 	return sb.str().trim_space().trim_right(';').replace('\n', ' ')
 }
 
+// replace_unicode replaces each "<U+xxxx>" (four hexadecimal digits) with the
+// character.
 fn replace_unicode(s string) string {
-	replace_func := fn (re regex.RE, unicode_point string, start int, end int) string {
-		hex_chars := {
-			`0`: 0
-			`1`: 1
-			`2`: 2
-			`3`: 3
-			`4`: 4
-			`5`: 5
-			`6`: 6
-			`7`: 7
-			`8`: 8
-			`9`: 9
-			`a`: 10
-			`b`: 11
-			`c`: 12
-			`d`: 13
-			`e`: 14
-			`f`: 15
-			`A`: 10
-			`B`: 11
-			`C`: 12
-			`D`: 13
-			`E`: 14
-			`F`: 15
+	mut parts := s.split('<U+')
+	for i in 1 .. parts.len {
+		part := parts[i]
+		if part.len > 4 && part[4] == `>` && part[..4].bytes().all(it.is_hex_digit()) {
+			code := rune(('0x' + part[..4]).int())
+			parts[i] = code.str() + part[5..]
+		} else {
+			parts[i] = '<U+' + part
 		}
-		return rune(hex_chars[unicode_point[start + 3]] * 4096 + hex_chars[unicode_point[start +
-			4]] * 256 + hex_chars[unicode_point[start + 5]] * 16 + hex_chars[unicode_point[start +
-			6]]).str()
 	}
+	return parts.join('')
+}
 
-	mut re := regex.regex_opt(r'<U\+[0-9A-Fa-f]{4}>') or { panic(err) }
-	return re.replace_by_fn(s, replace_func)
+// generated_hash is an expression with a value from 0 to 2147483646 for each
+// row of a "generate" directive. Each column and each use in a column has its
+// own salt, so the values of different columns are not related.
+fn generated_hash(column_index int, use int) string {
+	salt := 7919 * (column_index * 3 + use + 1)
+	x := 'MOD(CAST(n AS BIGINT) * 48271 + ${salt}, CAST(2147483647 AS BIGINT))'
+	return 'MOD(${x} * ${x}, CAST(2147483647 AS BIGINT))'
 }
 
 enum SQLTestResult {
@@ -577,6 +562,10 @@ fn (test SQLTest) through_server() bool {
 // This is necessary when the SQL tests and the other tests are in one build
 // (see scripts/all-tests.sh).
 fn testsuite_begin() {
+	if shards_of := os.getenv_opt('SQL_TEST_SHARDS_OF') {
+		print_sql_test_shards_of(shards_of) or { panic(err) }
+		exit(0)
+	}
 	shard := os.getenv('SQL_TEST_SHARD')
 	if shard == '' {
 		return
@@ -594,6 +583,24 @@ fn testsuite_begin() {
 	// The process that started this process runs the other tests. The
 	// process still writes the coverage when it exits.
 	exit(0)
+}
+
+// print_sql_test_shards_of prints the shards (one on each line) that have a
+// test from one of the files of shards_of. shards_of is "SHARDS:FILE,FILE...",
+// for example "300:std_11_5_77_short_name_views.sql". scripts/autofree-test.sh
+// uses it to start the shards with the slowest tests first.
+fn print_sql_test_shards_of(shards_of string) ! {
+	shards := shards_of.all_before(':').int()
+	files := shards_of.all_after(':').split(',')
+	tests := get_tests()!
+	mut printed := map[int]bool{}
+	for i, test in tests {
+		shard := i % shards
+		if shard !in printed && os.base(test.file_name) in files {
+			println(shard)
+			printed[shard] = true
+		}
+	}
 }
 
 fn run_sql_test_shard(shard int, jobs int) !SQLTestOutcome {
@@ -826,6 +833,15 @@ fn sql_test_mode_str(mode SQLTestMode, through_server bool) string {
 	return if through_server { '${mode} through server' } else { mode.str() }
 }
 
+// SQLTestServer keeps the server until the process ends, because its threads can
+// use it after stop returns.
+struct SQLTestServer {
+mut:
+	server &Server = unsafe { nil }
+}
+
+const sql_test_server = &SQLTestServer{}
+
 // start_sql_test_server starts the server for all of the tests of this
 // process. Each client opens the database of its connection, which is a file
 // or ":memory:" (a new database in memory). The server comes from the public
@@ -853,6 +869,8 @@ fn start_sql_test_server() !&Server {
 			return db
 		}
 	})
+	mut kept := unsafe { sql_test_server }
+	kept.server = server
 	server.listen()!
 	spawn fn (mut server Server) {
 		server.serve() or { eprintln('server stopped: ${err}') }
@@ -889,7 +907,8 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	// connection after the client closes. Thus, the files of the last test can
 	// still be open when the next test starts. The catalog of the main file
 	// still has the name ":memory:" (see open_sql_test_database).
-	dir := os.join_path(sql_test_dir(), test.file_name.replace('/', '_') + '_${test.line_number}')
+	dir_name := test.file_name.replace('/', '_') + '_${test.line_number}'
+	dir := os.join_path(sql_test_dir(), dir_name)
 	os.mkdir_all(dir)!
 	defer {
 		os.rmdir_all(dir) or {}
@@ -898,7 +917,8 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 	main_path := if mode == .on_disk { os.join_path(dir, sql_test_main_file) } else { ':memory:' }
 	file_name := os.join_path(dir, 'test.vsql')
 
-	mut db := new_sql_test_conn(through_server, main_path, options, port, test.postgresql)!
+	mut memory := AstBoxes{}
+	mut db := new_sql_test_conn(mut memory, through_server, main_path, options, port, test.postgresql)!
 	mut opened := [db]
 	defer {
 		for mut conn in opened {
@@ -1087,11 +1107,12 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 			restores++
 			mut path := ':memory:'
 			if mode == .on_disk {
-				restored_dir := os.join_path(dir, 'in_${restores}')
+				restored_name := 'in_${restores}'
+				restored_dir := os.join_path(dir, restored_name)
 				os.mkdir_all(restored_dir)!
 				path = os.join_path(restored_dir, sql_test_main_file)
 			}
-			db = new_sql_test_conn(false, path, options, port, test.postgresql)!
+			db = new_sql_test_conn(mut memory, false, path, options, port, test.postgresql)!
 			opened << db
 			for dump_stmt in split_statements(last_dump) {
 				db.db.query(dump_stmt) or {
@@ -1107,7 +1128,7 @@ fn run_single_test(test SQLTest, verbose bool, filter_line int, mode SQLTestMode
 				// If the connection does not open (for example, because of a
 				// fault), the error is in the output of the test, and the
 				// current connection does not change.
-				conn := new_sql_test_conn(through_server, file_name, options, port, test.postgresql) or {
+				conn := new_sql_test_conn(mut memory, through_server, file_name, options, port, test.postgresql) or {
 					actual += '${connection_name}: error ${sqlstate_from_int(err.code())}: ${err.msg()}\n'
 					continue
 				}
@@ -1313,6 +1334,9 @@ mut:
 	client &PGTestClient = unsafe { nil }
 	// statements is the number of statements that this connection ran.
 	statements int
+	// closed is true after "disconnect". The end of the test closes only the
+	// connections that are still open.
+	closed bool
 }
 
 // sql_test_main_file is the name of the file of a test that runs on disk. Its
@@ -1389,8 +1413,9 @@ fn enable_test_extension(mut conn Connection, name string) ! {
 
 // new_sql_test_conn opens a connection for a test. postgresql registers the
 // functions and tables that the server registers for its clients (see the
-// "postgresql" directive), so a test has them in all of the modes.
-fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions, port int, postgresql bool) !&SQLTestConn {
+// "postgresql" directive), so a test has them in all of the modes. memory owns
+// the connection.
+fn new_sql_test_conn(mut memory AstBoxes, through_server bool, path string, options ConnectionOptions, port int, postgresql bool) !&SQLTestConn {
 	if through_server {
 		mut params := []string{}
 		if options.page_size != sql_test_options().page_size {
@@ -1400,9 +1425,10 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 			params << '${file.access}=${file.path}:${file.name}'
 		}
 		database := if params.len == 0 { path } else { '${path}?${params.join('&')}' }
-		return &SQLTestConn{
-			client: new_pg_test_client(port, database)!
-		}
+		client := own_in(mut memory, new_pg_test_client(port, database)!)
+		return own_in(mut memory, &SQLTestConn{
+			client: client
+		})
 	}
 
 	mut db := open_sql_test_database(path, options)!
@@ -1414,12 +1440,16 @@ fn new_sql_test_conn(through_server bool, path string, options ConnectionOptions
 		}
 	}
 
-	return &SQLTestConn{
+	return own_in(mut memory, &SQLTestConn{
 		db: db
-	}
+	})
 }
 
 fn (mut c SQLTestConn) close() {
+	if c.closed {
+		return
+	}
+	c.closed = true
 	if c.client != unsafe { nil } {
 		c.client.close()
 	} else {

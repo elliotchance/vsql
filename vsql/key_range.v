@@ -385,7 +385,7 @@ struct KeySide {
 	column_type Type
 	value       BoundExpr
 	// params are the parameters for the text of the condition in EXPLAIN (see
-	// Compiler.fold_params).
+	// Compiler.text_params).
 	params map[string]Value
 }
 
@@ -433,7 +433,7 @@ fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstru
 			value_tables
 		} else {
 			{
-				'': &Table{}
+				'': table_without_columns
 			}
 		}
 		clause: .where_clause
@@ -460,7 +460,7 @@ fn key_side(column_side RowValueConstructorPredicand, value_side RowValueConstru
 		return none
 	}
 
-	return KeySide{key_column, column_type, value, c.fold_params()}
+	return KeySide{key_column, column_type, value, c.text_params()}
 }
 
 // has_known_value is true for a constant that vsql already has the value of,
@@ -507,7 +507,7 @@ fn shifted_key_condition(column_side RowValueConstructorPredicand, op Comparison
 	mut shifted := NumericValueExpression{}
 	if is_integer_constant(right, params, mut conn) {
 		shifted = NumericValueExpression{
-			n:    conn.plan_ref(NumericValueExpression{
+			n:    conn.own(&NumericValueExpression{
 				term: value
 			})
 			op:   if expr.op == '+' { '-' } else { '+' }
@@ -517,7 +517,7 @@ fn shifted_key_condition(column_side RowValueConstructorPredicand, op Comparison
 		column = right
 		if expr.op == '+' {
 			shifted = NumericValueExpression{
-				n:    conn.plan_ref(NumericValueExpression{
+				n:    conn.own(&NumericValueExpression{
 					term: value
 				})
 				op:   '-'
@@ -525,7 +525,7 @@ fn shifted_key_condition(column_side RowValueConstructorPredicand, op Comparison
 			}
 		} else {
 			shifted = NumericValueExpression{
-				n:    conn.plan_ref(NumericValueExpression{
+				n:    conn.own(&NumericValueExpression{
 					term: parenthesized_term(*left, mut conn)
 				})
 				op:   '-'
@@ -563,7 +563,7 @@ fn is_integer_constant(e NumericValueExpression, params map[string]Value, mut co
 		conn:   conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': table_without_columns
 		}
 		clause: .where_clause
 	}
@@ -720,7 +720,7 @@ fn outer_key_value(value_side RowValueConstructorPredicand, from_names []string,
 		conn:   conn
 		params: params
 		tables: {
-			'': &Table{}
+			'': table_without_columns
 		}
 		clause: .key_condition
 	}
@@ -858,7 +858,7 @@ fn new_index_operation(table Table, index Index, conditions []KeyCondition, para
 fn (o &KeyOperation) str() string {
 	key := if index := o.index { 'INDEX ${index.name} ON' } else { 'PRIMARY KEY' }
 
-	columns := '${key} ${o.table.name} (${key_operation_columns(o.table, true)})'
+	columns := '${key} ${o.table.name} (${short_key_columns(o.table)})'
 	if o.conditions.len == 0 {
 		return columns
 	}
@@ -936,7 +936,7 @@ fn key_conditions_len(test BooleanTest) int {
 }
 
 fn (o &KeyOperation) columns() Columns {
-	return key_operation_columns(o.table, false)
+	return key_operation_columns(o.table)
 }
 
 fn (mut o KeyOperation) execute(_ []Row) ![]Row {
@@ -1197,18 +1197,28 @@ fn (mut o KeyOperation) read_rows(mut catalog CatalogConnection, min []u8, max [
 }
 
 // key_operation_columns are the columns of a table that a KeyOperation reads.
-// EXPLAIN (pretty) shows only the names of the columns, without the table,
-// because the full names make the output too long.
-fn key_operation_columns(table Table, pretty bool) Columns {
+fn key_operation_columns(table &Table) Columns {
 	mut columns := []Column{}
 	for column in table.result_columns() {
 		columns << Column{
-			name:     if pretty {
-				Identifier{
-					sub_entity_name: column.name.sub_entity_name
-				}
-			} else {
-				column.name
+			name:     column.name
+			typ:      column.typ
+			not_null: column.not_null
+		}
+	}
+
+	return columns
+}
+
+// short_key_columns are the columns of a KeyOperation for EXPLAIN. They have
+// only the names of the columns, without the table, because the full names make
+// the output too long.
+fn short_key_columns(table &Table) Columns {
+	mut columns := []Column{}
+	for column in table.result_columns() {
+		columns << Column{
+			name:     Identifier{
+				sub_entity_name: column.name.sub_entity_name
 			}
 			typ:      column.typ
 			not_null: column.not_null
@@ -1382,7 +1392,8 @@ fn key_value_bytes(mut conn Connection, value Value, typ Type) ?[]u8 {
 fn exact_cast(mut conn Connection, value Value, typ Type) !Value {
 	stored := cast(mut conn, value, typ)!
 	if compare(conn, stored, value)! != .is_equal {
-		return error('${value.str()} is not exactly a ${typ}')
+		text := value.str()
+		return error('${text} is not exactly a ${typ}')
 	}
 
 	return stored

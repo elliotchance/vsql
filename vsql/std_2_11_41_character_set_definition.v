@@ -22,7 +22,8 @@ const character_set_file_format_version = u16(10)
 // definition of an object in the file, so it can be parsed.
 fn character_sets_in(text string) ![]CharacterSetName {
 	tokens, _, mut names := tokenize_all(text, '')!
-	names << parse_statement(tokens, text, '')!.character_sets
+	parsed := parse_statement(tokens, text, '')!
+	names << parsed.character_sets
 
 	return names
 }
@@ -81,7 +82,8 @@ fn (c CharacterSet) bytes() []u8 {
 }
 
 fn new_character_set_from_bytes(data []u8, tid u64) !CharacterSet {
-	stmt := parse_definition(data)!
+	parsed := parse_definition(data)!
+	stmt := parsed.stmt
 	if stmt is CharacterSetDefinition {
 		return CharacterSet{
 			tid:    tid

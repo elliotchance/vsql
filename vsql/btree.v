@@ -240,7 +240,7 @@ fn (mut p Btree) read_blob(ref PageObject) !PageObject {
 	// data is the object as it is in a page (see bytes_range), with the same
 	// key as ref. Its value is the remaining part of data, which does not have
 	// to be a copy (without unsafe, V copies the slice).
-	return PageObject{ref.key, unsafe { data[page_object_prefix_length + ref.key.len..] }, false, ref.tid, ref.xid}
+	return PageObject{ref.key, own_array(unsafe { data[page_object_prefix_length + ref.key.len..] }), false, ref.tid, ref.xid}
 }
 
 // remove_blob removes the blob and fragment objects of a blob reference. It

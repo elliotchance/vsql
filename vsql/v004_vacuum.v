@@ -323,7 +323,7 @@ fn (mut target VacuumTarget) add_range(prefix u8, id u64, object string) {
 }
 
 // add_table adds the rows of a table, and its indexes and large objects.
-fn (mut target VacuumTarget) add_table(storage Storage, table Table, indexes bool, large_objects bool) ! {
+fn (mut target VacuumTarget) add_table(storage &Storage, table &Table, indexes bool, large_objects bool) ! {
 	target.add_range(`R`, table.id, 'TABLE ${table.id}')
 	if large_objects {
 		target.add_range(`L`, table.id, 'LARGE OBJECTS ${table.id}')
@@ -390,7 +390,8 @@ fn (stmt VacuumStatement) targets(mut conn Connection) ![]&VacuumTarget {
 			.index {
 				name := conn.resolve_index_identifier(object.name)!
 				catalog := conn.catalog_for(name)
-				index := catalog.storage.all_indexes()![name.storage_id()] or {
+				catalog.storage.load_indexes()!
+				index := catalog.storage.lazy.indexes[name.storage_id()] or {
 					return sqlstate_42704('index', name.str())
 				}
 				conn.vacuum_target(mut targets, name.catalog_name).add_range(`X`, index.id,
@@ -717,7 +718,8 @@ fn (mut run VacuumRun) order_batch(mut conn Connection, mut target VacuumTarget,
 // remove. A large value is in objects of half a page, and VACUUM cannot pack
 // them closer.
 fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
-	mut pager := &MemoryPager{}
+	mut memory := AstBoxes{}
+	mut pager := own_in(mut memory, &MemoryPager{})
 	mut btree := new_btree(pager, f.btree.page_size)
 	mut iter := f.btree.new_range_iterator([u8(0)], [u8(255)])
 	for {
@@ -730,11 +732,12 @@ fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
 			continue
 		}
 
-		btree.add(PageObject{
+		copied := PageObject{
 			...object
 			key:   object.key.clone()
 			value: object.value.clone()
-		})!
+		}
+		btree.add(copied)!
 	}
 	if err := iter.err {
 		return err

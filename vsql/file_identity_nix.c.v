@@ -33,7 +33,7 @@ fn path_file_identity(path string) ?FileIdentity {
 // file_replaced returns true if the open file is not the file at path now.
 // Windows does not need it, because on Windows a program cannot replace an
 // open file.
-fn (f Storage) file_replaced(path string) bool {
+fn (f &Storage) file_replaced(path string) bool {
 	identity := path_file_identity(path) or { return true }
 
 	return identity != f.file_identity

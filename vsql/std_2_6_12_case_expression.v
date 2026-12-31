@@ -30,7 +30,11 @@ fn (e CaseExpression) pstr(params map[string]Value) string {
 			'COALESCE(${e.exprs.map(it.pstr(params)).join(', ')})'
 		}
 		CaseExpressionSimple {
-			whens := e.whens.map('WHEN ${it.operands.map(it.pstr(params)).join(', ')} THEN ${it.result.pstr(params)}')
+			mut whens := []string{cap: e.whens.len}
+			for when in e.whens {
+				operands := when.operands.map(it.pstr(params)).join(', ')
+				whens << 'WHEN ${operands} THEN ${when.result.pstr(params)}'
+			}
 			'CASE ${e.operand.pstr(params)} ${whens.join(' ')} ELSE ${e.else_result.pstr(params)} END'
 		}
 		CaseExpressionSearched {
@@ -585,9 +589,8 @@ fn (mut p Parser) case_expression() !CaseExpression {
 			otherwise := p.result()!
 			p.expect(token_operator_right_paren)!
 			p.flag(vsql_if)
-			return CaseExpression(new_case_expression_searched([
-				CaseExpressionSearchedWhen{condition, then},
-			], p.box[CaseResult](otherwise)))
+			whens := [CaseExpressionSearchedWhen{condition, then}]
+			return CaseExpression(new_case_expression_searched(whens, p.box[CaseResult](otherwise)))
 		}
 		else {}
 	}

@@ -218,9 +218,11 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 				weights: t.conn.catalog_for(t.create_table_stmt.table_name).storage.cost_weights()!.weights()
 			}
 			for row in last.plan.explain_rows(last) {
-				t.next_values(explain_columns.map(row.get(it.name.sub_entity_name) or {
-					new_null_value(it.typ.typ)
-				}))
+				mut values := []Value{cap: explain_columns.len}
+				for column in explain_columns {
+					values << row.get(column.name.sub_entity_name) or { new_null_value(column.typ.typ) }
+				}
+				t.next_values(values)
 			}
 		}
 		t.done()
@@ -297,17 +299,18 @@ fn register_vsql_schema(mut catalog CatalogConnection) ! {
 }
 
 fn register_vsql_view(mut catalog CatalogConnection, create_table string, feature string, data VirtualTableProviderFn) ! {
-	stmt := parse_definition(create_table.bytes())!
+	stmt := parse_definition_boxes(create_table.bytes(), catalog.storage.nodes.boxes)!
 	if stmt is TableDefinition {
 		table_name := Identifier{
 			catalog_name: catalog.catalog_name
 			schema_name:  vsql_schema_name
 			entity_name:  stmt.table_name.entity_name
 		}
+		definition := stmt
 		catalog.virtual_tables[table_name.storage_id()] = VirtualTable{
 			create_table_sql:  create_table
 			create_table_stmt: TableDefinition{
-				...stmt
+				...definition
 				table_name: table_name
 			}
 			data:              data

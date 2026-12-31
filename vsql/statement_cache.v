@@ -29,6 +29,8 @@ struct ParsedStmt {
 	dynamic_parameters int
 	features           []string
 	character_sets     []CharacterSetName
+	// nodes are the nodes of stmt on the heap.
+	nodes AstRef
 }
 
 // A StatementSlot is one entry of a StatementCache. find sets used each time

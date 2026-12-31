@@ -86,11 +86,11 @@ fn (stmt SchemaDefinition) execute(mut conn Connection, _ map[string]Value, elap
 // ISO/IEC 9075-2:2023, 5.4, Names and identifiers, Syntax Rules, 4.b, 13.d.ii and 14.c
 // ISO/IEC 9075-2:2023, 11.1, <schema definition>, General Rules, 1.e
 fn (stmt SchemaDefinition) create_elements(mut conn Connection, schema Identifier) ! {
-	names := conn.enter_names(NameScope{
+	names := conn.enter_names(conn.own(&NameScope{
 		...*conn.name_scope
 		catalog: schema.catalog_name
 		schema:  schema.schema_name
-	})
+	}))
 	defer {
 		conn.leave_names(names)
 	}
@@ -207,7 +207,8 @@ fn (mut p Parser) schema_definition() !Stmt {
 		p.expect(token_character)!
 		p.expect(token_set)!
 		p.flag('F461')
-		name := p.character_set_specification()!.type_name()
+		specification := p.character_set_specification()!
+		name := specification.type_name()
 		if name != utf8_character_set_name {
 			character_set = name
 		}

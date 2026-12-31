@@ -124,7 +124,8 @@ fn (mut t ModuleTokens) module_statement(text string, p ExternallyInvokedProcedu
 	}
 
 	text_sql, mut references := rewrite_host_parameters(text, p)!
-	stmt := parse_tokens(tokenize(text_sql)!, text_sql) or { return procedure_error(p, err) }
+	parsed := parse_tokens(tokenize(text_sql)!, text_sql) or { return procedure_error(p, err) }
+	stmt := parsed.stmt
 	mark_stored_parameters(stmt, mut references)
 
 	if stmt is RollbackStatement && stmt.savepoint != '' {

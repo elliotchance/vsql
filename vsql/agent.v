@@ -167,9 +167,10 @@ fn parse_transaction_end(sql_stmt string) ?Stmt {
 		return none
 	}
 
-	stmt := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or {
+	parsed := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or {
 		return none
 	}
+	stmt := parsed.stmt
 	if stmt is CommitStatement || (stmt is RollbackStatement && stmt.savepoint == '') {
 		return stmt
 	}
@@ -263,7 +264,10 @@ fn parse_connection_statement(sql_stmt string) ?Stmt {
 		return none
 	}
 
-	stmt := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or { return none }
+	parsed := parse_tokens(tokenize(statements[0]) or { return none }, statements[0]) or {
+		return none
+	}
+	stmt := parsed.stmt
 	if stmt is ConnectStatement || stmt is SetConnectionStatement || stmt is DisconnectStatement {
 		return stmt
 	}

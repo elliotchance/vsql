@@ -32,7 +32,7 @@ pub:
 	default_text string
 	// identity is set when the column is the identity column of the table (see
 	// Table.identity_column).
-	identity ?&IdentityColumn
+	identity ?IdentityColumn
 	// generated is set when the column is a generated column, whose value is
 	// always the result of its generation expression.
 	generated ?&GenerationClause
@@ -170,9 +170,26 @@ pub fn (t Table) column_names() []string {
 	return names
 }
 
-// clone returns a copy of the table with its own lists. Thus, a change to the
+// table_without_columns is a table for a value that must not have a column. Each
+// column is then an unknown column.
+const table_without_columns = &Table{}
+
+// column_index is the position of the column with the name, or -1.
+fn (t &Table) column_index(name string) int {
+	mut index := -1
+	for i, col in t.columns {
+		if col.name.sub_entity_name == name {
+			index = i
+			break
+		}
+	}
+
+	return index
+}
+
+// copy returns a copy of the table with its own lists. Thus, a change to the
 // copy does not change t.
-fn (t Table) clone() Table {
+fn (t Table) copy() Table {
 	return Table{
 		...t
 		check_constraints:    t.check_constraints.clone()
@@ -237,7 +254,7 @@ fn (t Table) bytes() []u8 {
 			element += ' DEFAULT ${escape_definition_strings(col.default_text)}'
 		}
 		if identity := col.identity {
-			element += ' ${*identity}'
+			element += ' ${identity}'
 		}
 		if generated := col.generated {
 			element += ' ${*generated}'
@@ -436,8 +453,8 @@ fn (mut t Table) default_constraint_names() {
 fn (mut t Table) fill_constraint_names(mut used map[string]bool, is_new bool) {
 	for i, column in t.columns {
 		if t.has_not_null(column) && t.not_null_names[column.name.sub_entity_name] == '' {
-			t.not_null_names[column.name.sub_entity_name] = t.new_constraint_name(mut used,
-				is_new, 'NOT_NULL', i)
+			name := t.new_constraint_name(mut used, is_new, 'NOT_NULL', i)
+			t.not_null_names[column.name.sub_entity_name] = name
 		}
 	}
 	if t.primary_key.len > 0 && t.primary_key_name == '' {
@@ -445,26 +462,29 @@ fn (mut t Table) fill_constraint_names(mut used map[string]bool, is_new bool) {
 	}
 	for i, constraint in t.unique_constraints {
 		if constraint.name == '' {
+			name := t.new_constraint_name(mut used, is_new, 'UNIQUE', i)
 			t.unique_constraints[i] = UniqueConstraint{
 				...constraint
-				name: t.new_constraint_name(mut used, is_new, 'UNIQUE', i)
+				name: name
 			}
 		}
 	}
 	for i, key in t.foreign_keys {
 		if key.name == '' {
+			name := t.new_constraint_name(mut used, is_new, 'FOREIGN_KEY', i)
 			t.foreign_keys[i] = ForeignKey{
 				...key
-				name: t.new_constraint_name(mut used, is_new, 'FOREIGN_KEY', i)
+				name: name
 			}
 		}
 	}
 	for i, constraint in t.check_constraints {
 		if constraint.name.entity_name == '' {
+			name := t.new_constraint_name(mut used, is_new, 'CHECK', i)
 			t.check_constraints[i] = CheckConstraintDefinition{
 				...constraint
 				name: Identifier{
-					entity_name: t.new_constraint_name(mut used, is_new, 'CHECK', i)
+					entity_name: name
 				}
 			}
 		}
@@ -631,8 +651,8 @@ fn row_key_prefix(table_id u64) []u8 {
 	return key.bytes()
 }
 
-fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string) !Table {
-	stmt := parse_definition(data)!
+fn new_table_from_bytes(key []u8, data []u8, tid u64, catalog_name string, boxes &AstBoxes) !Table {
+	stmt := parse_definition_boxes(data, boxes)!
 	if stmt is TableDefinition {
 		mut table := stmt.table(Identifier{
 			catalog_name: catalog_name

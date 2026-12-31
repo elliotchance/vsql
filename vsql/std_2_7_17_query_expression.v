@@ -433,11 +433,11 @@ fn (mut p Parser) table_or_query_name_primary(name Identifier, correlation Corre
 //
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 3 and 3.d
 fn (element WithListElement) check(params map[string]Value, mut conn Connection) ! {
-	names := conn.enter_names(NameScope{
+	names := conn.enter_names(conn.own(&NameScope{
 		...*conn.name_scope
 		next_value_not_allowed: conn.name_scope.not_allowed_in('a WITH query')
 		in_derived_table:       true
-	})
+	}))
 	defer {
 		conn.leave_names(names)
 	}
@@ -665,6 +665,16 @@ fn new_order_operation(order []SortSpecification, params map[string]Value, conn 
 	}
 }
 
+// sort_rows returns the rows of a group in the order of an aggregate function.
+fn (mut c Compiler) sort_rows(order []SortSpecification, rows []Row) ![]Row {
+	mut memory := AstBoxes{}
+	columns := []Column{}
+	result_columns := map[string][]ValueExpression{}
+	mut operation := own_in(mut memory, new_order_operation(order, c.params, c.conn, columns,
+		c.tables, result_columns))
+	return operation.execute(rows)
+}
+
 // set_result_columns sets the columns of the result that a name in an ORDER BY
 // can refer to, with the expression of each column. vsql evaluates a sort key
 // before the select list, on the row that the select list uses. Thus, vsql
@@ -679,13 +689,15 @@ fn new_order_operation(order []SortSpecification, params map[string]Value, conn 
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.a.i and 9.c
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
 fn (mut c Compiler) set_result_columns(body SimpleTable, columns Columns) ! {
-	mut exprs := columns.map(column_derived_column(mut c.conn, Column{
-		name: Identifier{
-			sub_entity_name: it.name.sub_entity_name
-		}
-	}))
-	if body is QuerySpecification {
-		exprs = new_expr_operation(mut c.conn, c.params, body.exprs, c.tables)!.exprs
+	exprs := if body is QuerySpecification {
+		operation := new_expr_operation(mut c.conn, c.params, body.exprs, c.tables)!
+		operation.exprs
+	} else {
+		columns.map(column_derived_column(mut c.conn, Column{
+			name: Identifier{
+				sub_entity_name: it.name.sub_entity_name
+			}
+		}))
 	}
 
 	c.result_columns = map[string][]ValueExpression{}
@@ -1300,7 +1312,7 @@ fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn
 	if stmt.body is QuerySpecification {
 		stmt = QueryExpression{
 			...stmt
-			body: ParenthesizedQueryExpression{conn.plan_ref(QueryExpression{
+			body: ParenthesizedQueryExpression{conn.own(&QueryExpression{
 				body: stmt.body
 			})}
 		}

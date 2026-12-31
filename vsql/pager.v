@@ -117,11 +117,21 @@ fn (mut p MemoryPager) read_page(page_number int) !Page {
 
 fn (mut p MemoryPager) peek_page(page_number int) !Page {
 	p.pages_read++
-	if page := p.dirty[page_number] {
-		return page
+	page := if page_number in p.dirty {
+		unsafe { &p.dirty[page_number] }
+	} else {
+		unsafe { &p.pages[page_number] }
 	}
 
-	return p.pages[page_number]
+	// The page is a view of the page of the pager (as with page_view of
+	// FilePager). Thus, this function does not copy it. The data of the page is
+	// a slice, and V never frees a slice. Thus, -autofree cannot free the page
+	// of the pager through the view (https://github.com/vlang/v/issues/32937).
+	return Page{
+		kind: page.kind
+		used: page.used
+		data: unsafe { page.data[0..page.data.len] }
+	}
 }
 
 // store_page keeps the page in owned only if it is the page that fetch_page
@@ -261,6 +271,12 @@ mut:
 	cache       map[int][]u8
 	cache_order []int
 	cache_next  int
+	// retired is the data of the pages that this statement read, and that are
+	// not in the cache now. A page that the pager read is a view of the data
+	// (see page_view), and the statement can still use the page. The next
+	// statement drops them (see begin). Without -autofree, only the garbage
+	// collector keeps the data.
+	retired [][]u8
 	// undo has each page that the current statement changed, as it was before
 	// the statement. If the page was not dirty, it is in undo_new instead.
 	// The other undo fields are the values from before the statement. Thus
@@ -353,26 +369,54 @@ fn (mut p FilePager) peek_page(page_number int) !Page {
 	mut buf := []u8{len: p.page_size}
 	p.file.read(mut buf) or { return sqlstate_58030('unable to read from file: ${err}') }
 	p.io_ns += io_ns_since(start)
-	p.cache_page(page_number, buf)
+	if !p.make_room_in_cache(page_number) {
+		$if autofree {
+			p.retired << buf
+			return page_view(unsafe { p.retired[p.retired.len - 1] })
+		}
+		return page_view(buf)
+	}
+	// Keep buf here. Do not give it to cache_page. With -autofree,
+	// cache_page keeps a copy of buf, and then vsql does not free buf.
+	p.cache[page_number] = buf
 
-	return page_view(buf)
+	// An if guard borrows the data. Thus, read the data with an if guard.
+	// With -autofree, "p.cache[page_number]" moves the data out of the map.
+	if data := p.cache[page_number] {
+		return page_view(data)
+	}
+	return error('page ${page_number} is not cached')
 }
 
-// cache_page keeps data (that the pager read from the file) in the cache. If
-// the cache is full, it removes the oldest page.
+// cache_page keeps a copy of data in the cache. If the cache is full, it
+// removes the oldest page.
 fn (mut p FilePager) cache_page(page_number int, data []u8) {
+	if p.make_room_in_cache(page_number) {
+		p.cache[page_number] = data
+	}
+}
+
+// make_room_in_cache makes room in the cache for page_number. If the cache is
+// full, it removes the oldest page. It is false if there is no cache.
+fn (mut p FilePager) make_room_in_cache(page_number int) bool {
 	if p.cache_size <= 0 {
-		return
+		return false
 	}
 
 	if p.cache_order.len < p.cache_size {
 		p.cache_order << page_number
 	} else {
+		$if autofree {
+			if p.cache_order[p.cache_next] in p.cache {
+				mut data := unsafe { &p.cache[p.cache_order[p.cache_next]] }
+				p.retired << take(mut *data)
+			}
+		}
 		p.cache.delete(p.cache_order[p.cache_next])
 		p.cache_order[p.cache_next] = page_number
 		p.cache_next = (p.cache_next + 1) % p.cache_size
 	}
-	p.cache[page_number] = data
+	return true
 }
 
 fn (page Page) clone() Page {
@@ -426,14 +470,16 @@ fn (mut p FilePager) store_page(page_number int, page Page) ! {
 			p.undo_new[page_number] = true
 		}
 	}
-	data := page.bytes()
-	p.dirty[page_number] = data
-	p.owned[page_number] = data.data
+	p.dirty[page_number] = page.bytes()
+	if data := p.dirty[page_number] {
+		p.owned[page_number] = data.data
+	}
 }
 
 // begin starts each statement that changes the database. Call it at the
 // start of the statement, so that discard knows what to put back.
 fn (mut p FilePager) begin() {
+	p.retired.trim(0)
 	// A page that an earlier statement made goes into undo when the statement
 	// stores it, so the statement must not change it in place.
 	p.forget_owned()

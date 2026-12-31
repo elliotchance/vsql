@@ -40,7 +40,7 @@ fn (d AddColumnDefinition) execute(mut conn Connection, mut catalog CatalogConne
 	typed := TableDefinition{
 		table_elements: d.column_definition
 	}.with_schema_character_set(conn.schema_character_set(table.name))
-	elements << conn.with_domain_types(typed.table_elements, table.name.catalog_name)!
+	elements << conn.with_domain_types(typed.table_elements, table.name.catalog_name, catalog.storage.nodes.boxes)!
 
 	definition := TableDefinition{
 		table_name:     table.name

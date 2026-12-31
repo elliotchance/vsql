@@ -850,14 +850,18 @@ fn apply_referential_actions(mut conn Connection, mut f Storage, t Table, change
 		}
 
 		table := f.table(table_name)
-		rows := (state.written[table_name] or { map[string]Row{} }).values()
+		mut rows := []Row{}
+		if written := state.written[table_name] {
+			rows = written.values()
+		}
 		f.check_new_rows(mut conn, table, rows)!
 		f.check_referencing_rows(mut conn, table, state.old[table_name] or { []Row{} }, rows, time_zone)!
 	}
 
 	for table_name in table_names {
 		table_changes := action_changes[table_name] or { []RowChange{} }
-		conn.note_row_changes(f.table(table_name), table_changes.map(it.old), table_changes,
+		table := f.table(table_name)
+		conn.note_row_changes(table, table_changes.map(it.old), table_changes,
 			none)!
 	}
 }
@@ -924,11 +928,15 @@ fn (mut f Storage) referential_action(mut conn Connection, mut state Referential
 		}
 	}
 
-	matching := key.referential_matches(if key.match_type == 'PARTIAL' {
-		f.read_existing_rows(referencing)!
+	mut referencing_rows := []Row{}
+	if key.match_type == 'PARTIAL' {
+		referencing_rows = f.read_existing_rows(referencing)!
 	} else {
-		f.matching_rows(mut conn, key, referencing, types, keys, state.time_zone)!
-	}, referenced_rows, actions, changes_by_key, types, state.time_zone)
+		referencing_rows = f.matching_rows(mut conn, key, referencing, types, keys,
+			state.time_zone)!
+	}
+	matching := key.referential_matches(referencing_rows, referenced_rows, actions, changes_by_key,
+		types, state.time_zone)
 	if matching.len == 0 {
 		return []RowChange{}
 	}
@@ -1045,7 +1053,8 @@ fn (mut f Storage) check_changed_rows(mut conn Connection, t Table, changes []Ro
 		}
 		rows = written.values()
 	}
-	f.check_new_rows(mut conn, f.table(t.name.storage_id()), rows)!
+	stored := f.table(t.name.storage_id())
+	f.check_new_rows(mut conn, stored, rows)!
 }
 
 // check_new_rows checks the unique indexes, the unique constraints and the

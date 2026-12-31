@@ -360,8 +360,11 @@ fn test_isolation_files_closed_with_connection() ! {
 	assert catalog.storage.isolation.state == .unlocked
 	assert catalog.storage.isolation.queue[0].file.is_opened
 	db.close()
-	assert !catalog.storage.isolation.file.is_opened
-	assert !catalog.storage.isolation.queue[0].file.is_opened
+	// With -autofree, close frees the catalog.
+	$if !autofree {
+		assert !catalog.storage.isolation.file.is_opened
+		assert !catalog.storage.isolation.queue[0].file.is_opened
+	}
 }
 
 fn isolation_lock_error(mut l IsolationLock, state IsolationLockState, timeout time.Duration) string {

@@ -125,7 +125,11 @@ pub fn condition_table(err IError) ?Identifier {
 // invalid_cursor is the name of the cursor that is in the invalid state, for an
 // invalid cursor state (24000). It is none for any other error.
 pub fn invalid_cursor(err IError) ?string {
-	return if err is SQLState24000 { err.cursor_name } else { none }
+	if err is SQLState24000 {
+		return err.cursor_name
+	}
+
+	return none
 }
 
 // msg returns the human-readable message.

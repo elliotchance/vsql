@@ -109,8 +109,9 @@ fn syntax_error_context(source string, tokens []Token, index int) string {
 // syntax_error_shorten returns the text, or the start of it if it is longer
 // than syntax_error_context_length characters.
 fn syntax_error_shorten(text string) string {
-	if text.runes().len > syntax_error_context_length {
-		return text.runes()[..syntax_error_context_length - 3].string() + '...'
+	runes := text.runes()
+	if runes.len > syntax_error_context_length {
+		return runes[..syntax_error_context_length - 3].string() + '...'
 	}
 
 	return text

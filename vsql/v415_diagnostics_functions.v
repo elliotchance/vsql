@@ -386,7 +386,11 @@ fn diagnostics_item(conn &Connection, item string, number i64) !Value {
 		'TABLE_NAME' { new_varchar_value(table.entity_name) }
 		'COLUMN_NAME' { new_varchar_value(table.sub_entity_name) }
 		'CURSOR_NAME' {
-			new_varchar_value(invalid_cursor(condition) or { conflicting_cursor(condition) or { '' } })
+			mut cursor := invalid_cursor(condition) or { '' }
+			if cursor == '' {
+				cursor = conflicting_cursor(condition) or { '' }
+			}
+			new_varchar_value(cursor)
 		}
 		// The routine, trigger and parameter items, CONNECTION_NAME and
 		// SERVER_NAME.

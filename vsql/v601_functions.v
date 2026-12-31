@@ -235,7 +235,8 @@ fn rst_to_text(rst string) string {
 			}
 			if end < text.len {
 				inner := text[start + 1..end]
-				out << if start > i { inner.all_after_last(':') } else { inner }.bytes()
+				name := if start > i { inner.all_after_last(':') } else { inner }
+				out << name.bytes()
 				i = end + 1
 				if i < text.len && text[i] == `_` {
 					i++

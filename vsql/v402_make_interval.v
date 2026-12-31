@@ -38,17 +38,20 @@ fn register_make_interval_funcs(mut conn Connection) ! {
 	numeric := Type{ typ: SQLType.is_numeric }
 	double_precision := Type{ typ: SQLType.is_double_precision }
 	for n in 0 .. make_interval_names.len {
-		conn.register_func(Func{'MAKE_INTERVAL', []Type{len: n, init: bigint}, false, func_make_interval, make_interval_day_time, false, true, [
-			vsql_make_interval,
-		], [], false})!
+		arg_types := []Type{len: n, init: bigint}
+		register_make_interval(mut conn, arg_types)!
 	}
 	for secs in [numeric, double_precision] {
 		mut arg_types := []Type{len: make_interval_names.len - 1, init: bigint}
 		arg_types << secs
-		conn.register_func(Func{'MAKE_INTERVAL', arg_types, false, func_make_interval, make_interval_day_time, false, true, [
-			vsql_make_interval,
-		], [], false})!
+		register_make_interval(mut conn, arg_types)!
 	}
+}
+
+fn register_make_interval(mut conn Connection, arg_types []Type) ! {
+	conn.register_func(Func{'MAKE_INTERVAL', arg_types, false, func_make_interval, make_interval_day_time, false, true, [
+		vsql_make_interval,
+	], [], false})!
 }
 
 // make_interval_type is the type of MAKE_INTERVAL. It is a year-month

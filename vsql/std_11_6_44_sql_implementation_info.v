@@ -49,6 +49,7 @@ pub:
 // catalog, which are NULL for ":memory:" (it has no file).
 pub fn sql_implementation_info(server_name string, catalog &CatalogConnection) []ImplementationInfo {
 	in_memory := catalog.path == ':memory:'
+	uname := os.uname()
 	return [
 		ImplementationInfo{
 			id:              2
@@ -173,7 +174,7 @@ pub fn sql_implementation_info(server_name string, catalog &CatalogConnection) [
 		ImplementationInfo{
 			id:              11007
 			name:            'MACHINE'
-			character_value: os.uname().machine
+			character_value: uname.machine
 			comments:        'The hardware that vsql is running on.'
 		},
 		ImplementationInfo{

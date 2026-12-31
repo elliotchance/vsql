@@ -79,12 +79,13 @@ fn drop_domain(mut catalog CatalogConnection, domain Domain, behavior string) ! 
 	}
 
 	for table in tables {
+		columns := table.columns.map(Column{
+			...it
+			domain_name: if it.uses_domain(id) { Identifier{} } else { it.domain_name }
+		})
 		catalog.storage.update_table(Table{
 			...table
-			columns: table.columns.map(Column{
-				...it
-				domain_name: if it.uses_domain(id) { Identifier{} } else { it.domain_name }
-			})
+			columns: columns
 		})!
 	}
 	catalog.storage.delete_domain(domain)!

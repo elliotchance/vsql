@@ -49,7 +49,8 @@ fn (value ValueSpecification) setting_string(mut conn Connection, params map[str
 		conn:   conn
 		params: params
 	}
-	v := value.compile(mut c)!.eval(mut conn, Row{}, map[string]Value{})!
+	compiled := value.compile(mut c)!
+	v := compiled.eval(mut conn, Row{}, map[string]Value{})!
 	if !v.typ.typ.is_string() {
 		return sqlstate_42804('for ${statement}', 'character string', v.typ.str())
 	}

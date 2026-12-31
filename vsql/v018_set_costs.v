@@ -131,11 +131,12 @@ fn (stmt SetCostsStatement) execute(mut conn Connection, params map[string]Value
 	for i, assignment in stmt.assignments {
 		for name in assignment.names {
 			j := cost_weight_names.index(name)
-			weights.weights[j] = match assignment.kind {
-				.number { CostWeight{name, numbers[i], .is_set, changed_at} }
-				.default_weight { CostWeight{name, defaults[j], .is_default, changed_at} }
-				.calibrated { CostWeight{name, calibrated[j], .is_calibrated, changed_at} }
+			weight, source := match assignment.kind {
+				.number { numbers[i], CostSource.is_set }
+				.default_weight { defaults[j], CostSource.is_default }
+				.calibrated { calibrated[j], CostSource.is_calibrated }
 			}
+			weights.weights[j] = CostWeight{name, weight, source, changed_at}
 			if name !in changed {
 				changed << name
 			}

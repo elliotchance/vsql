@@ -38,14 +38,18 @@ fn (mut catalog CatalogConnection) register_translations_view() ! {
 		TRANSLATION_SOURCE_NAME ${id} NOT NULL
 	)',
 		fn [mut c] (mut t VirtualTable) ! {
-			mut translations := builtin_transliterations.map(Translation{
-				name:            Identifier{
+			mut translations := []Translation{}
+			for name in builtin_transliterations {
+				identifier := Identifier{
 					schema_name: information_schema_name
-					entity_name: it
+					entity_name: name
 				}
-				function_schema: information_schema_name
-				function_name:   it
-			})
+				translations << Translation{
+					name:            identifier
+					function_schema: information_schema_name
+					function_name:   name
+				}
+			}
 			translations << c.storage.translations()!
 			for translation in translations {
 				source := type_character_set(translation.source)

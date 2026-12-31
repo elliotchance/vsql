@@ -73,6 +73,13 @@ fn (mut p Parser) box_result[T](v T) &T {
 	return new_ref(v)
 }
 
+// plan_ref puts v on the heap, for a node that the planner or the compiler
+// makes. An example is the select list item of a column of "t.*". The statement
+// owns the node (see Parser.box).
+fn (mut conn Connection) plan_ref[T](v T) &T {
+	return new_ref(v)
+}
+
 // The biggest types are references, so that this type (and each expression
 // that contains it) is small. The parser copies each node of the syntax tree
 // many times while it builds the tree.

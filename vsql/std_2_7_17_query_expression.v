@@ -681,7 +681,7 @@ fn new_order_operation(order []SortSpecification, params map[string]Value, conn 
 // ISO/IEC 9075-2:2023, 6.6, <identifier chain>, Syntax Rules, 9.a.i and 9.c
 // ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
 fn (mut c Compiler) set_result_columns(body SimpleTable, columns Columns) ! {
-	mut exprs := columns.map(column_derived_column(Column{
+	mut exprs := columns.map(column_derived_column(mut c.conn, Column{
 		name: Identifier{
 			sub_entity_name: it.name.sub_entity_name
 		}
@@ -1298,9 +1298,9 @@ fn recursive_query_plan(query &RecursiveQuery, params map[string]Value, mut conn
 	if stmt.body is QuerySpecification {
 		stmt = QueryExpression{
 			...stmt
-			body: ParenthesizedQueryExpression{&QueryExpression{
+			body: ParenthesizedQueryExpression{conn.plan_ref(QueryExpression{
 				body: stmt.body
-			}}
+			})}
 		}
 	}
 

@@ -281,7 +281,7 @@ fn (mut conn Connection) find_view(identifier Identifier) ?(View, string) {
 	catalog := conn.catalogs[name.catalog_name] or { return none }
 	// A view that vsql cannot read is not found. The statement then fails when
 	// it reads the table of the same name.
-	view, found := catalog.storage.find_view(name.storage_id()) or { View{}, false }
+	view, found := catalog.storage.find_view(name.storage_id()) or { return none }
 	if !found {
 		return none
 	}

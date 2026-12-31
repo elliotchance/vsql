@@ -193,7 +193,8 @@ fn write_json_string(mut sb strings.Builder, s string) {
 			}
 			else {
 				if c < 0x20 {
-					sb.write_string('\\u00${c.hex()}')
+					digits := c.hex()
+					sb.write_string('\\u00${digits}')
 				} else {
 					sb.write_u8(c)
 				}

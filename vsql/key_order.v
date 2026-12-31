@@ -69,7 +69,8 @@ fn use_key_order(mut plan Plan, order []SortSpecification, result_columns map[st
 	// Each kind of key has its own code (see key_order_optimization), which can
 	// be off.
 	if k := key {
-		if !conn.optimization_enabled(key_order_optimization(k)) {
+		optimization := k.order_optimization()
+		if !conn.optimization_enabled(optimization) {
 			return false
 		}
 		reverse := key_order_direction(order, columns, k.order_columns(), k.equal_columns()) or {
@@ -182,7 +183,8 @@ fn use_join_key_order(join JoinOperation, order []SortSpecification, result_colu
 	// Each kind of key has its own code (see key_order_optimization), which can
 	// be off.
 	if k := key {
-		return keeps_order && conn.optimization_enabled(key_order_optimization(k))
+		optimization := k.order_optimization()
+		return keeps_order && conn.optimization_enabled(optimization)
 			&& is_key_order(order, columns, k.order_columns(), k.equal_columns(), false)
 	}
 
@@ -319,9 +321,7 @@ fn key_order_read(mut plan Plan) ?KeyOrderRead {
 // side (see use_join_key_order).
 fn key_order_optimization(operation PlanOperation) string {
 	if operation is KeyOperation {
-		if operation.index != none {
-			return optimization_index_order
-		}
+		return operation.order_optimization()
 	} else if operation is JoinOperation {
 		if outer := operation.subplans['\$1'] {
 			if outer.operations.len > 0 {
@@ -331,4 +331,10 @@ fn key_order_optimization(operation PlanOperation) string {
 	}
 
 	return optimization_primary_key_order
+}
+
+// order_optimization is the optimization code for an order that comes from the
+// index that the operation reads, or else from the PRIMARY KEY.
+fn (o KeyOperation) order_optimization() string {
+	return if o.index == none { optimization_primary_key_order } else { optimization_index_order }
 }

@@ -81,7 +81,8 @@ fn with_constraint_characteristic(elements []TableElement, clause string) ![]Tab
 fn add_constraint_characteristic(element TableElement, clause string) !TableElement {
 	match element {
 		Column, LikeClause {
-			return sqlstate_42601('${clause} must follow a constraint')
+			message := '${clause} must follow a constraint'
+			return sqlstate_42601(message)
 		}
 		CheckConstraintDefinition {
 			characteristics := element.characteristics.add(clause)!

@@ -1650,13 +1650,14 @@ fn (e CharacterTransliteration) compile(mut c Compiler) !BoundExpr {
 	mut func := builtin_transliteration_func(translation.function_name)
 	is_external := translation.function_schema == vsql_schema_name
 	if is_external {
-		func = c.conn.designated_function(SpecificRoutineDesignator{
+		designator := SpecificRoutineDesignator{
 			name:      Identifier{
 				schema_name: vsql_schema_name
 				entity_name: translation.function_name
 			}
 			arg_types: translation.arg_types
-		})!
+		}
+		func = c.conn.designated_function(designator)!
 		c.check_deterministic('TRANSLATE with ${routine_designator_sql(func)}')!
 	}
 	if !compiled.typ.typ.is_string() {

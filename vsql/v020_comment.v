@@ -135,11 +135,11 @@ fn (stmt CommentStatement) execute(mut conn Connection, _ map[string]Value, elap
 
 	if stmt.object_type == 'SCHEMA' {
 		identifier := conn.resolve_catalog_identifier(stmt.name)!
-		mut catalog := conn.catalog_for(if conn.is_temporary_schema(identifier) {
-			identifier.as_temporary()
-		} else {
-			identifier
-		})
+		mut full_name := identifier
+		if conn.is_temporary_schema(identifier) {
+			full_name = identifier.as_temporary()
+		}
+		mut catalog := conn.catalog_for(full_name)
 		check_writable_schema(stmt.name)!
 		schema := catalog.storage.schemas[stmt.name.schema_name] or {
 			return sqlstate_3f000(stmt.name.schema_name)

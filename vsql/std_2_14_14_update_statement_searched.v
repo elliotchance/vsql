@@ -357,9 +357,10 @@ fn (stmt UpdateStatementSearched) new_update_set(mut conn Connection, params map
 		row_columns:     row_columns
 		row_table_id:    row_table_id
 		c:               Compiler{
-			conn:   conn
-			params: params
-			tables: tables
+			conn:      conn
+			params:    params
+			tables:    tables
+			statement: 'UPDATE'
 		}
 	}
 }

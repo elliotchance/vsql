@@ -503,7 +503,7 @@
 7.10/SR/4                implemented  vsql/planner.v,vsql/connection.v tests/std_2_7_11_json_table.sql for JSON_TABLE, which is the only lateral table vsql has (LATERAL is T491)
 7.10/SR/5                implemented  vsql/std_2_7_6_table_reference.v tests/std_2_7_10_inner_join.sql
 7.10/SR/6                implemented  vsql/planner.v tests/std_2_6_9_aggregate_placement.sql
-7.10/SR/7                n/a          - - window functions (T611)
+7.10/SR/7                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 7.10/SR/8                implemented  vsql/std_2_7_10_joined_table.v tests/std_2_7_10_inner_join.sql
 7.10/SR/9                n/a          - - partitioned join tables (F403)
 7.10/SR/9.a              n/a          - - partitioned join tables (F403)
@@ -791,7 +791,7 @@
 # 7.12, <where clause>
 7.12                     implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 7.12/SR/1                implemented  vsql/planner.v tests/std_2_7_19_correlated_subquery.sql
-7.12/SR/2                n/a          - - window functions (T611)
+7.12/SR/2                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 7.12/GR/1                implemented  vsql/std_2_7_4_table_expression.v tests/std_2_7_12_select_where.sql
 7.12/GR/2                implemented  vsql/std_2_8_21_search_condition.v tests/std_2_7_12_select_where.sql
 7.12/CR/1                partial      vsql/std_1_9_6_sql_flagger.v tests/std_1_9_6_flagging_name_resolution.sql not after a dynamic parameter, or in the VALUES of an INSERT, or when the aggregate function is only in a subquery of the derived column
@@ -905,7 +905,7 @@
 7.14/SR/4                implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_14_having.sql
 7.14/SR/4.a              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_14_having.sql only a grouping column, there are no functional dependencies (T301)
 7.14/SR/4.b              implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_14_having.sql
-7.14/SR/5                n/a          - - window functions (T611)
+7.14/SR/5                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 7.14/SR/6                implemented  vsql/planner.v tests/std_2_7_14_having.sql
 7.14/GR/1                implemented  vsql/planner.v tests/std_2_7_14_having.sql
 7.14/CR/1                implemented  vsql/planner.v tests/std_2_7_14_having.sql always enforced, there are no functional dependencies (T301)
@@ -919,12 +919,12 @@
 7.15/SR/1                n/a          - - window functions (T611)
 7.15/SR/2                n/a          - - window functions (T611)
 7.15/SR/3                n/a          - - window functions (T611)
-7.15/SR/4                n/a          - - window functions (T611)
+7.15/SR/4                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 7.15/SR/5                n/a          - - window functions (T611)
 7.15/SR/5.a              n/a          - - window functions (T611)
 7.15/SR/5.b              n/a          - - window functions (T611)
 7.15/SR/6                n/a          - - window functions (T611)
-7.15/SR/7                n/a          - - window functions (T611)
+7.15/SR/7                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 7.15/SR/8                n/a          - - window functions (T611)
 7.15/SR/9                n/a          - - window functions (T611)
 7.15/SR/10               n/a          - - window functions (T611)
@@ -963,7 +963,7 @@
 7.15/SR/17.b             n/a          - - window functions (T611)
 7.15/GR/1                n/a          - - window functions (T611)
 7.15/GR/1.a              n/a          - - window functions (T611)
-7.15/GR/1.b              n/a          - - window functions (T611)
+7.15/GR/1.b              implemented  vsql/std_2_6_10_window_function.v,vsql/planner.v tests/std_2_6_10_window_function.sql
 7.15/GR/1.b.i            n/a          - - window functions (T611)
 7.15/GR/1.b.i.1          n/a          - - window functions (T611)
 7.15/GR/1.b.i.2          n/a          - - window functions (T611)
@@ -982,8 +982,8 @@
 7.15/GR/1.b.i.7          n/a          - - window functions (T611)
 7.15/GR/1.b.ii           n/a          - - window functions (T611)
 7.15/GR/2                n/a          - - window functions (T611)
-7.15/GR/3                n/a          - - window functions (T611)
-7.15/GR/4                n/a          - - window functions (T611)
+7.15/GR/3                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
+7.15/GR/4                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 7.15/GR/5                n/a          - - window functions (T611)
 7.15/GR/5.a              n/a          - - window functions (T611)
 7.15/GR/5.a.i            n/a          - - window functions (T611)
@@ -1116,7 +1116,7 @@
 7.16/SR/5                definition   - -
 7.16/SR/5.a              definition   - -
 7.16/SR/5.b              definition   - -
-7.16/SR/6                n/a          - - window functions (T611)
+7.16/SR/6                implemented  vsql/std_2_6_10_window_function.v tests/std_2_6_10_window_function.sql
 7.16/SR/7                container    - -
 7.16/SR/7.a              implemented  vsql/std_2_7_16_query_specification.v tests/std_2_8_10_exists_predicate.sql
 7.16/SR/7.b              implemented  vsql/std_2_7_16_query_specification.v tests/std_2_7_16_select_list_asterisk.sql
@@ -1144,11 +1144,11 @@
 7.16/SR/11               n/a          - - row types (T051)
 7.16/SR/11.a             n/a          - - row types (T051)
 7.16/SR/11.b             n/a          - - row types (T051)
-7.16/SR/12               n/a          - - window functions (T611)
-7.16/SR/12.a             n/a          - - window functions (T611)
-7.16/SR/12.b             n/a          - - window functions (T611)
+7.16/SR/12               implemented  vsql/planner.v tests/std_2_6_10_window_function.sql
+7.16/SR/12.a             implemented  vsql/planner.v tests/std_2_6_10_window_function.sql
+7.16/SR/12.b             implemented  vsql/planner.v tests/std_2_6_10_window_function.sql
 7.16/SR/13               container    - -
-7.16/SR/13.a             n/a          - - window functions (T611)
+7.16/SR/13.a             implemented  vsql/planner.v tests/std_2_6_10_window_function.sql
 7.16/SR/13.b             n/a          - - window functions (T611)
 7.16/SR/14               implemented  vsql/planner.v tests/std_2_10_9_set_functions.sql
 7.16/SR/15               implemented  vsql/std_2_5_4_names_and_identifiers.v tests/std_2_7_13_group_by.sql

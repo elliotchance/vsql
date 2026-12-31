@@ -236,7 +236,7 @@ fn (mut e Estimator) step_estimate(operation PlanOperation, step PlanStep) StepE
 				conditions: renamed_conditions(input.conditions, new_names)
 			}
 		}
-		'SORT', 'DISTINCT', 'HASH_BUILD' {
+		'SORT', 'DISTINCT', 'HASH_BUILD', 'WINDOW' {
 			return StepEstimate{
 				...input
 			}

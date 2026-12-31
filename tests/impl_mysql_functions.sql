@@ -880,8 +880,7 @@ FROM products AS p ORDER BY price;
 
 -- # ROW_NUMBER
 -- # SELECT name, ROW_NUMBER() OVER (ORDER BY price) AS rn FROM products ORDER BY price
-SELECT name, (SELECT COUNT(*) FROM products AS p2 WHERE p2.price < p.price) + 1 AS rn
-FROM products AS p ORDER BY price;
+SELECT name, ROW_NUMBER() OVER (ORDER BY price) AS rn FROM products ORDER BY price;
 -- NAME: Banana RN: 1
 -- NAME: Apple RN: 2
 -- NAME: Date RN: 3

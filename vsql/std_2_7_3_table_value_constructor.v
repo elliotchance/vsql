@@ -151,7 +151,7 @@ fn new_values_operation(rows []RowValueConstructor, correlation Correlation, mut
 		}
 	}
 
-	return conn.own_operation(&ValuesOperation{rows, correlation, params, columns, conn, StepStats{}})
+	return conn.own(&ValuesOperation{rows, correlation, params, columns, conn, StepStats{}})
 }
 
 fn (o &ValuesOperation) str() string {

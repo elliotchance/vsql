@@ -59,7 +59,7 @@ fn (e InPredicate) compile(mut c Compiler) !BoundExpr {
 			hashable = hashable && i < rows[0].len && hash_comparable(rows[0][i].typ, column.typ)
 		}
 		if hashable {
-			hash = &InHash{}
+			hash = c.conn.own(&InHash{})
 		}
 	}
 

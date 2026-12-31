@@ -327,7 +327,7 @@ fn (stmt UpdateStatementSearched) new_update_set(mut conn Connection, params map
 	row_table_id := if has_correlation { range_name.id() } else { table.name.id() }
 	mut tables := map[string]&Table{}
 	if has_correlation {
-		tables[row_table_id] = conn.own_table(&Table{
+		tables[row_table_id] = conn.own(&Table{
 			name:    range_name
 			columns: row_columns
 		})

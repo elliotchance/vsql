@@ -524,7 +524,7 @@ fn new_read_dir_operation(args []ValueExpression, params map[string]Value, mut c
 		return sqlstate_42883('function does not exist: READ_DIR(${types.map(it.str()).join(', ')})')
 	}
 
-	return conn.own_operation(&ReadDirOperation{args[0], params, conn, StepStats{}})
+	return conn.own(&ReadDirOperation{args[0], params, conn, StepStats{}})
 }
 
 fn (o &ReadDirOperation) str() string {

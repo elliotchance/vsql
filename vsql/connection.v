@@ -1614,7 +1614,7 @@ fn (mut conn Connection) find_function_in(schema_name string, func_name string, 
 	if schema_name != vsql_schema_name {
 		function, found := conn.find_sql_function_call(schema_name, func_name, arg_types)!
 		if found {
-			return function.func(), function, true
+			return conn.own(&Func{ ...function.func() }), function, true
 		}
 	}
 	if schema_name in ['', vsql_schema_name] {

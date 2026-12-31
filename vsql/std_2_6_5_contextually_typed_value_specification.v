@@ -61,7 +61,7 @@ fn (e DefaultSpecification) compile(mut c Compiler) !BoundExpr {
 
 		return BoundExpr{
 			eval_fn:      eval_default_identity
-			data:         DefaultIdentity{&Table{ ...table }, start_value, column.typ, catalog}
+			data:         DefaultIdentity{c.conn.own(&Table{ ...table }), start_value, column.typ, catalog}
 			typ:          column.typ
 			contains_agg: false
 		}

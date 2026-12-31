@@ -748,7 +748,7 @@ fn new_json_table_operation(table JsonTable, tables map[string]&Table, params ma
 		table.columns, on_error, plans, mut result)!
 	check_no_aggregate(common.contains_agg || c.aggregates.len > 0, 'JSON_TABLE')!
 
-	return conn.own_operation(&JsonTableOperation{table, params, result, common, root, on_error, conn, StepStats{}})
+	return conn.own(&JsonTableOperation{table, params, result, common, root, on_error, conn, StepStats{}})
 }
 
 // JsonTablePlans is how the NESTED COLUMNS of a JSON_TABLE are joined. names

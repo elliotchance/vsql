@@ -849,11 +849,11 @@ fn (o &KeyOperation) connection() &Connection {
 }
 
 fn new_primary_key_operation(table Table, conditions []KeyCondition, params map[string]Value, mut conn Connection) &KeyOperation {
-	return conn.own_operation(&KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []})
+	return conn.own(&KeyOperation{table, none, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []})
 }
 
 fn new_index_operation(table Table, index Index, conditions []KeyCondition, params map[string]Value, mut conn Connection) &KeyOperation {
-	return conn.own_operation(&KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []})
+	return conn.own(&KeyOperation{table, index, conditions, params, conn, [], [], table.column_ids(), StepStats{}, false, false, []})
 }
 
 fn (o &KeyOperation) str() string {

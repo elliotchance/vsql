@@ -48,23 +48,15 @@ fn create_plan(stmt Stmt, params map[string]Value, mut conn Connection) !PlanId 
 	}
 }
 
-// PlanMemory has all of the plans that vsql makes for a statement, and the
-// operations, the tables and the subqueries that they use. The statement owns it until it ends
-// (see end_plans). All other code only borrows these objects.
+// PlanMemory has all of the plans that vsql makes for a statement. The statement
+// owns it until it ends (see end_plans). All other code only borrows the plans.
+// See own for the objects that the plans use.
 //
 // The plan cache owns the PlanMemory of a plan that it keeps (see
 // CachedPlan.memory).
 struct PlanMemory {
 mut:
 	plans []&Plan
-	// tables are the tables in a map of tables, such as Compiler.tables. See
-	// own_table.
-	tables []&Table
-	// subqueries are the subqueries of compiled expressions. See
-	// box_subquery_plan.
-	subqueries []&SubqueryPlan
-	// operations are the operations of the plans. See own_operation.
-	operations []PlanOperation
 }
 
 // PlanId is the position of a plan in PlanMemory.plans. A function that makes a
@@ -78,27 +70,23 @@ const no_plan_id = PlanId(-2)
 
 // own_plan makes the statement the owner of plan, see PlanMemory.
 fn (mut conn Connection) own_plan(plan &Plan) &Plan {
-	mut owned := unsafe { plan }
+	mut owned := unsafe { conn.own(plan) }
 	owned.id = conn.memory.plans.len
 	conn.memory.plans << owned
 	return owned
 }
 
-// own_table makes the statement the owner of table, see PlanMemory.
-fn (mut conn Connection) own_table(table &Table) &Table {
-	conn.memory.tables << table
-	return table
-}
-
-// own_operation makes the statement the owner of operation, see PlanMemory.
-// Thus, more than one plan can have the operation. The planner can also replace
-// it in a plan, or not use it.
+// own makes the statement the owner of value. value is on the heap, such as an
+// operation of a plan, or a table in a map of tables (such as Compiler.tables).
+// Thus, more than one plan can have an operation. The planner can also replace
+// it in a plan, or not use it. All other code only borrows value.
 //
-// The statement keeps the operation until it ends. Thus, do not use this for an
-// operation that vsql makes for each row or group.
-fn (mut conn Connection) own_operation[T](operation &T) &T {
-	conn.memory.operations << PlanOperation(operation)
-	return operation
+// The garbage collector frees value, thus own only shows who the owner is.
+//
+// The statement keeps value until it ends. Thus, do not use own for a value that
+// vsql makes for each row or group.
+fn (mut conn Connection) own[T](value &T) &T {
+	return value
 }
 
 // plan returns the plan of the statement that runs now with id.
@@ -217,10 +205,10 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 						custom_id: '\$1'
 					}
 				}
-				plan.operations << conn.own_operation(&SingleRowOperation{
+				plan.operations << conn.own(&SingleRowOperation{
 					conn: conn
 				})
-				tables[table.name.id()] = conn.own_table(&Table{
+				tables[table.name.id()] = conn.own(&Table{
 					...table
 				})
 			} else {
@@ -228,7 +216,7 @@ fn create_select_plan(body QuerySpecification, params map[string]Value, mut conn
 					params, mut conn, allow_virtual, true, true)!
 				table_plan := conn.plan(table_plan_id)
 				plan = table_plan
-				tables[table.name.id()] = conn.own_table(&Table{
+				tables[table.name.id()] = conn.own(&Table{
 					...table
 					columns: table.result_columns()
 				})
@@ -569,7 +557,7 @@ fn (mut plan Plan) use_lookup(l JoinLookup, mut conn Connection) ?&Plan {
 				subplans := {
 					l.table.name.id(): table_plan
 				}
-				mut scan := conn.new_operation_plan(conn.own_operation(&TableOperation{
+				mut scan := conn.new_operation_plan(conn.own(&TableOperation{
 					...first as TableOperation
 					subplans: subplans
 				}))
@@ -590,7 +578,7 @@ fn (mut plan Plan) use_lookup(l JoinLookup, mut conn Connection) ?&Plan {
 fn add_possible_nulls(names []string, mut tables map[string]&Table, mut conn Connection) {
 	for name in names {
 		if table := tables[name] {
-			tables[name] = conn.own_table(&Table{
+			tables[name] = conn.own(&Table{
 				...table
 				columns: possibly_nullable_columns(table.columns)
 			})
@@ -886,14 +874,14 @@ fn add_common_columns_range_variable(tables map[string]&Table, first_table int, 
 	mut i := 0
 	for name, table in tables {
 		if i == first_table {
-			new_tables[range_variable] = conn.own_table(&Table{
+			new_tables[range_variable] = conn.own(&Table{
 				name:    Identifier{
 					custom_id: range_variable
 				}
 				columns: common_columns.map(it.column)
 			})
 		}
-		new_tables[name] = conn.own_table(&Table{
+		new_tables[name] = conn.own(&Table{
 			...table
 			columns: table.columns.filter(it.name.id() !in hidden)
 		})
@@ -1033,7 +1021,7 @@ fn create_table_reference_plan(body QuerySpecification, table_reference TableRef
 					return sqlstate_42601('table name ${unqualified_range_variable(table.name)} specified more than once')
 				}
 			}
-			tables[table.name.id()] = conn.own_table(&Table{
+			tables[table.name.id()] = conn.own(&Table{
 				...table
 				columns: table.result_columns()
 			})
@@ -1210,7 +1198,7 @@ fn create_select_plan_without_join(body QuerySpecification, from_clause TablePri
 // plan, when table is the whole FROM clause.
 fn add_only_table_where_plan(mut plan Plan, body QuerySpecification, table Table, params map[string]Value, mut conn Connection, covered []bool) ! {
 	add_where_plan(mut plan, body, params, mut conn, {
-		table.name.id(): conn.own_table(&Table{
+		table.name.id(): conn.own(&Table{
 			...table
 		})
 	}, covered)!
@@ -1280,7 +1268,7 @@ fn add_table_plan(mut plan Plan, body QuerySpecification, name Identifier, param
 	if allow_virtual && table_name_id in catalog.virtual_tables {
 		// The condition above shows that the table is there.
 		virtual_table := unsafe { catalog.virtual_tables[table_name_id] }
-		plan.operations << conn.own_operation(&VirtualTableOperation{table_name_id, virtual_table, conn.temporary_view(table_name), conn, StepStats{}})
+		plan.operations << conn.own(&VirtualTableOperation{table_name_id, virtual_table, conn.temporary_view(table_name), conn, StepStats{}})
 		table = virtual_table.table()
 		conn.flag_information_schema_view(table_name)
 		if conn.flagging {
@@ -1293,7 +1281,7 @@ fn add_table_plan(mut plan Plan, body QuerySpecification, name Identifier, param
 		table = catalog.storage.table(table_name_id)
 		conn.flag_subquery_table(table_name)
 
-		mut operation := PlanOperation(conn.own_operation(&TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false, false}))
+		mut operation := PlanOperation(conn.own(&TableOperation{table_name, false, table, params, conn, plan.subplans, [], StepStats{}, false, false}))
 		mut covered := []bool{}
 		mut scan_instead_of_index := false
 		if filter {
@@ -1558,7 +1546,7 @@ fn add_correlation_plan(mut plan Plan, table_name Identifier, subplan &Plan, cor
 		columns: columns
 	}
 
-	plan.operations << conn.own_operation(&TableOperation{table_name, true, table, params, conn, plan.subplans, [], StepStats{}, false, false})
+	plan.operations << conn.own(&TableOperation{table_name, true, table, params, conn, plan.subplans, [], StepStats{}, false, false})
 
 	return table
 }
@@ -1692,7 +1680,7 @@ fn add_group_by_plan(mut plan Plan, group_clause []Identifier, having_clause ?Bo
 	mut group := new_group_operation(select_exprs, group_clause, having_clause, params, mut
 		conn, tables)!
 	if group_clause.len > 0 {
-		group.order = conn.own_operation(new_order_operation(order, params, conn, plan.columns(),
+		group.order = conn.own(new_order_operation(order, params, conn, plan.columns(),
 			tables, {}))
 	}
 	plan.operations << group
@@ -1783,9 +1771,9 @@ fn create_query_expression_plan(stmt QueryExpression, params map[string]Value, m
 		if previous := conn.with_results[key] {
 			hidden[key] = previous
 		}
-		result := &WithResult{
+		result := conn.own(&WithResult{
 			single_read: element.with_key != unsafe { nil } && element.with_key.reads == 1
-		}
+		})
 		conn.with_results[key] = result
 		with_results << result
 	}
@@ -1853,7 +1841,7 @@ fn (mut plan Plan) add_query_expression_operations(stmt QueryExpression, body_ta
 	// ISO/IEC 9075-2:2023, 7.17, <query expression>, Syntax Rules, 26
 	if stmt.body !is QuerySpecification {
 		tables = {
-			'': conn.own_table(&Table{
+			'': conn.own(&Table{
 				columns: plan.columns()
 			})
 		}
@@ -1866,7 +1854,7 @@ fn (mut plan Plan) add_query_expression_operations(stmt QueryExpression, body_ta
 	// ISO/IEC 9075-2:2023, 6.14, <next value expression>, General Rules, 1.a
 	next_value_exprs := limited_next_value_exprs(stmt, tables, params, mut conn)!
 	if next_value_exprs.len > 0 {
-		plan.operations << conn.own_operation(&SequenceValuesOperation{
+		plan.operations << conn.own(&SequenceValuesOperation{
 			params:  params
 			exprs:   next_value_exprs
 			columns: plan.columns()
@@ -1896,7 +1884,7 @@ fn (mut plan Plan) add_query_expression_operations(stmt QueryExpression, body_ta
 		if !plan.operations.any(it is GroupOperation) {
 			set_result_key(mut operation.columns, stmt.body, tables, mut conn)
 		}
-		plan.operations << conn.own_operation(new_ref(operation))
+		plan.operations << conn.own(new_ref(operation))
 	}
 
 	plan.leave_out_unused_columns()!
@@ -1981,7 +1969,7 @@ fn add_order_plan(mut plan Plan, stmt QueryExpression, tables map[string]&Table,
 	// If next_value_exprs is not empty, vsql got the values of the sort
 	// keys above, with the other items of the select list.
 	if c.next_value_sort_keys.len > 0 && next_value_exprs.len == 0 {
-		plan.operations << conn.own_operation(&SequenceValuesOperation{
+		plan.operations << conn.own(&SequenceValuesOperation{
 			params:  params
 			exprs:   c.next_value_sort_keys
 			columns: plan.columns()
@@ -1993,7 +1981,7 @@ fn add_order_plan(mut plan Plan, stmt QueryExpression, tables map[string]&Table,
 	// The rows can already be in order, when vsql reads them with a key.
 	if c.next_value_sort_keys.len > 0 || stmt.body !is QuerySpecification
 		|| !use_key_order(mut plan, order, c.result_columns, params, mut conn) {
-		plan.operations << conn.own_operation(new_order_operation(order, params, conn, plan.columns(),
+		plan.operations << conn.own(new_order_operation(order, params, conn, plan.columns(),
 			tables, c.result_columns))
 	} else {
 		plan.add_optimization(0, key_order_optimization(plan.operations[0]))
@@ -2650,7 +2638,7 @@ fn (mut o Plan) leave_out_columns(needed []bool) ! {
 	// that vsql made the subplan from). Thus, vsql changes only a copy.
 	mut operations := subplan.operations.clone()
 	mut conn := operation.conn
-	operations[operations.len - 1] = conn.own_operation(new_ref(operation))
+	operations[operations.len - 1] = conn.own(new_ref(operation))
 	subplan.operations = operations
 
 	// The subplan can now read fewer columns of its table (see
@@ -3699,7 +3687,7 @@ fn push_down_order(mut plan Plan, stmt QueryExpression, body QuerySpecification,
 			columns := subplan.operations[subplan.operations.len - 2].columns()
 			mut operations := subplan.operations[..subplan.operations.len - 1].clone()
 			if stmt.order.len > 0 {
-				operations << conn.own_operation(new_order_operation(stmt.order, params, conn,
+				operations << conn.own(new_order_operation(stmt.order, params, conn,
 					columns, last.tables, result_columns))
 			}
 			mut limit := new_limit_operation(stmt.fetch, stmt.offset, params, mut conn,

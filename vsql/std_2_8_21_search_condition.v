@@ -41,7 +41,7 @@ fn (o &WhereOperation) connection() &Connection {
 }
 
 fn new_where_operation(condition BooleanValueExpression, params map[string]Value, mut conn Connection, columns Columns, tables map[string]&Table, compiled []BoundExpr, folds map[string]Value) &WhereOperation {
-	return conn.own_operation(&WhereOperation{condition, params, columns, tables, conn, compiled, folds, StepStats{}, []})
+	return conn.own(&WhereOperation{condition, params, columns, tables, conn, compiled, folds, StepStats{}, []})
 }
 
 fn (o &WhereOperation) str() string {

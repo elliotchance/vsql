@@ -19,6 +19,8 @@ module vsql
 //   long enough to time.
 // - checkpoint: vsql does not copy a committed statement from the write-ahead
 //   log into the database file. This includes a statement that vsql recovers.
+// - checkpoint_sync: vsql cannot sync the database file before it sets
+//   the tail of a large statement to zero.
 // - constraint_index: a new table does not get the indexes of its constraints,
 //   like a table from before indexes (see build_constraint_indexes). This
 //   fault does not cause an error.
@@ -57,11 +59,11 @@ module vsql
 // - wal_write: vsql does not write a statement to the write-ahead log, before
 //   the commit.
 // - write_version: the file needs a newer version of vsql to change it.
-const fault_names = ['accept', 'calibration_size', 'calibration_time', 'checkpoint', 'constraint_index',
-	'create_file', 'empty_leaf', 'isolation_end', 'isolation_lock', 'isolation_start', 'lazy_schema',
-	'lock', 'lock_shared', 'open', 'read_header', 'read_page', 'recover', 'remove_log', 'session_shared',
-	'wal_bad_header', 'wal_bad_magic', 'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame',
-	'wal_write', 'write_version']
+const fault_names = ['accept', 'calibration_size', 'calibration_time', 'checkpoint', 'checkpoint_sync',
+	'constraint_index', 'create_file', 'empty_leaf', 'isolation_end', 'isolation_lock',
+	'isolation_start', 'lazy_schema', 'lock', 'lock_shared', 'open', 'read_header', 'read_page',
+	'recover', 'remove_log', 'session_shared', 'wal_bad_header', 'wal_bad_magic', 'wal_corrupt_frame',
+	'wal_torn_frame', 'wal_unknown_frame', 'wal_write', 'write_version']
 
 struct FaultPoints {
 mut:

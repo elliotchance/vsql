@@ -413,6 +413,20 @@ fn test_wal_large_statement_tail() ! {
 	assert wal.tail == 0
 	assert !wal_has_statements(mut wal)
 	assert os.read_bytes(path)! == header.bytes()
+
+	// If the sync fails, the statement stays committed and the log
+	// still has it. Lose the copy in the database file, then recover.
+	prepared = wal_prepare(mut file, path, mut wal, header, pager, false)!
+	prepared.size = i64(1) << 32
+	arm_fault('checkpoint_sync', 1)!
+	wal_finish(mut file, path, mut prepared)!
+	assert wal_needs_recovery(mut wal)
+	file.seek(0, .start)!
+	file.write([]u8{len: header_size})!
+	file.flush()
+	wal_recover(mut file, path, mut wal)!
+	assert !wal_has_statements(mut wal)
+	assert os.read_bytes(path)! == header.bytes()
 }
 
 // A log can have a new version of one page in each statement. Recovery

@@ -417,19 +417,30 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 	defer {
 		prepared.io_ns += io_ns_since(start)
 	}
+	wal_checkpoint(mut file, path, mut log, prepared, commit_checksum) or {}
+}
+
+// wal_checkpoint copies the statement and moves the tail only when
+// recovery can find the statement in the file or the log.
+fn wal_checkpoint(mut file os.File, path string, mut log os.File, prepared &WalPrepared, commit_checksum u32) ! {
 	if prepared.streamed {
 		wal_copy(mut file, path, mut log, prepared.page_size, prepared.salt, prepared.tail +
-			prepared.size) or { return }
+			prepared.size)!
 	} else {
-		wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
-			prepared.total_pages) or { return }
+		fault_point('checkpoint')!
+		for number, page in prepared.pages {
+			wal_copy_page(mut file, prepared.page_size, number, page)!
+		}
+		wal_copy_header(mut file, path, prepared.page_size, prepared.header_bytes,
+			prepared.total_pages)!
 	}
 
 	// A tail of zero tells recovery that the log is empty. The statement
 	// must be on the disk in the database file before that change.
 	tail := prepared.next_tail()
 	if tail == 0 {
-		fsync(file, path, prepared.full_fsync) or { return }
+		fault_point('checkpoint_sync')!
+		fsync(file, path, prepared.full_fsync)!
 	}
 
 	// This is one write, so the state and the tail always agree. It does not
@@ -437,7 +448,7 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 	// failure (see wal_has_statements). If vsql cannot write it, the State
 	// stays Committed, so vsql copies the log again.
 	wal_write_header(mut log, wal_header(prepared.salt, prepared.page_size, wal_state_checkpointed,
-		tail, commit_checksum)) or {}
+		tail, commit_checksum))!
 }
 
 // wal_write_header replaces the header of the log.
@@ -489,17 +500,6 @@ fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 	log.flush()
 
 	return fault_error(name)
-}
-
-// wal_checkpoint copies the pages and header of a committed statement into
-// the database file. It does not sync the file.
-fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]u8, header_bytes []u8, total_pages int) ! {
-	fault_point('checkpoint')!
-
-	for page_number, page in pages {
-		wal_copy_page(mut file, page_size, page_number, page)!
-	}
-	wal_copy_header(mut file, path, page_size, header_bytes, total_pages)!
 }
 
 fn wal_copy_page(mut file os.File, page_size int, page_number int, page []u8) ! {

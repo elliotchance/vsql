@@ -158,8 +158,12 @@ of the file. The file is as small as possible, but ``FULL`` does all of the
 work in one operation:
 
 - The other connections wait for it.
-- It needs approximately as much memory as the size of the new file, and as
-  much disk space again for the log.
+- It uses the page cache and keeps one new page in memory for each level
+  of the B-tree. When a page is full, vsql writes it to the log. It copies
+  a large value one part at a time.
+- The log needs approximately as much disk space as the new file. After
+  the commit, vsql copies one page at a time from the log to the file.
+  It also does this when it recovers the file after a stop.
 
 If the file does not get fewer pages, ``FULL`` does not change it. This can
 occur when there is nothing to remove. For example, vsql divides a large value

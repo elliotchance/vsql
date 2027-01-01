@@ -51,7 +51,7 @@ fn (mut iter PageIterator) pack(mut out PageAppender, run VacuumRun) !(int, bool
 			lower = object.key.clone()
 		}
 
-		leaf.add(object)!
+		leaf.append_stored(object)
 		previous = object
 	}
 	if err := iter.err {
@@ -87,7 +87,7 @@ fn (mut tree PackedTree) write(mut out PageAppender, page Page, lower []u8, leve
 		tree.parents[level] = *new_page(kind_not_leaf, tree.page_size)
 	}
 
-	tree.parents[level].add(pointer)!
+	tree.parents[level].append_stored(pointer)
 	if last {
 		parent := tree.parents[level]
 		return tree.write(mut out, parent, parent.object_key(0), level + 1, true)

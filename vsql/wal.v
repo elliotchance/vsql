@@ -221,10 +221,14 @@ mut:
 	full_fsync   bool
 	// new_log is true if the statement started a new log.
 	new_log bool
+	// streamed is true if the new pages are only in the log (VACUUM FULL).
+	// frame is the buffer that vsql uses again for each page.
+	streamed bool
+	frame    []u8
 	// sync is false if the log does not need a sync (see can_skip_sync).
 	sync bool = true
-	// io_ns is the time that wal_finish waited for the log and the database
-	// file, in nanoseconds (see Connection.io_wait_ns).
+	// io_ns is the time that vsql waited for the page writes and for
+	// wal_finish, in nanoseconds (see Connection.io_wait_ns).
 	io_ns u64
 }
 
@@ -280,6 +284,20 @@ fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pag
 		prepared.size += wal_frame_header_size + prepared.pages[page_number].len
 	}
 
+	wal_start(mut file, path, mut prepared, mut wal)!
+	for page_number in page_numbers {
+		prepared.write_page(page_number, prepared.pages[page_number])!
+	}
+	crash_point()
+	fault_point('wal_write')!
+	prepared.sync = !in_transaction || !wal.can_skip_sync(prepared)
+
+	return prepared
+}
+
+// wal_start prepares the log for the page frames. VACUUM FULL always
+// starts a new log. It does not know the number of pages yet.
+fn wal_start(mut file os.File, path string, mut prepared WalPrepared, mut wal WalLog) ! {
 	log_path := prepared.log_path
 	is_new := !wal.file.is_opened
 	// vsql uses the same log file again, because a new file takes more time.
@@ -292,22 +310,11 @@ fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pag
 	}
 	prepared.log = wal.file
 
-	wal_write_pages(mut file, path, is_new, page_numbers, mut prepared, mut wal)!
-	prepared.sync = !in_transaction || !wal.can_skip_sync(prepared)
-
-	return prepared
-}
-
-// wal_write_pages writes the page frames for wal_prepare.
-// It adds the time that it waited for the files to wal.io_ns.
-fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []int, mut prepared WalPrepared, mut wal WalLog) ! {
-	// The copy is the same open file.
 	mut log := prepared.log
-	log_path := prepared.log_path
 	mut start := time.sys_mono_now()
 	mut salt, mut tail, mut checksum := wal_tail(mut log, prepared.page_size)
 	wal.io_ns += io_ns_since(start)
-	if tail <= 0 || tail + prepared.size > wal_max_size {
+	if prepared.streamed || tail <= 0 || tail + prepared.size > wal_max_size {
 		// The new log replaces the statements in the log, so the database file
 		// must have them. The new header must be on the disk before its frames
 		// replace the old frames. If not, after a power failure, vsql can find
@@ -345,23 +352,30 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 
 	log.seek(tail, .start)!
 	wal.io_ns += io_ns_since(start)
-	// vsql uses one frame for all of the pages, not a new frame for each page.
-	mut frame := []u8{cap: wal_frame_header_size + prepared.page_size}
-	for page_number in page_numbers {
-		crash_point()
-		checksum = wal_put_frame(mut frame, wal_frame_page, page_number, prepared.pages[page_number],
-			checksum)
-		start = time.sys_mono_now()
-		log.write(frame)!
-		wal.io_ns += io_ns_since(start)
-	}
-
-	crash_point()
-	fault_point('wal_write')!
-
 	prepared.salt = salt
 	prepared.tail = tail
 	prepared.checksum = checksum
+	prepared.frame = []u8{cap: wal_frame_header_size + prepared.page_size}
+}
+
+// write_page adds one page frame to the log.
+fn (mut prepared WalPrepared) write_page(number int, data []u8) ! {
+	crash_point()
+	prepared.checksum = wal_put_frame(mut prepared.frame, wal_frame_page, number, data,
+		prepared.checksum)
+	start := time.sys_mono_now()
+	prepared.log.write(prepared.frame)!
+	prepared.io_ns += io_ns_since(start)
+}
+
+// append_page adds a page of the new B-tree. It does not keep a copy.
+fn (mut prepared WalPrepared) append_page(page Page) !int {
+	number := prepared.total_pages
+	prepared.write_page(number, page.bytes())!
+	prepared.total_pages++
+	prepared.size += prepared.frame.len
+
+	return number
 }
 
 // wal_finish is the second half (see wal_prepare). It adds the commit frame,
@@ -403,8 +417,13 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 	defer {
 		prepared.io_ns += io_ns_since(start)
 	}
-	wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
-		prepared.total_pages) or { return }
+	if prepared.streamed {
+		wal_copy(mut file, path, mut log, prepared.page_size, prepared.salt, prepared.tail +
+			prepared.size) or { return }
+	} else {
+		wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
+			prepared.total_pages) or { return }
+	}
 
 	// A tail of zero tells recovery that the log is empty. The statement
 	// must be on the disk in the database file before that change.

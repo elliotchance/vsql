@@ -1223,6 +1223,13 @@ The faults are:
      - vsql changes the session lock back to shared, after it recovers the
        transactions of a connection that stopped.
 
+   * - ``vacuum_short_write``
+     - The file takes only part of a page or the header of ``VACUUM INTO``.
+
+   * - ``vacuum_timeout``
+     - The time of ``VACUUM INTO`` ends after it writes the temporary file,
+       before it gives the file its name.
+
    * - ``wal_bad_header``
      - The header of the write-ahead log has the wrong checksum.
 

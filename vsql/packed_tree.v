@@ -32,14 +32,23 @@ fn (mut iter PageIterator) pack(mut out PageAppender, run VacuumRun) !(int, bool
 		if run.timed_out() {
 			return 0, false
 		}
-		object := next or { break }
+		mut object := next or { break }
 		next = iter.next()
+
+		if active := run.active {
+			if !iter.btree.copy_visible(object, active)! {
+				continue
+			}
+			// A transaction on the source may have expired this version.
+			// The copy has no such transaction.
+			object.xid = 0
+		}
 
 		// Two versions of a key must stay together (see Btree.fill_objects).
 		// Each object uses at most half of a page.
 		mut space := object.length()
 		if following := next {
-			if following.key == object.key {
+			if run.active == none && following.key == object.key {
 				space += following.length()
 			}
 		}

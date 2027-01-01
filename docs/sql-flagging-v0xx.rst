@@ -54,6 +54,9 @@ A statement that is not in the standard, such as ``EXPLAIN``. See
    * - ``V004-01``
      - ``VACUUM`` (see :doc:`vacuum`).
 
+   * - ``V004-02``
+     - ``VACUUM INTO`` (see :doc:`vacuum`).
+
    * - ``V005``
      - ``CREATE VIRTUAL TABLE``.
 
@@ -341,7 +344,8 @@ V004: VACUUM
 ------------
 
 ``VACUUM`` makes the file smaller, and ``VACUUM ANALYZE`` shows how much
-smaller it can be (see :doc:`vacuum`). Their results are in two views of the
+smaller it can be. ``VACUUM INTO`` writes a copy of a catalog (see
+:doc:`vacuum`). Their results are in two views of the
 ``VSQL`` schema, which are flagged with V602 (see :doc:`sql-flagging-v6xx`).
 
 **Conformance Rules**
@@ -354,6 +358,15 @@ smaller it can be (see :doc:`vacuum`). Their results are in two views of the
       VACUUM ON TABLE products;
 
    ``VACUUM ANALYZE`` is also flagged with V004-01.
+
+2. Without Feature V004-02, "``VACUUM INTO``", conforming SQL language shall
+   not contain the ``INTO`` option of a ``VACUUM`` statement.
+
+   .. code-block:: sql
+
+      VACUUM INTO '/out/copy.vsql';
+
+   This statement is also flagged with V004-01.
 
 V005: CREATE VIRTUAL TABLE
 --------------------------

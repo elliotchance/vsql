@@ -49,6 +49,7 @@ import arrays
 //
 // V004: VACUUM.
 // - V004-01: VACUUM.
+// - V004-02: VACUUM INTO.
 //
 // V005: CREATE VIRTUAL TABLE.
 // - V005-01: CREATE VIRTUAL TABLE.
@@ -483,6 +484,7 @@ const vsql_create_index_if_not_exists = 'V002-03'
 const vsql_drop_index = 'V003-01'
 const vsql_drop_index_if_exists = 'V003-02'
 const vsql_vacuum = 'V004-01'
+const vsql_vacuum_into = 'V004-02'
 const vsql_last_vacuum = 'V602-01'
 const vsql_last_vacuum_analyze = 'V602-02'
 const vsql_create_virtual_table = 'V005-01'

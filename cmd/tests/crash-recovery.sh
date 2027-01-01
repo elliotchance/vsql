@@ -132,3 +132,41 @@ done
 echo "tested $old crash points before VACUUM FULL committed and $new after"
 test "$old" -gt 2
 test "$new" -eq $((old + 2))
+
+# INTO gives the file its name only after the last write. At each stop
+# the source must be the same and the copy must be complete or absent.
+COPY_DIR=$(mktemp -d)
+trap 'rm -rf "$COPY_DIR"' EXIT
+cp "$BASE_FILE" "$VSQL_FILE"
+rm -f "$VSQL_FILE.wal"
+echo "VACUUM INTO '/out/expected';" | $VSQL cli -fs-write-only "$COPY_DIR:/out" "$VSQL_FILE" > /dev/null
+test -s "$COPY_DIR/expected"
+
+crash_at=1
+absent=0
+complete=0
+while true; do
+  finished=0
+  if echo "VACUUM INTO '/out/copy';" | VSQL_CRASH_AT=$crash_at $VSQL cli -fs-write-only "$COPY_DIR:/out" "$VSQL_FILE" > /dev/null 2>&1; then
+    finished=1
+  fi
+
+  cmp "$BASE_FILE" "$VSQL_FILE"
+  if [ -f "$COPY_DIR/copy" ]; then
+    cmp "$COPY_DIR/expected" "$COPY_DIR/copy"
+    if [ "$finished" = "1" ]; then
+      break
+    fi
+    rm "$COPY_DIR/copy"
+    complete=$((complete + 1))
+  else
+    test "$finished" = "0"
+    test "$complete" -eq 0
+    absent=$((absent + 1))
+  fi
+  crash_at=$((crash_at + 1))
+done
+
+echo "tested $absent crash points before VACUUM INTO gave the file its name and $complete after"
+test "$absent" -gt 2
+test "$complete" -gt 0

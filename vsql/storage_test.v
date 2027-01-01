@@ -382,6 +382,39 @@ fn test_wal_recovers_statements_lost_from_the_file() ! {
 	db.close()
 }
 
+// The position after a large statement can be too large for the tail.
+// Use the size without a large file, so the test also works on 32 bits.
+fn test_wal_large_statement_tail() ! {
+	path := os.join_path(os.temp_dir(), 'vsql-wal-tail-${os.getpid()}.vsql')
+	mut file := os.open_file(path, 'wb+')!
+	mut wal := WalLog{
+		path: wal_path(path)
+	}
+	defer {
+		file.close()
+		wal.file.close()
+		os.rm(wal.path) or {}
+		os.rm(path) or {}
+	}
+
+	header := new_header(4096)
+	pager := &FilePager{
+		page_size: header.page_size
+	}
+	mut prepared := wal_prepare(mut file, path, mut wal, header, pager, false)!
+	prepared.size = i64(max_i32) - prepared.tail
+	assert prepared.next_tail() == max_i32
+	prepared.size++
+	assert prepared.next_tail() == 0
+	prepared.size = i64(1) << 32
+	assert prepared.next_tail() == 0
+	wal_finish(mut file, path, mut prepared)!
+	wal.finished(prepared)
+	assert wal.tail == 0
+	assert !wal_has_statements(mut wal)
+	assert os.read_bytes(path)! == header.bytes()
+}
+
 // A log can have a new version of one page in each statement. Recovery
 // must ignore the last version if its commit frame is not complete.
 fn test_wal_copy_through_last_commit() ! {

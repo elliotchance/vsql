@@ -130,7 +130,7 @@ fn (mut l WalLog) position(page_size int) ?WalPosition {
 	start := time.sys_mono_now()
 	salt, tail, _ := wal_tail(mut l.file, page_size)
 	l.io_ns += io_ns_since(start)
-	if tail == 0 {
+	if tail <= 0 {
 		return none
 	}
 
@@ -195,7 +195,7 @@ fn (mut l WalLog) finished(prepared &WalPrepared) {
 	}
 
 	l.salt = prepared.salt
-	l.tail = prepared.tail + prepared.size
+	l.tail = prepared.next_tail()
 }
 
 fn (mut l WalLog) opened() {
@@ -212,7 +212,7 @@ mut:
 	log_path     string
 	salt         u32
 	tail         int
-	size         int
+	size         i64
 	checksum     u32
 	page_size    int
 	pages        map[int][]u8
@@ -226,6 +226,14 @@ mut:
 	// io_ns is the time that wal_finish waited for the log and the database
 	// file, in nanoseconds (see Connection.io_wait_ns).
 	io_ns u64
+}
+
+// next_tail returns the position of the next statement, or 0 to start
+// a new log. The header has 32 bits for the tail and vsql reads it as
+// a signed integer. The length of one statement can be larger.
+fn (prepared &WalPrepared) next_tail() int {
+	end := prepared.tail + prepared.size
+	return if end > max_i32 { 0 } else { int(end) }
 }
 
 // wal_prepare and wal_finish make the changes of a statement permanent:
@@ -299,7 +307,7 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 	mut start := time.sys_mono_now()
 	mut salt, mut tail, mut checksum := wal_tail(mut log, prepared.page_size)
 	wal.io_ns += io_ns_since(start)
-	if tail == 0 || tail + prepared.size > wal_max_size {
+	if tail <= 0 || tail + prepared.size > wal_max_size {
 		// The new log replaces the statements in the log, so the database file
 		// must have them. The new header must be on the disk before its frames
 		// replace the old frames. If not, after a power failure, vsql can find
@@ -398,12 +406,19 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 	wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
 		prepared.total_pages) or { return }
 
+	// A tail of zero tells recovery that the log is empty. The statement
+	// must be on the disk in the database file before that change.
+	tail := prepared.next_tail()
+	if tail == 0 {
+		fsync(file, path, prepared.full_fsync) or { return }
+	}
+
 	// This is one write, so the state and the tail always agree. It does not
 	// need to get to the disk, because vsql copies all of the log after a power
 	// failure (see wal_has_statements). If vsql cannot write it, the State
 	// stays Committed, so vsql copies the log again.
 	wal_write_header(mut log, wal_header(prepared.salt, prepared.page_size, wal_state_checkpointed,
-		prepared.tail + prepared.size, commit_checksum)) or {}
+		tail, commit_checksum)) or {}
 }
 
 // wal_write_header replaces the header of the log.
@@ -511,7 +526,7 @@ fn wal_has_statements(mut wal WalLog) bool {
 	header := wal_read_header(mut wal) or { return false }
 
 	return header[wal_state_offset] != wal_state_checkpointed
-		|| int(binary.big_endian_u32_at(header, wal_tail_offset)) > wal_header_size
+		|| binary.big_endian_u32_at(header, wal_tail_offset) > wal_header_size
 }
 
 // wal_recover copies the log into the database file if a process stopped

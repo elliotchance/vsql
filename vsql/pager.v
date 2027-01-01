@@ -350,7 +350,7 @@ fn (mut p FilePager) peek_page(page_number int) !Page {
 
 	// The header is before page 0.
 	start := time.sys_mono_now()
-	p.file.seek(int(header_size) + (p.page_size * page_number), .start) or {
+	p.file.seek(i64(header_size) + i64(p.page_size) * page_number, .start) or {
 		return sqlstate_58030('unable to seek: ${err}')
 	}
 

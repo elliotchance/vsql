@@ -528,7 +528,7 @@ fn (mut f Storage) finish_commit(path string) ! {
 		f.rollback_needs_pages = true
 	}
 	f.file_pager.committed()
-	f.pager_wal = WalPosition{prepared.salt, prepared.tail + prepared.size}
+	f.pager_wal = WalPosition{prepared.salt, prepared.next_tail()}
 	f.deferred = false
 	f.deferral.release()
 }

@@ -1811,7 +1811,11 @@ the limit of 16 MiB, if the log is not empty:
    still on the disk. That looks like a log that contains only the oldest
    statements.
 
-A statement larger than 16 MiB gets a log of its own.
+A statement larger than 16 MiB gets a log of its own. If the end of the
+statement is at 2 GiB or more, vsql cannot read that position as a signed
+32-bit *Tail*. After it copies the statement, vsql syncs the database file
+before it sets the *Tail* to 0. Recovery uses 64-bit positions to read the
+frames.
 
 In these two cases, vsql copies the full log into the database file, syncs the
 file, and empties the log (with a *Tail* of 0):

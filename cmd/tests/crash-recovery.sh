@@ -83,3 +83,90 @@ done
 
 echo "tested $((crash_at - 1)) savepoint crash points"
 test $crash_at -gt 5
+
+# FULL writes all new pages to the log before it commits. After it commits,
+# recovery must finish the copy, even if it already replaced some pages.
+echo "INSERT INTO t SELECT i, '$A' FROM GENERATE_SERIES(40, 399) AS s(i); DELETE FROM t WHERE MOD(id, 3) <> 0;" | $VSQL cli $BASE_FILE > /dev/null
+before=$(wc -c < "$BASE_FILE")
+cp "$BASE_FILE" "$VSQL_FILE"
+rm -f "$VSQL_FILE.wal"
+echo 'VACUUM FULL;' | $VSQL cli "$VSQL_FILE" > /dev/null
+after=$(wc -c < "$VSQL_FILE")
+test "$after" -lt "$before"
+
+crash_at=1
+old=0
+new=0
+while true; do
+  cp "$BASE_FILE" "$VSQL_FILE"
+  rm -f "$VSQL_FILE.wal"
+  if echo 'VACUUM FULL;' | VSQL_CRASH_AT=$crash_at $VSQL cli "$VSQL_FILE" > /dev/null 2>&1; then
+    break
+  fi
+
+  # Read first, so vsql recovers the file before we check its size.
+  echo "SELECT COUNT(*) FROM t WHERE s = '$A'; SELECT SUM(id) FROM t;" | $VSQL cli "$VSQL_FILE" > "$TXT_FILE"
+  rows=$(grep -Ex ' *[0-9]+' "$TXT_FILE" | tr -d ' ' | sed -n 1p)
+  sum=$(grep -Ex ' *[0-9]+' "$TXT_FILE" | tr -d ' ' | sed -n 2p)
+  if [ "$rows" != "134" ] || [ "$sum" != "26733" ]; then
+    echo "VACUUM FULL crash at $crash_at: expected 134 rows and sum 26733"
+    cat "$TXT_FILE"
+    exit 1
+  fi
+
+  size=$(wc -c < "$VSQL_FILE")
+  if [ "$size" -eq "$before" ] && [ "$new" -eq 0 ]; then
+    old=$((old + 1))
+  elif [ "$size" -eq "$after" ]; then
+    new=$((new + 1))
+  else
+    echo "VACUUM FULL crash at $crash_at: unexpected file size $size"
+    exit 1
+  fi
+  crash_at=$((crash_at + 1))
+done
+
+# Before the commit there is one stop per page and one before the commit
+# frame. After it there is one before the copy, one per page and one before
+# the header. The last stop is before vsql removes the log.
+echo "tested $old crash points before VACUUM FULL committed and $new after"
+test "$old" -gt 2
+test "$new" -eq $((old + 2))
+
+# INTO gives the file its name only after the last write. At each stop
+# the source must be the same and the copy must be complete or absent.
+COPY_DIR=$(mktemp -d)
+trap 'rm -rf "$COPY_DIR"' EXIT
+cp "$BASE_FILE" "$VSQL_FILE"
+rm -f "$VSQL_FILE.wal"
+echo "VACUUM INTO '/out/expected';" | $VSQL cli -fs-write-only "$COPY_DIR:/out" "$VSQL_FILE" > /dev/null
+test -s "$COPY_DIR/expected"
+
+crash_at=1
+absent=0
+complete=0
+while true; do
+  finished=0
+  if echo "VACUUM INTO '/out/copy';" | VSQL_CRASH_AT=$crash_at $VSQL cli -fs-write-only "$COPY_DIR:/out" "$VSQL_FILE" > /dev/null 2>&1; then
+    finished=1
+  fi
+
+  cmp "$BASE_FILE" "$VSQL_FILE"
+  if [ -f "$COPY_DIR/copy" ]; then
+    cmp "$COPY_DIR/expected" "$COPY_DIR/copy"
+    if [ "$finished" = "1" ]; then
+      break
+    fi
+    rm "$COPY_DIR/copy"
+    complete=$((complete + 1))
+  else
+    test "$finished" = "0"
+    test "$complete" -eq 0
+    absent=$((absent + 1))
+  fi
+  crash_at=$((crash_at + 1))
+done
+
+echo "tested $absent crash points before VACUUM INTO gave the file its name and $complete after"
+test "$absent" -gt 2
+test "$complete" -gt 0

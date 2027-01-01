@@ -5,6 +5,7 @@
 module vsql
 
 import encoding.binary
+import io
 import os
 import rand
 import time
@@ -129,7 +130,7 @@ fn (mut l WalLog) position(page_size int) ?WalPosition {
 	start := time.sys_mono_now()
 	salt, tail, _ := wal_tail(mut l.file, page_size)
 	l.io_ns += io_ns_since(start)
-	if tail == 0 {
+	if tail <= 0 {
 		return none
 	}
 
@@ -194,7 +195,7 @@ fn (mut l WalLog) finished(prepared &WalPrepared) {
 	}
 
 	l.salt = prepared.salt
-	l.tail = prepared.tail + prepared.size
+	l.tail = prepared.next_tail()
 }
 
 fn (mut l WalLog) opened() {
@@ -211,7 +212,7 @@ mut:
 	log_path     string
 	salt         u32
 	tail         int
-	size         int
+	size         i64
 	checksum     u32
 	page_size    int
 	pages        map[int][]u8
@@ -220,11 +221,23 @@ mut:
 	full_fsync   bool
 	// new_log is true if the statement started a new log.
 	new_log bool
+	// streamed is true if the new pages are only in the log (VACUUM FULL).
+	// frame is the buffer that vsql uses again for each page.
+	streamed bool
+	frame    []u8
 	// sync is false if the log does not need a sync (see can_skip_sync).
 	sync bool = true
-	// io_ns is the time that wal_finish waited for the log and the database
-	// file, in nanoseconds (see Connection.io_wait_ns).
+	// io_ns is the time that vsql waited for the page writes and for
+	// wal_finish, in nanoseconds (see Connection.io_wait_ns).
 	io_ns u64
+}
+
+// next_tail returns the position of the next statement, or 0 to start
+// a new log. The header has 32 bits for the tail and vsql reads it as
+// a signed integer. The length of one statement can be larger.
+fn (prepared &WalPrepared) next_tail() int {
+	end := prepared.tail + prepared.size
+	return if end > max_i32 { 0 } else { int(end) }
 }
 
 // wal_prepare and wal_finish make the changes of a statement permanent:
@@ -271,6 +284,20 @@ fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pag
 		prepared.size += wal_frame_header_size + prepared.pages[page_number].len
 	}
 
+	wal_start(mut file, path, mut prepared, mut wal)!
+	for page_number in page_numbers {
+		prepared.write_page(page_number, prepared.pages[page_number])!
+	}
+	crash_point()
+	fault_point('wal_write')!
+	prepared.sync = !in_transaction || !wal.can_skip_sync(prepared)
+
+	return prepared
+}
+
+// wal_start prepares the log for the page frames. VACUUM FULL always
+// starts a new log. It does not know the number of pages yet.
+fn wal_start(mut file os.File, path string, mut prepared WalPrepared, mut wal WalLog) ! {
 	log_path := prepared.log_path
 	is_new := !wal.file.is_opened
 	// vsql uses the same log file again, because a new file takes more time.
@@ -283,22 +310,11 @@ fn wal_prepare(mut file os.File, path string, mut wal WalLog, header Header, pag
 	}
 	prepared.log = wal.file
 
-	wal_write_pages(mut file, path, is_new, page_numbers, mut prepared, mut wal)!
-	prepared.sync = !in_transaction || !wal.can_skip_sync(prepared)
-
-	return prepared
-}
-
-// wal_write_pages writes the page frames for wal_prepare.
-// It adds the time that it waited for the files to wal.io_ns.
-fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []int, mut prepared WalPrepared, mut wal WalLog) ! {
-	// The copy is the same open file.
 	mut log := prepared.log
-	log_path := prepared.log_path
 	mut start := time.sys_mono_now()
 	mut salt, mut tail, mut checksum := wal_tail(mut log, prepared.page_size)
 	wal.io_ns += io_ns_since(start)
-	if tail == 0 || tail + prepared.size > wal_max_size {
+	if prepared.streamed || tail <= 0 || tail + prepared.size > wal_max_size {
 		// The new log replaces the statements in the log, so the database file
 		// must have them. The new header must be on the disk before its frames
 		// replace the old frames. If not, after a power failure, vsql can find
@@ -336,23 +352,30 @@ fn wal_write_pages(mut file os.File, path string, is_new bool, page_numbers []in
 
 	log.seek(tail, .start)!
 	wal.io_ns += io_ns_since(start)
-	// vsql uses one frame for all of the pages, not a new frame for each page.
-	mut frame := []u8{cap: wal_frame_header_size + prepared.page_size}
-	for page_number in page_numbers {
-		crash_point()
-		checksum = wal_put_frame(mut frame, wal_frame_page, page_number, prepared.pages[page_number],
-			checksum)
-		start = time.sys_mono_now()
-		log.write(frame)!
-		wal.io_ns += io_ns_since(start)
-	}
-
-	crash_point()
-	fault_point('wal_write')!
-
 	prepared.salt = salt
 	prepared.tail = tail
 	prepared.checksum = checksum
+	prepared.frame = []u8{cap: wal_frame_header_size + prepared.page_size}
+}
+
+// write_page adds one page frame to the log.
+fn (mut prepared WalPrepared) write_page(number int, data []u8) ! {
+	crash_point()
+	prepared.checksum = wal_put_frame(mut prepared.frame, wal_frame_page, number, data,
+		prepared.checksum)
+	start := time.sys_mono_now()
+	prepared.log.write(prepared.frame)!
+	prepared.io_ns += io_ns_since(start)
+}
+
+// append_page adds a page of the new B-tree. It does not keep a copy.
+fn (mut prepared WalPrepared) append_page(page Page) !int {
+	number := prepared.total_pages
+	prepared.write_page(number, page.bytes())!
+	prepared.total_pages++
+	prepared.size += prepared.frame.len
+
+	return number
 }
 
 // wal_finish is the second half (see wal_prepare). It adds the commit frame,
@@ -394,15 +417,38 @@ fn wal_finish(mut file os.File, path string, mut prepared WalPrepared) ! {
 	defer {
 		prepared.io_ns += io_ns_since(start)
 	}
-	wal_checkpoint(mut file, path, prepared.page_size, prepared.pages, prepared.header_bytes,
-		prepared.total_pages) or { return }
+	wal_checkpoint(mut file, path, mut log, prepared, commit_checksum) or {}
+}
+
+// wal_checkpoint copies the statement and moves the tail only when
+// recovery can find the statement in the file or the log.
+fn wal_checkpoint(mut file os.File, path string, mut log os.File, prepared &WalPrepared, commit_checksum u32) ! {
+	if prepared.streamed {
+		wal_copy(mut file, path, mut log, prepared.page_size, prepared.salt, prepared.tail +
+			prepared.size)!
+	} else {
+		fault_point('checkpoint')!
+		for number, page in prepared.pages {
+			wal_copy_page(mut file, prepared.page_size, number, page)!
+		}
+		wal_copy_header(mut file, path, prepared.page_size, prepared.header_bytes,
+			prepared.total_pages)!
+	}
+
+	// A tail of zero tells recovery that the log is empty. The statement
+	// must be on the disk in the database file before that change.
+	tail := prepared.next_tail()
+	if tail == 0 {
+		fault_point('checkpoint_sync')!
+		fsync(file, path, prepared.full_fsync)!
+	}
 
 	// This is one write, so the state and the tail always agree. It does not
 	// need to get to the disk, because vsql copies all of the log after a power
 	// failure (see wal_has_statements). If vsql cannot write it, the State
 	// stays Committed, so vsql copies the log again.
 	wal_write_header(mut log, wal_header(prepared.salt, prepared.page_size, wal_state_checkpointed,
-		prepared.tail + prepared.size, commit_checksum)) or {}
+		tail, commit_checksum))!
 }
 
 // wal_write_header replaces the header of the log.
@@ -456,17 +502,13 @@ fn wal_corrupt_fault(mut log os.File, header []u8, salt u32) ! {
 	return fault_error(name)
 }
 
-// wal_checkpoint copies the pages and header of committed statements into the
-// database file. It does not sync the file.
-fn wal_checkpoint(mut file os.File, path string, page_size int, pages map[int][]u8, header_bytes []u8, total_pages int) ! {
-	fault_point('checkpoint')!
+fn wal_copy_page(mut file os.File, page_size int, page_number int, page []u8) ! {
+	crash_point()
+	file.seek(i64(header_size) + i64(page_size) * page_number, .start)!
+	file.write(page)!
+}
 
-	for page_number, _ in pages {
-		crash_point()
-		file.seek(i64(header_size) + i64(page_size) * page_number, .start)!
-		file.write(pages[page_number])!
-	}
-
+fn wal_copy_header(mut file os.File, path string, page_size int, header_bytes []u8, total_pages int) ! {
 	crash_point()
 	file.seek(0, .start)!
 	file.write(header_bytes)!
@@ -503,7 +545,7 @@ fn wal_has_statements(mut wal WalLog) bool {
 	header := wal_read_header(mut wal) or { return false }
 
 	return header[wal_state_offset] != wal_state_checkpointed
-		|| int(binary.big_endian_u32_at(header, wal_tail_offset)) > wal_header_size
+		|| binary.big_endian_u32_at(header, wal_tail_offset) > wal_header_size
 }
 
 // wal_recover copies the log into the database file if a process stopped
@@ -531,24 +573,13 @@ fn wal_replay(mut file os.File, path string, mut wal WalLog) ! {
 	defer {
 		wal.io_ns += io_ns_since(start)
 	}
-	log_path := wal.path
-	data := os.read_bytes(log_path) or { return sqlstate_58030('unable to read ${log_path}: ${err}') }
-
-	if data.len >= wal_header_size && data[..wal_magic.len] == wal_magic {
-		version := binary.big_endian_u16_at(data, wal_magic.len)
-		if version > wal_version {
-			return sqlstate_0a000('${log_path} uses version ${version} of the write-ahead log, but this version of vsql only supports up to ${wal_version}')
-		}
-	}
-
-	if commit := wal_read(data) {
-		wal_checkpoint(mut file, path, commit.page_size, commit.pages, commit.header_bytes,
-			commit.total_pages)!
-		fsync(file, path, wal.full_fsync)!
-	}
-
 	// The copy is the same open file.
 	mut log := wal.file
+	page_size, salt, end := wal_read(mut log, wal.path)!
+	if end > 0 {
+		wal_copy(mut file, path, mut log, page_size, salt, end)!
+		fsync(file, path, wal.full_fsync)!
+	}
 
 	// A tail of zero tells the next statement to start a new log. vsql writes it
 	// first, so nothing is added to the log if the process stops here.
@@ -558,73 +589,101 @@ fn wal_replay(mut file os.File, path string, mut wal WalLog) ! {
 	log.write([wal_state_checkpointed])!
 }
 
-struct WalCommit {
-	page_size    int
-	pages        map[int][]u8
-	header_bytes []u8
-	total_pages  int
+// A WalReader reads one frame at a time. offset is the position of the
+// next frame. The data of the current frame stays only until the next read.
+struct WalReader {
+	page_size int
+mut:
+	offset   i64 = wal_header_size
+	checksum u32
+	kind     u8
+	number   int
+	header   []u8 = []u8{len: wal_frame_header_size}
+	data     []u8 = []u8{len: max_page_size}
 }
 
-// wal_read returns the changes of all of the committed statements in the log,
-// or none if there are no committed statements. It stops at the first frame
-// that is not valid, where a process stopped while it wrote the log.
-fn wal_read(data []u8) ?WalCommit {
-	if data.len < wal_header_size || !wal_header_is_valid(data[..wal_header_size]) {
-		return none
+// next returns false at the end of the log or at the first frame that is
+// not valid. A read error must stop recovery. Otherwise, vsql can lose
+// a statement that it committed after the part that it cannot read.
+fn (mut r WalReader) next(mut log os.File, end i64) !bool {
+	if r.offset + wal_frame_header_size > end {
+		return false
+	}
+	io.read_exact(mut log, mut r.header)!
+	r.kind = r.header[0]
+	r.number = int(binary.big_endian_u32_at(r.header, 4))
+	size := int(binary.big_endian_u32_at(r.header, 8))
+	r.offset += wal_frame_header_size
+	expected := if r.kind == wal_frame_page { r.page_size } else { header_size }
+	if r.number < 0 || r.offset + size > end || r.kind !in [wal_frame_page, wal_frame_commit]
+		|| size != expected {
+		return false
 	}
 
-	page_size := int(binary.big_endian_u32_at(data, 12))
-	salt := binary.big_endian_u32_at(data, 16)
+	io.read_exact(mut log, mut r.data[..size])!
+	r.offset += size
+	r.checksum = wal_checksum(r.checksum, r.header[..12], r.data[..size])
 
-	mut pages := map[int][]u8{}
-	mut pending := map[int][]u8{}
-	mut header_bytes := []u8{}
-	mut total_pages := 0
-	mut committed := false
-	mut checksum := salt
-	mut offset := wal_header_size
-	for offset + wal_frame_header_size <= data.len {
-		kind := data[offset]
-		number := int(binary.big_endian_u32_at(data, offset + 4))
-		len := int(binary.big_endian_u32_at(data, offset + 8))
-		frame_checksum := binary.big_endian_u32_at(data, offset + 12)
-		start := offset + wal_frame_header_size
-		if len < 0 || start + len > data.len {
-			break
-		}
+	return r.checksum == binary.big_endian_u32_at(r.header, 12)
+}
 
-		frame_data := data[start..start + len]
-		if wal_checksum(checksum, data[offset..offset + 12], frame_data) != frame_checksum {
-			break
-		}
+// wal_read finds the end of the last committed statement. It must check
+// the frames before it copies any pages. A statement without a commit frame
+// can have a new version of a page that an earlier statement changed.
+fn wal_read(mut log os.File, log_path string) !(int, u32, i64) {
+	log.seek(0, .end)!
+	size := log.tell()!
+	if size < wal_header_size {
+		return 0, 0, 0
+	}
 
-		checksum = frame_checksum
-		offset = start + len
+	log.seek(0, .start)!
+	mut header := []u8{len: wal_header_size}
+	io.read_exact(mut log, mut header)!
+	version := binary.big_endian_u16_at(header, wal_magic.len)
+	if header[..wal_magic.len] == wal_magic && version > wal_version {
+		return sqlstate_0a000('${log_path} uses version ${version} of the write-ahead log, but this version of vsql only supports up to ${wal_version}')
+	}
+	page_size := int(binary.big_endian_u32_at(header, 12))
+	if !wal_header_is_valid(header) || page_size <= page_header_size || page_size > max_page_size {
+		return 0, 0, 0
+	}
 
-		match kind {
-			wal_frame_page {
-				pending[number] = frame_data
-			}
-			wal_frame_commit {
-				for page_number, page in pending {
-					pages[page_number] = page
-				}
-				pending = map[int][]u8{}
-				header_bytes = frame_data.clone()
-				total_pages = number
-				committed = true
-			}
-			else {
-				break
-			}
+	salt := binary.big_endian_u32_at(header, 16)
+	mut reader := WalReader{
+		page_size: page_size
+		checksum:  salt
+	}
+	mut end := i64(0)
+	for reader.next(mut log, size)! {
+		if reader.kind == wal_frame_commit {
+			end = reader.offset
 		}
 	}
 
-	if !committed {
-		return none
+	return page_size, salt, end
+}
+
+// wal_copy copies the frames through the commit frame at end. A later
+// version of a page replaces an earlier one. Only the last header sets
+// the length of the file. The exclusive lock prevents changes to the log.
+fn wal_copy(mut file os.File, path string, mut log os.File, page_size int, salt u32, end i64) ! {
+	fault_point('checkpoint')!
+	log.seek(wal_header_size, .start)!
+	mut reader := WalReader{
+		page_size: page_size
+		checksum:  salt
+	}
+	for reader.next(mut log, end)! {
+		if reader.kind == wal_frame_page {
+			wal_copy_page(mut file, page_size, reader.number, reader.data[..page_size])!
+		} else if reader.offset == end {
+			return wal_copy_header(mut file, path, page_size, reader.data[..header_size],
+				reader.number)
+		}
 	}
 
-	return WalCommit{page_size, pages, header_bytes, total_pages}
+	return sqlstate_58030('cannot read the committed statement from the log')
 }
 
 fn wal_header(salt u32, page_size int, state u8, tail int, tail_checksum u32) []u8 {

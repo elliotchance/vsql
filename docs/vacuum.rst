@@ -25,9 +25,11 @@ Syntax
       COMPACT
     | FULL
     | FREE PAGES
+    | INTO <character string literal>
     | TIMEOUT <seconds>
 
-``VACUUM`` makes the database files of the catalogs smaller.
+``VACUUM`` makes the database files of the catalogs smaller. With ``INTO``,
+it writes a new file (see `INTO`_).
 
 A database file never gets smaller automatically. vsql keeps the pages that it
 does not use now (such as after a ``DELETE`` or ``DROP TABLE``) for the next
@@ -51,10 +53,11 @@ Objects
 ^^^^^^^
 
 The objects come after ``ON``, such as ``VACUUM ON TABLE foo TABLE bar``.
-Without objects, it is ``ALL``: each catalog of the connection (each catalog is
-its own file, see :doc:`set-catalog`). Otherwise, ``VACUUM`` packs only the
-pages of the objects. But it always makes the file of each of their catalogs
-shorter (see `COMPACT`_):
+With ``INTO``, the default is the current catalog. For the other modes,
+the default is ``ALL``, each catalog of the connection. Each catalog has
+its own file (see :doc:`set-catalog`). If you give objects, ``VACUUM``
+packs only their pages. With ``COMPACT``, it also makes the file of
+each of their catalogs shorter (see `COMPACT`_).
 
 .. list-table::
   :header-rows: 1
@@ -114,7 +117,7 @@ another table or index. ``VACUUM`` also packs these objects.
 COMPACT
 ^^^^^^^
 
-``COMPACT`` is the default. It does three steps:
+``COMPACT`` is the default without ``INTO``. It does three steps:
 
 1. It moves the objects of each page of the B-tree into the page before it,
    while they fit, and frees a page that becomes empty. It packs only the pages
@@ -158,12 +161,68 @@ of the file. The file is as small as possible, but ``FULL`` does all of the
 work in one operation:
 
 - The other connections wait for it.
-- It needs approximately as much memory as the size of the new file, and as
-  much disk space again for the log.
+- It uses the page cache and keeps one new page in memory for each level
+  of the B-tree. When a page is full, vsql writes it to the log. It copies
+  a large value one part at a time.
+- The log needs approximately as much disk space as the new file. After
+  the commit, vsql copies one page at a time from the log to the file.
+  It also does this when it recovers the file after a stop.
 
 If the file does not get fewer pages, ``FULL`` does not change it. This can
 occur when there is nothing to remove. For example, vsql divides a large value
 into pieces of half a page, and it cannot pack them closer.
+
+INTO
+^^^^
+
+Use ``INTO`` to write a packed copy of one catalog. The source does not
+change. You can also save a catalog that is in memory to a file.
+
+For example, give vsql a directory that exists and that it can write to.
+
+.. code-block:: sh
+
+   vsql cli -fs-write-only backups:/out shop.vsql
+
+Then, to copy the current catalog, execute this statement.
+
+.. code-block:: sql
+
+   VACUUM INTO '/out/shop-copy.vsql';
+
+The copy is ``backups/shop-copy.vsql``. You can open it as a database.
+To copy a different catalog, give its name.
+
+.. code-block:: sql
+
+   VACUUM ON CATALOG accounts INTO '/out/accounts.vsql' TIMEOUT 30;
+
+The name of the new file is a character string literal. It has the same
+rules as the name of a new file for ``WRITE_FILE`` (see :doc:`functions-file`).
+By default, the connection cannot write files. For a client of a server,
+the directory and the file are on the server.
+
+The file must not exist. A write-ahead log of the same name with ``.wal``
+after it must not exist either. Otherwise, the result is a ``22023`` error.
+
+vsql writes a temporary file in the same directory and syncs it. Then it
+uses a hard link to give it the specified name. This step cannot replace
+a file. The file system must permit hard links. If the process stops, the
+directory can have a temporary file. The new file is either complete or
+absent.
+
+``INTO`` always packs the pages as for ``FULL``. You can give ``FULL``
+or omit it. You cannot give ``COMPACT``, ``FREE PAGES``, ``ANALYZE``
+or an object other than one ``CATALOG`` (otherwise, the result is a
+``42601`` error).
+
+The copy has the schema, sequences, indexes and large values. All of
+them are from the same time. Only committed changes are in the copy. For
+example, if a transaction changed a row and did not commit, the copy has
+the row before the change. There are no active transactions in the copy.
+
+vsql holds a read lock on the source while it copies the pages and the
+header. Other connections can read the source. Changes must wait.
 
 FREE PAGES
 ^^^^^^^^^^
@@ -187,8 +246,11 @@ TIMEOUT
 ``TIMEOUT`` is the maximum number of seconds (such as ``30`` or ``0.5``) for the
 statement. When the time is up, it stops after the batch that it is in, and
 keeps what it did. This is not an error. The result counts only what it did
-(and ``LAST_VACUUM`` shows what it did not complete). ``FULL`` does not use
-batches. Thus, it completes all of its work or it changes nothing.
+(and ``LAST_VACUUM`` shows what it did not complete).
+
+``FULL`` does not use batches. Thus, it completes all of its work or it
+changes nothing. If the time runs out during ``INTO``, vsql does not give
+the copy its name.
 
 ANALYZE
 -------
@@ -358,8 +420,12 @@ the ``INFORMATION_SCHEMA`` (see :doc:`information-schema`):
       in sequence). Otherwise, ``YES``.
 
 ``VACUUM`` counts the numbers while it packs the pages. Thus, it does not read
-more pages for them. ``FULL`` and ``FREE PAGES`` do not pack the objects. Thus,
-there is only the row for the file.
+more pages for them. For ``FULL``, ``FREE PAGES`` and ``INTO``, there is
+only the row for the file.
+
+For ``INTO``, ``PAGES_READ`` counts the pages that vsql read from the
+source. ``PAGES_FREED`` is zero. ``IS_FINISHED`` is ``YES`` only if vsql
+gave the copy its name.
 
 For ``ALL`` or a ``CATALOG``, a page counts for the table or index of its first
 row or entry. A page that has only the definitions of the schema does not count
@@ -459,8 +525,9 @@ Transactions
 
 ``VACUUM`` does not need the database to be offline. It can run while other
 connections (such as the clients of a :doc:`server <server>`) are connected and
-have transactions. vsql keeps each version of each row. This includes the rows
-that a transaction added, changed or deleted and did not commit. Thus:
+have transactions. In the source, vsql keeps each version of each row.
+This includes the rows that a transaction added, changed or deleted and did
+not commit.
 
 - The transaction can ``COMMIT`` or ``ROLLBACK`` after the ``VACUUM``.
 - A ``REPEATABLE READ`` transaction sees the same rows as before.
@@ -483,10 +550,10 @@ The same as all other statements, vsql writes each batch through the write-ahead
 log. Thus, if the process stops, the file has each batch that vsql committed,
 and nothing of the batch that it did not commit.
 
-On ``:memory:``, it packs the pages in memory.
+On ``:memory:``, it packs the pages in memory unless you give ``INTO``.
 
-``VACUUM`` is a vsql extension, not standard SQL. Its flag is ``V004-01`` (see
-:doc:`sql-flagging`).
+``VACUUM`` is a vsql extension, not standard SQL. Its flag is ``V004-01``.
+``INTO`` also has the flag ``V004-02`` (see :doc:`sql-flagging`).
 
 Examples
 --------

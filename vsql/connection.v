@@ -816,6 +816,9 @@ fn (mut conn Connection) add_catalog_now(catalog_name string, path string, optio
 
 	// A new catalog in memory needs its PUBLIC schema and its weights.
 	if path == ':memory:' {
+		// The catalog can become a file with VACUUM INTO. Start with
+		// the same page size, versions and transaction IDs as a new file.
+		catalog.storage.header = new_header(options.page_size)
 		conn.init_catalog(catalog_name)!
 	}
 

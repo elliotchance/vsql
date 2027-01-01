@@ -20,6 +20,7 @@ enum VacuumOptionKind {
 	free_pages
 	timeout
 	sample
+	into
 }
 
 fn (kind VacuumOptionKind) sql() string {
@@ -29,12 +30,13 @@ fn (kind VacuumOptionKind) sql() string {
 		.free_pages { 'FREE PAGES' }
 		.timeout { 'TIMEOUT' }
 		.sample { 'SAMPLE' }
+		.into { 'INTO' }
 	}
 }
 
 // VacuumOption is one of the options of VACUUM, before vsql checks the options
-// (see new_vacuum_statement). value is the seconds of TIMEOUT, or the percent
-// of SAMPLE.
+// (see new_vacuum_statement). value is the seconds of TIMEOUT, the percent
+// of SAMPLE or the file name of INTO.
 struct VacuumOption {
 	kind  VacuumOptionKind
 	value Value
@@ -108,6 +110,8 @@ fn new_vacuum_catalog(s string) !VacuumObject {
 
 // VACUUM [ ON object ... ] [ COMPACT | FULL | FREE PAGES ] [ TIMEOUT seconds ]
 //
+// VACUUM [ ON CATALOG name ] [ FULL ] INTO file [ TIMEOUT seconds ]
+//
 // VACUUM ANALYZE [ ON object ... ] [ SAMPLE percent PERCENT ]
 // [ TIMEOUT seconds ]
 //
@@ -124,6 +128,7 @@ struct VacuumStatement {
 	// which only VACUUM ANALYZE can have (see VacuumStatement.analyze_sample).
 	analyze bool
 	sample  ?f64
+	into    ?string
 }
 
 // new_vacuum_statement makes sure that:
@@ -131,7 +136,7 @@ struct VacuumStatement {
 // - Each option occurs only one time.
 // - There is only one mode.
 // - ALL is the only object, if it occurs.
-// - FULL is only for whole catalogs.
+// - FULL is only for whole catalogs. INTO is for one catalog, with FULL.
 // - Only VACUUM ANALYZE has SAMPLE, and its percent is not more than 100
 //   (a 22023 error).
 fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption, analyze bool) !VacuumStatement {
@@ -145,6 +150,7 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption, analyze 
 	mut has_timeout := false
 	mut timeout := time.Duration(0)
 	mut sample := ?f64(none)
+	mut into := ?string(none)
 	for option in options {
 		if option.kind in seen {
 			return sqlstate_42601('VACUUM ${option.kind.sql()} is given more than once')
@@ -163,6 +169,9 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption, analyze 
 					else { VacuumMode.compact }
 				}
 			}
+			.into {
+				into = option.value.string_value()
+			}
 			.timeout {
 				has_timeout = true
 				timeout = time.Duration(i64(option.value.as_f64()! * f64(time.second)))
@@ -180,6 +189,16 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption, analyze 
 		}
 	}
 
+	if into != none {
+		if objects.len > 1 || objects.any(it.kind != .catalog) {
+			return sqlstate_42601('VACUUM INTO can only copy one catalog')
+		}
+		if has_mode && mode != .full {
+			return sqlstate_42601('VACUUM INTO cannot have COMPACT or FREE PAGES')
+		}
+		mode = .full
+	}
+
 	if mode == .full && objects.any(it.kind !in [.all, .catalog]) {
 		return sqlstate_42601('VACUUM FULL can only be used for ALL or a CATALOG')
 	}
@@ -191,6 +210,7 @@ fn new_vacuum_statement(objects []VacuumObject, options []VacuumOption, analyze 
 		timeout:     timeout
 		analyze:     analyze
 		sample:      sample
+		into:        into
 	}
 }
 
@@ -427,6 +447,8 @@ fn vacuum_target(mut targets map[string]&VacuumTarget, catalog string) &VacuumTa
 struct VacuumRun {
 	stmt  VacuumStatement
 	timer Timer
+	// Only INTO has active. It copies what a new reader can see.
+	active ?&TransactionIDs
 mut:
 	// scanned is the number of pages that VACUUM read (and moved). See
 	// VacuumStatement.execute.
@@ -438,8 +460,10 @@ fn (run VacuumRun) timed_out() bool {
 }
 
 // execute makes the files of the catalogs of the objects smaller (all of the
-// catalogs, if there are no objects). It cannot be in a transaction (a 25001
-// error), because it changes pages, not rows, and a ROLLBACK cannot undo that.
+// catalogs, if there are no objects). With INTO, it writes one catalog to
+// a new file. Without an object, it copies the current catalog.
+// A ROLLBACK cannot undo changes to pages or remove the copy. Thus, the
+// statement cannot be in a transaction (a 25001 error).
 // A different connection can have a transaction (see
 // Storage.transaction_leaf_pages).
 //
@@ -479,6 +503,9 @@ fn (stmt VacuumStatement) execute(mut conn Connection, _ map[string]Value, elaps
 	mut run := VacuumRun{
 		stmt:  stmt
 		timer: t
+	}
+	if name := stmt.into {
+		return run.copy_catalog(mut conn, name, elapsed_parse)
 	}
 	mut targets := stmt.targets(mut conn)!
 
@@ -530,7 +557,7 @@ fn (mut run VacuumRun) full_batch(mut conn Connection, mut target VacuumTarget) 
 	}
 
 	target.observe(catalog.storage.btree.pager.total_pages())
-	scanned, finished := catalog.storage.vacuum(run)!
+	scanned, finished := catalog.storage.vacuum(run, catalog.path)!
 	run.scanned += scanned
 	target.file_pages_read += scanned
 	target.packed = finished
@@ -691,14 +718,10 @@ fn (mut run VacuumRun) order_batch(mut conn Connection, mut target VacuumTarget,
 	return done
 }
 
-// vacuum makes the B-tree again, so the file is as small as possible. It adds
-// each object to a new B-tree in order, which fills each page (see
-// split_objects). Then the new pages replace all of the pages of the file (see
-// Pager.replace_pages). The file becomes shorter when the statement commits
-// (see wal_checkpoint), and it has no free pages.
-//
-// The iterator joins the parts of a large value (see read_blob), and Btree.add
-// splits it again. Thus vacuum does not copy its blob and fragment objects.
+// vacuum makes the B-tree again, so the file is as small as possible.
+// The new pages go directly into the log. Only the commit frame changes
+// which pages belong to the file (see wal_finish). The pages in the file
+// stay available to the iterator until then.
 //
 // A different connection can have a transaction that is still active. vacuum
 // copies all of the versions of all of the objects, also the versions that a
@@ -706,9 +729,7 @@ fn (mut run VacuumRun) order_batch(mut conn Connection, mut target VacuumTarget,
 // sees the same rows after the vacuum. The pages that it changed are now
 // different pages (or after the end of the file). But it also keeps each key
 // that it changed, and COMMIT and ROLLBACK find the page that has each key now
-// (see Storage.transaction_page_numbers). The new B-tree stays in memory until
-// vsql writes it, so it needs as much memory as the file (without its free
-// space).
+// (see Storage.transaction_page_numbers).
 //
 // It returns the number of pages of the B-tree that it read (it does not read
 // free pages). It returns false if the TIMEOUT of the VACUUM ended first, and
@@ -716,36 +737,57 @@ fn (mut run VacuumRun) order_batch(mut conn Connection, mut target VacuumTarget,
 // B-tree does not have fewer pages. This can occur when there is nothing to
 // remove. A large value is in objects of half a page, and VACUUM cannot pack
 // them closer.
-fn (mut f Storage) vacuum(run VacuumRun) !(int, bool) {
-	mut pager := new_memory_pager()
-	mut btree := new_btree(pager, f.btree.page_size)
-	mut iter := f.btree.new_range_iterator([u8(0)], [u8(255)])
-	for {
-		if run.timed_out() {
-			return iter.pages_read, false
+fn (mut f Storage) vacuum(run VacuumRun, path string) !(int, bool) {
+	if run.timed_out() {
+		return 0, false
+	}
+
+	mut iter := PageIterator{
+		btree: f.btree
+		min:   [u8(0)]
+		max:   [u8(255)]
+		raw:   true
+	}
+	total := f.btree.pager.total_pages()
+	if mut f.btree.pager is MemoryPager {
+		mut pager := new_memory_pager()
+		root, finished := iter.pack(mut pager, run)!
+		if finished && pager.total < total {
+			pager.commit()
+			f.btree.pager.replace_pages(pager.pages, root)!
 		}
-
-		object := iter.next() or { break }
-		if object.key[0] in [`B`, `F`] {
-			continue
-		}
-
-		btree.add(PageObject{
-			...object
-			key:   object.key.clone()
-			value: object.value.clone()
-		})!
-	}
-	if err := iter.err {
-		return err
+		return iter.pages_read, finished
 	}
 
-	pager.commit()
-	if pager.pages.len < f.btree.pager.total_pages() {
-		f.btree.pager.replace_pages(pager.pages, pager.root_page)!
+	mut prepared := WalPrepared{
+		log_path:   f.log.path
+		page_size:  f.btree.page_size
+		size:       wal_frame_header_size + header_size
+		full_fsync: f.log.full_fsync
+		streamed:   true
+	}
+	wal_start(mut f.file, path, mut prepared, mut f.log) or { return io_error(err) }
+
+	// The new pages replace all of the old pages. Use the pages that
+	// are already in the cache, but do not put more pages in it.
+	cache_size := f.file_pager.cache_size
+	f.file_pager.cache_size = 0
+	defer {
+		f.file_pager.cache_size = cache_size
+	}
+	root, finished := iter.pack(mut prepared, run) or { return io_error(err) }
+	if finished && prepared.total_pages < total {
+		crash_point()
+		fault_point('wal_write')!
+		f.file_pager.replace_pages(prepared.total_pages, root)
+		f.wal_prepared = prepared
+	} else {
+		// No commit frame follows these pages. The ordinary commit of
+		// the header starts at the old tail and replaces them.
+		f.log.io_ns += prepared.io_ns
 	}
 
-	return iter.pages_read, true
+	return iter.pages_read, finished
 }
 
 // pack_leaves packs the leaf pages of the B-tree. It starts at the leaf page
@@ -1395,7 +1437,7 @@ fn (mut p Parser) vacuum_statement() !Stmt {
 		}
 	}
 	mut options := []VacuumOption{}
-	for p.peek() in [token_compact, token_full, token_free, token_timeout, token_sample] {
+	for p.peek() in [token_compact, token_full, token_free, token_timeout, token_sample, token_into] {
 		token := p.peek()
 		p.pos++
 		options << match token {
@@ -1413,6 +1455,13 @@ fn (mut p Parser) vacuum_statement() !Stmt {
 				p.expect(token_pages)!
 				VacuumOption{
 					kind: .free_pages
+				}
+			}
+			token_into {
+				p.flag(vsql_vacuum_into)
+				VacuumOption{
+					kind:  .into
+					value: p.character_string_literal()!
 				}
 			}
 			token_timeout {

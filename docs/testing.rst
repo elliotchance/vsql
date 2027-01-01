@@ -1166,6 +1166,10 @@ The faults are:
      - The copy of a committed statement from the write-ahead log into the
        database file (also during recovery).
 
+   * - ``checkpoint_sync``
+     - The sync of the database file before vsql sets the tail of a large
+       statement to zero.
+
    * - ``constraint_index``
      - A new table does not get the indexes of its constraints, like a table
        from an older version of vsql. This is not an error.
@@ -1218,6 +1222,13 @@ The faults are:
    * - ``session_shared``
      - vsql changes the session lock back to shared, after it recovers the
        transactions of a connection that stopped.
+
+   * - ``vacuum_short_write``
+     - The file takes only part of a page or the header of ``VACUUM INTO``.
+
+   * - ``vacuum_timeout``
+     - The time of ``VACUUM INTO`` ends after it writes the temporary file,
+       before it gives the file its name.
 
    * - ``wal_bad_header``
      - The header of the write-ahead log has the wrong checksum.

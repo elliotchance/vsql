@@ -43,6 +43,9 @@ only one function are with that function.
       process cannot read or write the file, or the disk is full. The message
       has the cause from the operating system.
 
+``VACUUM INTO`` uses the same file names and permissions as ``WRITE_FILE``.
+It can only make a new file (see :doc:`vacuum`).
+
 By default, the file functions cannot use files. When the connection opens,
 give each file or directory that they can use. Use these options of the
 ``vsql`` command (see :doc:`cli`), or ``ConnectionOptions.files`` in V (see

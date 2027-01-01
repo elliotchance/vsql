@@ -48,10 +48,6 @@ mut:
 	// These pages must not be in the B-tree or on the free list. vsql makes
 	// the file shorter after the statement commits. See Btree.shrink.
 	truncate(total_pages int)
-	// replace_pages replaces all of the pages with pages (their numbers start
-	// at 0), and root becomes the root page. It removes the other pages from
-	// the end of the file, and there are no free pages. See Storage.vacuum.
-	replace_pages(pages []Page, root int) !
 	// discard forgets the pages that the current statement changed, because
 	// the statement failed. See Storage.discard_statement.
 	discard()
@@ -350,7 +346,7 @@ fn (mut p FilePager) peek_page(page_number int) !Page {
 
 	// The header is before page 0.
 	start := time.sys_mono_now()
-	p.file.seek(int(header_size) + (p.page_size * page_number), .start) or {
+	p.file.seek(i64(header_size) + i64(p.page_size) * page_number, .start) or {
 		return sqlstate_58030('unable to seek: ${err}')
 	}
 
@@ -465,6 +461,10 @@ fn (mut p FilePager) discard() {
 	// A page that a statement committed before (see wal_prepare) can be
 	// different from the page in the cache, which the pager read before the
 	// change.
+	p.clear_cache()
+}
+
+fn (mut p FilePager) clear_cache() {
 	p.cache = map[int][]u8{}
 	p.cache_order = []int{}
 	p.cache_next = 0
@@ -564,13 +564,11 @@ fn (mut p FilePager) truncate(total_pages int) {
 	p.total_pages = total_pages
 }
 
-// replace_pages changes only the pages in memory. wal_checkpoint makes the file
-// shorter when it writes them.
-fn (mut p FilePager) replace_pages(pages []Page, root int) ! {
-	for i, page in pages {
-		p.store_page(i, page)!
-	}
-	p.total_pages = pages.len
+// replace_pages keeps the new size and root. VACUUM FULL put all the
+// pages in the log, so no page of the file in the cache is current.
+fn (mut p FilePager) replace_pages(total_pages int, root int) {
+	p.clear_cache()
+	p.total_pages = total_pages
 	p.root_page = root
 	p.free = -1
 }

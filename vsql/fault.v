@@ -19,6 +19,8 @@ module vsql
 //   long enough to time.
 // - checkpoint: vsql does not copy a committed statement from the write-ahead
 //   log into the database file. This includes a statement that vsql recovers.
+// - checkpoint_sync: vsql cannot sync the database file before it sets
+//   the tail of a large statement to zero.
 // - constraint_index: a new table does not get the indexes of its constraints,
 //   like a table from before indexes (see build_constraint_indexes). This
 //   fault does not cause an error.
@@ -47,6 +49,10 @@ module vsql
 // - session_shared: vsql does not change the session lock back to shared,
 //   after it recovers the transactions of a connection that stopped (see
 //   Storage.recover).
+// - vacuum_short_write: the file takes only part of a page or the header
+//   of VACUUM INTO.
+// - vacuum_timeout: the time of VACUUM INTO ends after it writes the
+//   temporary file and before it gives it the final name.
 // - wal_bad_header: the header of the write-ahead log has the wrong checksum.
 // - wal_bad_magic: the write-ahead log does not start with its magic number.
 // - wal_corrupt_frame: the commit frame in the write-ahead log has the wrong
@@ -57,11 +63,12 @@ module vsql
 // - wal_write: vsql does not write a statement to the write-ahead log, before
 //   the commit.
 // - write_version: the file needs a newer version of vsql to change it.
-const fault_names = ['accept', 'calibration_size', 'calibration_time', 'checkpoint', 'constraint_index',
-	'create_file', 'empty_leaf', 'isolation_end', 'isolation_lock', 'isolation_start', 'lazy_schema',
-	'lock', 'lock_shared', 'open', 'read_header', 'read_page', 'recover', 'remove_log', 'session_shared',
-	'wal_bad_header', 'wal_bad_magic', 'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame',
-	'wal_write', 'write_version']
+const fault_names = ['accept', 'calibration_size', 'calibration_time', 'checkpoint', 'checkpoint_sync',
+	'constraint_index', 'create_file', 'empty_leaf', 'isolation_end', 'isolation_lock',
+	'isolation_start', 'lazy_schema', 'lock', 'lock_shared', 'open', 'read_header', 'read_page',
+	'recover', 'remove_log', 'session_shared', 'vacuum_short_write', 'vacuum_timeout', 'wal_bad_header',
+	'wal_bad_magic', 'wal_corrupt_frame', 'wal_torn_frame', 'wal_unknown_frame', 'wal_write',
+	'write_version']
 
 struct FaultPoints {
 mut:

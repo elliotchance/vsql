@@ -386,10 +386,6 @@ fn (p Page) versions(key []u8) []u64 {
 // the client must try the transaction again. The object must fit in the page.
 // If not, add panics.
 fn (mut p Page) add(obj PageObject) ! {
-	if p.used + obj.length() > p.page_size() {
-		panic('page cannot fit object of ${obj.length()} b in page using ${p.used} b')
-	}
-
 	// If there are two versions, one version is committed (all transactions
 	// can see it). The other version is from a transaction that did not end
 	// yet, and only that transaction can see it.
@@ -415,10 +411,24 @@ fn (mut p Page) add(obj PageObject) ! {
 		return sqlstate_40001('avoiding concurrent write on individual row')
 	}
 
-	// The objects are in the order of their keys, so add moves the objects
-	// after it to make space. It writes the object directly into the page:
-	// the layout of PageObject.prefix_bytes, then the value.
+	p.insert_at(at, obj)
+}
+
+// append_stored copies an object that is already in key order. The source
+// tree already checked the number of versions of its key.
+fn (mut p Page) append_stored(obj PageObject) {
+	p.insert_at(int(p.used) - page_header_size, obj)
+}
+
+// insert_at makes space at the byte offset at, and writes the object
+// directly into the page (PageObject.prefix_bytes, then the value).
+fn (mut p Page) insert_at(at int, obj PageObject) {
 	len := obj.length()
+	if int(p.used) + len > p.page_size() {
+		panic('page cannot fit object of ${len} b in page using ${p.used} b')
+	}
+
+	end := int(p.used) - page_header_size
 	if at < end {
 		unsafe { vmemmove(&p.data[at + len], &p.data[at], end - at) }
 	}

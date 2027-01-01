@@ -1166,6 +1166,10 @@ The faults are:
      - The copy of a committed statement from the write-ahead log into the
        database file (also during recovery).
 
+   * - ``checkpoint_sync``
+     - The sync of the database file before vsql sets the tail of a large
+       statement to zero.
+
    * - ``constraint_index``
      - A new table does not get the indexes of its constraints, like a table
        from an older version of vsql. This is not an error.

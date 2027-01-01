@@ -425,6 +425,42 @@ fn (p Page) keys() [][]u8 {
 	return keys
 }
 
+// A small page puts the objects and their parts on many levels. Both
+// versions of each key must be on the same leaf after pack. A search
+// must find both of them with the same contents as before.
+fn test_pack_versions_and_parts() ! {
+	mut source := new_btree(new_memory_pager(), 256)
+	for i in 0 .. 120 {
+		key := 'R${i:04d}'.bytes()
+		source.add(new_page_object(key, 1, 2, []u8{len: i % 67, init: u8(i)}))!
+		source.add(new_page_object(key, 2, 0, []u8{len: 3 * i, init: u8(i + 1)}))!
+	}
+
+	mut out := new_memory_pager()
+	mut iter := PageIterator{
+		btree: source
+		min:   [u8(0)]
+		max:   [u8(255)]
+		raw:   true
+	}
+	root, done := iter.pack(mut out, VacuumRun{})!
+	assert done
+	out.set_root_page(root)!
+	assert validate(mut out)! == 240
+
+	mut tree := new_btree(out, 256)
+	for i in 0 .. 120 {
+		key := 'R${i:04d}'.bytes()
+		old := tree.get(key, 1)!
+		assert old.xid == 2
+		assert old.value == []u8{len: i % 67, init: u8(i)}
+		current := tree.get(key, 2)!
+		assert current.xid == 0
+		value := if current.is_blob_ref { tree.read_blob(current)! } else { current }
+		assert value.value == []u8{len: 3 * i, init: u8(i + 1)}
+	}
+}
+
 // Two versions of the same key must stay on the same page, even when the new
 // version exactly fills the page (#825).
 fn test_btree_versions_exactly_fill_page() ! {

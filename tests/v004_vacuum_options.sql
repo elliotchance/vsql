@@ -15,11 +15,64 @@ VACUUM FULL;
 VACUUM;
 SELECT COUNT(*), SUM(n), SUM(CHAR_LENGTH(c)) FROM t;
 SELECT COUNT(*), SUM(n) FROM t WHERE v >= '';
--- msg: VACUUM 138 230
--- msg: VACUUM 64 1
+-- msg: VACUUM 138 236
+-- msg: VACUUM 52 0
 -- warning 01003: null value eliminated in set function
 -- COL1: 30 COL2: 2295 COL3: 1800
 -- COL1: 30 COL2: 2295
+
+-- # Without a commit frame, even a full set of new pages cannot change
+-- # the file. A failure after the commit makes the next read finish the copy.
+/* extensions V004-01 */
+/* fault wal_write */
+VACUUM FULL;
+SELECT COUNT(*), SUM(n) FROM t;
+/* fault wal_torn_frame */
+VACUUM FULL;
+SELECT CHAR_LENGTH(c) FROM t WHERE n = 60;
+/* fault checkpoint */
+VACUUM FULL;
+SELECT COUNT(*), SUM(n) FROM t WHERE v >= '';
+VACUUM FULL;
+UPDATE t SET c = REPEAT('w', 800) WHERE n = 60;
+SELECT CHAR_LENGTH(c) FROM t WHERE n = 60;
+-- error 58030: wal_write failed (fault injected by test)
+-- COL1: 30 COL2: 2295
+-- error 58030: wal_torn_frame failed (fault injected by test)
+-- COL1: 600
+-- msg: VACUUM 138 236
+-- COL1: 30 COL2: 2295
+-- msg: VACUUM 58 0
+-- msg: UPDATE 1
+-- COL1: 800
+
+-- # FULL must keep both versions of a large value. A rollback has to
+-- # find its parts on the new pages.
+/* extensions V004-01 */
+/* connection 1 */
+CREATE TABLE u (n INT PRIMARY KEY, c CLOB);
+INSERT INTO u SELECT i, REPEAT('c', 600) FROM GENERATE_SERIES(1, 40) AS s(i);
+DELETE FROM u WHERE MOD(n, 10) <> 0;
+START TRANSACTION ISOLATION LEVEL READ COMMITTED;
+UPDATE u SET c = REPEAT('w', 800) WHERE n = 20;
+/* connection 2 */
+VACUUM FULL;
+SELECT CHAR_LENGTH(c) FROM u WHERE n = 20;
+/* connection 1 */
+SELECT CHAR_LENGTH(c) FROM u WHERE n = 20;
+ROLLBACK;
+/* connection 2 */
+SELECT CHAR_LENGTH(c) FROM u WHERE n = 20;
+-- 1: msg: CREATE TABLE 1
+-- 1: msg: INSERT 40
+-- 1: msg: DELETE 36
+-- 1: msg: START TRANSACTION
+-- 1: msg: UPDATE 1
+-- 2: msg: VACUUM 54 191
+-- 2: COL1: 600
+-- 1: COL1: 800
+-- 1: msg: ROLLBACK
+-- 2: COL1: 600
 
 -- # COMPACT packs the pages, and then moves pages from the end of the file
 -- # into the free pages.
@@ -68,8 +121,8 @@ SELECT * FROM vsql.last_vacuum;
 -- OBJECT_CATALOG: :memory: OBJECT_SCHEMA: PUBLIC OBJECT_NAME: T_UNIQUE_1 OBJECT_TYPE: INDEX PAGES_READ: 27 PAGES_FREED: 9 IS_FINISHED: YES
 -- OBJECT_CATALOG: :memory: OBJECT_SCHEMA: PUBLIC OBJECT_NAME: T OBJECT_TYPE: LARGE OBJECTS PAGES_READ: 16 PAGES_FREED: 1 IS_FINISHED: YES
 -- OBJECT_CATALOG: :memory: OBJECT_SCHEMA: NULL OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES_READ: 170 PAGES_FREED: 174 IS_FINISHED: YES
--- msg: VACUUM 120 56
--- OBJECT_CATALOG: :memory: OBJECT_SCHEMA: NULL OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES_READ: 120 PAGES_FREED: 56 IS_FINISHED: YES
+-- msg: VACUUM 120 62
+-- OBJECT_CATALOG: :memory: OBJECT_SCHEMA: NULL OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES_READ: 120 PAGES_FREED: 62 IS_FINISHED: YES
 -- msg: VACUUM 0 0
 -- OBJECT_CATALOG: :memory: OBJECT_SCHEMA: NULL OBJECT_NAME: NULL OBJECT_TYPE: FILE PAGES_READ: 0 PAGES_FREED: 0 IS_FINISHED: YES
 

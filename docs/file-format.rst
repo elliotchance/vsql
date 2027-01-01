@@ -1771,22 +1771,26 @@ durable. The process can stop (or the power can fail) during the statement.
 Then the database contains all of the changes of the statement, or none of
 them.
 
-While a statement runs, vsql keeps the pages that it changes only in memory.
+While a statement runs, vsql usually keeps the pages that it changes in
+memory. For ``VACUUM FULL``, it writes each new page to the log as soon as
+the page is complete. These pages have no effect until the commit frame.
+
 When the statement is complete (and it still has the exclusive lock on the
 database file):
 
-1. vsql adds the changed pages and the new `Header`_ to the end of the log, and
-   syncs the log to the disk (with ``fsync``). At this point, the statement is
-   committed.
+1. vsql adds the changed pages that are not yet in the log, then the new
+   `Header`_. It syncs the log to the disk (with ``fsync``). At this point,
+   the statement is committed.
 
 2. vsql copies the pages and the header into the database file, and truncates
-   the file to the number of pages. vsql does **not** sync the database file,
-   because the log has all of the changes that are not on the disk. If this
-   fails, the statement still succeeds (it is committed). vsql copies the log
-   again before the next read of the file.
+   the file to the number of pages. Usually, vsql does not sync the database
+   file, because the log has all of the changes that are not on the disk.
+   If the copy or sync fails, the statement still succeeds (it is committed).
+   vsql copies the log again before the next read of the file.
 
 3. vsql changes the *State* in the log header to *Checkpointed*, and moves the
-   *Tail* to the end of the statement. This does not need a sync, see below.
+   *Tail* to the end of the statement or to 0 (see below). This does not need
+   a sync.
 
 A statement in an explicit transaction (after ``START TRANSACTION``) does not
 have to stay after a power failure, because vsql rolls back the transaction.
@@ -1801,8 +1805,9 @@ truncates the file to remove them). Thus, the database file is the same as
 after the last statement that vsql synced. All other statements (also the
 ``COMMIT``) sync the log, which also syncs the statements before them.
 
-vsql starts a new log (with a new *Salt*) when the statement does not fit in
-the limit of 16 MiB, if the log is not empty:
+vsql starts a new log (with a new *Salt*) for ``VACUUM FULL``, because vsql
+does not know the number of new pages at the start. It also starts a new log
+when a statement does not fit in the limit of 16 MiB and the log is not empty:
 
 #. vsql syncs the database file, because the statements in the log will be
    lost.
@@ -1811,7 +1816,11 @@ the limit of 16 MiB, if the log is not empty:
    still on the disk. That looks like a log that contains only the oldest
    statements.
 
-A statement larger than 16 MiB gets a log of its own.
+A statement larger than 16 MiB gets a log of its own. If the end of the
+statement is at 2 GiB or more, vsql cannot read that position as a signed
+32-bit *Tail*. After it copies the statement, vsql syncs the database file
+before it sets the *Tail* to 0. Recovery uses 64-bit positions to read the
+frames.
 
 In these two cases, vsql copies the full log into the database file, syncs the
 file, and empties the log (with a *Tail* of 0):
@@ -1825,6 +1834,10 @@ file, and empties the log (with a *Tail* of 0):
   the log header. The power can fail after the last connection. Then some of
   the changes that were not synced can be missing from the database file, also
   if the log header has *Checkpointed*.
+
+To recover the file, vsql reads the log twice. First, it finds the last
+commit frame that is valid. Then it copies one page at a time up to that
+frame, and writes the header of that frame last. It ignores all later frames.
 
 vsql removes the log when the last connection to the database file closes, the
 same as SQLite removes its ``-wal`` file. The connection knows that it is the

@@ -408,6 +408,15 @@ fn (mut f Storage) prepare_commit(path string) ! {
 	f.header.root_page = f.btree.pager.root_page()
 	f.header.free_page = f.btree.pager.first_free_page()
 
+	// VACUUM FULL already put the pages in the log.
+	if prepared := f.wal_prepared {
+		f.wal_prepared = WalPrepared{
+			...prepared
+			header_bytes: f.header.bytes()
+		}
+		return
+	}
+
 	// A SERIALIZABLE transaction that changes the database has an exclusive
 	// isolation lock until it ends. While it has the lock, no other connection
 	// can change the file (see CatalogConnection.open_write_connection). Thus
@@ -528,7 +537,7 @@ fn (mut f Storage) finish_commit(path string) ! {
 		f.rollback_needs_pages = true
 	}
 	f.file_pager.committed()
-	f.pager_wal = WalPosition{prepared.salt, prepared.tail + prepared.size}
+	f.pager_wal = WalPosition{prepared.salt, prepared.next_tail()}
 	f.deferred = false
 	f.deferral.release()
 }

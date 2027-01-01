@@ -15,6 +15,9 @@ struct PageIterator {
 	// B-tree. Then the iterator reads the pages with peek_page, so the pager
 	// can still change them without a copy (see Pager).
 	peek bool
+	// raw returns a stored reference without reading its large value.
+	// The iterator also returns the parts, so pack can copy them as they are.
+	raw bool
 	// reverse is true when the iterator returns the objects from max to min
 	// (see prev).
 	reverse bool
@@ -181,7 +184,7 @@ fn (mut iter PageIterator) next() ?PageObject {
 // found is the object that the iterator returns. A large object is in blob
 // objects, so the iterator reads them.
 fn (mut iter PageIterator) found(o PageObject) ?PageObject {
-	if o.is_blob_ref {
+	if o.is_blob_ref && !iter.raw {
 		return iter.btree.read_blob(o) or { return iter.fail(err) }
 	}
 

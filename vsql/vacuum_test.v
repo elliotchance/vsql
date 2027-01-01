@@ -189,3 +189,31 @@ fn test_vacuum_orders_leaf_pages() ! {
 
 	os.rm(file_name)!
 }
+
+// An empty tree needs no root. A time limit that ended after the
+// iterator started must not write even the first leaf.
+fn test_pack_empty_and_timeout() ! {
+	mut source := new_memory_pager()
+	mut out := new_memory_pager()
+	mut iter := PageIterator{
+		btree: new_btree(source, 512)
+		min:   [u8(0)]
+		max:   [u8(255)]
+		raw:   true
+	}
+	_, done := iter.pack(mut out, VacuumRun{})!
+	assert done
+	assert out.total_pages() == 0
+
+	mut page := new_page(kind_leaf, 512)
+	page.add(new_page_object('x'.bytes(), 1, 0, 'y'.bytes()))!
+	source.append_page(*page)!
+	expired := VacuumRun{
+		stmt:  VacuumStatement{ has_timeout: true }
+		timer: start_timer()
+	}
+	_, finished := iter.pack(mut out, expired)!
+	assert !finished
+	assert iter.pages_read == 1
+	assert out.total_pages() == 0
+}

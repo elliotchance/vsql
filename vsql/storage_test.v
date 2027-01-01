@@ -382,6 +382,68 @@ fn test_wal_recovers_statements_lost_from_the_file() ! {
 	db.close()
 }
 
+// A log can have a new version of one page in each statement. Recovery
+// must ignore the last version if its commit frame is not complete.
+fn test_wal_copy_through_last_commit() ! {
+	path := os.join_path(os.temp_dir(), 'vsql-wal-copy-${os.getpid()}.vsql')
+	mut file := os.open_file(path, 'wb+')!
+	mut log := os.open_file(wal_path(path), 'wb+')!
+	defer {
+		log.close()
+		file.close()
+		os.rm(wal_path(path)) or {}
+		os.rm(path) or {}
+	}
+
+	_, _, empty := wal_read(mut log, wal_path(path))!
+	assert empty == 0
+
+	size := 512
+	salt := u32(17)
+	header := new_header(size).bytes()
+	log.write(wal_header(salt, size, wal_state_committed, wal_header_size, salt))!
+	mut checksum := salt
+	for i in 1 .. 4 {
+		page, next := wal_frame(wal_frame_page, 0, []u8{len: size, init: u8(i)}, checksum)
+		log.write(page)!
+		commit, last := wal_frame(wal_frame_commit, 1, header, next)
+		if i == 3 {
+			log.write(commit[..commit.len - 1])!
+		} else {
+			log.write(commit)!
+		}
+		checksum = last
+	}
+	log.flush()
+
+	page_size, first, end := wal_read(mut log, wal_path(path))!
+	assert page_size == size
+	assert first == salt
+	assert end == wal_header_size + 2 * (2 * wal_frame_header_size + size + header_size)
+	wal_copy(mut file, path, mut log, page_size, first, end)!
+	data := os.read_bytes(path)!
+	assert data[..header_size] == header
+	assert data[header_size..] == []u8{len: size, init: u8(2)}
+
+	// The copy must also fail if it cannot read the commit frame again.
+	mut code := ''
+	wal_copy(mut file, path, mut log, page_size, first, end - 1) or {
+		code = sqlstate_from_int(err.code())
+	}
+	assert code == '58030'
+
+	// A newer version can use a different checksum. Check the version first.
+	mut newer := wal_header(salt, size, wal_state_committed, wal_header_size, salt)
+	binary.big_endian_put_u16_at(mut newer, wal_version + 1, wal_magic.len)
+	wal_write_header(mut log, newer)!
+	mut wal := WalLog{
+		path: wal_path(path)
+		file: log
+	}
+	wal_replay(mut file, path, mut wal) or { code = sqlstate_from_int(err.code()) }
+	assert code == '0A000'
+}
+
 // When the last connection to a file closes, it removes the log, like SQLite
 // removes its -wal file. A connection that is not the last connection keeps the
 // log, because the other connections still use it.
